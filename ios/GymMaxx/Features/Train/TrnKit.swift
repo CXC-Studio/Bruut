@@ -47,8 +47,7 @@ extension EnvironmentValues {
 /// A full page pushed over Train (UI.PAGE): the back circle top left, an
 /// optional word top right (Edit, Save, Done), a centred title that fades in
 /// once the page's own title block has gone under the header, the content,
-/// and an optional key docked at the foot. The nav stays under a page with
-/// no foot. Swipe back works.
+/// and an optional key docked at the foot, above the nav. Swipe back works.
 struct TrnPage<Content: View, Foot: View>: View {
     let title: String
     var action: String? = nil
@@ -62,7 +61,6 @@ struct TrnPage<Content: View, Foot: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(WorkoutSession.self) private var session
     @State private var scrolled = false
     @State private var height: CGFloat = 874
 
@@ -74,7 +72,8 @@ struct TrnPage<Content: View, Foot: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
-            .padding(.bottom, Foot.self == EmptyView.self ? BottomNav.floating(workout: session.isActive) + 24 : 24)
+            // The nav (and the workout bar) is the stack's bottom safe area.
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)

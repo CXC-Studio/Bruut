@@ -1,0 +1,388 @@
+import SwiftUI
+
+// The Train tab's pieces (mockups/app-v1 src/t-train.js, TRAIN): Home's
+// header, the program card (its name, this week's days, the chosen day's
+// line and its key), then Your routines and Library. The week comes from
+// the same context Home builds (`HomeContext`, `HomeBuild`), so the two
+// tabs never disagree about a day. Nothing here prescribes: the keys start
+// what Start opens today (`WorkoutSession.today`).
+
+// MARK: - The model
+
+/// Everything the tab reads once a pass, built the way Home builds its own.
+struct TrnTabModel {
+    let ctx: HomeContext
+    let row: [HomeRowDay]
+    /// The program's name, nil with none.
+    let program: String?
+    /// The program's week, from 1.
+    let week: Int?
+    /// Days the program trains this week; 0 with no program.
+    let planned: Int
+    let done: Int
+    /// No workout saved yet.
+    let first: Bool
+    let state: HomeDay
+    let workout: TodayWorkout
+    let routine: SavedPlan?
+    let back: [Lift]
+
+    @MainActor
+    static func make(session: WorkoutSession, program: String, firstDone: Bool, quiet: Bool) -> TrnTabModel {
+        let now = HomeDemo.now
+        let cal = TrainingLog.calendar
+        let sets = PlateWall.currentSets(now: now)
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
+        let done = trained(now: now, sets: sets, logs: logs, session: session)
+        let base = session.today
+        let routine: SavedPlan? = !base.isProgramDay && !session.isActive && firstDone
+            ? TrainKit.suggestedRoutine(now: now, logs: logs) : nil
+        let workout = routine.map { plan in
+            TodayWorkout(source: .plan, name: plan.name, program: nil, week: nil, day: nil, deload: false,
+                         items: TrainKit.routineItems(plan), readiness: base.readiness, comeback: base.comeback)
+        } ?? base
+        var plan: [Character]? = ProgramRun.activeWeek(program)
+        if let demo = HomeDemo.week, plan != nil { plan = demo.plan }
+        let thisWeek = week(now: now, plan: plan, logs: logs, trainedToday: done != nil)
+        let back = TrainingLog.isLapsed ? Lift.comeback : []
+        let state = HomeDay.resolve(firstDone: firstDone, active: session.isActive, trainedToday: done != nil,
+                                    recordToday: !(done?.records.isEmpty ?? true), lapsed: !back.isEmpty,
+                                    restRecommended: DayKind.isRest, deload: workout.deload,
+                                    restPlanned: thisWeek.restsToday)
+        let trainedSet = Set(thisWeek.days.filter { $0.kind == .trained }.map(\.index))
+        let ctx = HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: thisWeek.today,
+                              logs: logs, sets: sets, plates: PlateWall.current(now: now), week: thisWeek, plan: plan,
+                              state: state, quiet: quiet, done: done, workout: workout, routine: routine, back: back,
+                              trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
+                                                        state: TrainToday.from(state)),
+                              firstDone: firstDone)
+        let name = base.program.flatMap { $0.isEmpty ? nil : $0 }
+        return TrnTabModel(ctx: ctx, row: HomeBuild.row(ctx, session: session), program: name,
+                           week: name == nil ? nil : TrainKit.week(base), planned: plan?.filter { $0 != "-" }.count ?? 0,
+                           done: thisWeek.done, first: !firstDone || logs.isEmpty, state: state, workout: workout,
+                           routine: routine, back: back)
+    }
+
+    /// Today's saved workout, as Home reads it (the walk can say either way).
+    @MainActor
+    private static func trained(now: Date, sets: [LoggedSet], logs: [WorkoutLog], session: WorkoutSession) -> HomeTrained? {
+        if Motion.uiTesting {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-untrainedToday") { return nil }
+            if args.contains("-trainedToday") { return HomeDemo.trained(name: session.today.name, now: now) }
+        }
+        return HomeTrained.today(logs: logs, sets: sets, now: now, calendar: TrainingLog.calendar)
+    }
+
+    /// This week, as Home reads it: the days trained, the program's plan,
+    /// today and the week's target.
+    @MainActor
+    private static func week(now: Date, plan: [Character]?, logs: [WorkoutLog], trainedToday: Bool) -> HomeWeek {
+        let cal = TrainingLog.calendar
+        let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
+        let today = HomeWeek.dayIndex(now, calendar: cal)
+        var days: Set<Int>
+        if let demo = HomeDemo.week {
+            days = demo.trained
+        } else {
+            days = Set(logs.filter { $0.date >= start }
+                .compactMap { cal.dateComponents([.day], from: start, to: cal.startOfDay(for: $0.date)).day })
+            if Motion.uiTesting, ProcessInfo.processInfo.arguments.contains("-untrainedToday") { days.remove(today) }
+        }
+        if trainedToday { days.insert(today) }
+        return HomeWeek.make(trained: days, plan: plan, today: today, target: HomeView.weekTarget(now: now))
+    }
+
+    /// "Push Pull Legs · week 14", or the date's own line with no program.
+    var headerLine: String {
+        guard let program else { return "" }
+        return program + (week.map { " · week \($0)" } ?? "")
+    }
+
+    /// The card's caps label and its note: "Program · week 14", "3 of 6 done".
+    var label: (text: String, note: String) {
+        if program != nil {
+            let text = "Program" + (week.map { " · week \(first ? 1 : $0)" } ?? "")
+            if first { return (text, "starts today") }
+            return (text, planned > 0 ? "\(min(done, planned)) of \(planned) done" : "\(done) done")
+        }
+        return ("No program", done > 0 ? "\(done) this week" : "")
+    }
+}
+
+// MARK: - The chosen day's line and key
+
+/// The chosen day's line on the card (DAYLINE): its figure, name and second
+/// line, and what a tap on it opens.
+struct TrnDayLine: Equatable {
+    enum Opens: Equatable {
+        case nothing
+        /// Today's workout as Start opens it (Route.workout), or the
+        /// suggested routine's page.
+        case preview
+        case logger
+        case calendar
+        case visit(Date)
+        /// Another day in the strip (the rest day's next workout).
+        case day(Int)
+    }
+
+    var icon: String
+    var name: String
+    /// On the right of the name: "6 lifts · 55 min".
+    var right = ""
+    var second: String
+    /// A green check before the second line: the day was trained.
+    var check = false
+    /// The gold medal and "record" on the right.
+    var record = false
+    var opens: Opens = .nothing
+}
+
+/// The key under the day's line.
+enum TrnDayKey: Equatable {
+    case none
+    /// The red START: today's workout (or day one, or the comeback).
+    case start(id: String)
+    /// The red RESUME, a workout under way.
+    case resume
+    /// Grey TRAIN ANYWAY on a rest day.
+    case anyway
+    /// Grey TRAIN NOW on the next program day once today is settled.
+    case trainNow
+    /// Grey View workout on a day trained.
+    case view
+    /// Grey View program on a later program day.
+    case program
+    /// Grey Review log or History while training is paused.
+    case review(active: Bool)
+}
+
+enum TrnTabRules {
+    /// "6 lifts · about 55 min" → "6 lifts · 55 min".
+    static func short(_ meta: String) -> String {
+        meta.replacingOccurrences(of: "about ", with: "")
+    }
+
+    static func line(day: HomeRowDay, card: HomeCardModel, today: Int, quiet: Bool, hasRoutine: Bool) -> TrnDayLine {
+        if day.isToday && quiet {
+            return TrnDayLine(icon: day.icon, name: card.title, second: card.coachLead ?? "",
+                              opens: card.opens == .logger ? .logger : .calendar)
+        }
+        if card.done {
+            let when = card.eyebrow.hasPrefix("Done · ") ? String(card.eyebrow.dropFirst(7)) : ""
+            let second = ["Done" + (when.isEmpty ? "" : " " + when), card.meta].filter { !$0.isEmpty }.joined(separator: " · ")
+            var opens = TrnDayLine.Opens.nothing
+            if case .visit(let date) = card.opens { opens = .visit(date) }
+            return TrnDayLine(icon: day.icon, name: card.title, second: second, check: true,
+                              record: card.record != nil || day.record, opens: opens)
+        }
+        if let next = card.next {
+            let date = next.eyebrow.hasPrefix("Next · ") ? String(next.eyebrow.dropFirst(7)) : next.eyebrow
+            return TrnDayLine(icon: "rest", name: card.title, second: "Next: \(next.name) · \(date)",
+                              opens: next.index.map { .day($0) } ?? .nothing)
+        }
+        if case .resume = card.key {
+            return TrnDayLine(icon: day.icon, name: card.title, right: card.meta, second: card.eyebrow, opens: .logger)
+        }
+        if day.look == .missed {
+            return TrnDayLine(icon: day.icon, name: card.title, second: "Missed · " + card.eyebrow, opens: .calendar)
+        }
+        if day.isToday {
+            let opens: TrnDayLine.Opens = card.opens == .workout ? .preview : .nothing
+            return TrnDayLine(icon: day.look == .rest ? "rest" : day.icon, name: card.title, right: short(card.meta),
+                              second: card.eyebrow, opens: opens)
+        }
+        if let k = day.ahead {
+            var second = card.eyebrow
+            if day.index == today + 1 {
+                let parts = second.components(separatedBy: " · ")
+                second = (["Tomorrow"] + parts.dropFirst()).joined(separator: " · ")
+            }
+            return TrnDayLine(icon: day.icon, name: card.title, right: short(card.meta), second: second,
+                              opens: k == 0 && !hasRoutine ? .preview : .nothing)
+        }
+        return TrnDayLine(icon: "rest", name: card.title, second: card.eyebrow)
+    }
+
+    static func key(day: HomeRowDay, card: HomeCardModel, quiet: Bool, active: Bool, waves: Bool) -> TrnDayKey {
+        if day.isToday {
+            if quiet { return .review(active: active) }
+            switch card.key {
+            case .start: return .start(id: waves ? "waveStart" : "trainStart")
+            case .resume: return .resume
+            case .anyway: return .anyway
+            case .none: return card.done ? .view : .none
+            }
+        }
+        if card.done { return .view }
+        if quiet || active { return .none }
+        if let k = day.ahead { return k == 0 ? .trainNow : .program }
+        return .none
+    }
+}
+
+// MARK: - The header
+
+/// Home's header on Train: the red mark, the date, the program's week and
+/// the avatar.
+struct TrnTabHeader: View {
+    let date: Date
+    let sub: String
+    let m: BruutMetrics
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let large = type.isAccessibilitySize
+        HStack(alignment: .center, spacing: 10) {
+            BruutLogoMark(width: m.small ? 28 : 33)
+                .accessibilityLabel("Bruut")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                    .font(BruutFont.text(m.small ? 17 : 19, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(large ? 2 : 1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                if !sub.isEmpty {
+                    Text(sub)
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .lineLimit(large ? 2 : 1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            Spacer(minLength: 8)
+            ProfileButton(size: m.avatar)
+        }
+        .frame(minHeight: m.header + 8)
+    }
+}
+
+// MARK: - The day strip
+
+/// This week's seven days inside the program card: the letter, the tile,
+/// the date; the chosen day ringed, the ring sliding to a new day.
+struct TrnDayStrip: View {
+    let days: [HomeRowDay]
+    let selected: Int
+    let m: BruutMetrics
+    let select: (Int) -> Void
+    @Namespace private var ring
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let side = m.weekTile
+        HStack(spacing: 0) {
+            ForEach(days) { d in
+                Button { select(d.index) } label: {
+                    VStack(spacing: 6) {
+                        Text(HomeWeek.letters[d.index])
+                            .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
+                            .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
+                        BruutWeekTile(look: d.look, iconKey: d.icon, record: d.record, selected: false,
+                                      side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
+                                      behind: BruutColor.surface)
+                            .overlay {
+                                if d.index == selected {
+                                    RoundedRectangle(cornerRadius: BruutRadius.tile(side) + 4, style: .continuous)
+                                        .stroke(BruutColor.text, lineWidth: 2)
+                                        .padding(-4)
+                                        .matchedGeometryEffect(id: "ring", in: ring)
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                        Text("\(Calendar.current.component(.day, from: d.date))")
+                            .font(BruutFont.text(13, d.isToday ? .bold : .medium, type))
+                            .monospacedDigit()
+                            .foregroundStyle(d.isToday ? BruutColor.redText : (d.index == selected ? BruutColor.text : BruutColor.grey2))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(d.spoken)
+                .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityIdentifier("trainDay\(d.index)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("This week")
+    }
+}
+
+// MARK: - The day's line
+
+struct TrnDayLineView: View {
+    let line: TrnDayLine
+    let m: BruutMetrics
+    let action: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        if let action {
+            Button(action: action) { face(chevron: true) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("trainPlan")
+        } else {
+            face(chevron: false)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("trainDayLine")
+        }
+    }
+
+    private func face(chevron: Bool) -> some View {
+        let large = type.isAccessibilitySize
+        return HStack(spacing: 12) {
+            BruutLiftIcon(key: line.icon, size: 22, color: BruutColor.grey1, centred: true)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(line.name)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .lineLimit(large ? 2 : 1)
+                    Spacer(minLength: 4)
+                    if line.record {
+                        HStack(spacing: 4) {
+                            BruutMedal(size: 13)
+                            Text("record")
+                        }
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.gold)
+                        .fixedSize()
+                    } else if !line.right.isEmpty {
+                        Text(line.right)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+                HStack(spacing: 4) {
+                    if line.check {
+                        BruutGlyphView(glyph: .check, size: 11, color: BruutColor.green)
+                    }
+                    Text(line.second)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                        .lineLimit(large ? 2 : 1)
+                        .truncationMode(.tail)
+                }
+            }
+            if chevron {
+                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: m.small ? 48 : 52, alignment: .leading)
+        .overlay(alignment: .top) {
+            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 38)
+        }
+        .contentShape(.rect)
+    }
+}

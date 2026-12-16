@@ -1,17 +1,22 @@
 import SwiftUI
 
-/// A queue of program sessions, independent of the dates in the week strip.
+/// The Train tab (mockups/app-v1 t-train.js): Home's header; the program
+/// card with this week's days, the chosen day's line and its key (START
+/// today, TRAIN NOW on the next program day once today is settled, View
+/// workout on a day trained); then Your routines and Library. The week and
+/// the day come from Home's own context, so the two tabs agree.
 struct TrainView: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.workoutZoom) private var workoutZoom
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.tabTops) private var tops
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @AppStorage("firstWorkoutDone") private var firstDone = true
+    @AppStorage(SavedRoutines.key) private var routinesData = Data()
+    /// The screenshot walk's "editor" stage opens the routine editor.
     @State private var editing = false
-    /// The program's notices (a wave done, a lighter week, welcome back),
-    /// opened from the program tile's line.
-    @State private var notice: TrainNotice?
     @State private var waveDone = TrainView.hasFinishedWave
     private static var hasFinishedWave: Bool {
         (Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-waveDone")) ||
@@ -21,70 +26,84 @@ struct TrainView: View {
         guard let d = TrainingLog.daysSinceLast(), d >= TrainingLog.returnDays else { return nil }
         return d
     }()
-    @State private var offset = 0
-    @State private var expanded = false
-    @State private var calendarDate: Date?
-    @State private var selectedProgram: String?
-    @State private var selectedRoutine: RoutineReference?
+    /// The day chosen in the strip; nil is today.
+    @State private var picked: Int?
+    @State private var visit: Date?
+    @State private var preview: RoutineReference?
     @State private var creating = false
+    @State private var quickLog = false
+    @State private var reorderFailed = false
+    @State private var comebackChanged = false
     @State private var reloads = 0
-    /// Where the page rests when it appears (shared rules §7): chosen once.
-    @State private var rest: CGFloat?
-    @AppStorage(SavedRoutines.key) private var routinesData = Data()
+    /// The screen, safe areas included: it picks the sizes.
+    @State private var screen = CGSize(width: 402, height: 874)
 
     private var quiet: Bool { session.hasStoppedWork || NotificationPlanner.isSuppressed }
-    private var still: Bool { reduceMotion || Motion.uiTesting }
 
     var body: some View {
         let _ = reloads
         let _ = routinesData
-        let now = HomeDemo.now
-        let board = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone, restRecommended: DayKind.isRest)
-        let snapshot = TrainSnapshot(board: board, session: session, now: now, offset: quiet ? 0 : offset, firstDone: firstDone)
-        GeometryReader { geo in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        BruutTabHeader(title: "", date: now).id("trainTop")
-                        headline(snapshot)
-                        TrainWeekStrip(board: board, logs: snapshot.logs, name: snapshot.todayName, selected: snapshot.index) { index in
-                            if let i = snapshot.days.firstIndex(of: index) { show(i - snapshot.days.count + 1, proxy) }
-                        }
-                        .padding(.bottom, 12)
-                        workout(snapshot, geo: geo, proxy: proxy)
-                        if !quiet, let n = currentNotice(board) {
-                            Button { notice = n } label: { Text(n.line.string).frame(minHeight: 44) }
-                                .accessibilityIdentifier(n.id)
-                        }
-                        if board.todayWorkout.program == nil {
-                            RoutinesList(plans: snapshot.plans, logs: snapshot.logs) { creating = true }.padding(.top, 24)
-                        }
-                        links(snapshot)
-                    }
-                    .padding(.horizontal, 17)
-                    .padding(.top, rest ?? 0)
-                    .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
+        let _ = program
+        let m = BruutMetrics.pick(height: screen.height)
+        let model = TrnTabModel.make(session: session, program: program, firstDone: firstDone, quiet: quiet)
+        let today = model.ctx.today
+        let shown = min(6, max(0, picked ?? today))
+        let day = model.row[shown]
+        let card = HomeBuild.day(shown, model.ctx, session: session)
+        let line = TrnTabRules.line(day: day, card: card, today: today, quiet: quiet, hasRoutine: model.routine != nil)
+        let key = TrnTabRules.key(day: day, card: card, quiet: quiet, active: session.isActive,
+                                  waves: session.today.isWaves)
+        let plans = SavedRoutines.shown
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                TrnTabHeader(date: model.ctx.now, sub: model.headerLine, m: m)
+                    .padding(.horizontal, m.gutter)
+                    .id("trainTop")
+                programCard(model, line: line, key: key, card: card, shown: shown, m: m)
+                    .padding(.top, m.small ? 12 : 16)
+                if !quiet, let n = currentNotice() {
+                    noticeRow(n, m: m)
                 }
-                .scrollIndicators(.hidden)
-                .tabTop(.train)
-                .progressRest($rest, gap: 20)
-                .bruutRefresh { await reload() }
-                .onChange(of: board.today) { show(0, proxy) }
-                .onChange(of: program) { show(0, proxy) }
-                .onChange(of: routinesData) { show(0, proxy) }
+                routines(plans, logs: model.ctx.logs, m: m)
+                library(m)
             }
+            .environment(\.trnMetrics, TrnMetrics(m: m))
+            .padding(.top, 4)
+            // The nav (and the workout bar) is the scroll view's bottom
+            // safe area: 20 clear above it.
+            .padding(.bottom, 20)
         }
-        .bruutBackground()
-        .navigationDestination(item: $calendarDate) { date in TrainingVisitPage(date: date) }
-        .navigationDestination(item: $selectedProgram) { name in LibraryWorkout(title: name) }
-        .navigationDestination(item: $selectedRoutine) { ref in
+        .scrollIndicators(.hidden)
+        .tabTop(.train)
+        .bruutRefresh { await reload() }
+        .bruutBackground(BruutColor.page)
+        .navigationDestination(item: $visit) { date in TrainingVisitPage(date: date) }
+        .navigationDestination(item: $preview) { ref in
             if let routine = SavedRoutines.resolve(ref) {
                 LibraryWorkout(title: routine.name, routine: routine)
-            } else { PlansView() }
+            } else {
+                PlansView()
+            }
         }
-        .sheet(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
-        .sheet(isPresented: $editing) { PlanEditorSheet() }
-        .sheet(item: $notice) { n in noticeSheet(n) }
+        .navigationDestination(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
+        .navigationDestination(isPresented: $editing) { PlanEditorSheet() }
+        .navigationDestination(for: TrainNotice.self) { n in noticePage(n) }
+        .sheet(isPresented: $quickLog) { ManualTrainingView() }
+        .alert("Couldn’t reorder routines", isPresented: $reorderFailed) { Button("Close", role: .cancel) {} }
+        .alert("Workout updated", isPresented: $comebackChanged) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your plan or equipment changed. Check today’s workout before starting.")
+        }
+        // Another tab and back: the card opens on today.
+        .onChange(of: tops.train) { _, _ in picked = nil }
+        .onChange(of: model.ctx.today) { _, _ in picked = nil }
+        .onGeometryChange(for: CGSize.self) { proxy in
+            CGSize(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
+                   height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
+        } action: { size in
+            screen = size
+        }
         .onAppear {
             reloads += 1
             if ScreenStage.screen == "editor" { editing = true }
@@ -96,247 +115,374 @@ struct TrainView: View {
         reloads += 1
     }
 
-    private func show(_ value: Int, _ proxy: ScrollViewProxy) {
-        Feel.selection()
-        withAnimation(still ? nil : Motion.glide) {
-            offset = value
-            expanded = false
-            proxy.scrollTo("trainTop", anchor: .top)
-        }
-    }
+    // MARK: The program card
 
-    private func headline(_ s: TrainSnapshot) -> some View {
-        let program = s.board.todayWorkout.program
-        let calendar = TrainingCalendar(visits: s.logs.map(\.date), now: s.now, calendar: TrainingLog.calendar)
-        let streak = calendar.streak
-        return HStack(spacing: 6) {
-            Button { if let program { selectedProgram = program } else { path.append(Route.programs) } } label: {
-                HStack(spacing: 4) {
-                    Text(program ?? "No program")
-                    if let week = TrainKit.week(s.board.todayWorkout) { Text("· Week \(week)").foregroundStyle(TrainKit.muted) }
-                    Image(systemName: "chevron.right").foregroundStyle(TrainKit.muted)
-                }.frame(minHeight: 44)
-            }.accessibilityIdentifier("changeProgram")
-            Spacer(minLength: 0)
-            if s.offset != 0 {
-                Button { withAnimation(still ? nil : Motion.glide) { offset = 0; expanded = false } } label: {
-                    Text("Today").padding(.horizontal, 16).frame(height: 36).background(TrainKit.key, in: .capsule).frame(height: 44)
-                }.accessibilityIdentifier("trainBackToToday")
-            } else if streak > 0 {
-                if calendar.trainedThisWeek { Image(systemName: "checkmark").foregroundStyle(TrainKit.green) }
-                Text("\(streak)-week streak").foregroundStyle(calendar.trainedThisWeek ? Color.white : TrainKit.muted)
-            }
-        }.font(TrainKit.row).lineLimit(1).minimumScaleFactor(0.75).buttonStyle(.plain)
-    }
-
-    private func workout(_ s: TrainSnapshot, geo: GeometryProxy, proxy: ScrollViewProxy) -> some View {
-        let small = geo.size.height < 670
-        let width = geo.size.width - 66
-        let beside = width - 116 // barbell 96, gap 12, 8 spare for the estimate
-        let fit = TrainKit.heroFit(name: s.name, names: s.names, beside: beside, small: small)
-        let withBar = fit.withBar
-        let size = fit.size
-        let lines = ceil(TrainKit.width(s.name, size: size) / max(1, width))
-        let titleHeight = max(40, lines * size * 1.25)
-        let budget = geo.size.height - BottomNav.floating(workout: session.isActive) - 12
-        let fixed: CGFloat = (small ? 189 : 197) + 16 + 14 + titleHeight + 28 + 40 + 84
-        let count = s.items.count
-        let visible = expanded || session.isActive || s.done != nil || quiet ? count : TrainLayout.visible(total: count, available: budget - fixed, pitch: 46)
-        let hidden = s.items.dropFirst(visible).map { $0.lift.name }
-        let pad = min(42, max(0, budget - fixed - CGFloat(visible + (hidden.isEmpty ? 0 : 1)) * 46))
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                if quiet && session.isActive { session.showsLogger = true }
-                else if s.done != nil || quiet { calendarDate = s.board.date(s.index) }
-                else if let routine = s.routine { selectedRoutine = routine.reference }
-                else if s.offset == 0 && s.routine == nil { path.append(Route.workout) }
-                else { path.append(Route.plans) }
-            } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(s.eyebrow).trainCaps().frame(minHeight: 14)
-                    HStack(spacing: 12) {
-                        // Beside the barbell the name stays on one line (owner, option b):
-                        // the ladder picks 40/34/28 and the scale factor only covers the
-                        // estimate's last few points, so it never wraps there.
-                        Text(s.name).font(TileType.number(size)).tracking(-0.04 * size).layoutPriority(1)
-                            .lineLimit(withBar ? 1 : 3)
-                            .minimumScaleFactor(withBar ? 0.8 : 1)
-                            .fixedSize(horizontal: false, vertical: !withBar)
-                        if withBar {
-                            TrainBarbell(progress: s.progress).frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                    }.frame(maxWidth: .infinity, minHeight: titleHeight, alignment: .leading)
-                    Text(s.muscles).font(TrainKit.muscle).padding(.top, 8)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityIdentifier(quiet ? "trainStopped" : session.isActive ? "trainUnderWay" : "trainPlan")
-            if !quiet {
-                HStack {
-                    Text(s.counts)
-                    Spacer()
-                    Text(s.done != nil ? "Lifted" : s.offset > 0 ? "Planned" : "Target")
-                }.trainCaps().frame(height: 24).padding(.top, 16).overlay(alignment: .bottom) { TrainRule() }
-                workoutRows(s, visible: visible, hidden: hidden)
-            }
-            key(s).padding(.top, 16)
-        }
-        .padding(.top, hidden.isEmpty ? 0 : pad)
-        .trainPanel()
-        .padding(.bottom, BottomNav.floating(workout: session.isActive) + 12)
-        .id("trainPanel")
-        .padding(.bottom, -(BottomNav.floating(workout: session.isActive) + 12))
-        .onChange(of: expanded) { _, open in
-            if open { withAnimation(still ? nil : Motion.glide) { proxy.scrollTo("trainPanel", anchor: UnitPoint(x: 0.5, y: 1)) } }
-        }
-        .simultaneousGesture(DragGesture(minimumDistance: 28).onEnded { gesture in
-            let delta = gesture.translation
-            guard !quiet, abs(delta.width) > abs(delta.height) * 1.3 else { return }
-            let next = offset + (delta.width < 0 ? 1 : -1)
-            if s.range.contains(next) { show(next, proxy) }
-        })
-        .accessibilityAdjustableAction { direction in
-            let next = offset + (direction == .increment ? 1 : -1)
-            if !quiet, s.range.contains(next) { show(next, proxy) }
-        }
-    }
-
-    @ViewBuilder private func workoutRows(_ s: TrainSnapshot, visible: Int, hidden: [String]) -> some View {
-        if let done = s.done {
-            ForEach(done.done) { lift in
-                HStack {
-                    Image(systemName: "checkmark").foregroundStyle(TrainKit.green)
-                    VStack(alignment: .leading) {
-                        Text(lift.name).font(TrainKit.row)
-                        Text(lift.scheme).font(.caption).foregroundStyle(TrainKit.muted)
-                    }
-                    Spacer()
-                    Text(lift.value + " " + lift.tail).font(.subheadline.bold()).foregroundStyle(lift.record ? Sprint.gold : Color.white)
-                }.frame(minHeight: 46).overlay(alignment: .bottom) { TrainRule() }
-            }
-        } else if session.isActive {
-            ForEach(Array(s.live.enumerated()), id: \.offset) { _, line in
-                HStack {
-                    Image(systemName: line.done ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(line.done ? TrainKit.green : TrainKit.label)
-                    Text(line.name)
-                    Spacer()
-                    Text(line.scheme).foregroundStyle(TrainKit.muted)
-                }.font(.subheadline.weight(.semibold)).frame(minHeight: 46)
-            }
-        } else {
-            ForEach(Array(s.items.prefix(visible).enumerated()), id: \.offset) { _, item in
-                Button { path.append(Route.lift(item.lift.name)) } label: { TrainTarget(item: item) }.buttonStyle(.plain)
-            }
-            if !hidden.isEmpty {
-                TrainFold(names: hidden) {
-                    withAnimation(still ? nil : Motion.glide) { expanded = true }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func key(_ s: TrainSnapshot) -> some View {
-        if quiet {
-            Button {
-                if session.isActive { session.showsLogger = true } else { path.append(CalendarLink()) }
-            } label: { TrainKey(title: session.isActive ? "Review log" : "History", primary: false) }
-                .buttonStyle(.plain).accessibilityIdentifier("trainReview")
-        } else if s.done != nil {
-            Button { calendarDate = s.board.date(s.index) } label: { TrainKey(title: "See workout", primary: false) }.buttonStyle(.plain)
-        } else if session.isActive {
-            Button { session.showsLogger = true } label: { TrainKey(title: "Resume") }
-                .buttonStyle(.plain).workoutZoomSource(workoutZoom).accessibilityIdentifier("trainResume")
-        } else if s.offset > 0 && s.ahead > 0 {
-            Button { path.append(Route.program(s.board.todayWorkout.program ?? "")) } label: {
-                TrainKey(title: "View program", primary: false)
-            }.buttonStyle(.plain)
-        } else {
-            Button {
-                if let routine = s.routine {
-                    guard let fresh = SavedRoutines.resolve(routine.reference) else { reloads += 1; return }
-                    session.start(lifts: fresh.liftList, name: fresh.name)
-                }
-                else if s.items.isEmpty { session.startEmpty() }
-                else { session.start(session.today) }
-            } label: {
-                TrainKey(title: s.offset > 0 ? "Train now" : "Start", primary: s.offset == 0)
-            }.buttonStyle(.plain).workoutZoomSource(workoutZoom)
-                .accessibilityLabel("Start \(s.name)")
-                .accessibilityIdentifier(s.board.todayWorkout.isWaves ? "waveStart" : "trainStart")
-        }
-    }
-
-    private func links(_ s: TrainSnapshot) -> some View {
+    private func programCard(_ model: TrnTabModel, line: TrnDayLine, key: TrnDayKey, card: HomeCardModel,
+                             shown: Int, m: BruutMetrics) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("History").trainCaps().padding(.bottom, 8)
-            TrainRule()
-            if let last = s.logs.last {
-                link(last.name ?? "Workout", TrainKit.date(last.date)) { calendarDate = last.date }
+            Button {
+                Feel.play(.tick)
+                if let name = model.program { path.append(Route.program(name)) } else { path.append(Route.programs) }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    TrnLabel(text: model.label.text, note: model.label.note, chevron: true)
+                    if let name = model.program {
+                        Text(name)
+                            .font(BruutFont.wide(m.title, type))
+                            .tracking(-0.04 * m.title)
+                            .foregroundStyle(BruutColor.text)
+                            .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                            .minimumScaleFactor(0.6)
+                            .frame(minHeight: m.small ? 30 : 32, alignment: .leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
             }
-            link("Calendar", "\(s.board.trained.count) this week") { path.append(CalendarLink()) }
-            Text("More").trainCaps().padding(.top, 32).padding(.bottom, 8)
-            TrainRule()
-            link("Routines", "\(s.plans.count) saved") { path.append(Route.plans) }.accessibilityIdentifier("trainPlans")
-            link("Programs", "\(TrainingProgram.all.count) programs") { path.append(Route.programs) }.accessibilityIdentifier("trainPrograms")
-            link("Exercises", "\(ExerciseLibrary.everything.count) lifts") { path.append(Route.library(dumbbells: false)) }.accessibilityIdentifier("exerciseLibrary")
-            if !session.isActive && !quiet {
-                link("Empty workout", "", plus: true) { session.startEmpty() }.accessibilityIdentifier("trainEmpty")
-                QuickLogLink()
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(model.program == nil ? "Choose a program" : "Open your program")
+            .accessibilityIdentifier("changeProgram")
+
+            TrnDayStrip(days: model.row, selected: shown, m: m) { i in select(i, today: model.ctx.today) }
+                .padding(.top, m.small ? 12 : 14)
+
+            Group {
+                TrnDayLineView(line: line, m: m, action: lineAction(line, model: model, shown: shown))
+                    .padding(.top, m.small ? 8 : 10)
+                dayKey(key, card: card, model: model, shown: shown, m: m)
             }
-        }.padding(.top, 32)
+            .id(shown)
+            .transition(.opacity)
+        }
+        .padding(.top, m.pad - 2)
+        .padding(.horizontal, m.pad)
+        .padding(.bottom, m.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .padding(.horizontal, m.gutter)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("trainProgramCard")
     }
 
-    private func link(_ name: String, _ detail: String, plus: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(name)
-                Spacer()
-                Text(detail).foregroundStyle(TrainKit.label)
-                Image(systemName: plus ? "plus" : "chevron.right").font(.caption.bold())
-            }.font(TrainKit.row).frame(minHeight: 48).contentShape(.rect)
-        }.buttonStyle(.plain).overlay(alignment: .bottom) { TrainRule() }
+    /// A tap on a day shows its line; today again goes back to today.
+    private func select(_ index: Int, today: Int) {
+        let next: Int? = index == today ? nil : index
+        guard next != picked else { return }
+        Feel.selection()
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { picked = next }
+    }
+
+    private func lineAction(_ line: TrnDayLine, model: TrnTabModel, shown: Int) -> (() -> Void)? {
+        switch line.opens {
+        case .nothing:
+            return nil
+        case .preview:
+            return {
+                Feel.play(.tick)
+                if shown == model.ctx.today, let routine = model.routine { preview = routine.reference }
+                else { path.append(Route.workout) }
+            }
+        case .logger:
+            return {
+                Feel.play(.tick)
+                if session.isActive { session.showsLogger = true } else { path.append(CalendarLink()) }
+            }
+        case .calendar:
+            return { Feel.play(.tick); path.append(CalendarLink()) }
+        case .visit(let date):
+            return { Feel.play(.tick); visit = date }
+        case .day(let i):
+            return { select(i, today: model.ctx.today) }
+        }
+    }
+
+    @ViewBuilder
+    private func dayKey(_ key: TrnDayKey, card: HomeCardModel, model: TrnTabModel, shown: Int, m: BruutMetrics) -> some View {
+        switch key {
+        case .none:
+            Color.clear.frame(height: 2)
+        case .start(let id):
+            Button { start(model) } label: { TrnStartLabel() }
+                .buttonStyle(BruutRedKeyStyle(height: m.key))
+                .accessibilityLabel("Start \(card.title)")
+                .workoutZoomSource(workoutZoom)
+                .accessibilityIdentifier(id)
+                .padding(.top, m.small ? 4 : 6)
+        case .resume:
+            Button {
+                Feel.play(.tick)
+                session.showsLogger = true
+            } label: {
+                HStack(spacing: 10) {
+                    BruutGlyphView(glyph: .play, size: 14, color: BruutColor.ink)
+                    Text("RESUME")
+                    if let rest = session.restEndsAt, rest > .now {
+                        Rectangle().fill(BruutColor.ink.opacity(0.35)).frame(width: 1, height: 22)
+                        HStack(spacing: 4) {
+                            Text("rest")
+                            Countdown(start: .now, end: rest)
+                        }
+                        .font(BruutFont.text(16, .semibold, type))
+                        .monospacedDigit()
+                        .tracking(0)
+                    }
+                }
+            }
+            .buttonStyle(BruutRedKeyStyle(height: m.key))
+            .accessibilityLabel("Resume workout")
+            .workoutZoomSource(workoutZoom)
+            .accessibilityIdentifier("trainResume")
+            .padding(.top, m.small ? 4 : 6)
+        case .anyway:
+            Button {
+                Feel.play(.start)
+                session.start(model.workout)
+            } label: { Text("TRAIN ANYWAY").tracking(15 * 0.08) }
+                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.grey1))
+                .workoutZoomSource(workoutZoom)
+                .accessibilityLabel("Train anyway")
+                .accessibilityIdentifier("trainAnyway")
+                .padding(.top, m.small ? 4 : 6)
+        case .trainNow:
+            Button {
+                Feel.play(.start)
+                session.start(session.today)
+            } label: { Text("TRAIN NOW").tracking(15 * 0.08) }
+                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+                .workoutZoomSource(workoutZoom)
+                .accessibilityLabel("Train now: \(card.title)")
+                .accessibilityIdentifier("trainNow")
+                .padding(.top, m.small ? 4 : 6)
+        case .view:
+            Button {
+                Feel.play(.tick)
+                visit = model.ctx.date(shown)
+            } label: {
+                HStack(spacing: 6) {
+                    Text("View workout")
+                    BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey1)
+                }
+            }
+            .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+            .accessibilityIdentifier("trainViewWorkout")
+            .padding(.top, m.small ? 4 : 6)
+        case .program:
+            Button {
+                Feel.play(.tick)
+                path.append(Route.program(model.program ?? ""))
+            } label: { Text("View program") }
+                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+                .accessibilityIdentifier("trainViewProgram")
+                .padding(.top, m.small ? 4 : 6)
+        case .review(let active):
+            Button {
+                Feel.play(.tick)
+                if active { session.showsLogger = true } else { path.append(CalendarLink()) }
+            } label: { Text(active ? "Review log" : "History") }
+                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+                .accessibilityIdentifier("trainReview")
+                .padding(.top, m.small ? 4 : 6)
+        }
+    }
+
+    /// Today's Start, as Home's: day one, the comeback (checked against
+    /// what the card showed), a routine, an empty day or the workout.
+    private func start(_ model: TrnTabModel) {
+        switch model.state {
+        case .dayOne:
+            Feel.play(.start)
+            if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
+            session.start()
+        case .comeback:
+            guard !session.isActive else { return }
+            let current = TrainingLog.isLapsed ? Lift.comeback : []
+            guard !current.isEmpty, ComebackPreview(model.back) == ComebackPreview(current) else {
+                Feel.play(.nope)
+                reloads += 1
+                comebackChanged = true
+                return
+            }
+            Feel.play(.start)
+            session.start(lifts: current, name: "Comeback", comeback: true)
+        default:
+            if let routine = model.routine {
+                guard let fresh = SavedRoutines.resolve(routine.reference) else {
+                    Feel.play(.nope)
+                    reloads += 1
+                    return
+                }
+                Feel.play(.start)
+                session.start(lifts: fresh.liftList, name: fresh.name)
+            } else if model.workout.items.isEmpty {
+                Feel.play(.start)
+                session.startEmpty()
+            } else {
+                Feel.play(.start)
+                session.start(model.workout)
+            }
+        }
     }
 
     // MARK: Notices
 
-    /// The one notice, most urgent first, as the program tile's line.
-    private func currentNotice(_ board: TrainBoardState) -> TrainNotice? {
+    /// The one notice, most urgent first.
+    private func currentNotice() -> TrainNotice? {
         if let d = welcomeDays, !session.isActive, session.today.isWaves { return .welcomeBack(d) }
         if waveDone { return .waveDone }
         return nil
     }
 
-    private func noticeSheet(_ n: TrainNotice) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                SheetHeader(title: n.title) { notice = nil }
+    private func noticeRow(_ n: TrainNotice, m: BruutMetrics) -> some View {
+        Button {
+            Feel.play(.tick)
+            path.append(n)
+        } label: {
+            HStack(spacing: 8) {
+                Text("\(Text(n.title + ".").font(BruutFont.text(15, .semibold, type)).foregroundStyle(BruutColor.text)) \(Text(n.detail).font(BruutFont.text(15, .medium, type)).foregroundStyle(BruutColor.grey1))")
+                Spacer(minLength: 4)
+                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+            }
+            .lineLimit(type.isAccessibilitySize ? 4 : 2)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, m.gutter)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(n.id)
+        .padding(.top, 8)
+    }
+
+    private func noticePage(_ n: TrainNotice) -> some View {
+        TrnPage(title: n.title) {
+            TrnTitle(label: n == .waveDone ? "Program" : "Welcome back", title: n.title)
+            if case .welcomeBack(let days) = n {
+                TrnNote(text: "\(days) days off. Day \(ProgramState.day + 1) is waiting.", size: 15, color: BruutColor.grey1)
+                    .padding(.top, 8)
+            }
+            VStack(alignment: .leading, spacing: 16) {
                 switch n {
                 case .welcomeBack(let days):
-                    Text("\(days) days off. Day \(ProgramState.day + 1) is waiting.").tSub()
                     WelcomeBackCard(daysOff: days) { percent in
                         UserDefaults.standard.set(percent, forKey: TodayWorkout.comebackKey)
                         welcomeDays = nil
-                        notice = nil
-                        path.append(Route.programDay)
+                        var t = Transaction()
+                        t.disablesAnimations = true
+                        withTransaction(t) {
+                            if !path.isEmpty { path.removeLast() }
+                            path.append(Route.programDay)
+                        }
                     }
                 case .waveDone:
                     WaveDoneCard {
                         UserDefaults.standard.set(false, forKey: "waveDonePending")
                         waveDone = false
-                        notice = nil
+                        if !path.isEmpty { path.removeLast() }
                     }
                 }
             }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g4)
+            .padding(.horizontal, TrnMetrics.pick(height: screen.height).gutter)
+            .padding(.top, 16)
         }
-        .bruutSheet([.medium, .large])
     }
 
+    // MARK: Your routines
+
+    private func routines(_ plans: [SavedPlan], logs: [WorkoutLog], m: BruutMetrics) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TrnSection(title: "Your routines", note: plans.isEmpty ? "" : "\(plans.count) saved",
+                       link: plans.isEmpty ? (logs.isEmpty ? nil : "Recent") : "All", linkID: "trainPlans",
+                       onLink: { Feel.play(.tick); path.append(Route.plans) })
+            VStack(alignment: .leading, spacing: 0) {
+                if plans.isEmpty {
+                    TrnNote(text: "None yet")
+                        .padding(.vertical, 6)
+                }
+                ForEach(Array(plans.enumerated()), id: \.offset) { i, plan in
+                    let lifts = plan.liftList
+                    Button {
+                        Feel.play(.tick)
+                        preview = plan.reference
+                    } label: {
+                        TrnRow(title: plan.name, sub: TrnWords.liftsAndMinutes(lifts)) {
+                            BruutLiftIcon(key: BruutIcons.key(lift: lifts.first?.name ?? plan.name), size: 22,
+                                          color: BruutColor.grey1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("routine-\(i)")
+                    .contextMenu {
+                        if i > 0 { Button("Move up") { reorderFailed = !SavedRoutines.move(plan, by: -1) } }
+                        if i + 1 < plans.count { Button("Move down") { reorderFailed = !SavedRoutines.move(plan, by: 1) } }
+                    }
+                }
+                Button {
+                    Feel.play(.tick)
+                    creating = true
+                } label: {
+                    TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("newRoutine")
+            }
+            .padding(.top, 4)
+            .accessibilityIdentifier("yourPlans")
+        }
+    }
+
+    // MARK: Library
+
+    private func library(_ m: BruutMetrics) -> some View {
+        let ready = !session.isActive && !quiet
+        return VStack(alignment: .leading, spacing: 0) {
+            TrnSection(title: "Library")
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    Feel.play(.tick)
+                    path.append(Route.programs)
+                } label: {
+                    TrnRow(title: "Programs", value: "\(TrainingProgram.all.count)") { TrnGlyph(kind: .program) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("trainPrograms")
+                Button {
+                    Feel.play(.tick)
+                    path.append(Route.library(dumbbells: false))
+                } label: {
+                    TrnRow(title: "Exercises", value: "\(ExerciseLibrary.everything.count)", last: !ready) {
+                        BruutLiftIcon(key: "bench", size: 22, color: BruutColor.grey1)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("exerciseLibrary")
+                if ready {
+                    Button {
+                        Feel.play(.start)
+                        session.startEmpty()
+                    } label: {
+                        TrnRow(title: "Empty workout") { TrnGlyph(kind: .watch) }
+                    }
+                    .buttonStyle(.plain)
+                    .workoutZoomSource(workoutZoom)
+                    .accessibilityIdentifier("trainEmpty")
+                    Button {
+                        Feel.play(.tick)
+                        quickLog = true
+                    } label: {
+                        TrnRow(title: "Quick log", sub: "A set done without the logger", last: true) { TrnGlyph(kind: .log) }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("quickLog")
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
 }
 
 /// The program's notices, opened from the program tile's line.
-enum TrainNotice: Identifiable, Equatable {
+/// The program's notices: a line on Train that opens a page.
+enum TrainNotice: Identifiable, Hashable {
     case welcomeBack(Int)
     case waveDone
 
@@ -351,6 +497,14 @@ enum TrainNotice: Identifiable, Equatable {
         switch self {
         case .welcomeBack: "Welcome back"
         case .waveDone: "Wave \(max(1, ProgramState.wave - 1)) done"
+        }
+    }
+
+    /// The words after the title on Train's line.
+    var detail: String {
+        switch self {
+        case .welcomeBack(let days): "\(days) days off: ease in"
+        case .waveDone: WaveDoneCard.summary
         }
     }
 
