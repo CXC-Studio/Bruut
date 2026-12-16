@@ -1273,8 +1273,9 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func back(file: StaticString = #filePath, line: UInt = #line) {
         if skipping { skipStep(); return }
-        // Pages under this one keep their back keys in the tree, covered:
-        // the key to tap is the one on screen.
+        // Only the top page of a stack is in the tree, but a cover or sheet
+        // can leave the page under it there: the key to tap is the one on
+        // screen.
         func keys() -> [XCUIElement] { app.buttons.matching(identifier: "back").allElementsBoundByIndex }
         func shownKey() -> XCUIElement? { keys().last { $0.isHittable } }
         let found = keys().count
@@ -1295,10 +1296,29 @@ final class ScreenshotTests: XCTestCase {
         }
         let b = app.navigationBars.buttons.element(boundBy: 0)
         guard b.waitForExistence(timeout: 3) else {
-            miss("back: no back key on screen (\(found) in the tree) and no navigation bar button", file: file, line: line)
+            miss("back: no back key on screen (\(found) in the tree) and no navigation bar button; "
+                 + "buttons at the top: \(topButtons())", file: file, line: line)
             return
         }
         b.tap()
+    }
+
+    /// The buttons in the top 140 pt of the screen, by id and label, read
+    /// from one snapshot: what a page header held when back() found no key.
+    @MainActor
+    private func topButtons() -> String {
+        guard let root = try? app.snapshot() else { return "no snapshot" }
+        let top = screen.minY
+        let limit = top + 140
+        var found: [String] = []
+        func walk(_ s: any XCUIElementSnapshot) {
+            if s.elementType == .button, s.frame.minY < limit, s.frame.maxY > top {
+                found.append("id '\(s.identifier)' label '\(s.label)' at \(Int(s.frame.midX)),\(Int(s.frame.midY))")
+            }
+            s.children.forEach(walk)
+        }
+        walk(root)
+        return found.isEmpty ? "none" : found.joined(separator: "; ")
     }
 
     /// Picks a segment in the screen's segmented control.

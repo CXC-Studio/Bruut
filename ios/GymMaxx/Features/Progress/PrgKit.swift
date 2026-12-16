@@ -672,6 +672,10 @@ struct PrgPage<Content: View, Action: View>: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 4 } action: { _, now in
             if scrolled != now { scrolled = now }
         }
+        // The page's id goes on its scroll view, before the header, as in
+        // PrfPage. Set on the whole page it also replaced the header keys'
+        // own ids ("back", the action's), so UI tests couldn't find them.
+        .accessibilityIdentifier(identifier)
         .safeAreaInset(edge: .top, spacing: 0) {
             ZStack {
                 Text(title)
@@ -701,7 +705,6 @@ struct PrgPage<Content: View, Action: View>: View {
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .keepsSwipeBack()
-        .accessibilityIdentifier(identifier)
     }
 }
 
