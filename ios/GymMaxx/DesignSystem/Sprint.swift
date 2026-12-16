@@ -4,10 +4,11 @@ import UIKit
 /// Sprint design tokens. Content sits on solid black; Liquid Glass is only used
 /// on the navigation layer (the bottom nav, workout accessory, sheets).
 enum Sprint {
-    /// #0C0C0D: the flat black every screen sits on.
-    static let bg = Color(red: 12 / 255, green: 12 / 255, blue: 13 / 255)
-    static let s1 = Color(red: 16 / 255, green: 16 / 255, blue: 18 / 255) // #101012 card / tile
-    static let s2 = Color(red: 0.114, green: 0.114, blue: 0.125)   // #1D1D20 control, grey pill
+    /// #09090A: the flat black every screen sits on (the neutral palette,
+    /// BruutColor.page, owner decision 14 Dec 2026).
+    static let bg = BruutColor.page
+    static let s1 = BruutColor.surface // #121213 card / tile
+    static let s2 = BruutColor.raised  // #1B1B1D control, grey pill
     static let s3 = Color(red: 0.165, green: 0.165, blue: 0.184)   // #2A2A2F
     static let line = Color(red: 46 / 255, green: 46 / 255, blue: 50 / 255) // #2E2E32 hairline
     /// #B9B9BF: grey labels.
@@ -36,8 +37,8 @@ enum Sprint {
     static let water = Color(red: 0.290, green: 0.639, blue: 1.0)
     /// #1D2733: the track under water's blue.
     static let waterTrack = Color(red: 0.114, green: 0.153, blue: 0.200)
-    /// #C99A3E: records only.
-    static let gold = Color(red: 201 / 255, green: 154 / 255, blue: 62 / 255)
+    /// #E8B34A: records only (BruutColor.gold).
+    static let gold = BruutColor.gold
     static let goldSoft: Color = gold.opacity(0.16)
     /// #2FD67B emerald: done, goal met, Ready. No yellow-green.
     static let green = Color(red: 0.184, green: 0.839, blue: 0.482)

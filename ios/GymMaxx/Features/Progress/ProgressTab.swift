@@ -59,6 +59,7 @@ struct ProgressTab: View {
         .progressRest($rest, gap: 24)
         .statusFade(ProgressInk.page)
         .scrollIndicators(.hidden)
+        .tabTop(.progress)
         .defaultScrollAnchor(Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "progressDoors" ? .bottom : .top)
         .bruutRefresh {
             await StepsStore.shared.refresh()

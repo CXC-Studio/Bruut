@@ -18,9 +18,9 @@ enum HomeOpen {
     }
 
     /// The page, flat: no wash.
-    static let page = hex(0x0C0C0D)
+    static let page = BruutColor.homePage
     /// The cards (Volume, This week, Last 5 weeks, the record slot).
-    static let card = hex(0x101012)
+    static let card = BruutColor.surface
     static let cardLine = hex(0x2E2E32)
     static let cardRadius: CGFloat = 22
     /// Dates, units and sub-lines.
@@ -33,7 +33,7 @@ enum HomeOpen {
     static let onRed = Sprint.onRed
     static let green = hex(0x2FD67B)
     static let onGreen = hex(0x05230F)
-    static let gold = hex(0xC99A3E)
+    static let gold = BruutColor.gold
     /// A square with no workout.
     static let square = hex(0x18181B)
     /// A square still to come, or before the first workout.

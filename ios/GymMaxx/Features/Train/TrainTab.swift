@@ -66,6 +66,7 @@ struct TrainView: View {
                     .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
                 }
                 .scrollIndicators(.hidden)
+                .tabTop(.train)
                 .progressRest($rest, gap: 20)
                 .bruutRefresh { await reload() }
                 .onChange(of: board.today) { show(0, proxy) }

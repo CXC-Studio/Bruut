@@ -416,6 +416,8 @@ struct RootView: View {
     @State private var trainPath = NavigationPath()
     @State private var progressPath = NavigationPath()
     @State private var healthPath = NavigationPath()
+    /// Each tab's ask to show its top (`tabTop`).
+    @State private var tops = TabTops()
     /// The nav steps aside while the keyboard is up.
     @State private var keyboardUp = false
     /// Staged paywall for the debug screenshot walk.
@@ -445,7 +447,9 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardUp {
                 VStack(spacing: BottomNav.accessoryGap) {
-                    if session.isActive {
+                    // Home's root shows the workout in its card with
+                    // Resume, so the bar steps aside there (app-v1).
+                    if session.isActive, !(tab == .home && homePath.isEmpty) {
                         // In the nav's glass (nav-31): the two never
                         // overlap, so no container joins them.
                         WorkoutAccessory()
@@ -454,22 +458,25 @@ struct RootView: View {
                             .padding(.horizontal, Space.gutter)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    BottomNav(selection: $tab) { again in
-                        // The current tab tapped again goes back to its root.
-                        withAnimation(Motion.snap) {
-                            switch again {
-                            case .home: homePath = NavigationPath()
-                            case .train: trainPath = NavigationPath()
-                            case .progress: progressPath = NavigationPath()
-                            case .health: healthPath = NavigationPath()
-                            }
+                    BottomNav(selection: $tab, reselect: { again in
+                        // The current tab tapped again goes back to its
+                        // root, or at its root, to its top.
+                        if path(again).isEmpty {
+                            showTop(again)
+                        } else {
+                            withAnimation(Motion.snap) { setPath(again, NavigationPath()) }
                         }
-                    }
+                    }, switched: { next in
+                        // Another tab always opens at its root and its top.
+                        setPath(next, NavigationPath())
+                        showTop(next)
+                    })
                 }
                 .padding(.bottom, BottomNav.lift)
                 .splashArrival(.nav)
             }
         }
+        .environment(\.tabTops, tops)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
@@ -532,6 +539,33 @@ struct RootView: View {
                 ProOffer.clear()
                 if !session.isActive, !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
             }
+        }
+    }
+
+    private func path(_ t: AppTab) -> NavigationPath {
+        switch t {
+        case .home: homePath
+        case .train: trainPath
+        case .progress: progressPath
+        case .health: healthPath
+        }
+    }
+
+    private func setPath(_ t: AppTab, _ value: NavigationPath) {
+        switch t {
+        case .home: homePath = value
+        case .train: trainPath = value
+        case .progress: progressPath = value
+        case .health: healthPath = value
+        }
+    }
+
+    private func showTop(_ t: AppTab) {
+        switch t {
+        case .home: tops.home += 1
+        case .train: tops.train += 1
+        case .progress: tops.progress += 1
+        case .health: tops.health += 1
         }
     }
 

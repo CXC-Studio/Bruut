@@ -36,6 +36,35 @@ for screen in setup home train library plans programs preview logger loggerPad l
   test -s "$dir/$screen.png"
   echo "Captured $screen"
 done
+# Home's other states, for the side-by-side with the prototype: done with a
+# record, a rest day, a workout under way, first use, no program, kilograms
+# and the tiles below the card. Same demo lifter and fixed moment.
+shoot() {
+  local name=$1 want=$2
+  shift 2
+  xcrun simctl terminate "$id" "$bundle" >/dev/null 2>&1 || true
+  if [[ -f "$note" ]]; then : > "$note"; fi
+  xcrun simctl launch "$id" "$bundle" "$@"
+  sleep 4
+  for i in {1..20}; do
+    if grep -q "$want" "$note" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  grep -q "$want" "$note" || { echo "No stage confirmation for $name"; exit 1; }
+  sleep 2
+  xcrun simctl io "$id" screenshot "$dir/$name.png" 2>/dev/null
+  test -s "$dir/$name.png"
+  echo "Captured $name"
+}
+lifter=(-uiTesting -onboarded YES -waterOz 58 -userName Sam -stepsToday 7412 -homeNow 2026-12-06T07:42 -homeWeek x-x-x-p -demoAtHomeNow)
+ppl=(-program "6-Day Push Pull Legs" -programDone 1)
+shoot home-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen home
+shoot home-rest "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -restDay YES -screen home
+shoot home-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -screen homeActive
+shoot home-first "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone NO -untrainedToday -screen home
+shoot home-free "^root home" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen home
+shoot home-kg "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -weightUnit kg -screen home
+shoot home-scroll "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen home
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null

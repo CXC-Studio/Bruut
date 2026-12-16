@@ -48,6 +48,7 @@ struct HealthTab: View {
             .padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
+        .tabTop(.health)
         .progressRest($rest, gap: 20)
         .statusFade()
         .bruutBackground(HomeOpen.page)

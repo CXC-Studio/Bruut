@@ -313,6 +313,89 @@ enum Feel {
     static func notificationFile(_ s: RestSound) -> String { "bruut_rest_\(s.rawValue).wav" }
 }
 
+// MARK: - Named haptics
+
+/// The motion spec's haptics (mockups/app-v1/motion-spec.txt, section 3):
+/// one name per pattern. Haptics off plays nothing; Celebrations off plays
+/// Medal, Streak and Full as Set (the app has no Celebrations setting yet,
+/// so callers pass it on); Low Power Mode plays only a pattern's strongest
+/// event; gym mode (a workout running) lifts every intensity by a fifth,
+/// capped at 1. A pattern that answers the person's own tap always plays;
+/// one that arrives on its own is dropped within 2 s of the last.
+extension Feel {
+    enum Haptic: String, CaseIterable, Sendable {
+        case tick, set, start, lock, medal, done, nope, lands, raise, full, streak, lift, seat
+
+        /// Transient events as (ms, intensity, sharpness); empty for the
+        /// system feedback (Tick, Done, Nope).
+        var events: [(ms: Double, intensity: Float, sharpness: Float)] {
+            switch self {
+            case .tick, .done, .nope: return []
+            case .set: return [(0, 0.60, 0.60)]
+            case .start: return [(0, 0.70, 0.50)]
+            case .lock: return [(0, 0.70, 1.00)]
+            case .medal: return [(0, 1.00, 0.25), (80, 0.35, 0.15)]
+            case .lands: return [(0, 0.50, 0.35)]
+            case .raise: return [(0, 0.45, 0.55)]
+            case .full: return [(0, 0.70, 0.40)]
+            case .streak: return [(0, 0.90, 0.30)]
+            case .lift: return [(0, 0.55, 0.50)]
+            case .seat: return [(0, 0.45, 0.40)]
+            }
+        }
+
+        /// Plays as Set with Celebrations off.
+        var celebration: Bool { self == .medal || self == .streak || self == .full }
+    }
+
+    /// When the last custom pattern played, for the 2 s rule.
+    private static var lastCustom: Date?
+    static let quietWindow: TimeInterval = 2
+
+    /// The events a pattern plays after the rules (Low Power, gym mode),
+    /// or nil when the 2 s rule drops it. Kept apart from the motor so the
+    /// rules can be tested.
+    static func events(_ haptic: Haptic, ownTap: Bool, gym: Bool, celebrations: Bool, lowPower: Bool,
+                       now: Date, last: Date?) -> [(ms: Double, intensity: Float, sharpness: Float)]? {
+        let name = !celebrations && haptic.celebration ? Haptic.set : haptic
+        if !ownTap, let last, now.timeIntervalSince(last) < quietWindow { return nil }
+        var list = name.events
+        if lowPower, let strongest = list.max(by: { $0.intensity < $1.intensity }) {
+            list = [(ms: 0, intensity: strongest.intensity, sharpness: strongest.sharpness)]
+        }
+        let gain: Float = gym ? 1.2 : 1
+        return list.map { (ms: $0.ms, intensity: min(1, $0.intensity * gain), sharpness: $0.sharpness) }
+    }
+
+    /// Plays a named pattern.
+    /// - Parameters:
+    ///   - ownTap: it answers the person's own tap, so it always plays.
+    ///   - gym: a workout is running.
+    static func play(_ haptic: Haptic, ownTap: Bool = true, gym: Bool = false, celebrations: Bool = true) {
+        guard hapticsOn, !Motion.uiTesting else { return }
+        switch haptic {
+        case .tick:
+            selectionGenerator.selectionChanged()
+            selectionGenerator.prepare()
+            return
+        case .done:
+            notify.notificationOccurred(.success)
+            return
+        case .nope:
+            notify.notificationOccurred(.error)
+            return
+        default:
+            break
+        }
+        let now = Date()
+        guard let list = events(haptic, ownTap: ownTap, gym: gym, celebrations: celebrations,
+                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, now: now, last: lastCustom),
+              !list.isEmpty else { return }
+        lastCustom = now
+        pattern(list.map { Patterns.tap($0.ms / 1000, $0.intensity, $0.sharpness) })
+    }
+}
+
 /// Bruut's sounds, built in memory so there are no audio files to license.
 enum Synth {
     struct Note { let f: Double; let at: Double; let dur: Double; let gain: Double; var partials: [(Double, Double)] = [(1, 1)]; var noise = 0.0 }

@@ -40,6 +40,53 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 /// is a solid brand red pill (44 tall, never tinted glass) with a black icon
 /// and its name; the others are icons only in white 90%, 50 × 44. The pill
 /// slides between tabs. Reduce Transparency is the glass's own.
+/// How many times each tab was asked to show its top (`RootView`): a tab's
+/// root scroll view goes to its top when its count changes (`tabTop`).
+nonisolated struct TabTops: Equatable, Sendable {
+    var home = 0
+    var train = 0
+    var progress = 0
+    var health = 0
+}
+
+extension EnvironmentValues {
+    @Entry var tabTops = TabTops()
+}
+
+/// Scrolls a tab's root to its top when the tab bar asks: the tab opened
+/// from another, or tapped again at its root.
+struct TabTopScroll: ViewModifier {
+    let tab: AppTab
+    @Environment(\.tabTops) private var tops
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // No edge at first: a page keeps its own opening anchor.
+    @State private var position = ScrollPosition(idType: Never.self)
+
+    private var count: Int {
+        switch tab {
+        case .home: tops.home
+        case .train: tops.train
+        case .progress: tops.progress
+        case .health: tops.health
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: count) { _, _ in
+                withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+                    position.scrollTo(edge: .top)
+                }
+            }
+    }
+}
+
+extension View {
+    /// On a tab's root scroll view: it goes to its top when the tab bar asks.
+    func tabTop(_ tab: AppTab) -> some View { modifier(TabTopScroll(tab: tab)) }
+}
+
 struct BottomNav: View {
     /// The pill's height, and the space under it above the home indicator.
     static let height: CGFloat = 58
@@ -56,8 +103,11 @@ struct BottomNav: View {
     }
 
     @Binding var selection: AppTab
-    /// The current tab tapped again: its stack goes back to the root.
+    /// The current tab tapped again: its stack goes back to the root, or
+    /// at the root, the page goes to its top.
     var reselect: (AppTab) -> Void = { _ in }
+    /// Another tab tapped: it opens at its root and its top.
+    var switched: (AppTab) -> Void = { _ in }
     @Namespace private var pill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -92,7 +142,8 @@ struct BottomNav: View {
         let on = tab == selection
         return Button {
             guard tab != selection else { reselect(tab); return }
-            Feel.selection()
+            Feel.play(.tick)
+            switched(tab)
             Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = tab }
         } label: {
             HStack(spacing: 7) {
