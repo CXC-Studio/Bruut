@@ -6,7 +6,7 @@ source=Path(sys.argv[1]).resolve()
 out=Path(sys.argv[2]).resolve()
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 manifest=base/'candidate.sha256'
-assert digest(manifest)=='5d1641b6fbadd7e27d73b34ef059a261e7b0f0d5a6eb7a66bb3f2882a97c023d'
+assert digest(manifest)=='610c7b50c9d96a8b9d933ffea1ed0c140044126f3afb3c617402806bb31127dc'
 assert not (out/'ios').exists()
 for line in manifest.read_text().splitlines():
  h,k=line.split('  ',1)
