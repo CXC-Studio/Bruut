@@ -5,7 +5,8 @@ import Testing
 
 /// The logger's new rules that don't need a screen: the rest's Up pattern
 /// and Plate haptics (motion spec S2, S8), the dock's Next line words, and
-/// the header bar's plate positions.
+/// the header bar's plate positions, the weight-up roll's three claims,
+/// and the Done page's pen and Next chip words.
 @MainActor
 @Suite("Logger rules")
 struct LgrLoggerTests {
@@ -84,6 +85,32 @@ struct LgrLoggerTests {
 
     @Test func theFinishedResultStaysAnHour() {
         #expect(WorkoutActivityTiming.finishedLingers == 3600)
+    }
+
+    @Test func theWeightRollsForThreeLiftsOncePerWorkout() {
+        let workout = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(LgrWeightUp.claim("bench", workout: workout) == 0)
+        #expect(LgrWeightUp.claim("bench", workout: workout) == nil)
+        #expect(LgrWeightUp.claim("row", workout: workout) == 1)
+        #expect(LgrWeightUp.claim("squat", workout: workout) == 2)
+        #expect(LgrWeightUp.claim("press", workout: workout) == nil)
+        let next = Date(timeIntervalSince1970: 1_800_090_000)
+        #expect(LgrWeightUp.claim("bench", workout: next) == 0)
+    }
+
+    @Test func thePenWritesOnlyWhenTheWeightGoesUp() {
+        #expect(DoneView.raised("230", "235"))
+        #expect(DoneView.raised("1,000", "1,005"))
+        #expect(!DoneView.raised("235", "235"))
+        #expect(!DoneView.raised("235", "230"))
+        #expect(!DoneView.raised("+25", "+30"))
+        #expect(!DoneView.raised("Body", "235"))
+    }
+
+    @Test func theNextChipKeepsOnlyTheReps() {
+        #expect(DoneView.repsTail("3 × 5") == " × 5")
+        #expect(DoneView.repsTail("3 × 8–12") == " × 8–12")
+        #expect(DoneView.repsTail("3 sets") == "")
     }
 }
 #endif
