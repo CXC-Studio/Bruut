@@ -56,7 +56,7 @@ struct ShareCardView: View {
                 if let note {
                     Text(note)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("storyNote")
                 }
@@ -157,7 +157,7 @@ struct ShareCardView: View {
     private func hintText(_ text: String) -> some View {
         Text(text)
             .font(.footnote.weight(.medium))
-            .foregroundStyle(Sprint.muted)
+            .foregroundStyle(BruutColor.grey2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -209,11 +209,11 @@ struct ShareCardView: View {
     private var weightsToggle: some View {
         Toggle(isOn: $showsWeights) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Show weights").tTitle().foregroundStyle(Color.white)
-                Text(showsWeights ? "Lifts show their sets and weights." : "Lifts show sets only.").tSub()
+                Text("Show weights").lgrTitle().foregroundStyle(Color.white)
+                Text(showsWeights ? "Lifts show their sets and weights." : "Lifts show sets only.").lgrSub()
             }
         }
-        .tint(Sprint.done)
+        .tint(BruutColor.green)
         .accessibilityIdentifier("storyWeights")
         .padding(.horizontal, 14)
         .frame(minHeight: 56)
@@ -250,7 +250,7 @@ struct ShareCardView: View {
         Button { save() } label: {
             Text("Save").frame(minHeight: 52)
         }
-        .buttonStyle(.sprint(.secondary, .medium))
+        .buttonStyle(LgrKey.plain(44))
         .disabled(current == nil)
         .accessibilityLabel("Save image")
         .accessibilityIdentifier("storySave")
@@ -260,7 +260,7 @@ struct ShareCardView: View {
         Button { toInstagram() } label: {
             Text("Share to Stories").minimumScaleFactor(0.7)
         }
-        .buttonStyle(.sprint(.primary))
+        .buttonStyle(LgrKey.primary())
         .disabled(current == nil)
         .accessibilityHint("Opens Instagram with this card in a new story.")
         .accessibilityIdentifier("storyInstagram")
@@ -305,7 +305,7 @@ struct ShareCardView: View {
             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                 .frame(minHeight: 52)
         }
-        .buttonStyle(.sprint(.secondary, .medium))
+        .buttonStyle(LgrKey.plain(44))
         .accessibilityIdentifier("storyCopyText")
     }
 
@@ -314,7 +314,7 @@ struct ShareCardView: View {
             Label("Share", systemImage: "square.and.arrow.up")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.sprint(.primary))
+        .buttonStyle(LgrKey.primary())
         .accessibilityIdentifier("storyShareText")
     }
 
@@ -373,9 +373,9 @@ private struct ShareButtonLook: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if primary {
-            content.buttonStyle(.sprint(.primary))
+            content.buttonStyle(LgrKey.primary())
         } else {
-            content.buttonStyle(.sprint(.secondary, .medium))
+            content.buttonStyle(LgrKey.plain(44))
         }
     }
 }
@@ -384,8 +384,8 @@ private struct ShareButtonLook: ViewModifier {
 private struct Checkerboard: View {
     var body: some View {
         // Read here: the Canvas closure can't read main-actor colours.
-        let light = Sprint.s3
-        let dark = Sprint.s1
+        let light = BruutColor.key
+        let dark = BruutColor.surface
         Canvas { ctx, size in
             let cell: CGFloat = 10
             ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(dark))

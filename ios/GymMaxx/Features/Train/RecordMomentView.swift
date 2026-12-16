@@ -515,6 +515,7 @@ struct RecordMomentView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let moment: RecordMoment
     /// The award has landed: the words come in.
     @State private var landed = Motion.uiTesting
@@ -533,84 +534,93 @@ struct RecordMomentView: View {
 
     private var record: some View {
         ScrollView {
-            VStack(spacing: Space.g4) {
-                // The board language's top row: the state as a tag, the set
-                // it was on the right, a hairline under them.
-                HStack(spacing: Space.g2) {
-                    StopControl(liftID: moment.liftID) { dismiss() }
-                    Text("New record")
-                        .boardTag()
-                        .foregroundStyle(Sprint.gold)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: Space.g2)
-                    Text(moment.setLabel)
-                        .boardTag(14)
-                        .foregroundStyle(Sprint.muted)
-                        .minimumScaleFactor(0.7)
-                }
-                .frame(minHeight: 44)
-                .overlay(alignment: .bottom) { BoardRule() }
-                .padding(.top, Space.g3)
-
-                // Falls from the top of the sheet once it's up, then leans
-                // with the phone and spins once on a shake (TiltPlate).
-                PlateDrop(falls: !reduceMotion && !Motion.uiTesting, delay: .milliseconds(300), rebound: 12,
-                          onImpact: impact) {
-                    TiltPlate {
-                        GoldPlateView(title: moment.liftName, detail: moment.setText)
-                            .accessibilityIdentifier("recordHero")
+            VStack(spacing: 16) {
+                HStack(spacing: 10) {
+                    LgrBackKey(label: "Back to the logger") { dismiss() }
+                        .padding(.leading, -2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        BruutEyebrow(text: "New record", color: BruutColor.gold)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(moment.setLabel)
+                            .lgrSub()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
+                    Spacer(minLength: 8)
+                    StopControl(liftID: moment.liftID) { dismiss() }
                 }
-                .frame(width: 240, height: 240)
-                .padding(.top, Space.g2)
+                .padding(.top, 8)
 
-                VStack(spacing: Space.g2) {
+                // The hanging medal (motion spec S5): it falls onto its
+                // ribbon once the page is up and swings still; a tap swings
+                // it again. The catch plays Medal (and the clink if it's on).
+                BruutHangingMedal(size: 132, id: "record-page-\(moment.liftID)-\(moment.setText)", drop: 48)
+                    .frame(width: 200, height: 200)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Medal: \(moment.liftName), \(moment.setText)")
+                    .accessibilityIdentifier("recordHero")
+
+                VStack(spacing: 8) {
                     Text(moment.kind.title)
-                        .font(.displayScreen).textCase(.uppercase)
-                        .foregroundStyle(Sprint.gold)
+                        .font(BruutFont.wide(22, typeSize))
+                        .foregroundStyle(BruutColor.gold)
                         .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(HomeLiftName.shown(moment.liftName))
+                        .lgrTitle()
                     Text(moment.setText)
-                        .font(.numeralBig)
+                        .font(BruutFont.wide(34, typeSize))
+                        .foregroundStyle(BruutColor.text)
+                        .monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let previous = moment.previousLine {
-                        Text(previous).tSub()
+                        Text(previous).lgrSub()
                     }
                     Text(moment.over)
-                        .font(.footnote)
-                        .foregroundStyle(Sprint.faint)
+                        .font(BruutFont.text(13, .medium, typeSize))
+                        .foregroundStyle(BruutColor.grey3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Color.white)
                 .opacity(landed ? 1 : 0)
                 .offset(y: (landed || reduceMotion) ? 0 : 8)
                 .accessibilityElement(children: .combine)
 
-                HStack(spacing: Space.g3) {
+                HStack(spacing: 10) {
                     ShareLink(item: "New record on \(moment.liftName): \(moment.setText). Logged with Bruut.") {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
-                    .buttonStyle(.sprint(.secondary, .large))
+                    .buttonStyle(LgrKey.plain(52))
                     Button("Done") { dismiss() }
-                        .buttonStyle(.sprint())
+                        .buttonStyle(LgrKey.primary(52))
                         .accessibilityIdentifier("recordNext")
                 }
-                .padding(.top, Space.g4)
+                .padding(.top, 16)
 
                 Button("See all records") { showsWall = true }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .font(BruutFont.text(14, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.grey1)
                     .frame(minHeight: 44)
                     .contentShape(.rect)
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens the Plate Wall")
                     .accessibilityIdentifier("recordSeeAll")
-                    .padding(.bottom, Space.g4)
+                    .padding(.bottom, 16)
             }
-            .padding(.horizontal, Space.g5)
+            .padding(.horizontal, LgrLook.gutter)
         }
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .bruutBackground()
+        .bruutBackground(BruutColor.page)
+        .task { await catchMedal() }
+    }
+
+    /// The medal is caught 230 ms after the page is up (when its fall
+    /// ends): Medal, and the words come in.
+    private func catchMedal() async {
+        guard !landed else { return }
+        try? await Task.sleep(for: .milliseconds(230))
+        if session.canLog(moment.liftID) { Feel.lgrMedalCatch(ownTap: false) }
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { landed = true }
     }
 
     private func impact() {

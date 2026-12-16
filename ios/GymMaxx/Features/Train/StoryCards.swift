@@ -94,16 +94,16 @@ struct StorySquareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             StoryBoardHeader(tag: workout.title)
-            StoryState(workout: workout, soft: Sprint.muted, titleSize: 32, ring: .row)
-            StoryHero(workout: workout, size: 52, soft: Sprint.muted)
+            StoryState(workout: workout, soft: BruutColor.grey2, titleSize: 32, ring: .row)
+            StoryHero(workout: workout, size: 52, soft: BruutColor.grey2)
             StoryLiftRows(lifts: workout.lifts, limit: 3, showsWeights: showsWeights,
-                          soft: Sprint.muted, rule: Sprint.line, rowHeight: 24)
+                          soft: BruutColor.grey2, rule: BruutColor.hair, rowHeight: 24)
             Spacer(minLength: 0)
             StoryRecordsLine(count: workout.records.count, size: 20)
         }
         .padding(24)
         .frame(width: StoryCanvas.square, height: StoryCanvas.square, alignment: .topLeading)
-        .background(Sprint.bg)
+        .background(BruutColor.page)
         .foregroundStyle(Color.white)
         .environment(\.colorScheme, .dark)
     }
@@ -126,7 +126,7 @@ private struct StoryPage<Content: View>: View {
         .padding(.top, StoryCanvas.contentTop)
         .padding(.bottom, StoryCanvas.size.height - StoryCanvas.contentBottom)
         .frame(width: StoryCanvas.size.width, height: StoryCanvas.size.height, alignment: .topLeading)
-        .background(Sprint.bg)
+        .background(BruutColor.page)
     }
 }
 
@@ -148,8 +148,8 @@ struct StoryMark: View {
 /// right, a hairline under them.
 private struct StoryBoardHeader: View {
     let tag: String
-    var soft: Color = Sprint.muted
-    var rule: Color = Sprint.line
+    var soft: Color = BruutColor.grey2
+    var rule: Color = BruutColor.hair
     /// Over a photo (the sticker): the wordmark in white.
     var onPhoto = false
 
@@ -195,7 +195,7 @@ private struct StoryState: View {
                 Text(short ? "Saved" : "Trained")
                     .font(StoryType.display(titleSize))
                     .textCase(.uppercase)
-                    .foregroundStyle(short ? Sprint.steelInk : Sprint.done)
+                    .foregroundStyle(short ? BruutColor.grey1 : BruutColor.green)
                     .lineLimit(1)
                 Text(line)
                     .font(StoryType.text(12, .semibold))
@@ -275,11 +275,11 @@ private struct StoryLiftRows: View {
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 8)
             if l.record {
-                BoardPlate(size: 12, color: Sprint.gold)
+                BoardPlate(size: 12, color: BruutColor.gold)
             }
             Text(showsWeights ? l.detail : countLabel(l.sets, "set"))
                 .font(StoryType.numeral(17))
-                .foregroundStyle(l.record ? Sprint.gold : Color.white)
+                .foregroundStyle(l.record ? BruutColor.gold : Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .layoutPriority(1)
@@ -299,11 +299,11 @@ private struct StoryRecordsLine: View {
                 Text(count == 1 ? "New record" : "\(count) new records")
                     .font(StoryType.display(size))
                     .textCase(.uppercase)
-                    .foregroundStyle(Sprint.gold)
+                    .foregroundStyle(BruutColor.gold)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
-                BoardPlate(size: size, color: Sprint.gold)
+                BoardPlate(size: size, color: BruutColor.gold)
             }
         }
     }
@@ -320,8 +320,8 @@ private struct StorySummary: View {
     let sticker: Bool
 
     /// Secondary text: grey on black, near-white over someone's photo.
-    private var soft: Color { sticker ? Color.white.opacity(0.85) : Sprint.muted }
-    private var rule: Color { sticker ? Color.white.opacity(0.25) : Sprint.line }
+    private var soft: Color { sticker ? Color.white.opacity(0.85) : BruutColor.grey2 }
+    private var rule: Color { sticker ? Color.white.opacity(0.25) : BruutColor.hair }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -351,7 +351,7 @@ private struct StoryRecord: View {
             Text(workout.records.count > 1 ? "New records" : "New record")
                 .font(StoryType.display(46))
                 .textCase(.uppercase)
-                .foregroundStyle(Sprint.gold)
+                .foregroundStyle(BruutColor.gold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -362,7 +362,7 @@ private struct StoryRecord: View {
                 if showsWeights, let was = r.was {
                     Text(was)
                         .font(StoryType.text(14, .semibold))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey2)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -374,7 +374,7 @@ private struct StoryRecord: View {
             if workout.records.count > 1 {
                 Text("+ \(countLabel(workout.records.count - 1, "more record")) this workout")
                     .font(StoryType.text(12, .semibold))
-                    .foregroundStyle(Sprint.gold)
+                    .foregroundStyle(BruutColor.gold)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -421,12 +421,12 @@ private struct StoryMuscles: View {
                             .font(StoryType.text(10, .bold))
                             .tracking(0.8)
                             .textCase(.uppercase)
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey2)
                     }
                     .padding(.vertical, 5)
                     .overlay(alignment: .bottom) {
                         if pair.offset < top.count - 1 {
-                            Rectangle().fill(Sprint.line).frame(height: 1)
+                            Rectangle().fill(BruutColor.hair).frame(height: 1)
                         }
                     }
                 }
@@ -486,7 +486,7 @@ private struct StoryMinimal: View {
                 .font(StoryType.text(14, .bold))
                 .tracking(1.6)
                 .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
             Text(line)
                 .font(StoryType.text(13, .semibold))
                 .foregroundStyle(Color.white.opacity(0.85))
