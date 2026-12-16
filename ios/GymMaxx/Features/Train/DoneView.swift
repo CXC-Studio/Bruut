@@ -28,6 +28,8 @@ struct DoneView: View {
     @State private var badgesReady = false
     /// The workout's note sheet.
     @State private var editingNote = ScreenStage.screen == "doneNote"
+    /// A lift's Why page, from its row.
+    @State private var why: CompletionReport.LiftRow?
 
     /// Worked out once: by `finish()` as the workout is saved, or, if the
     /// screen ever shows without it, here on its first pass. Never per read:
@@ -75,12 +77,9 @@ struct DoneView: View {
                             }
                             .accessibilityIdentifier("doneProgramPending")
                         }
-                        if !k.report.next.isEmpty && !session.programAdvancePending && k.summary.sets > 2 {
-                            nextTime(k.report.next)
-                        }
+                        vsLast(k)
                         actions
                         notes(k).disabled(session.programAdvancePending)
-                        lifts(k.report)
                         if k.summary.sets > 0 { muscles(k.story) }
                         if Self.showsBadges && !k.badges.isEmpty { badges(k.badges) }
                         week(k.week)
@@ -104,6 +103,10 @@ struct DoneView: View {
             NoteSheet(title: "Workout note", detail: name(k.summary), initial: session.workoutNote) { text in
                 session.setWorkoutNote(text)
             }
+        }
+        .fullScreenCover(item: $why) { row in
+            LgrWhyPage(row: row, next: showsNext(k) ? k.report.next.first(where: { $0.id == row.id }) : nil,
+                       change: Self.change(row), reps: k.todayReps[row.id] ?? [])
         }
         .fullScreenCover(isPresented: $showsMuscles) {
             // Done is a cover outside the tab stacks: the map gets its own.
@@ -371,6 +374,175 @@ struct DoneView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Record: \(r.lift), \(r.set). \(r.line)")
+    }
+
+    // MARK: Vs last time
+
+    /// Next time's numbers show after a real workout, not a short one or
+    /// one whose program day is still unconfirmed.
+    private func showsNext(_ k: DoneSummary) -> Bool {
+        !session.programAdvancePending && k.summary.sets > 2
+    }
+
+    /// Each lift on one row (lg-view.js DONEPAGE, layout A): its tile (with
+    /// the medal for a record), the name, today's top weight and every
+    /// set's reps; on the right the change against last time and the Next
+    /// chip, which the coach's pen rewrites when the weight goes up. A row
+    /// with more to say opens its Why page.
+    private func vsLast(_ k: DoneSummary) -> some View {
+        let rows = k.report.rows
+        let firstRecord = rows.firstIndex(where: \.record)
+        let next = showsNext(k) ? k.report.next : []
+        let raised = rows.filter { row in next.first(where: { $0.id == row.id }).map { Self.raised(row.top, $0.top) } ?? false }
+        let penStart = k.report.plate != nil && k.summary.sets > 2 ? 0.9 : 0.5
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                BruutEyebrow(text: "Vs last time")
+                Spacer(minLength: 8)
+                if !next.isEmpty { BruutEyebrow(text: "Next") }
+            }
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                let n = next.first(where: { $0.id == row.id })
+                let order = raised.firstIndex(where: { $0.id == row.id })
+                vsRow(row, next: n, reps: k.todayReps[row.id] ?? [], divider: i < rows.count - 1,
+                      penDelay: order.map { penStart + Double($0) * 0.14 }, penHaptic: order == 0)
+                    .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("doneReceipt")
+    }
+
+    private func vsRow(_ row: CompletionReport.LiftRow, next: CompletionReport.NextLine?, reps: [Int], divider: Bool,
+                       penDelay: Double?, penHaptic: Bool) -> some View {
+        let change = Self.change(row)
+        let opens = row.coach != nil || next != nil || change != nil
+        return Button { if opens { why = row } } label: {
+            HStack(spacing: 12) {
+                ZStack(alignment: .topTrailing) {
+                    LiftThumb(name: row.lift, glyph: row.glyph, size: 32)
+                        .opacity(row.skipped ? 0.5 : 1)
+                    if row.record {
+                        BruutMedal(size: 11, ring: BruutColor.surface).offset(x: 4, y: -3)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.lift)
+                        .font(BruutFont.text(15, .semibold, typeSize))
+                        .foregroundStyle(row.skipped ? BruutColor.grey1 : BruutColor.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    todayLine(row, reps: reps)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 4) {
+                    if row.skipped {
+                        BruutChip(kind: .neutral("skipped"))
+                    } else if let change {
+                        changeChip(change)
+                    }
+                    if let next {
+                        LgrNextChip(id: "done-next-\(row.id)", old: penDelay == nil ? nil : row.top,
+                                    new: next.top, tail: Self.repsTail(next.scheme),
+                                    delay: penDelay ?? 0, haptic: penHaptic)
+                    }
+                }
+                if opens { BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey3) }
+            }
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
+            .contentShape(.rect)
+            .overlay(alignment: .bottom) {
+                if divider { Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 44) }
+            }
+        }
+        .buttonStyle(LgrPress())
+        .allowsHitTesting(opens)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenRow(row, next: next, change: change))
+        .accessibilityHint(opens ? "Opens why" : "")
+        .accessibilityAddTraits(opens ? .isButton : [])
+    }
+
+    /// "225 × 5 · 5 · 4": the top weight (gold for a record) and each set's reps.
+    @ViewBuilder
+    private func todayLine(_ row: CompletionReport.LiftRow, reps: [Int]) -> some View {
+        if row.skipped {
+            Text("skipped")
+                .font(BruutFont.text(13, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey2)
+        } else {
+            let tail = reps.isEmpty ? row.scheme : reps.map(String.init).joined(separator: " · ")
+            let unit = row.unit == "each" ? " each" : ""
+            (Text(row.top + unit).fontWeight(.semibold).foregroundStyle(row.record ? BruutColor.gold : BruutColor.text)
+                + Text(row.top.isEmpty ? tail : " × " + tail).foregroundStyle(BruutColor.grey2))
+                .font(BruutFont.text(13, .medium, typeSize))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+    }
+
+    @ViewBuilder
+    private func changeChip(_ change: LgrChange) -> some View {
+        switch change.kind {
+        case .up: BruutChip(kind: .up(change.text))
+        case .same, .down, .first: BruutChip(kind: .neutral(change.text))
+        }
+    }
+
+    private func spokenRow(_ row: CompletionReport.LiftRow, next: CompletionReport.NextLine?, change: LgrChange?) -> String {
+        var out = spoken(row)
+        if row.trend == nil, let change { out += ", \(change.spoken)" }
+        if let next { out += ". Next time \(next.top) \(Units.current.spoken), \(next.scheme)" }
+        return out
+    }
+
+    /// The change against last time: the report's own trend when it has
+    /// one, else the coach's facts (the top weight, then the total reps).
+    static func change(_ row: CompletionReport.LiftRow) -> LgrChange? {
+        guard !row.skipped else { return nil }
+        if let t = row.trend {
+            let kind: LgrChange.Kind
+            switch t.kind {
+            case .up: kind = .up
+            case .down: kind = .down
+            case .same: kind = .same
+            case .first: kind = .first
+            }
+            return LgrChange(kind: kind, text: t.short, spoken: t.spoken)
+        }
+        guard let facts = row.coach, let before = facts.previous else { return nil }
+        let load = (facts.today.loads.max() ?? 0) - (before.loads.max() ?? 0)
+        if load != 0 {
+            let amount = "\(Units.number(abs(load))) \(Units.current.symbol)"
+            return load > 0 ? LgrChange(kind: .up, text: "+" + amount, spoken: "up \(amount) on last time")
+                            : LgrChange(kind: .down, text: "−" + amount, spoken: "down \(amount) on last time")
+        }
+        let reps = facts.today.total - before.total
+        if reps == 0 { return LgrChange(kind: .same, text: "Same", spoken: "same as last time") }
+        let amount = "\(abs(reps)) \(abs(reps) == 1 ? "rep" : "reps")"
+        return reps > 0 ? LgrChange(kind: .up, text: "+" + amount, spoken: "\(amount) more than last time")
+                        : LgrChange(kind: .down, text: "−" + amount, spoken: "\(amount) fewer than last time")
+    }
+
+    /// The next weight is above today's top.
+    static func raised(_ today: String, _ next: String) -> Bool {
+        guard let a = Double(today.filter { $0.isNumber || $0 == "." }),
+              let b = Double(next.filter { $0.isNumber || $0 == "." }) else { return false }
+        return b > a && !today.hasPrefix("+") && !next.hasPrefix("+")
+    }
+
+    /// "× 5" from "3 × 5"; nothing from "3 sets".
+    static func repsTail(_ scheme: String) -> String {
+        guard let cut = scheme.range(of: " × ") else { return "" }
+        return " × " + scheme[cut.upperBound...]
     }
 
     // MARK: Lifts
@@ -795,6 +967,8 @@ struct DoneSummary {
     let week: Week
     /// "Bench Press · set 2: felt fast", one per set with a note.
     var setNotes: [String] = []
+    /// Each lift's ticked sets' reps in order, by lift id, for its Done row.
+    var todayReps: [String: [Int]] = [:]
 
     /// A single visit keeps a week in the displayed run.
     struct Week {
@@ -834,7 +1008,10 @@ struct DoneSummary {
                            glyphs: session.lifts.map(\.glyph),
                            shares: lists.map { list in list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count) },
                            week: week(logs: TrainingLog.logs, now: summary.finished, calendar: TrainingLog.calendar),
-                           setNotes: setNotes(session))
+                           setNotes: setNotes(session),
+                           todayReps: session.lifts.reduce(into: [:]) { out, lift in
+                               out[lift.id] = (session.sets[lift.id] ?? []).filter(\.done).map(\.reps)
+                           })
     }
 
     /// The notes on the workout's sets, in order: "Bench Press · set 2: …".
@@ -900,6 +1077,126 @@ struct DoneSummary {
         case .today: .today
         case .future: .future
         }
+    }
+}
+
+/// A lift's change against last time, as its Done row's chip shows it.
+struct LgrChange: Equatable {
+    enum Kind: Equatable { case up, same, down, first }
+    let kind: Kind
+    /// "+5 lb", "+2 reps", "Same", "Baseline".
+    let text: String
+    let spoken: String
+}
+
+/// "Next 235 × 5" (home.js NEXT): the coach's pen writes the number when it
+/// goes up from today's.
+struct LgrNextChip: View {
+    let id: String
+    /// Today's number, when the pen should rewrite it.
+    let old: String?
+    let new: String
+    var tail = ""
+    var delay: Double = 0
+    var haptic = false
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let font = BruutFont.text(11, .bold, type)
+        HStack(spacing: 4) {
+            Text("Next").foregroundStyle(BruutColor.grey1)
+            HStack(spacing: 0) {
+                LgrPenNumber(id: id, old: old, new: new, font: font, color: BruutColor.text, delay: delay, haptic: haptic)
+                if !tail.isEmpty { Text(tail).foregroundStyle(BruutColor.text) }
+            }
+        }
+        .font(font)
+        .monospacedDigit()
+        .lineLimit(1)
+        .padding(.horizontal, 7)
+        .frame(minHeight: 18)
+        .background(RoundedRectangle(cornerRadius: BruutRadius.chip, style: .continuous).fill(BruutColor.chip))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Next \(new)\(tail)")
+    }
+}
+
+/// Why (lg-view.js, a Done row's page): today's sets, the change against
+/// last time, what the coach saw, and what next time starts on.
+struct LgrWhyPage: View {
+    let row: CompletionReport.LiftRow
+    let next: CompletionReport.NextLine?
+    let change: LgrChange?
+    let reps: [Int]
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        LgrPage(title: HomeLiftName.shown(row.lift), back: "Back to Done") {
+            section("Today") {
+                Text(row.best ?? "Skipped")
+                    .font(BruutFont.wide(22, type))
+                    .foregroundStyle(row.record ? BruutColor.gold : BruutColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(reps.isEmpty ? row.setsText : "\(row.setsText) · \(reps.map(String.init).joined(separator: " · ")) reps")
+                    .font(BruutFont.text(14, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                if let change {
+                    HStack(spacing: 8) {
+                        switch change.kind {
+                        case .up: BruutChip(kind: .up(change.text))
+                        default: BruutChip(kind: .neutral(change.text))
+                        }
+                        Text(change.spoken)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if let coach = row.coach {
+                section("What the coach saw") {
+                    Text(coach.compact)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    CoachDetail(facts: coach)
+                }
+                .accessibilityIdentifier("doneCoach")
+            }
+            if let next {
+                section(next.targetReview ? "Target" : "Next time") {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        LgrPenNumber(id: "why-next-\(row.id)", old: DoneView.raised(row.top, next.top) ? row.top : nil,
+                                     new: next.top, font: BruutFont.wide(22, type), delay: 0.3, haptic: true)
+                        Text(DoneView.repsTail(next.scheme))
+                            .font(BruutFont.wide(22, type))
+                            .foregroundStyle(BruutColor.text)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(next.top)\(DoneView.repsTail(next.scheme))")
+                    Text(next.verdict)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                    Text(next.text)
+                        .font(BruutFont.text(14, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityIdentifier("doneNext")
+            }
+        }
+        .accessibilityIdentifier("doneWhy")
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            BruutEyebrow(text: title)
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
     }
 }
 

@@ -26,6 +26,8 @@ struct LoggerView: View {
     @State private var openRecord: RecordMoment?
     /// The load sheet, from the dock's load strip.
     @State private var showsLoadDetail = false
+    /// Reorder lifts, from a lift's ••• page.
+    @State private var showsReorder = false
     /// The exercise library, to add a lift (the strip's + tile, or the
     /// empty workout's prompt).
     @State private var showsLibrary = false
@@ -254,6 +256,10 @@ struct LoggerView: View {
         .fullScreenCover(item: $openRecord, onDismiss: { session.recordSheetClosed() }) { moment in
             RecordMomentView(moment: moment)
                 .bruutSheet([.large])
+        }
+        .fullScreenCover(isPresented: $showsReorder) {
+            LgrReorderPage { id, to in _ = moveLift(id, to: to) }
+                .environment(session)
         }
         .fullScreenCover(isPresented: $showsLoadDetail) {
             LoadDetailSheet(lift: session.lift, weight: session.activeWeight) { picked in
@@ -769,6 +775,11 @@ struct LoggerView: View {
             removeDrop: { d in removeDrop(d, of: lift.id) },
             swap: { openSwap(lift) },
             skip: { skipLift(lift.id) },
+            openPlates: {
+                adopt(i)
+                showsLoadDetail = true
+            },
+            reorder: { showsReorder = true },
             editNote: { n in
                 if let row = session.sets[lift.id]?[safe: n] {
                     noteTarget = .onSet(lift: lift.id, row: row.id)
@@ -1421,6 +1432,9 @@ private struct LiftSection: View {
     /// The ••• menu's Swap lift and Skip for today.
     let swap: () -> Void
     let skip: () -> Void
+    /// The ••• page's Plates and Reorder lifts.
+    let openPlates: () -> Void
+    let reorder: () -> Void
     /// A set's note (its hold menu, or its note line), and the workout's.
     let editNote: (Int) -> Void
     let editDropNote: (UUID) -> Void
@@ -1429,6 +1443,9 @@ private struct LiftSection: View {
     @State private var dropOver: UUID?
     @State private var showShorter = false
     @State private var noTrialAvailable = false
+    /// The ••• page, and what it picked.
+    @State private var showsOptions = false
+    @State private var picked: LgrLiftOptionsPage.Pick?
     /// Reps and rest from the ••• menu: the same sheet as its button.
     @State private var progressionRoute: RepStyleRoute?
 
@@ -1472,6 +1489,10 @@ private struct LiftSection: View {
         }
         .sheet(item: $progressionRoute) { edit in
             RepStyleRouteSheet(edit: edit, lift: lift) { progressionRoute = nil }
+        }
+        .fullScreenCover(isPresented: $showsOptions, onDismiss: runPicked) {
+            LgrLiftOptionsPage(lift: lift, index: index, current: current) { picked = $0 }
+                .environment(session)
         }
         .accessibilityElement(children: .contain)
     }
@@ -1518,6 +1539,18 @@ private struct LiftSection: View {
                 .frame(minHeight: 18)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(tagged("recordLine", lift, current))
+            }
+            if let up = weightUpText {
+                HStack(spacing: 8) {
+                    BruutChip(kind: .up(up))
+                    Text("on last time")
+                        .font(BruutFont.text(13, .medium, typeSize))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+                .modifier(LgrSlideIn(delay: 0.74))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Up \(up) on last time")
+                .accessibilityIdentifier(tagged("weightUp", lift, current))
             }
             subline.loggerFrame("meta-\(lift.id)")
             if current, !session.started(lift.id) { firstTime.loggerFrame("first-\(lift.id)") }
@@ -1656,6 +1689,14 @@ private struct LiftSection: View {
         .accessibilityIdentifier(tagged("liftKit", lift, current))
     }
 
+    /// "+5 lb" when set 1 is heavier than last time's, until the first set
+    /// is in (the prototype's reason line starts with it).
+    private var weightUpText: String? {
+        guard !session.started(lift.id), session.hasLast(lift), lift.equipment.hasWeight,
+              let first = list.first, first.prevWeight > 0, first.weight > first.prevWeight else { return nil }
+        return "+\(Units.number(first.weight - first.prevWeight)) \(Units.current.symbol)"
+    }
+
     /// LIFT 2 OF 6, A1 or A2 in a superset, and DONE in emerald once every set is in.
     private var eyebrow: Text {
         let pair = session.partner(of: lift.id).map { $0.isFirst ? "A1 · " : "A2 · " } ?? ""
@@ -1671,128 +1712,10 @@ private struct LiftSection: View {
         return n > 18 ? 18 : n > 15 ? 20 : 22
     }
 
-    /// The lift's options. Targets sets where its open sets start.
+    /// The lift's options: the ••• page (lg-sheets.js lg-menu), a full
+    /// page with every option the old menu had.
     private var liftMenu: some View {
-        Menu {
-            if TrainingMode.featuresOn {
-                if session.canUndoShorter {
-                    Button("Undo shorter day") { session.undoShorterToday() }
-                } else if !session.shorterToday, !session.isProgramSession, !session.hasLoggedWork, !session.hasStoppedWork {
-                    Button("Shorter today") { showShorter = true }
-                }
-                if session.canLog(lift.id), list.contains(where: { $0.done }),
-                   let request = session.prescriptions[lift.id], !request.temporary {
-                    Menu("Technique this visit") {
-                        Button("Better control") { session.reportTechnique(.betterControl, for: lift.id) }
-                        Button("Consistent range of motion") { session.reportTechnique(.consistentRange, for: lift.id) }
-                        Button("Changed technique · skip comparison") { session.reportTechnique(.changedTechnique, for: lift.id) }
-                        if let technique = request.technique {
-                            Button("Clear · \(technique.observation)") { session.reportTechnique(nil, for: lift.id) }
-                        }
-                    }
-                }
-                if RestPolicy.hints, session.canLog(lift.id), !session.started(lift.id),
-                   session.partner(of: lift.id) == nil, session.liveState.todayRest?[lift.id] == nil,
-                   let request = session.prescriptions[lift.id], !request.program, !request.temporary,
-                   request.plateau == nil, request.repStyle?.maintaining != true {
-                    Button("Review rest trial") {
-                        noTrialAvailable = !session.reopenPlateau(for: lift.id)
-                    }
-                    .accessibilityIdentifier("reviewRestTrial")
-                }
-                Toggle("Live hints for repeated rep drops", isOn: Binding(
-                    get: { session.declineAdviceEnabled },
-                    set: { session.declineAdviceEnabled = $0 }
-                ))
-                .accessibilityHint("Optional across workouts. Your targets stay the same.")
-            }
-            Button("End exercise") { session.stopExercise(lift.id) }
-            Button("End workout") { session.stopExercise(lift.id, wholeWorkout: true) }
-            Button {
-                openTargets()
-            } label: {
-                Label("Targets", systemImage: "scope")
-            }
-            .disabled(!session.canSetTargets(lift))
-            .accessibilityIdentifier(tagged("liftTargets", lift, current))
-            if TrainingMode.canTrain, !session.isProgramSession {
-                Button { progressionRoute = RepStyleRoute(lift, in: session) } label: {
-                    Label("Reps and rest", systemImage: "slider.horizontal.3")
-                }
-                .disabled(!session.canLog(lift.id))
-                .accessibilityHint("Set the rep range, reps to add and weight to add for next time.")
-                .accessibilityIdentifier(tagged("liftProgression", lift, current))
-            }
-            Button {
-                openDetail(.how)
-            } label: {
-                Label("How to", systemImage: "figure.strengthtraining.traditional")
-            }
-            .accessibilityIdentifier(tagged("liftArt", lift, current))
-            Button { openDetail(.history) } label: { Label("History and records", systemImage: "clock.arrow.circlepath") }
-            if session.partner(of: lift.id) == nil && session.prescriptions[lift.id] != nil {
-                Menu("Rest time · \(TimeInterval(session.restAfter(lift.id)).clock)") {
-                    ForEach([30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { seconds in
-                        Button(TimeInterval(seconds).clock) { session.chooseRestToday(seconds, for: lift.id) }
-                    }
-                    Button("Use usual rest") { session.chooseRestToday(nil, for: lift.id) }
-                }
-            }
-            Button { session.addWarmup(to: lift.id) } label: { Label("Add one warm-up", systemImage: "stairs") }
-                .accessibilityIdentifier(tagged("addWarmup", lift, current))
-            // Warm-ups for this workout: added, taken off again, or (with
-            // the suggestion on in Settings) hidden.
-            let warm = session.warmupRows(for: lift)
-            if session.warmupSets[lift.id] != nil {
-                Button(role: .destructive) {
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.removeWarmups(from: lift.id) }
-                } label: {
-                    Label("Remove warm-up sets", systemImage: "minus.circle")
-                }
-                .accessibilityIdentifier(tagged("removeWarmups", lift, current))
-            } else if warm.suggested && !warm.rows.isEmpty {
-                Button {
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.removeWarmups(from: lift.id) }
-                } label: {
-                    Label("Hide warm-ups", systemImage: "eye.slash")
-                }
-                .accessibilityIdentifier(tagged("hideWarmupsMenu", lift, current))
-            } else {
-                Button {
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.addWarmups(to: lift.id) }
-                } label: {
-                    Label("Add warm-up sets", systemImage: "flame")
-                }
-                .accessibilityIdentifier(tagged("addWarmups", lift, current))
-            }
-            // Another lift in its place, while nothing on it is logged.
-            Button { swap() } label: {
-                Label("Swap lift", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .disabled(!session.canSwap(lift.id))
-            .accessibilityIdentifier(tagged("liftSwap", lift, current))
-            if session.hasOpenSets(lift.id) {
-                Button { skip() } label: {
-                    Label("Skip for today", systemImage: "forward")
-                }
-                .accessibilityIdentifier(tagged("liftSkip", lift, current))
-            }
-            // The whole workout's note, from any lift's menu.
-            Button { editWorkoutNote() } label: {
-                Label(session.workoutNote == nil ? "Workout note" : "Edit workout note", systemImage: "square.and.pencil")
-            }
-            .accessibilityIdentifier(tagged("workoutNote", lift, current))
-            // The same as dragging its thumbnail along the strip.
-            if index > 0 {
-                Button { move(-1) } label: { Label("Move up", systemImage: "arrow.up") }
-                    .accessibilityIdentifier(tagged("liftMoveUp", lift, current))
-            }
-            if index < session.lifts.count - 1 {
-                Button("Move to the end") { move(session.lifts.count - 1 - index) }
-                Button { move(1) } label: { Label("Move down", systemImage: "arrow.down") }
-                    .accessibilityIdentifier(tagged("liftMoveDown", lift, current))
-            }
-        } label: {
+        Button { showsOptions = true } label: {
             Image(systemName: "ellipsis")
                 .font(BruutFont.text(13, .bold, typeSize))
                 .foregroundStyle(BruutColor.text)
@@ -1801,8 +1724,28 @@ private struct LiftSection: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
+        .buttonStyle(LgrPress())
         .accessibilityLabel("\(lift.name) options")
         .accessibilityIdentifier(tagged("liftMenu", lift, current))
+    }
+
+    /// What the ••• page picked, once it has gone.
+    private func runPicked() {
+        guard let p = picked else { return }
+        picked = nil
+        switch p {
+        case .progression: progressionRoute = RepStyleRoute(lift, in: session)
+        case .swap: swap()
+        case .note: editWorkoutNote()
+        case .plates: openPlates()
+        case .targets: openTargets()
+        case .how: openDetail(.how)
+        case .history: openDetail(.history)
+        case .reorder: reorder()
+        case .shorter: showShorter = true
+        case .skip: skip()
+        case .end: session.stopExercise(lift.id)
+        }
     }
 
     // MARK: Sets
@@ -2055,6 +1998,8 @@ private struct SetRow: View {
     /// Press and hold the weight to see it as a percent of your max.
     @State private var percentShown = false
     @Environment(\.lgrBreathe) private var breathe
+    /// Last time's weight while the raised set-1 weight rolls up (S6).
+    @State private var rollFrom: Int?
 
     /// What a dragged set carries: its id, marked so nothing else dropped
     /// on a row (a lift from the strip) is taken for a set.
@@ -2230,8 +2175,9 @@ private struct SetRow: View {
         let topMax = lift.e1rm
         // Kilograms being typed show as typed, point and all ("102.").
         let typing = editing && active && session.field == .weight && !session.buffer.isEmpty && Units.current == .kg
-        return cell(typing ? session.buffer : Units.number(set.weight), field: .weight,
+        return cell(typing ? session.buffer : Units.number(rollFrom ?? set.weight), field: .weight,
                     width: oneSide ? SetGrid.sideWeight : SetGrid.box, wide: wide, label: lift.weightHeader)
+            .onAppear(perform: weightUp)
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
                 guard topMax > 0, set.weight > 0 else { return }
                 Feel.selection()
@@ -2245,6 +2191,26 @@ private struct SetRow: View {
             .accessibilityAction(named: "Percent of max") {
                 if topMax > 0 { percentShown = true }
             }
+    }
+
+    /// Weight up (motion spec S6): the first time the workout opens, a
+    /// raised set 1 shows last time's weight and rolls up to today's,
+    /// rightmost digit first, 140 ms apart for up to three lifts; Raise
+    /// for the first. Only the figure moves: the set's weight is today's
+    /// throughout, and a tick logs today's.
+    private func weightUp() {
+        guard index == 0, !set.done, !Motion.uiTesting, session.hasLast(lift),
+              set.prevWeight > 0, set.weight > set.prevWeight,
+              let order = LgrWeightUp.claim(lift.id, workout: session.startedAt) else { return }
+        rollFrom = set.prevWeight
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(620 + 140 * order))
+            withAnimation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion)) { rollFrom = nil }
+            if order == 0 {
+                try? await Task.sleep(for: .milliseconds(240))
+                Feel.play(.raise, ownTap: false)
+            }
+        }
     }
 
     /// Reps, or left and right reps for a one-side lift.

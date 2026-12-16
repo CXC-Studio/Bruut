@@ -380,3 +380,118 @@ extension EnvironmentValues {
     /// as Board.swift and Shell.swift already use on this toolchain.
     @Entry var lgrBreathe: Int = 0
 }
+
+// MARK: - Weight up (S6) and the coach's pen (S9)
+
+/// The weight-up roll (motion spec S6) plays once per workout, for up to
+/// three lifts, 140 ms apart. Keeps which lifts have had it.
+enum LgrWeightUp {
+    private static var claimed: [String: [String]] = [:]
+
+    /// The lift's place in the roll for this workout, or nil when it has
+    /// had it already or three have gone.
+    static func claim(_ liftID: String, workout: Date?) -> Int? {
+        let key = workout.map { String($0.timeIntervalSince1970) } ?? "none"
+        var list = claimed[key] ?? []
+        guard !list.contains(liftID), list.count < 3 else { return nil }
+        list.append(liftID)
+        claimed[key] = list
+        return list.count - 1
+    }
+}
+
+/// A chip or line that slides in from 10 pt on the right (settle), after
+/// `delay` seconds; still in UI tests, a fade under Reduce Motion.
+struct LgrSlideIn: ViewModifier {
+    var delay: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = Motion.uiTesting
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(x: shown || reduceMotion ? 0 : 10)
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)?.delay(delay)) { shown = true }
+            }
+    }
+}
+
+/// The coach's pen (motion spec S9): a line strikes the old number
+/// (140 ms), then the old number goes up and out while the new one comes up
+/// (settle); Raise at +410 for the first one. Once per launch for each `id`.
+/// The real number is in place for VoiceOver throughout.
+struct LgrPenNumber: View {
+    let id: String
+    let old: String?
+    let new: String
+    var font: Font
+    var color: Color = BruutColor.text
+    var delay: Double = 0
+    var haptic = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 0 the old number, 1 struck, 2 the new one coming up, 3 done.
+    @State private var phase = 0
+    /// This view is the one writing it (the pen plays once per id).
+    @State private var mine = false
+    private static var played: Set<String> = []
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Text(new)
+                .font(font)
+                .foregroundStyle(color)
+                .monospacedDigit()
+                .opacity(showsNew ? 1 : 0)
+                .offset(y: showsNew || reduceMotion ? 0 : 7)
+            if let old, showsOld {
+                Text(old)
+                    .font(font)
+                    .foregroundStyle(color)
+                    .monospacedDigit()
+                    .overlay {
+                        Capsule().fill(BruutColor.grey1)
+                            .frame(height: 2)
+                            .padding(.horizontal, -2)
+                            .scaleEffect(x: phase >= 1 ? 1 : 0, anchor: .leading)
+                    }
+                    .opacity(phase >= 2 ? 0 : 1)
+                    .offset(y: phase >= 2 && !reduceMotion ? -7 : 0)
+                    .accessibilityHidden(true)
+            }
+        }
+        .fixedSize()
+        .task { await write() }
+    }
+
+    /// The old number is drawn only while this view writes it, or before
+    /// the first write; never in UI tests or once it has played.
+    private var showsOld: Bool {
+        guard old != nil, !Motion.uiTesting, phase < 3 else { return false }
+        return mine || !Self.played.contains(id)
+    }
+
+    private var showsNew: Bool { !showsOld || phase >= 2 }
+
+    private func write() async {
+        guard old != nil, !Motion.uiTesting, !Self.played.contains(id) else {
+            if mine { phase = 3 }
+            return
+        }
+        mine = true
+        Self.played.insert(id)
+        try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
+        if reduceMotion {
+            withAnimation(BruutSpring.fade) { phase = 2 }
+        } else {
+            withAnimation(.timingCurve(0.3, 0, 0.3, 1, duration: 0.14)) { phase = 1 }
+            try? await Task.sleep(for: .milliseconds(260))
+            withAnimation(BruutSpring.settle) { phase = 2 }
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+        if haptic { Feel.play(.raise, ownTap: false) }
+        try? await Task.sleep(for: .milliseconds(300))
+        phase = 3
+    }
+}
