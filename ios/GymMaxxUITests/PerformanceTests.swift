@@ -59,9 +59,11 @@ final class PerformanceTests: XCTestCase {
 
         tab("Progress")
         watch("progress") { fling() }
-        // Test Back while it is visible. On a zoom destination an extra
-        // downward drag at the top can dismiss the page on its own.
-        let steps = element("progressSteps")
+        // Steps lives on the Health tab (build 23). Test Back while it is
+        // visible. On a zoom destination an extra downward drag at the top
+        // can dismiss the page on its own.
+        tab("Health")
+        let steps = element("healthSteps")
         let quietSteps = element("stepsEmpty")
         func openSteps() {
             for _ in 0..<9 {
@@ -69,7 +71,7 @@ final class PerformanceTests: XCTestCase {
                 if steps.exists && steps.frame.midY < app.frame.minY + 70 { app.swipeDown() }
                 else { app.swipeUp() }
             }
-            XCTAssertTrue(steps.isHittable, "Progress must expose Step history")
+            XCTAssertTrue(steps.isHittable, "Health must expose Steps")
             steps.tap()
             XCTAssertTrue(quietSteps.waitForExistence(timeout: 15), "Local Steps did not open")
         }
@@ -79,8 +81,8 @@ final class PerformanceTests: XCTestCase {
         XCTAssertTrue(stepsBack.isHittable, "Back was unreachable upon opening Steps")
         stepsBack.tap()
         XCTAssertTrue(quietSteps.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(steps.waitForExistence(timeout: 10), "Back should return to Progress")
-        print("PERF Steps Back returned to Progress")
+        XCTAssertTrue(steps.waitForExistence(timeout: 10), "Back should return to Health")
+        print("PERF Steps Back returned to Health")
         openSteps()
         watch("steps") {
             for _ in 0..<4 { app.swipeUp(velocity: .fast) }
@@ -94,13 +96,13 @@ final class PerformanceTests: XCTestCase {
             stepsBack.tap()
         } else if !steps.exists {
             // The selected tab returns to its root even from a scrolled page.
-            print("PERF returning via Progress tab after scrolling")
-            tab("Progress")
+            print("PERF returning via Health tab after scrolling")
+            tab("Health")
         } else {
-            print("PERF Progress already visible after swipe")
+            print("PERF Health already visible after swipe")
         }
         XCTAssertTrue(quietSteps.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(steps.waitForExistence(timeout: 10), "Expected Progress after Steps")
+        XCTAssertTrue(steps.waitForExistence(timeout: 10), "Expected Health after Steps")
 
         tab("Train")
         tap("trainPlan")

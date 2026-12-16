@@ -413,9 +413,8 @@ struct EquipmentSettingsView: View {
                 .buttonStyle(PrfPress())
                 .disabled(blank)
                 .accessibilityLabel("Add size")
-                    .accessibilityIdentifier("dumbbellAdd")
+                .accessibilityIdentifier("dumbbellAdd")
             }
-        }
     }
 
     private func addSize() {

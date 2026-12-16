@@ -521,9 +521,8 @@ extension View {
     func rise(_ index: Int, _ shown: Binding<Bool>) -> some View { modifier(Rise(index: index, shown: shown)) }
 }
 
-/// Navigation targets shared by the tabs.
-/// Profile isn't one: it's one screen over every tab, opened through
-/// `ProfilePresenter` (GymMaxxApp.swift), so no tab keeps its own copy.
+/// Navigation targets shared by the tabs. Profile is pushed as its own
+/// `ProfileLink`, through `ProfilePresenter` (GymMaxxApp.swift).
 enum Route: Hashable {
     case workout
     case programs
@@ -560,4 +559,10 @@ enum Route: Hashable {
     /// opens them (`-screen settings`, `-screen equipment`).
     case settings
     case equipment
+    /// Progress › Volume, Health › Maintenance and Your numbers, and Body ›
+    /// Weigh-ins, as the screenshot walk opens them.
+    case volume
+    case energy
+    case healthNumbers
+    case weighIns
 }

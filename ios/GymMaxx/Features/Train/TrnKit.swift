@@ -30,16 +30,9 @@ struct TrnMetrics {
     static func pick(height: CGFloat) -> TrnMetrics { TrnMetrics(m: BruutMetrics.pick(height: height)) }
 }
 
-private struct TrnMetricsKey: EnvironmentKey {
-    static let defaultValue = TrnMetrics(m: .phone)
-}
-
 extension EnvironmentValues {
     /// Train's sizes, set once by each page from the screen's height.
-    var trnMetrics: TrnMetrics {
-        get { self[TrnMetricsKey.self] }
-        set { self[TrnMetricsKey.self] = newValue }
-    }
+    @Entry var trnMetrics = TrnMetrics(m: .phone)
 }
 
 // MARK: - The pushed page

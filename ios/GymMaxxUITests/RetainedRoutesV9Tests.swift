@@ -46,8 +46,9 @@ final class RetainedRoutesV9Tests: XCTestCase {
 
     @MainActor func testMissingReadingsAndLargeTypeFromProgress() {
         let app = launch(["-stepsNone", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-        open("tab.Progress", app)
-        open("progressSteps", app)
+        // Steps moved from Progress to the Health tab (build 23).
+        open("tab.Health", app)
+        open("healthSteps", app)
         XCTAssertTrue(find("stepsEmpty", app).waitForExistence(timeout: 10))
         XCTAssertFalse(find("stepDial", app).exists)
         open("stepGoal", app)
@@ -58,9 +59,10 @@ final class RetainedRoutesV9Tests: XCTestCase {
 
     @MainActor func testProfileGoalAndOptionalAdjustment() {
         let app = launch(["-stepsToday", "7412", "-stepDay", "legDay"])
-        open("profileButton", app)
-        open("profileGoals", app)
-        open("goalSteps", app)
+        // The profile's Goals page is gone (build 23); the step goal is
+        // set on Steps, which Home's steps tile opens.
+        open("homeSteps", app)
+        open("stepGoal", app)
         let goal = find("stepCurrentGoal", app)
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
         XCTAssertEqual(goal.label.filter(\.isNumber), "8000")

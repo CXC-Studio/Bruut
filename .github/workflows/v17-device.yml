@@ -17,7 +17,9 @@ jobs:
         suite: [screens-Debug, compact-Debug, performance-Debug]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    timeout-minutes: 33
+    # Build 23's walk has about 60 screens; the small iPhone took 21 of 33
+    # minutes with 28.
+    timeout-minutes: 45
     env:
       SUITE: ${{ matrix.suite }}
       HOMEBREW_NO_AUTO_UPDATE: '1'

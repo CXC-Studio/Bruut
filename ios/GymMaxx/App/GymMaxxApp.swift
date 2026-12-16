@@ -489,9 +489,6 @@ struct RootView: View {
                 .navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
                 .interactiveDismissDisabled()
         }
-        .overlay {
-            if profile.staged { ProfileRoot() }
-        }
         // The screenshot walk's logger and Done, drawn over the tabs from the
         // first frame as their covers show them: a cover asked for during a
         // busy launch was dropped, every time on the smallest iPhone.
@@ -503,12 +500,10 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsDone) { DoneView() }
-        .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
-            ProfileRoot()
-        }
-        // The logger and Done cover everything: Profile steps aside for them.
-        .onChange(of: session.showsLogger) { _, shown in if shown { profile.close() } }
-        .onChange(of: session.showsDone) { _, shown in if shown { profile.close() } }
+        // Profile is a page on the tab showing; the logger and Done cover it
+        // as they cover the tab, and it is still there when they close.
+        .onChange(of: profile.opens) { openProfile(on: tab) }
+        .onChange(of: profile.closes) { closeProfile() }
         .environment(\.workoutZoom, workoutZoom)
         // A screen an App Intent, a widget or a link asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
@@ -557,6 +552,26 @@ struct RootView: View {
         case .train: trainPath = value
         case .progress: progressPath = value
         case .health: healthPath = value
+        }
+    }
+
+    /// Pushes Profile on `t`'s stack, noting how deep it was.
+    private func openProfile(on t: AppTab) {
+        var p = path(t)
+        profile.tab = t
+        profile.base = p.count
+        p.append(ProfileLink())
+        setPath(t, p)
+    }
+
+    /// Takes Profile, and anything pushed over it, off its tab.
+    private func closeProfile() {
+        guard let t = profile.tab else { return }
+        profile.tab = nil
+        var p = path(t)
+        if p.count > profile.base {
+            p.removeLast(p.count - profile.base)
+            setPath(t, p)
         }
     }
 
@@ -620,9 +635,21 @@ struct RootView: View {
         case "recap":
             tab = .progress
             progressPath.append(Route.monthlyRecap)
-        case "body", "logSheet", "supplements":
+        case "body", "logSheet":
             tab = .progress
-            progressPath.append(screen == "supplements" ? Route.supplements : Route.body)
+            progressPath.append(Route.body)
+        case "weighIns":
+            tab = .progress
+            progressPath.append(Route.body)
+            progressPath.append(Route.weighIns)
+        case "volume":
+            tab = .progress
+            progressPath.append(Route.volume)
+        case "supplements", "energy", "healthNumbers":
+            // Supplements and the calculators live on Health (build 23).
+            tab = .health
+            healthPath.append(screen == "supplements" ? Route.supplements
+                              : screen == "energy" ? Route.energy : Route.healthNumbers)
         case "water", "drink":
             tab = .home
             homePath.append(Route.water)
@@ -641,11 +668,11 @@ struct RootView: View {
             trainPath.append(Route.programs)
             trainPath.append(Route.program("Power Upper Lower"))
         case "editor":
-            // TrainView opens its Edit sheet when it sees this screen.
+            // TrainView pushes its editor when it sees this screen.
             tab = .train
         case "library", "libraryCustom", "customExercise":
             // "libraryCustom": searching for your own lift (-customDemo);
-            // "customExercise": the sheet to make one, over the library.
+            // "customExercise": the page to make one, over the library.
             tab = .train
             trainPath.append(Route.library(dumbbells: false))
         case "plans":
@@ -715,16 +742,21 @@ struct RootView: View {
                 _ = session.openRecordBanner()
                 session.recordSheetClosed()
             }
-        case "profile", "iconPicker", "settings", "equipment":
-            // Profile drawn over the tabs from the first frame, as its cover
-            // shows it: a cover asked for during a busy launch was dropped
-            // about one run in two.
+        case "profile", "iconPicker", "settings", "equipment", "prfWorkout", "prfBody", "prfHealth",
+             "prfNotifications", "prfFeel", "prfAppearance", "prfPrivacy", "prfTerms", "prfEdit", "prfLessons",
+             "prfVoice", "prfData", "prfExport", "prfErase":
+            // Profile pushed on Home from the first frame, as the avatar
+            // pushes it, with the page asked for on top of it.
+            tab = .home
             var path = NavigationPath()
+            path.append(ProfileLink())
             if screen == "iconPicker" { path.append(Route.appIcon) }
             if screen == "settings" { path.append(Route.settings) }
             if screen == "equipment" { path.append(Route.equipment) }
-            profile.path = path
-            profile.staged = true
+            if let page = PrfRoute(screen: screen) { path.append(page) }
+            profile.tab = .home
+            profile.base = 0
+            homePath = path
         case "homeActive", "trainActive":
             // Home (or Train) with a workout under way: two sets logged,
             // the logger put away, the workout bar over the nav.
@@ -761,6 +793,10 @@ struct RootView: View {
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
                 .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
+                .navigationDestination(for: ProfileLink.self) { _ in
+                    ProfileView { ProfilePresenter.shared.close() }
+                }
+                .navigationDestination(for: PrfRoute.self) { $0.page }
         }
         .environment(\.zoomNamespace, zoom)
     }
@@ -922,51 +958,43 @@ private struct RouteScreen: View {
         case .appIcon: AppIconPicker()
         case .settings: SettingsView()
         case .equipment: EquipmentSettingsView()
+        case .volume: PrgVolumePage()
+        case .energy: HltEnergyPage()
+        case .healthNumbers: HltNumbersPage()
+        case .weighIns: HltWeighInsPage()
         }
     }
 }
 
-// MARK: - Profile, one screen over every tab
+// MARK: - Profile, a page pushed on the tab showing
 
-/// Profile is one screen over the tabs, not a page each tab pushes: the
-/// avatar on any tab opens it and its × puts it away.
+/// Profile on a tab's stack: the avatar pushes it from the right, as the
+/// prototype does (app-v1 p-profile.js), with the nav still under it.
+struct ProfileLink: Hashable {}
+
+/// The avatar on any tab asks RootView to push Profile on the tab showing
+/// (`show`); its back circle, a deep link or the access screens take it off
+/// again (`close`), with the pages above it.
 @Observable
 final class ProfilePresenter {
     static let shared = ProfilePresenter()
-    var isShown = false
-    /// The screenshot walk's Profile, drawn over the tabs without the cover
-    /// (RootView.stageForScreens).
-    var staged = false
-    /// Profile's own stack: Equipment, Settings and the rest.
-    var path = NavigationPath()
+    /// Each `show` and `close`, which RootView watches.
+    var opens = 0
+    var closes = 0
+    /// The tab Profile sits on, and how deep that tab's stack was under it.
+    var tab: AppTab?
+    var base = 0
 
-    /// Opens Profile at its top, or at `path` (a deep link).
-    func show(_ path: NavigationPath = NavigationPath()) {
-        self.path = path
-        isShown = true
+    var isShown: Bool { tab != nil }
+
+    /// Pushes Profile on the tab showing.
+    func show() {
+        opens += 1
     }
 
     func close() {
-        isShown = false
-        staged = false
-    }
-}
-
-/// Profile with its own navigation stack and zoom namespace, as RootView
-/// presents it.
-private struct ProfileRoot: View {
-    @State private var presenter = ProfilePresenter.shared
-    @Namespace private var zoom
-
-    var body: some View {
-        NavigationStack(path: $presenter.path) {
-            ProfileView { presenter.close() }
-                .navigationDestination(for: Route.self) { route in
-                    RouteScreen(route: route, zoom: zoom, reset: { presenter.path = NavigationPath() })
-                }
-                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
-        }
-        .environment(\.zoomNamespace, zoom)
+        guard tab != nil else { return }
+        closes += 1
     }
 }
 

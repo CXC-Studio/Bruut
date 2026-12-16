@@ -55,7 +55,6 @@ struct ProfileView: View {
             version
         }
         .navigationDestination(isPresented: $editing) { PrfEditProfilePage() }
-        .navigationDestination(for: PrfRoute.self) { $0.page }
         .sheet(isPresented: $editingHome) { HomeEditSheet() }
         .sheet(isPresented: $exporting) { PrfExportSheet() }
         .manageSubscriptionsSheet(isPresented: $manage)

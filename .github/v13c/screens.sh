@@ -8,15 +8,18 @@ mkdir "$dir"
 xcrun simctl install "$id" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/GymMaxx.app"
 xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
-for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings; do
+# Build 23: every main screen and each rebuilt page (Train, the logger, Progress, Health and the profile's pages).
+for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings \
+  program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements energy healthNumbers weighIns \
+  equipment iconPicker prfBody prfHealth prfNotifications prfFeel prfPrivacy prfTerms prfEdit prfData prfExport prfErase prfVoice prfLessons; do
   # The body-weight and drink samples are relative to the simulator clock.
   # Match those headers to that clock, not to Sunday's training fixture.
   stamp=2026-12-06T07:42
-  case "$screen" in health|body|water) stamp=$(date '+%Y-%m-%dT%H:%M');; esac
+  case "$screen" in health|body|water|weighIns|energy|healthNumbers|supplements) stamp=$(date '+%Y-%m-%dT%H:%M');; esac
   args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek x-x-x-p -demoAtHomeNow -screen "$screen")
   case "$screen" in
     setup) args=(-uiTesting -testAccess -chooseMode -onboarded NO -firstWorkoutDone NO -healthOff YES);;
-    home|train|plans|preview|library|health) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
+    home|train|plans|preview|library|health|editor|howto|customExercise) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
   esac
   xcrun simctl terminate "$id" "$bundle" >/dev/null 2>&1 || true
   if [[ -f "$note" ]]; then : > "$note"; fi
@@ -24,7 +27,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
   sleep 4
   if [[ "$screen" != setup ]]; then
     want="^root $screen"
-    case "$screen" in logger*|done) want="^ready";; esac
+    case "$screen" in logger*|done|record) want="^ready";; esac
     for i in {1..20}; do
       if grep -q "$want" "$note" 2>/dev/null; then break; fi
       sleep 1

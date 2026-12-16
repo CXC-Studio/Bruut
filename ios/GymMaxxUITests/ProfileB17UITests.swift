@@ -30,6 +30,8 @@ final class ProfileB17UITests: XCTestCase {
 
     @MainActor func testProteinCalculatorAsksNoAge() {
         let app = openProfile()
+        // Your numbers sits on the profile's Body page (build 23).
+        tap("profileBody", in: app)
         tap("yourNumbers", in: app)
         tap("calcTile-protein", in: app)
         XCTAssertTrue(find("proteinHeight", in: app).waitForExistence(timeout: 5))
@@ -41,7 +43,7 @@ final class ProfileB17UITests: XCTestCase {
 
     @MainActor func testSettingsHaveNoAdultGateOrMedicalNotice() {
         let app = openProfile()
-        tap("openSettings", in: app)
+        // Units, export and erase are on the profile itself (build 23).
         XCTAssertTrue(find("settingsUnits", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(find("optionalAccess", in: app).exists)
         XCTAssertFalse(find("localTrainingOnly", in: app).exists)
