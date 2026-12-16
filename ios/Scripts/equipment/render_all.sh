@@ -30,3 +30,9 @@ done
 "$PY" "$HERE/equipment.py" gold --size small --width $(w 336) --samples $S --out "$OUT/gold_small.png"
 python3 "$HERE/export.py" "$OUT" "$IOS/GymMaxx/Resources/Equipment.xcassets" \
   "$IOS/GymMaxx/DesignSystem/EquipmentGeometry.swift" "$OUT/geometry.json"
+# The other bars and the kilogram plates, on the same canvas (build 26).
+for l in short ez trap k25 k20 k15 k10 k5 k2_5 k1_25; do
+  "$PY" "$HERE/equipment.py" bar --layer $l --width $(w 1920) --samples $S --out "$OUT/bar_$l.png"
+done
+python3 "$HERE/export_bars.py" "$OUT" "$IOS/GymMaxx/Resources/Equipment.xcassets" \
+  "$IOS/GymMaxx/DesignSystem/EquipmentBars.swift"

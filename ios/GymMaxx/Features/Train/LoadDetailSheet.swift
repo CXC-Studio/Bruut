@@ -144,9 +144,12 @@ struct LoadDetailSheet: View {
         return Units.pounds(available, unit)
     }
 
+    /// The bar this lift uses.
+    private var bar: LiftBar { LiftBars.bar(for: lift) }
+
     private var previewCorrection: Int? {
         guard onPick != nil, lift.equipment == .barbell else { return nil }
-        let value = Self.previewWeight(weight, unit: unit == .kg ? .kg : .lb, bar: Loading.bar, plates: Loading.plates)
+        let value = Self.previewWeight(weight, unit: unit == .kg ? .kg : .lb, bar: bar.weight, plates: Loading.plates)
         return value == weight ? nil : value
     }
 
@@ -211,9 +214,9 @@ struct LoadDetailSheet: View {
     @ViewBuilder
     private var plateLoader: some View {
         if Units.current == .kg {
-            KiloPlateLoader(weight: $weight)
+            KiloPlateLoader(weight: $weight, bar: bar)
         } else {
-            PlateLoaderView(weight: $weight, unit: LoadUnit.barbell)
+            PlateLoaderView(weight: $weight, unit: LoadUnit.barbell, bar: bar)
         }
     }
 
@@ -386,6 +389,7 @@ enum SimpleLoad {
 struct KiloPlateLoader: View {
     /// The weight as stored: whole pounds.
     @Binding var weight: Int
+    let bar: LiftBar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The opening (motion spec S8): plates drawn on so far, nil when all.
@@ -393,18 +397,18 @@ struct KiloPlateLoader: View {
 
     private var kilos: Double { Units.value(weight, .kg) }
     private var side: (list: [Double], left: Double) {
-        let preview = LoadDetailSheet.previewWeight(weight, unit: .kg, bar: Loading.bar, plates: Loading.plates)
-        return Loading.perSide(preview)
+        let preview = LoadDetailSheet.previewWeight(weight, unit: .kg, bar: bar.weight, plates: Loading.plates)
+        return Loading.perSide(preview, bar: bar.weight)
     }
 
     var body: some View {
-        let down = Loading.nudge(weight, up: false, .barbell)
-        let up = Loading.nudge(weight, up: true, .barbell)
-        let made = Loading.bar + 2 * side.list.reduce(0, +)
+        let down = Loading.nudge(weight, up: false, .barbell, bar: bar.weight)
+        let up = Loading.nudge(weight, up: true, .barbell, bar: bar.weight)
+        let made = bar.weight + 2 * side.list.reduce(0, +)
         VStack(spacing: Space.g3) {
             if side.list.count <= PlateStack.maxPerSide {
                 BarbellLoadView(perSide: seated.map { Array(side.list.prefix($0)) } ?? side.list,
-                                barWeight: Int(Loading.bar), animated: !reduceMotion)
+                                barWeight: Int(bar.weight), bar: bar.type ?? .standard, animated: !reduceMotion)
                     .frame(height: 120)
                     .padding(.horizontal, Space.g4)
             } else {
@@ -420,8 +424,8 @@ struct KiloPlateLoader: View {
                         Text(Units.trim(kilos)).font(BruutFont.wide(40, typeSize)).foregroundStyle(BruutColor.text)
                         Text("kg").font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                     }
-                    Text(abs(made - kilos) < 0.01 ? BarLoad.split(bar: Loading.bar, list: side.list)
-                         : "Your plates make \(Units.trim(made)) · " + BarLoad.split(bar: Loading.bar, list: side.list))
+                    Text(abs(made - kilos) < 0.01 ? BarLoad.split(bar: bar.weight, list: side.list)
+                         : "Your plates make \(Units.trim(made)) · " + BarLoad.split(bar: bar.weight, list: side.list))
                         .lgrSub()
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
@@ -429,7 +433,7 @@ struct KiloPlateLoader: View {
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Units.trim(kilos)) kilograms requested, \(Units.trim(made)) kilograms shown, \(BarLoad.split(bar: Loading.bar, list: side.list))")
+                .accessibilityLabel("\(Units.trim(kilos)) kilograms requested, \(Units.trim(made)) kilograms shown, \(BarLoad.split(bar: bar.weight, list: side.list))")
                 LgrRoundKey(symbol: "plus", label: "Heavier") { step(up: true) }
                     .disabled(up == weight)
                     .accessibilityIdentifier("loadPlus")
@@ -475,7 +479,7 @@ struct KiloPlateLoader: View {
 
     /// The next total on the plates' grid, never under the bar.
     private func step(up: Bool) {
-        let stored = Loading.nudge(weight, up: up, .barbell)
+        let stored = Loading.nudge(weight, up: up, .barbell, bar: bar.weight)
         guard stored != weight else { return }
         seated = nil
         weight = stored

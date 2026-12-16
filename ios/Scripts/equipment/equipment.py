@@ -1,6 +1,7 @@
 """Bruut equipment renders: hex dumbbells, Olympic bar layers, gold PR plate.
 
-Run with the bpy module (no blender binary needed), for example:
+Run with the bpy module, or with Blender itself
+(`blender -b -P equipment.py -- bar --layer ez ...`), for example:
 
     BPY=/opt/bpyenv/bin/python
     $BPY equipment.py dumbbell --cls medium --view hero --width 1320 --samples 96 --out raw/db_medium_hero.png
@@ -170,6 +171,27 @@ PLATES = {
     "p5":   dict(D=200.0, t=20.0, style="iron", label="5"),
     "p2_5": dict(D=160.0, t=16.0, style="iron", label="2.5"),
 }
+# Kilogram plates: the same two makes in the competition colours (25 red,
+# 20 blue, 15 yellow, 10 green), then black change plates.
+KILO_PLATES = {
+    "k25":   dict(D=450.0, t=64.0, style="bumper", label="25", unit="KG", body=(0.300, 0.014, 0.014), ink=(0.80, 0.80, 0.80)),
+    "k20":   dict(D=450.0, t=54.0, style="bumper", label="20", unit="KG", body=(0.013, 0.048, 0.205), ink=(0.80, 0.80, 0.80)),
+    "k15":   dict(D=450.0, t=43.0, style="bumper", label="15", unit="KG", body=(0.520, 0.330, 0.012), ink=(0.012, 0.012, 0.012)),
+    "k10":   dict(D=450.0, t=32.0, style="bumper", label="10", unit="KG", body=(0.022, 0.170, 0.050), ink=(0.80, 0.80, 0.80)),
+    "k5":    dict(D=228.0, t=22.0, style="iron", label="5", unit="KG"),
+    "k2_5":  dict(D=190.0, t=18.0, style="iron", label="2.5", unit="KG"),
+    "k1_25": dict(D=160.0, t=14.0, style="iron", label="1.25", unit="KG"),
+}
+ALL_PLATES = {**PLATES, **KILO_PLATES}
+# The other bars, each drawn on the standard bar's canvas with its shoulder
+# in the same place: loadable sleeve (mm), shaft radius, and how the shaft
+# runs away from the shoulder.
+BARS = {
+    "bar": dict(L=None, shaft=None, style="straight"),
+    "short": dict(L=320.0, shaft=12.5, style="straight"),
+    "ez": dict(L=245.0, shaft=14.0, style="camber"),
+    "trap": dict(L=270.0, shaft=14.0, style="frame"),
+}
 COLLAR_W = 38.0
 COLLAR_R = 44.0
 BAR_VIEW = dict(az=11.0, el=9.0)
@@ -183,10 +205,47 @@ def to_x_axis(ob, x=0.0):
     return ob
 
 
-def bar_end():
+def tube(name, pts, r):
+    """A round bar bent through these points (mm), its corners eased."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = r * MM
+    cu.bevel_resolution = 12
+    # ease every corner: a short curve in place of the point
+    path = [Vector(pts[0])]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        a, b, c = Vector(a), Vector(b), Vector(c)
+        e = min(16.0, (b - a).length * 0.45, (c - b).length * 0.45)
+        p, q = b + (a - b).normalized() * e, b + (c - b).normalized() * e
+        for i in range(9):
+            t = i / 8
+            path.append(p * (1 - t) ** 2 + b * 2 * t * (1 - t) + q * t ** 2)
+    path.append(Vector(pts[-1]))
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(path) - 1)
+    for i, v in enumerate(path):
+        sp.points[i].co = (v.x * MM, v.y * MM, v.z * MM, 1)
+    sp.use_smooth = True
+    ob = kit.link(bpy.data.objects.new(name, cu))
+    cu.materials.append(Materials.get("shaft"))
+    return ob
+
+
+def bar_end(kind="bar"):
+    b = BARS[kind]
+    L = b["L"] or SLEEVE_LEN
+    r = b["shaft"] or SHAFT_R
     obs = []
-    shaft = kit.cylinder_x("Shaft", SHAFT_R, -600, -40, segs=128)
-    obs.append(assign(shaft, Materials.get("shaft")))
+    if b["style"] == "camber":
+        # the EZ bar's zigzag grip, which starts right by the shoulder
+        obs.append(tube("Shaft", [(-40, 0, 0), (-62, 0, 0), (-104, 0, -30), (-150, 0, 22), (-200, 0, -30), (-260, 0, 0)], r))
+    elif b["style"] == "frame":
+        # the trap bar's frame: two arms opening round the lifter
+        for side in (1, -1):
+            obs.append(tube(f"Arm{side}", [(-34, 0, 0), (-56, side * 8, 0), (-210, side * 215, 0), (-420, side * 215, 0)], r))
+    else:
+        shaft = kit.cylinder_x("Shaft", r, -600, -40, segs=128)
+        obs.append(assign(shaft, Materials.get("shaft")))
     # shoulder: bushing seal ring, then the collar flange the plates stop on
     prof = [(0, -46), (17.5, -46), (18.5, -45), (18.5, -41), (29.0, -40.5), (31.5, -38),
             (33.5, -36), (33.5, -2.0), (32.0, -0.4), (30.0, 0.0), (0, 0)]
@@ -194,7 +253,6 @@ def bar_end():
     sh.rotation_euler = (0, math.pi / 2, 0)
     obs.append(assign(sh, Materials.get("chrome")))
     # sleeve: satin chrome, chamfered end, recessed end cap with a bolt
-    L = SLEEVE_LEN
     prof = [(0, -1), (SLEEVE_R, -1), (SLEEVE_R, L - 2.5), (SLEEVE_R - 1.2, L - 0.4),
             (SLEEVE_R - 2.5, L), (19.0, L), (18.2, L - 2.2), (0, L - 2.2)]
     sl = to_x_axis(kit.lathe("Sleeve", prof, segs=192))
@@ -228,7 +286,8 @@ def add_text(parent, body, size_mm, local_xy, rot_z, z_face, height_mm, mat):
 
 
 def plate(key, x=0.0):
-    p = PLATES[key]
+    p = ALL_PLATES[key]
+    unit = p.get("unit", "LB")
     R, t = p["D"] / 2, p["t"]
     if p["style"] == "bumper":
         # rubber body with a raised outer lip on both faces
@@ -245,7 +304,7 @@ def plate(key, x=0.0):
         # raised, paint-filled lettering, big enough to read at app size
         ink = kit.accent(key, p["ink"])
         for rot, pos in ((math.pi / 2, (-132.0, 0)), (-math.pi / 2, (132.0, 0))):
-            add_text(body, f"{p['label']} LB", 58.0, pos, rot, t - f, 1.4, ink)
+            add_text(body, f"{p['label']} {unit}", 58.0, pos, rot, t - f, 1.4, ink)
         return body
     # cast iron change plate: hub, recessed dish, raised rim
     dish = 3.2 if t > 18 else 2.6
@@ -257,7 +316,7 @@ def plate(key, x=0.0):
     assign(body, Materials.get("iron"))
     ry = (46.0 + R - 20.0) / 2
     for rot, pos in ((math.pi / 2, (-ry, 0)), (-math.pi / 2, (ry, 0))):
-        add_text(body, f"{p['label']} LB", min(20.0, (R - 66.0) * 0.36), pos, rot, t - dish, 1.0, Materials.get("iron"))
+        add_text(body, f"{p['label']} {unit}", min(20.0, (R - 66.0) * 0.36), pos, rot, t - dish, 1.0, Materials.get("iron"))
     return body
 
 
@@ -303,8 +362,8 @@ def run_bar(a):
     kit.reset()
     layer = a.layer
     L = SLEEVE_LEN
-    bar_objs = bar_end()
-    if layer != "bar":
+    bar_end(layer if layer in BARS else "bar")
+    if layer not in BARS:
         # the bar stays in the scene for light (shadows, reflections) but
         # not for the camera
         for ob in bpy.context.scene.objects:
@@ -333,13 +392,14 @@ def run_bar(a):
     ring = [kit.project(cam, (0, SLEEVE_R * math.cos(2 * math.pi * k / 48) * MM,
                               SLEEVE_R * math.sin(2 * math.pi * k / 48) * MM)) for k in range(48)]
     rimpts = {}
-    for key, p in PLATES.items():
+    for key, p in ALL_PLATES.items():
         r = p["D"] / 2
         rimpts[key] = [kit.project(cam, (0, r * math.cos(2 * math.pi * k / 48) * MM,
                                          r * math.sin(2 * math.pi * k / 48) * MM)) for k in range(48)]
     meta = dict(kind="bar", layer=layer, size=[w, h], axis=[p0, pL], sleeve_mm=L,
                 sleeve_ring=ring, collar_w=COLLAR_W, collar_r=COLLAR_R,
-                plates={k: dict(t=v["t"], D=v["D"]) for k, v in PLATES.items()}, rims=rimpts)
+                plates={k: dict(t=v["t"], D=v["D"]) for k, v in ALL_PLATES.items()}, rims=rimpts,
+                sleeves={k: (v["L"] or L) for k, v in BARS.items()})
     with open(a.out + ".json", "w") as f:
         json.dump(meta, f, indent=1)
     if not a.dry:
@@ -473,7 +533,7 @@ def main():
     d.add_argument("--cls", choices=list(DB_CLASSES), required=True)
     d.add_argument("--view", choices=list(DB_VIEWS), required=True)
     b = sub.add_parser("bar")
-    b.add_argument("--layer", choices=["bar", "collar"] + list(PLATES), required=True)
+    b.add_argument("--layer", choices=list(BARS) + ["collar"] + list(ALL_PLATES), required=True)
     g = sub.add_parser("gold")
     g.add_argument("--size", choices=list(GOLD_VIEW), required=True)
     g.add_argument("--field", choices=["enamel", "satin"], default="enamel")

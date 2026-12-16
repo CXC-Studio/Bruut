@@ -137,9 +137,10 @@ enum Loading {
 
     /// One side of the bar for a stored weight, worked out in the unit you
     /// load: 225 lb is 45 + 45 a side on a 45 lb bar, 102.5 kg is 25 + 15 +
-    /// 1.25 a side on a 20 kg bar.
-    static func perSide(_ pounds: Int) -> (list: [Double], left: Double) {
-        Plates.perSide(Units.value(pounds), bar: bar, plates: plates)
+    /// 1.25 a side on a 20 kg bar. `bar` is the bar the lift uses
+    /// (`LiftBars`); the one in Settings when not given.
+    static func perSide(_ pounds: Int, bar: Double? = nil) -> (list: [Double], left: Double) {
+        Plates.perSide(Units.value(pounds), bar: bar ?? self.bar, plates: plates)
     }
 
     /// The dumbbells you have. Until a rack is saved, it's built from the old
@@ -271,8 +272,9 @@ enum Loading {
     /// "5", "2.5": one tap of the +/− key, as the key says it.
     static func stepText(_ e: Equipment) -> String { Units.trim(stepValue(e)) }
 
-    /// The next weight up or down that actually exists for this kit.
-    static func nudge(_ w: Int, up: Bool, _ e: Equipment) -> Int {
+    /// The next weight up or down that actually exists for this kit. `bar`
+    /// is the bar the lift uses; the one in Settings when not given.
+    static func nudge(_ w: Int, up: Bool, _ e: Equipment, bar: Double? = nil) -> Int {
         switch e {
         case .kettlebell:
             let bells = kettlebells
@@ -286,7 +288,8 @@ enum Loading {
         case .band:
             return BandLevel.clamp(w + (up ? 1 : -1))
         case .barbell:
-            let offset = Units.value(w) - bar
+            let empty = bar ?? self.bar
+            let offset = Units.value(w) - empty
             let step = stepValue(e)
             let index = up ? (offset / step).rounded(.down) + 1 : (offset / step).rounded(.up) - 1
             // One click is an explicit manual action. Never skip to a heavier
@@ -296,8 +299,8 @@ enum Loading {
             for delta in 0...20 {
                 let next = max(0, index) + direction * Double(delta)
                 if next < 0 { break }
-                let target = Units.pounds(bar + next * step)
-                if perSide(target).left == 0 { return target }
+                let target = Units.pounds(empty + next * step)
+                if perSide(target, bar: empty).left == 0 { return target }
             }
             return w
         case .machine, .cable:

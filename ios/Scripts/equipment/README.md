@@ -9,7 +9,7 @@ in: the Swift views draw them, so any weight works.
 | Swift view (`GymMaxx/DesignSystem/EquipmentArt.swift`) | Images | Drawn live |
 | --- | --- | --- |
 | `DumbbellArtView(weight:unit:pair:compact:)` | `DumbbellHero*`, `DumbbellPair*`, `DumbbellRack*`, each Light / Medium / Heavy | the weight, engraved on the near head's end face in perspective |
-| `BarbellLoadView(perSide:barWeight:animated:)` | `BarEnd`, `BarCollar`, `BarPlate45/35/25/10/5/TwoAndHalf` | the stack: plates slide along the sleeve axis, the collar follows, the sleeve tip is redrawn in front |
+| `BarbellLoadView(perSide:barWeight:bar:animated:)` | `BarEnd`, `BarEndShort/EZ/Trap`, `BarCollar`, `BarPlate45/35/25/10/5/TwoAndHalf`, `BarKilo*` (25 to 1.25 kg) | the stack: plates slide along the sleeve axis, the collar follows, the sleeve tip is redrawn in front |
 | `GoldPlateView(title:detail:compact:)` | `GoldPlate`, `GoldPlateSmall` | "NEW RECORD", the set and the lift, straight and centred in the enamel field |
 
 Images live in `GymMaxx/Resources/Equipment.xcassets` at @2x and @3x for the
@@ -24,6 +24,7 @@ views need is generated into `GymMaxx/DesignSystem/EquipmentGeometry.swift`.
 | `kit.py` | Shared materials, the studio light rig, camera fitting, render settings. **Tune the look here.** |
 | `equipment.py` | Builds and renders each piece (modes `dumbbell`, `bar`, `gold`), and writes a `.json` beside each PNG with projected geometry in render pixels. |
 | `export.py` | Crops, downsamples (premultiplied, Lanczos) and writes the image sets, `EquipmentGeometry.swift` and `geometry.json`. |
+| `export_bars.py` | Adds the short, EZ and trap bars and the kilogram plates, with `EquipmentBars.swift`, and touches nothing else. |
 | `render_all.sh` | Runs all of the above. |
 | `palette.py` | 8-bit palette PNGs with alpha (Pillow and numpy only), about 40% of the lossless size. |
 | `check/contact.html`, `check/shoot.cjs` | Browser check: composites the exported layers exactly as the Swift views do, on black at phone scale, and screenshots it (`--debug` for the geometry overlay, `--gold` for the award close-up with real strings). |
@@ -57,6 +58,14 @@ node check/shoot.cjs ../../GymMaxx/Resources/Equipment.xcassets /tmp/equipment-r
 
 The debug sheet outlines the label quads, the sleeve axis, every plate's two
 faces and the gold text band. They must sit on the rendered edges.
+
+The portable Blender app works too, and renders on the graphics card (OptiX,
+then CUDA; `EQUIPMENT_CPU=1` keeps it on the CPU). About 15 seconds a layer:
+
+```sh
+blender -b -P equipment.py -- bar --layer ez --width 1920 --samples 64 --out /tmp/equipment-raw/bar_ez.png
+python3 export_bars.py /tmp/equipment-raw ../../GymMaxx/Resources/Equipment.xcassets ../../GymMaxx/DesignSystem/EquipmentBars.swift
+```
 
 A single piece, for tuning:
 
@@ -148,8 +157,8 @@ ratio.
 
 - Plates are lit alone, so there is no contact shadow where two plates
   touch; the outer plate covers most of that seam.
-- Plate denominations are the app's lb set (45, 35, 25, 10, 5, 2.5). Any
-  other weight uses the nearest plate's image (VoiceOver still says the real
-  weight).
+- Plate denominations are the app's lb set (45, 35, 25, 10, 5, 2.5) and kg
+  set (25, 20, 15, 10, 5, 2.5, 1.25). Any other weight uses the nearest
+  plate's image (VoiceOver still says the real weight).
 - The dumbbell label is drawn by SwiftUI with the display face, not
   rendered, so it has no real depth: the engraving is two offset copies.

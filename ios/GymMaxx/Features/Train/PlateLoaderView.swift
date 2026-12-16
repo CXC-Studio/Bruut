@@ -18,6 +18,8 @@ import SwiftUI
 struct PlateLoaderView: View {
     @Binding var weight: Int
     let unit: DumbbellRack.Unit
+    /// Which bar is drawn.
+    let drawn: BarType
 
     @State private var stack: PlateStack
     @State private var typing = false
@@ -36,10 +38,12 @@ struct PlateLoaderView: View {
     /// How far a plate is dragged out along the sleeve before it comes off.
     private static let dragOff: CGFloat = 36
 
-    init(weight: Binding<Int>, unit: DumbbellRack.Unit = LoadUnit.barbell) {
+    /// `bar` is the one the lift uses; the one in Settings when not given.
+    init(weight: Binding<Int>, unit: DumbbellRack.Unit = LoadUnit.barbell, bar: LiftBar? = nil) {
         _weight = weight
         self.unit = unit
-        let start = PlateStack.fewest(for: Double(max(0, weight.wrappedValue)), bar: Loading.bar, owned: Loading.plates)
+        drawn = bar?.type ?? .standard
+        let start = PlateStack.fewest(for: Double(max(0, weight.wrappedValue)), bar: bar?.weight ?? Loading.bar, owned: Loading.plates)
         _stack = State(initialValue: start)
         // Empty at first when the plates will slide on, so the drawing never
         // shows them all for a frame before they go on.
@@ -193,7 +197,7 @@ struct PlateLoaderView: View {
     /// plate under the finger, a drag out along the sleeve slides it off.
     private var touchBar: some View {
         BarbellLoadView(perSide: seated.map { Array(stack.perSide.prefix($0)) } ?? stack.perSide,
-                        barWeight: Int(stack.bar.rounded()), animated: true)
+                        barWeight: Int(stack.bar.rounded()), bar: drawn, animated: true)
             .accessibilityAction(named: "Take off the outside plate") { removeOutside() }
             .aspectRatio(EquipmentGeometry.Bar.aspect, contentMode: .fit)
             .overlay {
@@ -218,7 +222,7 @@ struct PlateLoaderView: View {
     }
 
     private func tapBar(at point: CGPoint, size: CGSize) {
-        guard let i = BarTouch.plate(at: point, in: size, perSide: stack.perSide) else { return }
+        guard let i = BarTouch.plate(at: point, in: size, perSide: stack.perSide, sleeve: BarbellLoadView.art(drawn).sleeve) else { return }
         remove(at: i)
     }
 
@@ -227,7 +231,7 @@ struct PlateLoaderView: View {
         let dx: CGFloat = value.translation.width
         let dy: CGFloat = value.translation.height
         guard (dx > Self.dragOff), (abs(dx) > abs(dy) * 1.5) else { return }
-        guard let i = BarTouch.plate(at: value.startLocation, in: size, perSide: stack.perSide) else { return }
+        guard let i = BarTouch.plate(at: value.startLocation, in: size, perSide: stack.perSide, sleeve: BarbellLoadView.art(drawn).sleeve) else { return }
         remove(at: i)
     }
 
@@ -445,7 +449,7 @@ struct PlateLoaderView: View {
 enum BarTouch {
     /// The plate nearest the point along the sleeve, as an index into
     /// `perSide`. Nil on an empty bar or well left of the shoulder.
-    static func plate(at point: CGPoint, in size: CGSize, perSide: [Double]) -> Int? {
+    static func plate(at point: CGPoint, in size: CGSize, perSide: [Double], sleeve: CGFloat = 1) -> Int? {
         guard !perSide.isEmpty, (size.width > 0), (size.height > 0) else { return nil }
         let start: CGPoint = EquipmentGeometry.Bar.axisStart
         let end: CGPoint = EquipmentGeometry.Bar.axisEnd
@@ -457,7 +461,7 @@ enum BarTouch {
         guard lengthSquared > 0 else { return nil }
         let t: CGFloat = ((point.x - sx) * ax + (point.y - sy) * ay) / lengthSquared
         guard t > -0.08 else { return nil }
-        let layout = BarbellLoadView.stack(perSide)
+        let layout = BarbellLoadView.stack(perSide, sleeve: sleeve)
         var best: Int?
         var bestGap: CGFloat = .infinity
         for i in perSide.indices {

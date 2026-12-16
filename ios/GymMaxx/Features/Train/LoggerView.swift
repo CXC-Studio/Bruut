@@ -50,8 +50,11 @@ struct LoggerView: View {
     @State private var panelHeight: CGFloat = 0
     /// The library is open to swap this lift (by id), not to add one.
     @State private var librarySwap: String?
-    /// The dumbbell rack is open in the dock, under the weight being typed.
-    @State private var rackOpen = false
+    /// The plates (or dumbbells) panel is open in the dock, in the pad's place.
+    @State private var loadOpen = false
+    /// It was opened from the lift's Plates row, not from the pad: closing
+    /// it puts the dock away.
+    @State private var loadFromRow = false
     /// The opt-in 3-2-1 before the first set is playing.
     @State private var countingDown = false
     /// Bumped to make the next set's tick breathe once (LgrTick).
@@ -262,8 +265,13 @@ struct LoggerView: View {
                 .environment(session)
         }
         .fullScreenCover(isPresented: $showsLoadDetail) {
-            LoadDetailSheet(lift: session.lift, weight: session.activeWeight) { picked in
-                session.pickWeight(picked)
+            // Every set in: there's nothing to set, only to look at.
+            if LoadDock.docks(session.lift.equipment), session.currentSets[safe: session.activeSet]?.done != false {
+                LoadDetailSheet(lift: session.lift, weight: session.activeWeight)
+            } else {
+                LoadDetailSheet(lift: session.lift, weight: session.activeWeight) { picked in
+                    session.pickWeight(picked)
+                }
             }
         }
     }
@@ -286,6 +294,10 @@ struct LoggerView: View {
                 keypad = true
                 showPad()
                 ScreenStage.ready("pad")
+            }
+            // The plate and dumbbell stops: the panel open on the next set.
+            if ["loggerPlates", "loggerPlatesOdd", "loggerEZ", "loggerDumbbells"].contains(ScreenStage.screen) {
+                openLoad(row: session.liftIndex)
             }
             // The notes stop with set 1's note sheet open over the logger
             // (the notes themselves are staged with the workout).
@@ -312,7 +324,8 @@ struct LoggerView: View {
             if !visible {
                 padShown = false
                 keypad = false
-                rackOpen = false
+                loadOpen = false
+                loadFromRow = false
                 session.endWarmupEdit()
                 session.endDropEdit()
             }
@@ -331,11 +344,19 @@ struct LoggerView: View {
                 countingDown = false
                 padShown = false
                 keypad = false
-                rackOpen = false
+                loadOpen = false
+                loadFromRow = false
                 openRecord = nil
                 swiped = nil
                 showsLive = false
                 confirmFinish = false
+            }
+        }
+        .onChange(of: session.editingField) { _, field in
+            // Reps were tapped: back to the pad for them.
+            if field != .weight {
+                loadOpen = false
+                loadFromRow = false
             }
         }
         .onChange(of: session.restEndsAt) { old, new in
@@ -775,10 +796,7 @@ struct LoggerView: View {
             removeDrop: { d in removeDrop(d, of: lift.id) },
             swap: { openSwap(lift) },
             skip: { skipLift(lift.id) },
-            openPlates: {
-                adopt(i)
-                showsLoadDetail = true
-            },
+            openPlates: { openLoad(row: i) },
             reorder: { showsReorder = true },
             editNote: { n in
                 if let row = session.sets[lift.id]?[safe: n] {
@@ -960,7 +978,9 @@ struct LoggerView: View {
     /// typed into. The coach's and the record's rows sit above it.
     private var dock: some View {
         VStack(spacing: 8) {
-            if padVisible {
+            if loadShown {
+                loadPanel.transition(padTransition)
+            } else if padVisible {
                 padTile.transition(padTransition)
             } else if !session.isEmptyWorkout {
                 if let decision = session.liveDecision {
@@ -1060,15 +1080,17 @@ struct LoggerView: View {
 
     private var padTile: some View {
         VStack(spacing: 8) {
-            if rackShown { DockRack { closeRack() } }
             HStack(spacing: 8) {
+                let docks = LoadDock.docks(session.lift.equipment)
                 if keypad {
                     BruutEyebrow(text: keypadTitle)
                         .minimumScaleFactor(0.8)
+                } else if docks {
+                    loadKey(LoggerStyle.load(session.lift, session.activeWeight), id: "loggerLoad")
                 } else if session.lift.equipment.hasWeight {
                     Button {
                         focus(.weight)
-                        openLoad()
+                        showsLoadDetail = true
                     } label: {
                         Label(LoggerStyle.load(session.lift, session.activeWeight), systemImage: "dumbbell")
                             .font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey1)
@@ -1077,10 +1099,10 @@ struct LoggerView: View {
                     .accessibilityIdentifier("loggerLoad")
                 }
                 Spacer(minLength: 0)
-                Button(keypad ? "Steppers" : "Keypad") {
-                    rackOpen = false
-                    keypad.toggle()
+                if keypad, docks, session.editingField == .weight {
+                    loadKey(LoadDock.title(session.lift.equipment), id: "platesKey")
                 }
+                Button(keypad ? "Steppers" : "Keypad") { keypad.toggle() }
                 .frame(minHeight: 44).accessibilityIdentifier("loggerKeypad")
                 if !keypad {
                     Button("Done") { hidePad() }.frame(minWidth: 44, minHeight: 44)
@@ -1120,7 +1142,7 @@ struct LoggerView: View {
     /// increment. Preview the same operation as the session's key handler.
     private func weightChange(up: Bool) -> String {
         let weight = session.activeWeight
-        let next = Loading.nudge(weight, up: up, session.lift.equipment)
+        let next = WorkoutSession.nudged(weight, up: up, session.lift)
         guard next != weight else { return "0" }
         return (next > weight ? "+" : "−") + Units.gap(next, weight)
     }
@@ -1189,23 +1211,73 @@ struct LoggerView: View {
         }
     }
 
-    /// The rack is open in the dock: a dumbbell lift's weight is being typed.
-    private var rackShown: Bool {
-        rackOpen && padVisible && session.editingField == .weight && session.lift.equipment == .dumbbell
+    /// The plates panel takes the pad's place while a bar's or dumbbell's
+    /// weight is being set.
+    private var loadShown: Bool {
+        loadOpen && padVisible && session.editingField == .weight && LoadDock.docks(session.lift.equipment)
     }
 
-    /// The load strip was tapped: dumbbells open the rack in the dock,
-    /// everything else the load sheet.
-    private func openLoad() {
-        if session.lift.equipment == .dumbbell {
-            withAnimation(padAnimation) { rackOpen = true }
-        } else {
+    private var loadPanel: some View {
+        let kit = LoadDock.title(session.lift.equipment).uppercased()
+        return LoadDock(lift: session.lift, weight: session.activeWeight,
+                        title: kit + keypadTitle.dropFirst("WEIGHT".count),
+                        use: { useLoad($0) }, close: { closeLoad() })
+            .id(focusTarget)
+    }
+
+    /// The pad's way in: what's on the bar, or the kit's name beside the keys.
+    private func loadKey(_ words: String, id: String) -> some View {
+        Button {
+            focus(.weight)
+            withAnimation(padAnimation) { loadOpen = true }
+        } label: {
+            HStack(spacing: 6) {
+                LoadGlyph(equipment: session.lift.equipment, size: 16)
+                Text(words).font(BruutFont.text(13, .bold, typeSize)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey2).rotationEffect(.degrees(-90))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(Capsule().fill(BruutColor.raised))
+            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1).allowsHitTesting(false) }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .accessibilityLabel("\(LoadDock.title(session.lift.equipment)), \(LoggerStyle.load(session.lift, session.activeWeight))")
+        .accessibilityHint("Shows what to load")
+        .accessibilityIdentifier(id)
+    }
+
+    /// The lift's Plates row, or ••• › Plates: the panel on the set that's
+    /// next. With every set in, or on other kit, the full page.
+    private func openLoad(row i: Int) {
+        adopt(i)
+        guard LoadDock.docks(session.lift.equipment), let next = session.openSet else {
             showsLoadDetail = true
+            return
+        }
+        let padUp = padVisible
+        if !padUp || session.editingField != .weight { session.focus(next, .weight) }
+        loadFromRow = !padUp
+        withAnimation(padAnimation) {
+            padShown = true
+            loadOpen = true
         }
     }
 
-    private func closeRack() {
-        withAnimation(padAnimation) { rackOpen = false }
+    private func useLoad(_ weight: Int) {
+        if weight != session.activeWeight { session.pickWeight(weight) }
+        Feel.entered()
+        closeLoad()
+    }
+
+    private func closeLoad() {
+        if loadFromRow {
+            hidePad()
+        } else {
+            withAnimation(padAnimation) { loadOpen = false }
+        }
     }
 
     /// The banner opens the complete record.
@@ -1298,7 +1370,8 @@ struct LoggerView: View {
         withAnimation(padAnimation) {
             padShown = false
             keypad = false
-            rackOpen = false
+            loadOpen = false
+            loadFromRow = false
         }
     }
 
@@ -1552,7 +1625,11 @@ private struct LiftSection: View {
                 .accessibilityLabel("Up \(up) on last time")
                 .accessibilityIdentifier(tagged("weightUp", lift, current))
             }
-            subline.loggerFrame("meta-\(lift.id)")
+            VStack(spacing: 0) {
+                subline
+                if LoadDock.docks(lift.equipment) { loadRow }
+            }
+            .loggerFrame("meta-\(lift.id)")
             if current, !session.started(lift.id) { firstTime.loggerFrame("first-\(lift.id)") }
             if current, RestPolicy.hints, session.canLog(lift.id), !session.skipped.contains(lift.id),
                !session.draftSaveFailed, !session.finishPending, let request = session.prescriptions[lift.id],
@@ -1658,9 +1735,11 @@ private struct LiftSection: View {
         let kit = lift.unilateral ? "\(lift.kitLabel) · left and right" : lift.isPair ? "\(lift.kitLabel) · each hand" : lift.kitLabel
         let row = list.first(where: { !$0.done }) ?? list.first
         let load = row.map { LoggerStyle.load(lift, $0.weight) } ?? kit
-        let detail = lift.equipment == .barbell || lift.equipment == .cable || lift.equipment == .machine ? load : kit
         let scheme = LoggerLayout.scheme(list, reps: lift.reps)
-        let words = "\(scheme) · rest \(TimeInterval(session.restAfter(lift.id)).clock) · \(detail)"
+        let plain = "\(scheme) · rest \(TimeInterval(session.restAfter(lift.id)).clock)"
+        // A bar's plates and a dumbbell's size have the row below.
+        let words = LoadDock.docks(lift.equipment) ? plain
+            : "\(plain) · \(lift.equipment == .cable || lift.equipment == .machine ? load : kit)"
         let canEdit = TrainingMode.canTrain && !session.isProgramSession && session.canLog(lift.id)
         return Button {
             if canEdit { progressionRoute = RepStyleRoute(lift, in: session) }
@@ -1687,6 +1766,38 @@ private struct LiftSection: View {
         .accessibilityLabel(canEdit ? "Reps and rest, \(words)" : words)
         .accessibilityHint(canEdit ? "Set the rep range, reps to add and weight to add for next time." : "")
         .accessibilityIdentifier(tagged("liftKit", lift, current))
+    }
+
+    /// What to load for the next set, and the way to the plate panel.
+    private var loadRow: some View {
+        // Read so a change of bar or plates redraws the words.
+        _ = session.kitRevision
+        let row = list.first(where: { !$0.done }) ?? list.first
+        let weight = row?.weight ?? lift.today
+        let words = lift.equipment == .dumbbell ? lift.weightText(weight) : LoggerStyle.load(lift, weight)
+        let title = LoadDock.title(lift.equipment)
+        return Button(action: openPlates) {
+            HStack(spacing: 10) {
+                LoadGlyph(equipment: lift.equipment, size: 17)
+                Text(title)
+                    .font(BruutFont.text(15, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                Text(words)
+                    .font(BruutFont.text(13, .medium, typeSize)).monospacedDigit()
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(words)")
+        .accessibilityHint("Shows what to load")
+        .accessibilityIdentifier(tagged("liftLoad", lift, current))
     }
 
     /// "+5 lb" when set 1 is heavier than last time's, until the first set
@@ -1759,15 +1870,16 @@ private struct LiftSection: View {
         let warm = session.warmupRows(for: lift)
         // The pad on a warm-up or a drop set outlines that, not the set the dock logs.
         let editingSets = editing && session.warmupFocus == nil && session.dropFocus == nil
+        let joins = doneJoins(warm: warmupsOpen || !warm.suggested ? warm.rows : [])
         return VStack(spacing: 0) {
             SetHeader(lift: lift).loggerFrame("heads-\(lift.id)")
             if !warm.rows.isEmpty {
                 WarmupSection(lift: lift, current: current, rows: warm.rows, suggested: warm.suggested,
-                              open: $warmupsOpen, swiped: $swiped, editing: editing, adopt: adopt, onEdit: showPad)
+                              joins: joins, open: $warmupsOpen, swiped: $swiped, editing: editing, adopt: adopt, onEdit: showPad)
                     .transition(.opacity)
             }
             ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
-                setBlock(i, set, sets: sets, editing: editingSets && current)
+                setBlock(i, set, sets: sets, joins: joins, editing: editingSets && current)
             }
         }
         // Taps between the rows' controls keep the pad up.
@@ -1778,16 +1890,28 @@ private struct LiftSection: View {
         .animation(still ? nil : Motion.settle, value: session.drops[lift.id]?.count ?? 0)
     }
 
+    /// Which logged rows touch another, in the order they're on the page.
+    private func doneJoins(warm: [WarmupEntry]) -> [UUID: DoneRun.Edge] {
+        var rows: [(id: UUID, done: Bool)] = warm.map { (id: $0.id, done: $0.done) }
+        for set in list {
+            rows.append((id: set.id, done: set.done))
+            rows += session.dropRows(of: set.id, lift: lift.id).map { (id: $0.id, done: $0.done) }
+        }
+        return DoneRun.edges(rows)
+    }
+
     private var rowTransition: AnyTransition {
         still ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: AnyTransition.opacity)
     }
 
     /// One working set, then its drop sets.
     @ViewBuilder
-    private func setBlock(_ i: Int, _ set: SetEntry, sets: [SetEntry], editing rowEditing: Bool) -> some View {
+    private func setBlock(_ i: Int, _ set: SetEntry, sets: [SetEntry], joins: [UUID: DoneRun.Edge],
+                          editing rowEditing: Bool) -> some View {
         SwipeToRemove(id: set.id, enabled: WorkoutSession.canRemove(from: sets), open: $swiped,
                       label: "Remove set \(i + 1)", onRemove: { remove(i) }) {
-            SetRow(lift: lift, current: current, inCard: inCard, index: i, set: set, editing: rowEditing,
+            SetRow(lift: lift, current: current, inCard: inCard, index: i, set: set,
+                   edge: joins[set.id] ?? .init(), editing: rowEditing,
                    canDrop: DropSets.canMake(i, in: sets), landing: dropOver == set.id,
                    adopt: adopt, onEdit: showPad, makeDrop: { makeDrop(i) }, editNote: { editNote(i) })
         }
@@ -1810,15 +1934,12 @@ private struct LiftSection: View {
             SwipeToRemove(id: drop.id, enabled: true, open: $swiped, label: "Remove drop set \(DropSets.label(k))",
                           onRemove: { removeDrop(drop.id) }) {
                 DropRow(lift: lift, current: current, parent: set, parentIndex: i, k: k, drop: drop,
-                        editing: editing, adopt: adopt, onEdit: showPad)
+                        edge: joins[drop.id] ?? .init(), inCard: inCard,
+                        editing: editing, adopt: adopt, onEdit: showPad, editNote: { editDropNote(drop.id) })
             }
             .loggerFrame(LoggerID.drop(lift.id, drop.id))
             .id(LoggerID.drop(lift.id, drop.id))
             .transition(rowTransition)
-            if let note = drop.note {
-                NoteLine(text: note, lines: 2) { editDropNote(drop.id) }
-                    .padding(.horizontal, SetGrid.inset + Space.g3)
-            }
         }
     }
 
@@ -1870,9 +1991,11 @@ enum LoggerStyle {
     static func load(_ lift: Lift, _ weight: Int) -> String {
         switch lift.equipment {
         case .barbell:
-            if weight == Loading.barPounds { return "Bar only" }
-            let plates = Loading.perSide(weight)
-            if weight > Loading.barPounds, plates.left == 0, !plates.list.isEmpty {
+            let bar = LiftBars.bar(for: lift).weight
+            let empty = Units.pounds(bar)
+            if weight == empty { return "Bar only" }
+            let plates = Loading.perSide(weight, bar: bar)
+            if weight > empty, plates.left == 0, !plates.list.isEmpty {
                 return "\(Plates.line(plates.list)) \(Units.current.symbol) a side"
             }
             return lift.weightText(weight)
@@ -1897,8 +2020,11 @@ enum LoggerStyle {
 /// A logged row's fill (motion spec S1, set tick B): solid emerald, edge
 /// to edge, growing from the left on the fill spring. A record's row is the
 /// same row; the medal in its set column tells it. Reduce Motion fades it.
+/// Logged rows that follow one another are one block: the hairline gap is
+/// left only where a run starts and ends.
 private struct LoggedBand: View {
     let done: Bool
+    let edge: DoneRun.Edge
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1907,7 +2033,9 @@ private struct LoggedBand: View {
             .fill(BruutColor.green)
             .scaleEffect(x: done || still ? 1 : 0, anchor: .leading)
             .opacity(done ? 1 : 0)
-            .padding(.vertical, 1)
+            .padding(.top, edge.above ? 0 : 1)
+            // Half a point over the row below, so no seam can show.
+            .padding(.bottom, edge.below ? -0.5 : 1)
             .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: done)
             .allowsHitTesting(false)
     }
@@ -1981,6 +2109,8 @@ private struct SetRow: View {
     let inCard: Bool
     let index: Int
     let set: SetEntry
+    /// Logged rows touching this one.
+    let edge: DoneRun.Edge
     /// The number pad is up, so the box it's filling in is outlined.
     let editing: Bool
     /// This set can become a drop set of the set above it.
@@ -2021,7 +2151,7 @@ private struct SetRow: View {
             if let comparison = session.entryComparison(set, for: lift) {
                 Text(comparison)
                     .font(.footnote)
-                    .foregroundStyle(TrainLook.quietInk)
+                    .foregroundStyle(set.done ? LgrLook.onGreenQuiet : TrainLook.quietInk)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, SetGrid.inset)
@@ -2030,12 +2160,16 @@ private struct SetRow: View {
             }
             // The set's note, under its numbers: tap to change it.
             if let note = set.note {
-                NoteLine(text: note, lines: 1) { editNote() }
+                NoteLine(text: note, lines: 1, ink: set.done ? LgrLook.onGreenQuiet : nil) { editNote() }
                     .padding(.leading, SetGrid.badge + SetGrid.inset + SetGrid.gap(oneSide))
                     .padding(.trailing, SetGrid.check + SetGrid.inset)
                     .padding(.bottom, 4)
                     .accessibilityIdentifier(tagged("setNote-\(index)", lift, current))
             }
+        }
+        .background {
+            LoggedBand(done: set.done, edge: edge)
+                .ignoresSafeArea(edges: inCard ? [] : .horizontal)
         }
     }
 
@@ -2064,10 +2198,6 @@ private struct SetRow: View {
         }
         .padding(.horizontal, SetGrid.inset)
         .frame(minHeight: SetGrid.rowHeight)
-        .background {
-            LoggedBand(done: set.done)
-                .ignoresSafeArea(edges: inCard ? [] : .horizontal)
-        }
         // The set below is over this one: a dashed outline where it lands.
         .overlay {
             if landing {
@@ -2317,6 +2447,7 @@ private struct WarmupSection: View {
     let rows: [WarmupEntry]
     /// The suggestion, folded until opened; else rows added for this workout.
     let suggested: Bool
+    let joins: [UUID: DoneRun.Edge]
     @Binding var open: Bool
     @Binding var swiped: UUID?
     /// The number pad is up.
@@ -2327,7 +2458,7 @@ private struct WarmupSection: View {
     var body: some View {
         let done = rows.filter(\.done).count
         let gap = SetGrid.gap(lift.unilateral)
-        VStack(spacing: Space.g1) {
+        VStack(spacing: 0) {
             if suggested {
                 HStack(spacing: gap) {
                     Button {
@@ -2375,7 +2506,8 @@ private struct WarmupSection: View {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, w in
                     SwipeToRemove(id: w.id, enabled: true, open: $swiped, label: "Remove warm-up \(i + 1)",
                                   onRemove: { withAnimation(Motion.settle) { session.removeWarmup(i, from: lift.id) } }) {
-                        WarmupSetRow(lift: lift, current: current, index: i, warmup: w, editing: editing,
+                        WarmupSetRow(lift: lift, current: current, index: i, warmup: w,
+                                     edge: joins[w.id] ?? .init(), editing: editing,
                                      adopt: adopt, onEdit: onEdit)
                     }
                     .loggerFrame(LoggerID.warmup(lift.id, i))
@@ -2404,6 +2536,7 @@ private struct WarmupSetRow: View {
     let current: Bool
     let index: Int
     let warmup: WarmupEntry
+    let edge: DoneRun.Edge
     /// The number pad is up.
     let editing: Bool
     let adopt: () -> Void
@@ -2414,15 +2547,18 @@ private struct WarmupSetRow: View {
 
     var body: some View {
         let oneSide = lift.unilateral
+        // A change of bar or plates changes what the hint says.
+        let _ = session.kitRevision
+        let quiet = done ? LgrLook.onGreenQuiet : BruutColor.grey2
         HStack(spacing: SetGrid.gap(oneSide)) {
             Text("W")
                 .font(BruutFont.text(15, .semibold, typeSize))
-                .foregroundStyle(BruutColor.grey2)
+                .foregroundStyle(quiet)
                 .frame(width: SetGrid.badge, height: SetGrid.height)
                 .accessibilityLabel("Warm-up \(index + 1)")
             Text(hint(lift))
                 .font(BruutFont.text(13, .medium, typeSize))
-                .foregroundStyle(BruutColor.grey2)
+                .foregroundStyle(quiet)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                 .minimumScaleFactor(0.75)
                 // Centred under PREVIOUS, like the working sets.
@@ -2431,7 +2567,7 @@ private struct WarmupSetRow: View {
                 HStack(spacing: 4) {
                     if lift.equipment.hasWeight {
                         box(Units.number(warmup.weight), field: .weight, width: SetGrid.box)
-                        Text("×").foregroundStyle(BruutColor.grey2)
+                        Text("×").foregroundStyle(quiet)
                     }
                     box("\(warmup.reps)", field: .reps, width: SetGrid.side)
                 }
@@ -2456,6 +2592,7 @@ private struct WarmupSetRow: View {
         }
         .padding(.horizontal, SetGrid.inset)
         .frame(minHeight: SetGrid.rowHeight)
+        .background { LoggedBand(done: done, edge: edge).ignoresSafeArea(edges: .horizontal) }
     }
 
     private func hint(_ lift: Lift) -> String {
@@ -2482,7 +2619,7 @@ private struct WarmupSetRow: View {
                 .font(BruutFont.wide(18, typeSize)).tracking(-0.5)
                 .monospacedDigit()
                 .contentTransition(.numericText())
-                .foregroundStyle(done ? BruutColor.grey2 : BruutColor.grey1)
+                .foregroundStyle(done ? BruutColor.onGreen : BruutColor.grey1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: SetGrid.height)
@@ -2896,10 +3033,13 @@ private struct DropRow: View {
     /// Its place among that set's drops.
     let k: Int
     let drop: DropEntry
+    let edge: DoneRun.Edge
+    let inCard: Bool
     /// The number pad is up.
     let editing: Bool
     let adopt: () -> Void
     let onEdit: () -> Void
+    let editNote: () -> Void
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
     private var name: String { DropSets.label(k) }
@@ -2907,18 +3047,33 @@ private struct DropRow: View {
     private static let height: CGFloat = 52
 
     var body: some View {
+        VStack(spacing: 0) {
+            row
+            if let text = drop.note {
+                NoteLine(text: text, lines: 2, ink: drop.done ? LgrLook.onGreenQuiet : nil) { editNote() }
+                    .padding(.horizontal, SetGrid.inset + Space.g3)
+                    .padding(.bottom, 4)
+            }
+        }
+        .background {
+            LoggedBand(done: drop.done, edge: edge)
+                .ignoresSafeArea(edges: inCard ? [] : .horizontal)
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: SetGrid.gap(oneSide)) {
             Text(name)
                 .font(BruutFont.text(12, .heavy, typeSize))
-                .foregroundStyle(BruutColor.text)
+                .foregroundStyle(drop.done ? BruutColor.onGreen : BruutColor.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(width: SetGrid.badge, height: Self.height)
-                .background(BruutColor.key, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
+                .background(drop.done ? Color.clear : BruutColor.key, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
                 .accessibilityLabel("Drop set \(name) of set \(parentIndex + 1)")
             Text(note)
                 .font(BruutFont.text(13, .medium, typeSize))
-                .foregroundStyle(BruutColor.grey2)
+                .foregroundStyle(drop.done ? LgrLook.onGreenQuiet : BruutColor.grey2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -2975,7 +3130,7 @@ private struct DropRow: View {
                 .font(BruutFont.wide(18, typeSize)).tracking(-0.5)
                 .monospacedDigit()
                 .contentTransition(.numericText())
-                .foregroundStyle(drop.done ? BruutColor.text : BruutColor.grey1)
+                .foregroundStyle(drop.done ? BruutColor.onGreen : BruutColor.grey1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: Self.height)
@@ -2996,6 +3151,24 @@ private struct DropRow: View {
 }
 
 // MARK: - Folded lifts
+
+/// Which logged rows touch the one above or below, so a run of them is one
+/// solid block. Rows are given in the order they're on the page.
+nonisolated enum DoneRun {
+    nonisolated struct Edge: Equatable, Sendable {
+        var above = false
+        var below = false
+    }
+
+    static func edges(_ rows: [(id: UUID, done: Bool)]) -> [UUID: Edge] {
+        var out: [UUID: Edge] = [:]
+        for (i, row) in rows.enumerated() where row.done {
+            out[row.id] = Edge(above: i > 0 && rows[i - 1].done,
+                               below: i + 1 < rows.count && rows[i + 1].done)
+        }
+        return out
+    }
+}
 
 /// How the logger's page is laid out, kept pure so it can be tested: which
 /// lifts are open and which fold into rows, and what a folded row says.
@@ -3203,42 +3376,6 @@ private struct StartCountdown: View {
         }
     }
 }
-
-// MARK: - Dock rack
-
-/// The dumbbell rack in the dock, in place of the rest row while a
-/// dumbbell weight is typed: flick to a size you own and it's the set's
-/// weight. The pad stays under it; ⌄ closes it.
-private struct DockRack: View {
-    @Environment(WorkoutSession.self) private var session
-    let close: () -> Void
-
-    var body: some View {
-        let lift = session.lift
-        HStack(alignment: .center, spacing: 0) {
-            DumbbellSelector(lift: lift, selection: Binding(
-                get: { DumbbellSelector.start(for: session.activeWeight, in: Loading.dumbbellRack) },
-                set: { w in session.pickWeight(w) }
-            ), inline: true)
-            Button(action: close) {
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            .pressFeel()
-            .accessibilityLabel("Close the rack")
-            .accessibilityIdentifier("closeDockRack")
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Space.g1)
-        .overlay(alignment: .bottom) { BoardRule() }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dockRack")
-    }
-}
-
 
 private struct LoggerFrames: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]

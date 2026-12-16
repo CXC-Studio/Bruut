@@ -708,7 +708,8 @@ struct RootView: View {
         // stop notes when it's on screen (`ScreenStage.ready`) and
         // Scripts/screens.sh waits for it.
         case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share",
-             "loggerNotes", "loggerNoteSheet", "doneNotes":
+             "loggerNotes", "loggerNoteSheet", "doneNotes",
+             "loggerPlates", "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen":
             ScreenStage.inline = true
             // Once a process: a second appearance mustn't tick the sets again.
             guard !ScreenStage.workoutStaged else { break }
@@ -726,6 +727,36 @@ struct RootView: View {
             if ["loggerNotes", "loggerNoteSheet", "doneNotes"].contains(screen) {
                 session.setNote("Paused 1 s on the chest. Belt on from here.", lift: session.lift.id, set: 0)
                 session.setWorkoutNote("Gym was packed: benched in the far rack.")
+            }
+            // The plate panel's stops, build 26: LoggerView opens it on the
+            // lift made current here.
+            switch screen {
+            case "loggerPlates", "loggerPlatesOdd":
+                if let i = session.lifts.firstIndex(where: { $0.equipment == .barbell }) { session.select(i) }
+                // 230 lb, or 105 kg; then a weight no plates make.
+                session.pickWeight(screen == "loggerPlatesOdd" ? 227 : Units.current == .kg ? Units.pounds(105, .kg) : 230)
+            case "loggerEZ":
+                if let curl = ExerciseLibrary.named("EZ-Bar Curl") { session.addLift(curl) }
+                session.pickWeight(Units.current == .kg ? Units.pounds(27.5, .kg) : 65)
+            case "loggerDumbbells":
+                if let i = session.lifts.firstIndex(where: { $0.equipment == .dumbbell }) {
+                    session.select(i)
+                } else if let press = ExerciseLibrary.named("Incline DB Press") {
+                    session.addLift(press)
+                }
+                session.pickWeight(Units.current == .kg ? Units.pounds(22.5, .kg) : 55)
+            case "loggerGreen":
+                // Two sets, a drop set and a note in a row, one to go.
+                let id = session.lift.id
+                while session.currentSets.count < 4 { session.addSet(to: id) }
+                _ = session.makeDrop(2, of: id)
+                session.setNote("Paused 1 s on the chest.", lift: id, set: 0)
+                _ = session.log(0)
+                _ = session.log(1)
+                if let drop = session.drops[id]?.first { session.toggleDrop(drop.id, lift: id) }
+                _ = session.openRecordBanner()
+                session.recordSheetClosed()
+            default: break
             }
             // "share": Done with its share sheet up (DoneView opens it).
             guard ["loggerMid", "record", "done", "share", "doneNotes", "loggerNotes"].contains(screen) else { break }
@@ -827,7 +858,8 @@ enum ScreenStage {
     /// before the walk's screenshot is worth taking.
     private static func waitsFor(_ screen: String) -> String? {
         switch screen {
-        case "logger", "loggerMid", "record", "loggerEmpty", "loggerNotes", "loggerNoteSheet": "logger"
+        case "logger", "loggerMid", "record", "loggerEmpty", "loggerNotes", "loggerNoteSheet", "loggerPlates",
+             "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen": "logger"
         case "loggerPad": "pad"
         case "done", "share", "doneNotes": "done"
         case "editor": "editor"

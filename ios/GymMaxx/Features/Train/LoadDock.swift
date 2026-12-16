@@ -1,0 +1,368 @@
+import SwiftUI
+
+/// What to load, docked under the sets in the number pad's place: the bar
+/// with one side's plates, or the dumbbells, for the weight being set. The
+/// plates you have and the bar this lift uses are changed right here, and
+/// the load is worked out again at once. "Use 230 lb" sets the weight.
+///
+/// The plates and dumbbells are the ones in Settings > Equipment. The bar
+/// is remembered for the lift (`LiftBars`), so a curl stays on the EZ bar.
+struct LoadDock: View {
+    let lift: Lift
+    /// "PLATES · SET 2".
+    let title: String
+    let use: (Int) -> Void
+    let close: () -> Void
+
+    /// The weight asked for, as it's stored: whole pounds.
+    @State private var weight: Int
+    @State private var bar: LiftBar
+    @State private var plates: [Double]
+    @State private var rack: DumbbellRack
+    /// The dumbbell row shows every size, to say which ones you have.
+    @State private var editing = false
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(lift: Lift, weight: Int, title: String, use: @escaping (Int) -> Void, close: @escaping () -> Void) {
+        self.lift = lift
+        self.title = title
+        self.use = use
+        self.close = close
+        _weight = State(initialValue: max(0, weight))
+        _bar = State(initialValue: LiftBars.bar(for: lift))
+        _plates = State(initialValue: Loading.plates)
+        _rack = State(initialValue: Loading.dumbbellRack)
+    }
+
+    /// The kit with something to load: a bar or dumbbells.
+    static func docks(_ e: Equipment) -> Bool { e == .barbell || e == .dumbbell }
+
+    static func title(_ e: Equipment) -> String { e == .dumbbell ? "Dumbbells" : "Plates" }
+
+    private var unit: WeightUnit { Loading.unit }
+    private var dumbbells: Bool { lift.equipment == .dumbbell }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            header
+            if dumbbells {
+                dumbbellHero
+                sizes
+            } else {
+                barHero
+                plateToggles
+                bars
+            }
+            Button("Use \(Units.number(usable)) \(unit.symbol)") { use(usable) }
+                .buttonStyle(LgrKey.primary(50))
+                .accessibilityIdentifier("dockUse")
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(.horizontal, LgrLook.gutter)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+        .background(BruutColor.page)
+        .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
+        // Taps between the controls don't reach the list.
+        .contentShape(.rect)
+        .onTapGesture {}
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("loadDock")
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            BruutEyebrow(text: title).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            LgrRoundKey(symbol: "chevron.down", label: "Close", size: 32, action: close)
+                .padding(.trailing, -6)
+                .accessibilityIdentifier("dockClose")
+        }
+    }
+
+    /// The weight the button sets: what was asked, or the closest you can make.
+    private var usable: Int {
+        if dumbbells { return DumbbellSelector.start(for: weight, in: rack) }
+        let load = self.load
+        return load.exact ? weight : Units.pounds(load.made)
+    }
+
+    private func saved() { session.kitRevision += 1 }
+
+    // MARK: Bar
+
+    private var load: PlateLoad {
+        PlateLoad(target: Units.value(weight), bar: bar.weight, plates: plates)
+    }
+
+    private var barHero: some View {
+        let load = self.load
+        return HStack(spacing: 12) {
+            BarbellLoadView(perSide: load.perSide, barWeight: Int(bar.weight), bar: drawn, animated: !reduceMotion)
+                .frame(width: 164, height: 127)
+                // The readout beside it says it.
+                .accessibilityHidden(true)
+            readout(number: Units.number(weight), unit: unit.symbol, line: load.line, note: load.note,
+                    spoken: "\(Units.number(weight)) \(unit.spoken), \(load.line)")
+        }
+    }
+
+    /// A bar of your own weight is drawn as the straight bar nearest to it.
+    private var drawn: BarType {
+        bar.type ?? (bar.weight < BarType.short.weight(unit) + 2 ? .short : .standard)
+    }
+
+    private var plateToggles: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            BruutEyebrow(text: "Plates you have")
+            HStack(spacing: 4) {
+                ForEach(Loading.platesOffered(unit), id: \.self) { plate in
+                    let on = plates.contains(plate)
+                    LoadDisc(text: Plates.text(plate), look: on ? .have : .missing) { toggle(plate) }
+                        .accessibilityLabel("\(Plates.text(plate)) \(unit.spokenOne) plates")
+                        .accessibilityValue(on ? "You have these" : "You don’t have these")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("dockPlate-\(Plates.text(plate))")
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// The last size stays, as in Settings > Equipment.
+    private func toggle(_ plate: Double) {
+        var list = plates
+        if let i = list.firstIndex(of: plate) {
+            guard list.count > 1 else { Feel.error(); return }
+            list.remove(at: i)
+        } else {
+            list.append(plate)
+        }
+        Loading.storePlates(list, unit: unit)
+        plates = Loading.plates(unit)
+        EquipmentMotion.clunk(plate)
+        saved()
+    }
+
+    private var bars: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(LiftBars.choices(unit)) { choice in
+                    barChip(choice)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Bar for \(lift.name)")
+    }
+
+    private func barChip(_ choice: LiftBar) -> some View {
+        let on = choice == bar
+        return Button {
+            guard !on else { return }
+            LiftBars.choose(choice, for: lift)
+            bar = choice
+            Feel.selection()
+            saved()
+        } label: {
+            Text("\(choice.name) \(Plates.text(choice.weight))")
+                .font(BruutFont.text(13, .bold, type)).monospacedDigit()
+                .foregroundStyle(on ? BruutColor.ink : BruutColor.text)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(height: 34)
+                .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
+                .overlay { Capsule().strokeBorder(on ? Color.clear : BruutColor.rim2, lineWidth: 1) }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+        .accessibilityLabel("\(choice.name), \(Plates.text(choice.weight)) \(unit.spoken)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("dockBar-\(choice.id)")
+    }
+
+    // MARK: Dumbbells
+
+    private var dumbbellHero: some View {
+        let picked = usable
+        let each = lift.hands >= 2 ? "Per hand" : "One dumbbell"
+        return HStack(spacing: 12) {
+            DumbbellArtView(pounds: picked, unit: unit, pair: lift.isPair)
+                .frame(width: 164, height: 110)
+                .accessibilityHidden(true)
+            readout(number: Units.number(picked), unit: unit.symbol, line: each,
+                    note: picked == weight ? nil : "Closest to \(Units.number(weight))",
+                    spoken: DumbbellSelector.spoken(weight: picked, hands: lift.hands, unit: rack.unit))
+        }
+    }
+
+    private var sizes: some View {
+        let picked = DumbbellSelector.start(for: weight, in: rack)
+        let shown = editing ? rack.slots : rack.owned
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                BruutEyebrow(text: editing ? "Tap the ones you have" : "Dumbbells you have")
+                Spacer(minLength: 0)
+                Button(editing ? "Done" : "Edit") {
+                    Feel.selection()
+                    editing.toggle()
+                }
+                .buttonStyle(BruutPillStyle())
+                .accessibilityIdentifier("dockEditSizes")
+            }
+            .frame(minHeight: 34)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) {
+                        ForEach(shown, id: \.self) { tenths in
+                            size(tenths, picked: picked).id(tenths)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .onAppear { proxy.scrollTo(rack.tenths(forPounds: picked), anchor: .center) }
+                .onChange(of: picked) { _, new in
+                    withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(rack.tenths(forPounds: new), anchor: .center)
+                    }
+                }
+            }
+        }
+    }
+
+    private func size(_ tenths: Int, picked: Int) -> some View {
+        let pounds = unit == .kg ? DumbbellRack.pounds(kiloTenths: tenths) : tenths / 10
+        let owned = !rack.missing.contains(tenths)
+        let on = owned && pounds == picked && !editing
+        let text = DumbbellRack.text(tenths)
+        return LoadDisc(text: text, look: on ? .picked : owned ? .have : .missing) {
+            if editing { toggleSize(tenths) } else { pick(pounds) }
+        }
+        .accessibilityLabel("\(text) \(unit.spokenOne) dumbbells")
+        .accessibilityValue(owned ? "You have these" : "You don’t have these")
+        .accessibilityAddTraits(on || (editing && owned) ? .isSelected : [])
+        .accessibilityIdentifier("dockSize-\(text)")
+    }
+
+    private func pick(_ pounds: Int) {
+        guard pounds != weight else { return }
+        weight = pounds
+        EquipmentMotion.clunk(RackFeel.detent(for: pounds))
+    }
+
+    private func toggleSize(_ tenths: Int) {
+        var changed = rack
+        changed.toggle(tenths)
+        guard changed != rack else { Feel.error(); return }
+        rack = changed
+        Loading.storeDumbbellRack(changed)
+        EquipmentMotion.clunk(Double(tenths) / 10)
+        saved()
+    }
+
+    // MARK: Number
+
+    /// The weight, what it is on the bar, and − + to the next load.
+    private func readout(number: String, unit: String, line: String, note: String?, spoken: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
+                BruutNumber(value: number, unit: unit, size: 32)
+                    .contentTransition(.numericText())
+                Text(line)
+                    .font(BruutFont.text(13, .semibold, type)).monospacedDigit()
+                    .foregroundStyle(BruutColor.grey1)
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let note {
+                    Text(note)
+                        .font(BruutFont.text(13, .bold, type)).monospacedDigit()
+                        .foregroundStyle(BruutColor.text)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([spoken, note].compactMap { $0 }.joined(separator: ". "))
+            .accessibilityIdentifier("dockReadout")
+            HStack(spacing: 6) {
+                step(up: false)
+                step(up: true)
+            }
+            .padding(.leading, -2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func step(up: Bool) -> some View {
+        let next = stepped(up: up)
+        return LgrRoundKey(symbol: up ? "plus" : "minus", label: up ? "Heavier" : "Lighter", size: 38) {
+            guard next != weight else { return }
+            let now = PlateLoad(target: Units.value(next), bar: bar.weight, plates: plates)
+            let moved = dumbbells ? RackFeel.detent(for: next)
+                : BarLoad.heaviestChange(from: load.perSide, to: now.perSide) ?? 10
+            weight = next
+            EquipmentMotion.clunk(moved)
+        }
+        .disabled(next == weight)
+        .opacity(next == weight ? 0.35 : 1)
+        .accessibilityIdentifier(up ? "dockPlus" : "dockMinus")
+    }
+
+    /// The next load your plates make, or the next pair you have. Stays put
+    /// at the empty bar and past what a sleeve takes.
+    private func stepped(up: Bool) -> Int {
+        if dumbbells { return rack.step(from: weight, up: up) }
+        let next = Loading.nudge(weight, up: up, .barbell, bar: bar.weight)
+        return PlateLoad(target: Units.value(next), bar: bar.weight, plates: plates).exact ? next : weight
+    }
+}
+
+/// A round size key: solid when you have it, an outline when you don't,
+/// white when it's the one picked.
+private struct LoadDisc: View {
+    enum Look { case have, missing, picked }
+    let text: String
+    let look: Look
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(BruutFont.text(13, .bold, type)).monospacedDigit()
+                .foregroundStyle(look == .picked ? BruutColor.ink : look == .have ? BruutColor.text : BruutColor.grey2)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 3)
+                .frame(width: 40, height: 40)
+                .background { Circle().fill(look == .picked ? BruutColor.text : look == .have ? BruutColor.key : Color.clear) }
+                .overlay { Circle().strokeBorder(look == .picked ? Color.clear : BruutColor.rim2, lineWidth: 1) }
+                .opacity(look == .missing ? 0.6 : 1)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+    }
+}
+
+/// A plate, or a dumbbell, beside the words that say what to load.
+struct LoadGlyph: View {
+    let equipment: Equipment
+    var size: CGFloat = 17
+
+    var body: some View {
+        Group {
+            if equipment == .dumbbell {
+                LgrDumbbell().fill(BruutColor.grey1)
+            } else {
+                Circle().strokeBorder(BruutColor.grey1, lineWidth: size * 0.12)
+                    .overlay { Circle().fill(BruutColor.grey1).padding(size * 0.36) }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}

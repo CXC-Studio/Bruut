@@ -1317,7 +1317,7 @@ final class WorkoutSession {
         default: kind = .isolation
         }
         let rack: DumbbellRack? = lift.equipment == .dumbbell ? Loading.dumbbellRack : nil
-        let list = SmartSets.warmups(working: working, reps: reps, kind: kind, bar: Loading.bar, plates: Loading.plates,
+        let list = SmartSets.warmups(working: working, reps: reps, kind: kind, bar: LiftBars.bar(for: lift).weight, plates: Loading.plates,
                                      step: Loading.step(lift.equipment), rack: rack, unit: Loading.unit)
         guard lift.equipment == .dumbbell || lift.equipment == .machine else { return list }
         // Only weights the kit can make: a pair you own, a pin on the stack.
@@ -1482,7 +1482,7 @@ final class WorkoutSession {
     private func keyWarmup(_ k: String, _ f: WarmupFocus) {
         guard var rows = warmupSets[f.lift], rows.indices.contains(f.index), !rows[f.index].done else { Feel.error(); return }
         clearRestore()
-        let kit = lifts.first { $0.id == f.lift }?.equipment ?? lift.equipment
+        let owner = lifts.first { $0.id == f.lift } ?? lift
         var value = f.field == .weight ? rows[f.index].weight : rows[f.index].reps
         switch k {
         case "⌫":
@@ -1494,7 +1494,7 @@ final class WorkoutSession {
             buffer = ""
             Feel.step(passedLast: false)
             let up = k == "+5"
-            value = f.field == .weight ? Loading.nudge(value, up: up, kit) : max(0, value + (up ? 1 : -1))
+            value = f.field == .weight ? Self.nudged(value, up: up, owner) : max(0, value + (up ? 1 : -1))
         default:
             guard appendKey(k, field: f.field) else { return }
             value = typedValue(f.field) ?? value
@@ -1580,7 +1580,7 @@ final class WorkoutSession {
             return
         }
         clearRestore()
-        let kit = lifts.first { $0.id == f.lift }?.equipment ?? lift.equipment
+        let owner = lifts.first { $0.id == f.lift } ?? lift
         var value = Self.value(list[i].asSet, f.field)
         switch k {
         case "⌫":
@@ -1591,7 +1591,7 @@ final class WorkoutSession {
             buffer = ""
             Feel.step(passedLast: false)
             let up = k == "+5"
-            value = f.field == .weight ? Loading.nudge(value, up: up, kit) : max(0, value + (up ? 1 : -1))
+            value = f.field == .weight ? Self.nudged(value, up: up, owner) : max(0, value + (up ? 1 : -1))
         default:
             guard appendKey(k, field: f.field) else { return }
             value = typedValue(f.field) ?? value
@@ -3321,7 +3321,7 @@ final class WorkoutSession {
                                   restTotal: restTotal, record: cue?.line, done: setsDone, total: setsTotal,
                                   finished: finished, now: now, recordLift: cue?.owner, volume: volume,
                                   records: records, duration: duration, lastLogged: activityLogged?.at,
-                                  track: track, bar: Loading.bar, plates: Loading.plates)
+                                  track: track, bar: LiftBars.bar(for: lift).weight, plates: Loading.plates)
     }
 
     /// What the Live Activity shows, from the workout as it stands: the
@@ -3620,18 +3620,28 @@ final class WorkoutSession {
         return Int(buffer)
     }
 
+    /// One step of a lift's weight, on the bar that lift uses.
+    static func nudged(_ w: Int, up: Bool, _ lift: Lift) -> Int {
+        Loading.nudge(w, up: up, lift.equipment,
+                      bar: lift.equipment == .barbell ? LiftBars.bar(for: lift).weight : nil)
+    }
+
+    /// Bumped when the bar, plates or dumbbells change in the logger, so the
+    /// rows that name plates are drawn again.
+    var kitRevision = 0
+
     private func nudge(up: Bool) {
         buffer = ""
         guard let s = currentSets[safe: activeSet] else { return }
         // A firmer tick only when the number passes last session's.
         let before = field == .weight ? s.weight : field == .reps ? s.reps : (s.repsRight ?? s.reps)
         let last = field == .weight ? s.prevWeight : field == .reps ? s.prevReps : (s.prevRight ?? s.prevReps)
-        let after = field == .weight ? Loading.nudge(s.weight, up: up, lift.equipment) : max(0, before + (up ? 1 : -1))
+        let after = field == .weight ? Self.nudged(s.weight, up: up, lift) : max(0, before + (up ? 1 : -1))
         // A lift with no last time has nothing to pass.
         let passed = up ? (before <= last && after > last) : (before >= last && after < last)
         Feel.step(passedLast: s.hasLast && passed)
         switch field {
-        case .weight: write(Loading.nudge(s.weight, up: up, lift.equipment))
+        case .weight: write(Self.nudged(s.weight, up: up, lift))
         case .reps: write(max(0, s.reps + (up ? 1 : -1)))
         case .repsRight: write(max(0, (s.repsRight ?? s.reps) + (up ? 1 : -1)))
         }

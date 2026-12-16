@@ -152,17 +152,19 @@ struct NoteSheet: View {
 struct NoteLine: View {
     let text: String
     var lines: Int = 2
+    /// Its colour on a logged, green row.
+    var ink: Color? = nil
     var action: (() -> Void)? = nil
 
     var body: some View {
         let line = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "pencil.line")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(BruutColor.grey2)
+                .foregroundStyle(ink ?? BruutColor.grey2)
                 .accessibilityHidden(true)
             Text(Notes.oneLine(text))
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(TrainLook.quietInk)
+                .foregroundStyle(ink ?? TrainLook.quietInk)
                 .lineLimit(lines)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)

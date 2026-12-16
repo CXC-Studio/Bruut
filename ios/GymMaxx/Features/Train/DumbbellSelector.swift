@@ -18,14 +18,9 @@ import SwiftUI
 /// Non-gesture and VoiceOver: − and + either side of the number step to the
 /// next size you own, and the rack is one adjustable element (swipe up or
 /// down) that speaks the size.
-///
-/// `inline`: the rack row alone, for the logger's dock, where it opens in
-/// place under the set instead of as a sheet. The readout and the edit
-/// link stay in the sheet.
 struct DumbbellSelector: View {
     let lift: Lift
     @Binding var selection: Int
-    var inline = false
 
     @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
     @AppStorage(Loading.dumbbellRackKgKey) private var rackKgText = ""
@@ -48,10 +43,9 @@ struct DumbbellSelector: View {
     /// Room for the slot, its lift and its scale.
     static let rackHeight: CGFloat = 104
 
-    init(lift: Lift, selection: Binding<Int>, inline: Bool = false) {
+    init(lift: Lift, selection: Binding<Int>) {
         self.lift = lift
         _selection = selection
-        self.inline = inline
         _centered = State(initialValue: selection.wrappedValue)
     }
 
@@ -66,24 +60,18 @@ struct DumbbellSelector: View {
     }
 
     var body: some View {
-        Group {
-            if inline {
-                rackOrEmpty
-            } else {
-                VStack(spacing: Space.g3) {
-                    readout
-                    rackOrEmpty
-                    NavigationLink {
-                        EquipmentSettingsView()
-                    } label: {
-                        // A quiet action, never the primary: the sheet's one primary
-                        // action is "Use 55 lb" at its foot.
-                        QuietButton(title: "Edit my dumbbells", icon: "pencil")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("editDumbbells")
-                }
+        VStack(spacing: Space.g3) {
+            readout
+            rackOrEmpty
+            NavigationLink {
+                EquipmentSettingsView()
+            } label: {
+                // A quiet action, never the primary: the sheet's one primary
+                // action is "Use 55 lb" at its foot.
+                QuietButton(title: "Edit my dumbbells", icon: "pencil")
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("editDumbbells")
         }
         .onChange(of: centered) { _, new in
             // The scroll view moved to another size: select it, one detent.
@@ -91,8 +79,8 @@ struct DumbbellSelector: View {
             selection = new
             detent(new)
         }
-        // The weight changed from outside (the logger's pad under the dock's
-        // rack): the rack follows when it's a size you own.
+        // The weight changed from outside: the rack follows when it's a size
+        // you own.
         .onChange(of: selection) { _, new in
             guard new != centered, rack.owns(new) else { return }
             withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {

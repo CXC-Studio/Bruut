@@ -564,7 +564,7 @@ struct StrengthHistoryView: View {
             parts.append(spokenDelta(p.sinceFirst, LiftSeries.shortDay(first.date)))
         }
         if series.lift.equipment == .barbell {
-            let side = Loading.perSide(p.session.top.weight)
+            let side = Loading.perSide(p.session.top.weight, bar: LiftBars.bar(for: series.lift).weight)
             parts.append(side.list.isEmpty ? "just the bar" : "\(Plates.line(side.list)) a side")
         }
         if p.best { parts.append("new best") }
@@ -803,7 +803,7 @@ struct HistoryLoadVisual: View {
     /// the slot out when there isn't.
     static func draws(_ lift: Lift, weight: Int) -> Bool {
         guard lift.equipment == .barbell else { return lift.equipment == .dumbbell }
-        let side = Loading.perSide(weight)
+        let side = Loading.perSide(weight, bar: LiftBars.bar(for: lift).weight)
         return side.left == 0 && side.list.count <= PlateStack.maxPerSide
     }
 
@@ -812,8 +812,9 @@ struct HistoryLoadVisual: View {
             switch lift.equipment {
             case .barbell:
                 // Only exact loads from the selected setup get a drawing.
-                BarbellLoadView(perSide: Loading.perSide(weight).list,
-                                barWeight: Int(Loading.bar), animated: false)
+                let bar = LiftBars.bar(for: lift)
+                BarbellLoadView(perSide: Loading.perSide(weight, bar: bar.weight).list,
+                                barWeight: Int(bar.weight), bar: bar.type ?? .standard, animated: false)
             case .dumbbell:
                 // Per hand, as logged: one bell with its number, never doubled.
                 DumbbellArtView(pounds: weight, pair: lift.isPair, compact: true)

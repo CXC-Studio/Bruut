@@ -246,10 +246,11 @@ extension StoryWorkout {
     /// The lift drawn in 3D: the best record's lift when it's on a barbell
     /// or dumbbells, else the heaviest barbell lift, else the heaviest
     /// dumbbells. A barbell is drawn only when the plates you have make its
-    /// weight exactly, so the picture never shows a load you didn't lift.
+    /// weight exactly, so the picture never shows a load you didn't lift. A
+    /// lift on a bar of its own (an EZ curl) isn't drawn on the usual one.
     static func feature(_ picks: [GearPick], prefer: String?, bar: Double, plates: [Double]) -> Feature? {
         let usable = picks.filter { p in
-            (p.equipment == .barbell || p.equipment == .dumbbell) && (p.weight > 0)
+            p.weight > 0 && (p.equipment == .dumbbell || (p.equipment == .barbell && LiftBars.usesHomeBar(p.lift)))
         }
         let preferred = usable.filter { $0.lift == prefer }
         let barbells = usable.filter { $0.equipment == .barbell }.sorted { $0.weight > $1.weight }

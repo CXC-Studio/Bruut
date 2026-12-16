@@ -231,15 +231,18 @@ private struct DumbbellFallback: View {
 struct BarbellLoadView: View {
     let perSide: [Double]
     let barWeight: Int
+    /// Which bar is drawn. Its sleeve sets how much room the plates have.
+    let bar: BarType
     let animated: Bool
 
     @State private var items: [PlateItem]
     @State private var nextID: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(perSide: [Double], barWeight: Int = 45, animated: Bool = true) {
+    init(perSide: [Double], barWeight: Int = 45, bar: BarType = .standard, animated: Bool = true) {
         self.perSide = perSide
         self.barWeight = barWeight
+        self.bar = bar
         self.animated = animated
         var start: [PlateItem] = []
         for (index, weight) in perSide.enumerated() {
@@ -261,7 +264,7 @@ struct BarbellLoadView: View {
     var body: some View {
         let aspect: CGFloat = G.aspect
         GeometryReader { (geo: GeometryProxy) in
-            canvas(BarLayout(size: geo.size, weights: weights))
+            canvas(BarLayout(size: geo.size, weights: weights, sleeve: Self.art(bar).sleeve))
         }
         .aspectRatio(aspect, contentMode: .fit)
         // the shaft stub runs off the canvas's left edge: let it fall off
@@ -288,7 +291,7 @@ struct BarbellLoadView: View {
     /// Bar, plates inside out, collar, then the sleeve tip in front.
     private func canvas(_ l: BarLayout) -> some View {
         ZStack(alignment: .topLeading) {
-            BarLayerImage(layer: G.bar, size: l.size, along: 0, axis: l.axis, kind: .bar)
+            BarLayerImage(layer: Self.art(bar).layer, size: l.size, along: 0, axis: l.axis, kind: .bar)
             plates(l)
             if !items.isEmpty {
                 collarAndSleeve(l)
@@ -317,7 +320,7 @@ struct BarbellLoadView: View {
             .transition(AnyTransition.opacity)
         // The sleeve beyond the collar sits in front of the plates' faces:
         // the bar again, cut at the collar's outer face.
-        BarLayerImage(layer: G.bar, size: l.size, along: 0, axis: l.axis, kind: .sleeveFront)
+        BarLayerImage(layer: Self.art(bar).layer, size: l.size, along: 0, axis: l.axis, kind: .sleeveFront)
             .frame(width: l.size.width, height: l.size.height, alignment: .topLeading)
             .mask(alignment: .topLeading) {
                 SleeveCut(size: l.size, axis: l.axis)
@@ -356,15 +359,20 @@ struct BarbellLoadView: View {
         return "Barbell, \(head) and \(last) per side"
     }
 
-    /// The image for a plate weight; an unusual weight uses the nearest plate.
-    /// Kilogram plates are drawn as the pound plate nearest their size: 25
-    /// and 20 kg as the full-size disc, 1.25 kg as the smallest.
-    static func layer(for weight: Double) -> EquipmentGeometry.BarLayer {
-        layer(forPounds: Units.current == .kg ? weight * Units.lbPerKg : weight)
+    static func art(_ bar: BarType) -> EquipmentBars.Art {
+        switch bar {
+        case .standard: EquipmentBars.standard
+        case .short: EquipmentBars.short
+        case .ez: EquipmentBars.ez
+        case .trap: EquipmentBars.trap
+        }
     }
 
-    static func layer(forPounds weight: Double) -> EquipmentGeometry.BarLayer {
-        let all: [EquipmentGeometry.BarLayer] = G.plates
+    /// The image for a plate weight in the unit you lift in; an unusual
+    /// weight uses the nearest plate. Pound and kilogram plates are separate
+    /// renders, since the weight is moulded into them.
+    static func layer(for weight: Double, unit: WeightUnit = Units.current) -> EquipmentGeometry.BarLayer {
+        let all: [EquipmentGeometry.BarLayer] = unit == .kg ? EquipmentBars.kiloPlates : G.plates
         var best: EquipmentGeometry.BarLayer = all[0]
         var bestGap: Double = .infinity
         for candidate in all {
@@ -379,8 +387,9 @@ struct BarbellLoadView: View {
 
     /// Each plate's inner face along the axis (0 = shoulder, 1 = sleeve end),
     /// the collar's, and where the stack ends. An overfull sleeve is squeezed
-    /// to fit rather than run off the end.
-    static func stack(_ weights: [Double]) -> (positions: [CGFloat], collar: CGFloat, end: CGFloat) {
+    /// to fit rather than run off the end; `sleeve` is the bar's, as a share
+    /// of the standard one.
+    static func stack(_ weights: [Double], sleeve: CGFloat = 1) -> (positions: [CGFloat], collar: CGFloat, end: CGFloat) {
         var thicknesses: [CGFloat] = []
         var total: CGFloat = G.collar.thickness
         for w in weights {
@@ -388,7 +397,7 @@ struct BarbellLoadView: View {
             thicknesses.append(t)
             total += t
         }
-        let k: CGFloat = (total > 1) ? (1 / total) : 1
+        let k: CGFloat = (total > sleeve) ? (sleeve / total) : 1
         var at: CGFloat = 0
         var positions: [CGFloat] = []
         for t in thicknesses {
@@ -422,13 +431,13 @@ private struct BarLayout {
     let collar: CGFloat
     let end: CGFloat
 
-    init(size: CGSize, weights: [Double]) {
+    init(size: CGSize, weights: [Double], sleeve: CGFloat) {
         let start: CGPoint = EquipmentGeometry.Bar.axisStart
         let stop: CGPoint = EquipmentGeometry.Bar.axisEnd
         let dx: CGFloat = (stop.x - start.x) * size.width
         let dy: CGFloat = (stop.y - start.y) * size.height
         let k: CGFloat = EquipmentMotion.plateTravel
-        let stack = BarbellLoadView.stack(weights)
+        let stack = BarbellLoadView.stack(weights, sleeve: sleeve)
         self.size = size
         self.axis = CGVector(dx: dx, dy: dy)
         self.travel = CGVector(dx: dx * k, dy: dy * k)

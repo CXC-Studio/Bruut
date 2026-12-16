@@ -10,7 +10,7 @@ xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
 # Every main screen and each rebuilt page: Train, the logger, Progress, Health with its calculators and
 # measurements (build 25), and the profile's pages.
-for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings \
+for screen in setup home train library plans programs preview logger loggerPad loggerMid loggerPlates loggerPlatesOdd loggerEZ loggerDumbbells loggerGreen done progress calendar lift records health steps body water profile settings \
   program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements weighIns \
   calculators calcMaintenance calcPad calcProtein calcMacros calcBmi calcBodyFat calcFfmi calcMax calcScore \
   measurements measureLog measurePad measureFilled bodyPart \
@@ -92,6 +92,11 @@ shoot measure-large "^root measureLog" "${fresh[@]}" "${large[@]}" -screen measu
 shoot profile-large "^root profile" "${fresh[@]}" "${large[@]}" -screen profile
 shoot train-done "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen train
 shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen trainActive
+# Build 26: the plate panel in kilograms, and at a large text size.
+shoot plates-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerPlates
+shoot ez-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerEZ
+shoot dumbbells-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerDumbbells
+shoot plates-large "^ready" "${fresh[@]}" "${large[@]}" -screen loggerPlates
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null

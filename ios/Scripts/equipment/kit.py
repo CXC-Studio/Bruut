@@ -15,6 +15,7 @@ works in metres). Nothing is downloaded: no HDRIs, no textures, no fonts
 other than Blender's built-in one.
 """
 import math
+import os
 
 import bpy
 import bmesh
@@ -541,10 +542,32 @@ def studio(cam, target, size, power_scale=1.0, skip=(), extra=()):
 
 
 # ------------------------------------------------------------------ render
+def use_gpu(scene):
+    """Cycles on the graphics card: OptiX, else CUDA. EQUIPMENT_CPU=1 asks
+    for the processor instead, and a machine with no usable card gets it."""
+    if not os.environ.get("EQUIPMENT_CPU"):
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for kind in ("OPTIX", "CUDA"):
+            try:
+                prefs.compute_device_type = kind
+            except TypeError:
+                continue
+            prefs.get_devices()
+            cards = [d for d in prefs.devices if d.type == kind]
+            for d in prefs.devices:
+                d.use = d.type == kind
+            if cards:
+                scene.cycles.device = "GPU"
+                print("Rendering on", kind, ", ".join(d.name for d in cards))
+                return
+    scene.cycles.device = "CPU"
+    print("Rendering on the processor")
+
+
 def render(out, samples=96, transparent=True):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
-    s.cycles.device = "CPU"
+    use_gpu(s)
     s.cycles.samples = samples
     s.cycles.use_adaptive_sampling = True
     s.cycles.adaptive_threshold = 0.02
