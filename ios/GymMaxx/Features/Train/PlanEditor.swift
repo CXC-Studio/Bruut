@@ -36,9 +36,18 @@ struct PlanEditorSheet: View {
     @State private var pairs: [String: String] = [:]
     @State private var pairRest: [String: Int] = [:]
     @FocusState private var naming: Bool
-    /// The card's width, so the name and its numbers share a line only
-    /// when they fit.
-    @State private var cardWidth: CGFloat = 340
+    /// The last removal, for the toast's Undo (t-edit): the draft as it
+    /// was. Nothing is saved until Save, so Undo only puts the draft back.
+    @State private var undo: Undo?
+    @State private var undoToken = 0
+
+    private struct Undo {
+        let message: String
+        let draft: [Lift]
+        let pairs: [String: String]
+        let pairRest: [String: Int]
+        let ranges: [String: ProgramRangeEdit]
+    }
 
     /// What the library is open for: a new lift, or a swap for one.
     private enum Pick: Identifiable, Hashable {
@@ -166,21 +175,14 @@ struct PlanEditorSheet: View {
         .aheadPage()
         .background(BruutColor.page.ignoresSafeArea())
         .navigationDestination(item: $picking) { pick in
-            ExerciseLibraryView(onPick: { e in
-                switch pick {
-                case .add:
-                    draft.append(newPlan ? Lift.fresh(e).following(progression, previous: nil) : Lift.fresh(e))
-                case .replace(let id):
-                    guard let i = draft.firstIndex(where: { $0.id == id }) else { return }
-                    let old = draft[i]
-                    var fresh = replacement(e, for: old)
-                    if newPlan { fresh = fresh.following(progression, previous: nil) }
-                    draft[i] = fresh
-                    ranges[old.id] = nil
-                    renamePair(old.id, to: fresh.id)
-                }
-                savedRoutine = false
-            }, title: pick.isSwap ? "Swap a lift" : "Add a lift", swapping: pick.isSwap, pushed: true)
+            if pick == .add {
+                // Add lifts (t-lib): a tap adds or takes away; Done comes back.
+                ExerciseLibraryView(title: "Add lifts", pushed: true,
+                                    isAdded: { e in draft.contains { $0.name == e.name } },
+                                    onToggle: { e in toggleLift(e) })
+            } else {
+                swapLibrary(pick)
+            }
         }
         .navigationDestination(item: $editingStyle) { lift in
             ProgressionSheet(lift: lift, routineDefault: newPlan ? progression : nil,
@@ -230,6 +232,20 @@ struct PlanEditorSheet: View {
         } message: {
             Text(programDay == nil ? "Your draft stays open. Check storage and try again." : "Check the selected program, equipment and workout day. Reopen Edit before trying again.")
         }
+        .overlay(alignment: .bottom) {
+            if let undo {
+                UndoToast(message: undo.message) { putBack(undo) }
+                    .padding(.horizontal, k.gutter)
+                    .padding(.bottom, 12)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: undoToken) {
+            guard undoToken > 0 else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { undo = nil }
+        }
         .onChange(of: name) { savedRoutine = false }
         .onChange(of: draft.map(\.id)) {
             savedRoutine = false
@@ -265,6 +281,36 @@ struct PlanEditorSheet: View {
             }
             prunePairs()
         }
+    }
+
+    /// The library for a swap: one pick, then back.
+    private func swapLibrary(_ pick: Pick) -> some View {
+        ExerciseLibraryView(onPick: { e in
+            guard case .replace(let id) = pick, let i = draft.firstIndex(where: { $0.id == id }) else { return }
+            let old = draft[i]
+            var fresh = replacement(e, for: old)
+            if newPlan { fresh = fresh.following(progression, previous: nil) }
+            draft[i] = fresh
+            ranges[old.id] = nil
+            renamePair(old.id, to: fresh.id)
+            savedRoutine = false
+        }, title: "Swap a lift", swapping: true, pushed: true)
+    }
+
+    /// Add lifts' tap: in, or out again (a routine can lose its last lift
+    /// before Save; today's workout keeps one). Answers whether it is in.
+    private func toggleLift(_ e: Exercise) -> Bool {
+        if let lift = draft.first(where: { $0.name == e.name }) {
+            guard draft.count > 1 || newPlan else { return true }
+            draft.removeAll { $0.id == lift.id }
+            ranges[lift.id] = nil
+            prunePairs()
+            savedRoutine = false
+            return false
+        }
+        draft.append(newPlan ? Lift.fresh(e).following(progression, previous: nil) : Lift.fresh(e))
+        savedRoutine = false
+        return true
     }
 
     // MARK: Pieces
@@ -629,9 +675,23 @@ struct PlanEditorSheet: View {
 
     private func remove(_ lift: Lift) {
         guard draft.count > 1 || newPlan else { return }
+        let before = Undo(message: "\(lift.name) removed", draft: draft, pairs: pairs, pairRest: pairRest, ranges: ranges)
         draft.removeAll { $0.id == lift.id }
         ranges[lift.id] = nil
         prunePairs()
+        withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { undo = before }
+        undoToken += 1
+    }
+
+    /// The toast's Undo: the draft, its supersets and ranges as they were.
+    private func putBack(_ u: Undo) {
+        Feel.play(.tick)
+        draft = u.draft
+        pairs = u.pairs
+        pairRest = u.pairRest
+        ranges = u.ranges
+        savedRoutine = false
+        withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { undo = nil }
     }
 
     /// The lift and the one after it become a superset, 1:30 after both.

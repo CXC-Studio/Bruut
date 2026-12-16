@@ -55,8 +55,22 @@ struct TrnPage<Content: View, Foot: View>: View {
     var actionID: String? = nil
     var onAction: (() -> Void)? = nil
     var backID = "back"
-    @ViewBuilder var content: Content
-    @ViewBuilder var foot: Foot
+    let content: Content
+    let foot: Foot
+
+    /// A page with a docked foot (a START key, a strip).
+    init(title: String, action: String? = nil, actionEnabled: Bool = true, actionID: String? = nil,
+         onAction: (() -> Void)? = nil, backID: String = "back",
+         @ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot) {
+        self.title = title
+        self.action = action
+        self.actionEnabled = actionEnabled
+        self.actionID = actionID
+        self.onAction = onAction
+        self.backID = backID
+        self.content = content()
+        self.foot = foot()
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrolled = false
@@ -200,7 +214,17 @@ struct TrnTitle<After: View>: View {
     var note: String = ""
     let title: String
     var labelColor: Color = BruutColor.grey2
-    @ViewBuilder var after: After
+    let after: After
+
+    /// A title with something after the name (a medal, a tag).
+    init(label: String, note: String = "", title: String, labelColor: Color = BruutColor.grey2,
+         @ViewBuilder after: () -> After) {
+        self.label = label
+        self.note = note
+        self.title = title
+        self.labelColor = labelColor
+        self.after = after()
+    }
     @Environment(\.trnMetrics) private var k
     @Environment(\.dynamicTypeSize) private var type
 
@@ -329,8 +353,25 @@ struct TrnRow<Glyph: View, Tag: View>: View {
     var dim = false
     /// No side margin: the row sits inside a card.
     var inset = false
-    @ViewBuilder var glyph: Glyph
-    @ViewBuilder var tag: Tag
+    let glyph: Glyph
+    let tag: Tag
+
+    /// A row with a tag after its title (Yours, For you).
+    init(title: String, sub: String = "", value: String = "", valueColor: Color = BruutColor.grey1, chevron: Bool = true,
+         last: Bool = false, dim: Bool = false, inset: Bool = false,
+         @ViewBuilder glyph: () -> Glyph, @ViewBuilder tag: () -> Tag) {
+        self.title = title
+        self.sub = sub
+        self.value = value
+        self.valueColor = valueColor
+        self.chevron = chevron
+        self.last = last
+        self.dim = dim
+        self.inset = inset
+        self.glyph = glyph()
+        self.tag = tag()
+    }
+
     @Environment(\.trnMetrics) private var k
     @Environment(\.dynamicTypeSize) private var type
 
@@ -458,6 +499,8 @@ struct TrnLabel: View {
                     .foregroundStyle(BruutColor.grey2)
                     .monospacedDigit()
                     .lineLimit(1)
+                    // "3 of 6 done" rolls to 4 (S7).
+                    .contentTransition(.numericText())
             }
             if chevron { BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3) }
         }

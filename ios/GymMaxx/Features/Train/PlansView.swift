@@ -183,6 +183,8 @@ struct LibraryWorkout: View {
     @State private var liftSetup: Int?
     @State private var visit: Date?
     @State private var failed = false
+    /// The coach's pen plays on this visit (S9): once per change.
+    @State private var penPlays = false
 
     var body: some View {
         let _ = routinesData
@@ -267,9 +269,11 @@ struct LibraryWorkout: View {
 
     /// The lifts on the weights Start opens them on, then START.
     private func liftsCard(_ items: [TodayWorkout.Item], saved: SavedPlan?, name: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Routines only: a program's weights are the program's own words.
+        let pens = saved == nil ? [:] : TrnPenChange.changes(items)
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                liftRow(item, index: i, count: items.count, saved: saved)
+                liftRow(item, index: i, count: items.count, saved: saved, pen: pens[i])
                     .contextMenu {
                         NavigationLink(value: Route.lift(item.lift.name)) { Text("History and records") }
                         NavigationLink(value: Route.howTo(item.lift.name)) { Text("How to") }
@@ -306,13 +310,20 @@ struct LibraryWorkout: View {
             }
         }
         .trnCard(top: 2, bottom: 14)
+        .onAppear {
+            guard let saved, !penPlays else { return }
+            penPlays = TrnPenChange.takeTurn(routine: saved.reference.id?.uuidString ?? saved.name,
+                                             signature: TrnPenChange.signature(pens))
+        }
     }
 
     /// A routine's lift opens its progression; a program day's, its history.
     @ViewBuilder
-    private func liftRow(_ item: TodayWorkout.Item, index i: Int, count: Int, saved: SavedPlan?) -> some View {
+    private func liftRow(_ item: TodayWorkout.Item, index i: Int, count: Int, saved: SavedPlan?,
+                         pen: TrnPenChange?) -> some View {
         let lift = saved?.liftList[safe: i] ?? item.lift
-        let row = TrnLiftRow(lift: lift, sets: item.sets.count, top: item.top, last: i == count - 1)
+        let row = TrnLiftRow(lift: lift, sets: item.sets.count, top: item.top, last: i == count - 1,
+                             pen: pen, penPlays: penPlays)
         if saved != nil, TrainingMode.canTrain {
             Button {
                 Feel.play(.tick)

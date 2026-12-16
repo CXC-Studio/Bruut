@@ -42,7 +42,23 @@ struct TrnLiftRow<Trailing: View>: View {
     var top: Int? = nil
     var last = false
     var dim = false
-    @ViewBuilder var trailing: Trailing
+    /// The coach's pen on the weight (S9), and whether it plays now.
+    var pen: TrnPenChange? = nil
+    var penPlays = false
+    let trailing: Trailing
+
+    /// A lift row with something on its right (a stepper, a remove key).
+    init(lift: Lift, sets: Int? = nil, top: Int? = nil, last: Bool = false, dim: Bool = false,
+         pen: TrnPenChange? = nil, penPlays: Bool = false, @ViewBuilder trailing: () -> Trailing) {
+        self.pen = pen
+        self.penPlays = penPlays
+        self.lift = lift
+        self.sets = sets
+        self.top = top
+        self.last = last
+        self.dim = dim
+        self.trailing = trailing()
+    }
     @Environment(\.trnMetrics) private var k
     @Environment(\.dynamicTypeSize) private var type
 
@@ -66,6 +82,8 @@ struct TrnLiftRow<Trailing: View>: View {
                                 .font(BruutFont.text(13, .semibold, type))
                                 .foregroundStyle(BruutColor.grey1)
                                 .fixedSize()
+                        } else if let pen, weight.unit == Units.current.symbol {
+                            TrnPenNumber(lift: lift, pen: pen, play: penPlays, size: k.m.small ? 16 : 17)
                         } else {
                             BruutNumber(value: weight.value, unit: weight.unit, size: k.m.small ? 16 : 17)
                         }
@@ -90,7 +108,10 @@ struct TrnLiftRow<Trailing: View>: View {
 }
 
 extension TrnLiftRow where Trailing == EmptyView {
-    init(lift: Lift, sets: Int? = nil, top: Int? = nil, last: Bool = false, dim: Bool = false) {
+    init(lift: Lift, sets: Int? = nil, top: Int? = nil, last: Bool = false, dim: Bool = false,
+         pen: TrnPenChange? = nil, penPlays: Bool = false) {
+        self.pen = pen
+        self.penPlays = penPlays
         self.lift = lift
         self.sets = sets
         self.top = top

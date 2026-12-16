@@ -139,6 +139,46 @@ struct TrnTrainTests {
         }
     }
 
+    // MARK: Moments
+
+    @Test func theWeekFillPlaysOncePerCompletedWeek() {
+        let week = monday
+        let stamp = week.timeIntervalSince1970
+        #expect(TrnWeekFill.due(planned: 4, done: 4, todayDone: true, weekStart: week, played: 0))
+        #expect(!TrnWeekFill.due(planned: 4, done: 4, todayDone: true, weekStart: week, played: stamp))
+        #expect(!TrnWeekFill.due(planned: 4, done: 3, todayDone: true, weekStart: week, played: 0))
+        #expect(!TrnWeekFill.due(planned: 4, done: 4, todayDone: false, weekStart: week, played: 0))
+        #expect(!TrnWeekFill.due(planned: 0, done: 2, todayDone: true, weekStart: week, played: 0))
+    }
+
+    @Test func theCountRollsOnFromOneBack() {
+        // The tab's note before the roll: one workout fewer, never below zero.
+        #expect(TrnTabModel.doneWords(done: 4 - 1, planned: 4) == "3 of 4 done")
+        #expect(TrnTabModel.doneWords(done: 0 - 1, planned: 4) == "0 of 4 done")
+        #expect(TrnTabModel.doneWords(done: 7, planned: 4) == "4 of 4 done")
+        #expect(TrnTabModel.doneWords(done: 2, planned: 0) == "2 done")
+    }
+
+    @Test func thePenOnlyMarksALoadedLiftThatChanged() {
+        #expect(TrnPenChange.change(new: 190, last: 185, equipment: .barbell) == 5)
+        #expect(TrnPenChange.change(new: 180, last: 185, equipment: .barbell) == -5)
+        #expect(TrnPenChange.change(new: 185, last: 185, equipment: .barbell) == nil)
+        #expect(TrnPenChange.change(new: 185, last: nil, equipment: .barbell) == nil)
+        #expect(TrnPenChange.change(new: 25, last: 20, equipment: .bodyweight) == nil)
+        #expect(TrnPenChange.words(5).hasPrefix("+"))
+        #expect(TrnPenChange.words(-5).hasPrefix("\u{2212}"))
+        #expect(TrnPenChange.words(5).hasSuffix(Units.current.symbol))
+    }
+
+    @Test func thePenSignatureChangesWithTheWeights() {
+        let a = [0: TrnPenChange(old: 185, new: 190, order: 0)]
+        let b = [0: TrnPenChange(old: 190, new: 195, order: 0)]
+        #expect(TrnPenChange.signature(a) != TrnPenChange.signature(b))
+        #expect(TrnPenChange.signature([:]).isEmpty)
+        // Nothing changed: the pen never takes a turn.
+        #expect(!TrnPenChange.takeTurn(routine: "test-routine", signature: ""))
+    }
+
     @Test func everyLibraryMuscleHasAChip() {
         let chipped = ExerciseLibraryView.chips.reduce(into: Set<String>()) { $0.formUnion($1.muscles) }
         for e in ExerciseLibrary.all where !e.muscle.isEmpty {

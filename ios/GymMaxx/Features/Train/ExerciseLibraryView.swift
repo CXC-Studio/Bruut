@@ -13,6 +13,13 @@ struct ExerciseLibraryView: View {
     var pushed = false
     /// The tool pills' switch (TrainTools), on that page.
     var switchTo: ((Route) -> Void)?
+    /// Picking several (t-lib "Add lifts"): a tap adds or takes away and the
+    /// page stays; Done goes back. `isAdded` says what is in already;
+    /// `onToggle` adds or takes away and answers whether it is in now.
+    var isAdded: ((Exercise) -> Bool)?
+    var onToggle: ((Exercise) -> Bool)?
+    /// This visit's taps, over `isAdded`, so the marks follow at once.
+    @State private var toggled: [String: Bool] = [:]
     @Environment(\.dynamicTypeSize) private var type
     @State private var last: [String: LoggedSet] = [:]
     @State private var query = ""
@@ -34,8 +41,11 @@ struct ExerciseLibraryView: View {
     }
 
     init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil,
-         pushed: Bool = false, switchTo: ((Route) -> Void)? = nil) {
+         pushed: Bool = false, switchTo: ((Route) -> Void)? = nil,
+         isAdded: ((Exercise) -> Bool)? = nil, onToggle: ((Exercise) -> Bool)? = nil) {
         self.onPick = onPick
+        self.isAdded = isAdded
+        self.onToggle = onToggle
         self.switchTo = switchTo
         self.title = title
         self.swapping = swapping
@@ -69,12 +79,31 @@ struct ExerciseLibraryView: View {
         return matching.filter { chip.muscles.contains($0.muscle) }
     }
 
-    private var pageTitle: String { title ?? (onPick == nil ? "Exercises" : "Add a lift") }
+    private var pageTitle: String { title ?? (multi ? "Add lifts" : onPick == nil ? "Exercises" : "Add a lift") }
+
+    private var multi: Bool { onToggle != nil }
+
+    private func added(_ e: Exercise) -> Bool { toggled[e.id] ?? isAdded?(e) ?? false }
+
+    private func toggle(_ e: Exercise) {
+        guard let onToggle else { return }
+        Feel.selection()
+        toggled[e.id] = onToggle(e)
+    }
+
+    /// What the sheets do with a lift made while picking.
+    private var madeLift: ((Exercise) -> Void)? {
+        if multi { return { e in if !added(e) { toggle(e) } } }
+        return onPick
+    }
 
     var body: some View {
+        let done: (() -> Void)? = multi ? { dismiss() } : nil
         if pushed {
-            TrnPage(title: pageTitle) { content }
-                .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: onPick))
+            TrnPage(title: pageTitle, action: multi ? "Done" : nil, actionID: multi ? "libraryDone" : nil,
+                    onAction: done) { content }
+                .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: madeLift,
+                                        stays: multi))
         } else {
             NavigationStack {
                 ScrollView {
@@ -93,7 +122,8 @@ struct ExerciseLibraryView: View {
                     }
                 }
             }
-            .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: onPick))
+            .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: madeLift,
+                                    stays: multi))
             .bruutSheet([.large])
         }
     }
@@ -106,7 +136,7 @@ struct ExerciseLibraryView: View {
         let untrained = results.filter { last[$0.name.lowercased()] == nil }
         VStack(alignment: .leading, spacing: 0) {
             if pushed {
-                TrnTitle(label: onPick == nil ? "\(ExerciseLibrary.everything.count) lifts · \(trained.count) done" : "Pick one",
+                TrnTitle(label: multi ? addedLabel : onPick == nil ? "\(ExerciseLibrary.everything.count) lifts · \(trained.count) done" : "Pick one",
                          title: pageTitle)
             }
             searchField
@@ -264,13 +294,19 @@ struct ExerciseLibraryView: View {
         let kitWords = e.equipment.rawValue == "Bodyweight" ? "Body weight" : e.equipment.rawValue
         let sub = gap.map { "No \($0.title.lowercased()) at home" }
             ?? "\(kitWords) · \(e.muscle)" + (e.isCustom ? " · yours" : "")
-        let value: String = onPick != nil ? (swapping ? "Swap" : "Add") : best.map { lastSet($0, equipment: e.equipment) } ?? ""
-        let face = TrnRow(title: e.name, sub: sub, value: value, valueColor: record ? BruutColor.gold : BruutColor.grey1,
-                          chevron: onPick == nil, last: isLast) {
+        let on = multi && added(e)
+        let value: String = multi ? (on ? "\u{2713} Added" : "Add")
+            : onPick != nil ? (swapping ? "Swap" : "Add") : best.map { lastSet($0, equipment: e.equipment) } ?? ""
+        let face = TrnRow(title: e.name, sub: sub, value: value,
+                          valueColor: on ? BruutColor.green : record && !multi ? BruutColor.gold : BruutColor.grey1,
+                          chevron: onPick == nil && !multi, last: isLast) {
             TrnLiftGlyph(name: e.name, record: record)
         }
         return Group {
-            if pushed && onPick == nil {
+            if multi {
+                Button { toggle(e) } label: { face }
+                    .accessibilityAddTraits(on ? .isSelected : [])
+            } else if pushed && onPick == nil {
                 NavigationLink(value: Route.lift(e.name)) { face }
             } else {
                 Button {
@@ -295,8 +331,14 @@ struct ExerciseLibraryView: View {
                 Button("Edit lift") { making = Making(editing: mine) }
             }
         }
-        .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it")
+        .accessibilityHint(multi ? (on ? "Takes it out" : "Adds it") : onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it")
         .accessibilityIdentifier("exercise-\(e.id)")
+    }
+
+    /// "3 added", "Tap a lift to add it".
+    private var addedLabel: String {
+        let n = ExerciseLibrary.everything.filter { added($0) }.count
+        return n == 0 ? "Tap a lift to add it" : "\(n) added"
     }
 
     /// "165 × 5", "12 reps", "30 assist × 8".
@@ -330,6 +372,8 @@ private struct LibrarySheets: ViewModifier {
     @Binding var making: ExerciseLibraryView.Making?
     @Binding var customData: Data
     let onPick: ((Exercise) -> Void)?
+    /// Picking several: a lift made goes in and the library stays.
+    var stays = false
     @Environment(\.dismiss) private var dismiss
 
     func body(content: Content) -> some View {
@@ -344,7 +388,7 @@ private struct LibrarySheets: ViewModifier {
                     // workout or plan, as a picked row would.
                     if m.editing == nil, let onPick {
                         onPick(made.exercise)
-                        dismiss()
+                        if !stays { dismiss() }
                     }
                 }, onDeleted: { _ in
                     customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()

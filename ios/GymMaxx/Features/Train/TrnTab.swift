@@ -99,6 +99,15 @@ struct TrnTabModel {
         return program + (week.map { " · week \($0)" } ?? "")
     }
 
+    /// The note a few workouts back, for the week's count to roll on from.
+    func doneNote(back: Int) -> String { Self.doneWords(done: done - back, planned: planned) }
+
+    /// "3 of 6 done", "2 done"; never below zero or past the plan.
+    static func doneWords(done: Int, planned: Int) -> String {
+        let n = max(0, done)
+        return planned > 0 ? "\(min(n, planned)) of \(planned) done" : "\(n) done"
+    }
+
     /// The card's caps label and its note: "Program · week 14", "3 of 6 done".
     var label: (text: String, note: String) {
         if program != nil {
@@ -267,9 +276,13 @@ struct TrnDayStrip: View {
     let days: [HomeRowDay]
     let selected: Int
     let m: BruutMetrics
+    /// The week complete (S7): today's tile filling from its foot, 0 to 1,
+    /// over its "today" face. Nil when still.
+    var fill: CGFloat? = nil
     let select: (Int) -> Void
     @Namespace private var ring
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let side = m.weekTile
@@ -280,9 +293,7 @@ struct TrnDayStrip: View {
                         Text(HomeWeek.letters[d.index])
                             .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
                             .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
-                        BruutWeekTile(look: d.look, iconKey: d.icon, record: d.record, selected: false,
-                                      side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
-                                      behind: BruutColor.surface)
+                        tile(d, side: side)
                             .overlay {
                                 if d.index == selected {
                                     RoundedRectangle(cornerRadius: BruutRadius.tile(side) + 4, style: .continuous)
@@ -311,6 +322,27 @@ struct TrnDayStrip: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This week")
+    }
+
+    @ViewBuilder
+    private func tile(_ d: HomeRowDay, side: CGFloat) -> some View {
+        let face = BruutWeekTile(look: d.look, iconKey: d.icon, record: d.record, selected: false,
+                                 side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
+                                 behind: BruutColor.surface)
+        if d.isToday, let fill {
+            ZStack {
+                BruutWeekTile(look: .today, iconKey: d.icon, selected: false, side: side,
+                              iconSize: (side * 0.53).rounded(), medalSize: 13, behind: BruutColor.surface)
+                // Reduce Motion: the trained face fades in, nothing travels.
+                face
+                    .mask(alignment: .bottom) {
+                        Rectangle().frame(height: reduceMotion ? side : side * fill)
+                    }
+                    .opacity(reduceMotion ? fill : 1)
+            }
+        } else {
+            face
+        }
     }
 }
 

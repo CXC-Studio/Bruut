@@ -37,6 +37,10 @@ struct TrainView: View {
     @State private var reloads = 0
     /// The screen, safe areas included: it picks the sizes.
     @State private var screen = CGSize(width: 402, height: 874)
+    /// The week complete (S7), while it plays: today's tile fill, 0 to 1.
+    @State private var weekFill: CGFloat?
+    /// The empty workout's page (t-empty).
+    @State private var emptyPage = false
 
     private var quiet: Bool { session.hasStoppedWork || NotificationPlanner.isSuppressed }
 
@@ -108,6 +112,29 @@ struct TrainView: View {
             reloads += 1
             if ScreenStage.screen == "editor" { editing = true }
         }
+        .task { await weekMoment() }
+        .navigationDestination(isPresented: $emptyPage) { TrnEmptyWorkout() }
+    }
+
+    /// S7 on Train, once a week: the first visit after the workout that
+    /// completes the program's week. 300 ms: the count rolls on and today's
+    /// tile fills from its foot; 600 ms: Full.
+    private func weekMoment() async {
+        let model = TrnTabModel.make(session: session, program: program, firstDone: firstDone, quiet: quiet)
+        let today = model.ctx.today
+        guard !Motion.uiTesting,
+              TrnWeekFill.due(planned: model.planned, done: model.done,
+                              todayDone: model.row[safe: today]?.look == .done,
+                              weekStart: model.ctx.weekStart, played: TrnWeekFill.played) else { return }
+        TrnWeekFill.markPlayed(model.ctx.weekStart)
+        weekFill = 0
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { weekFill = nil; return }
+        withAnimation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion)) { weekFill = 1 }
+        try? await Task.sleep(for: .milliseconds(300))
+        Feel.play(.full)
+        try? await Task.sleep(for: .milliseconds(400))
+        weekFill = nil
     }
 
     private func reload() async {
@@ -125,7 +152,8 @@ struct TrainView: View {
                 if let name = model.program { path.append(Route.program(name)) } else { path.append(Route.programs) }
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    TrnLabel(text: model.label.text, note: model.label.note, chevron: true)
+                    TrnLabel(text: model.label.text, note: weekFill == 0 ? model.doneNote(back: 1) : model.label.note,
+                             chevron: true)
                     if let name = model.program {
                         Text(name)
                             .font(BruutFont.wide(m.title, type))
@@ -144,7 +172,7 @@ struct TrainView: View {
             .accessibilityHint(model.program == nil ? "Choose a program" : "Open your program")
             .accessibilityIdentifier("changeProgram")
 
-            TrnDayStrip(days: model.row, selected: shown, m: m) { i in select(i, today: model.ctx.today) }
+            TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
                 .padding(.top, m.small ? 12 : 14)
 
             Group {
@@ -457,8 +485,14 @@ struct TrainView: View {
                 .accessibilityIdentifier("exerciseLibrary")
                 if ready {
                     Button {
-                        Feel.play(.start)
-                        session.startEmpty()
+                        // Under way: back to it. Otherwise pick lifts, then START.
+                        if session.isActive {
+                            Feel.play(.tick)
+                            session.showsLogger = true
+                        } else {
+                            Feel.play(.tick)
+                            emptyPage = true
+                        }
                     } label: {
                         TrnRow(title: "Empty workout") { TrnGlyph(kind: .watch) }
                     }
