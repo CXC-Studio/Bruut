@@ -55,11 +55,11 @@ struct LgrLoggerTests {
     }
 
     @Test func nextLineSaysFirstUpThenNextThenUpNowThenAllIn() {
-        #expect(LgrNextLine.label(setsDone: 0, warmupsDone: false, upNow: false, hasNext: true) == .first)
-        #expect(LgrNextLine.label(setsDone: 0, warmupsDone: true, upNow: false, hasNext: true) == .next)
-        #expect(LgrNextLine.label(setsDone: 3, warmupsDone: false, upNow: false, hasNext: true) == .next)
-        #expect(LgrNextLine.label(setsDone: 3, warmupsDone: false, upNow: true, hasNext: true) == .upNow)
-        #expect(LgrNextLine.label(setsDone: 3, warmupsDone: false, upNow: true, hasNext: false) == .allIn)
+        #expect(LgrNextLine.kind(setsDone: 0, warmupsDone: false, upNow: false, hasNext: true) == .first)
+        #expect(LgrNextLine.kind(setsDone: 0, warmupsDone: true, upNow: false, hasNext: true) == .next)
+        #expect(LgrNextLine.kind(setsDone: 3, warmupsDone: false, upNow: false, hasNext: true) == .next)
+        #expect(LgrNextLine.kind(setsDone: 3, warmupsDone: false, upNow: true, hasNext: true) == .upNow)
+        #expect(LgrNextLine.kind(setsDone: 3, warmupsDone: false, upNow: true, hasNext: false) == .allIn)
     }
 
     @Test func barPlatesAlternateSidesFromTheCollarsOut() {

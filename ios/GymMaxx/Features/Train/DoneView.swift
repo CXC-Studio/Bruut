@@ -32,6 +32,11 @@ struct DoneView: View {
     /// Worked out once: by `finish()` as the workout is saved, or, if the
     /// screen ever shows without it, here on its first pass. Never per read:
     /// it runs the completion report and every badge rule over the log.
+    /// Badges are out for now (owner's call): they're still awarded and
+    /// stored with the workout, but Done neither lists them nor plays
+    /// their earn moment. Turn this on to bring both back.
+    static let showsBadges = false
+
     private var current: DoneSummary {
         kept ?? session.doneSummary ?? DoneSummary.make(session: session)
     }
@@ -77,7 +82,7 @@ struct DoneView: View {
                         notes(k).disabled(session.programAdvancePending)
                         lifts(k.report)
                         if k.summary.sets > 0 { muscles(k.story) }
-                        if !k.badges.isEmpty { badges(k.badges) }
+                        if Self.showsBadges && !k.badges.isEmpty { badges(k.badges) }
                         week(k.week)
                     }
                     if session.hasStoppedWork { actions }
@@ -123,11 +128,15 @@ struct DoneView: View {
             guard !session.hasStoppedWork else { return }
             await enter(hasPlate: k.report.plate != nil && k.summary.sets > 2, short: k.summary.sets <= 2)
             badgesReady = true
+            // Badges hidden: still record what was earned, as the moment
+            // would have, so nothing is lost when they come back.
+            if !Self.showsBadges && !Motion.uiTesting { BadgeInbox.shared.sync(k.allBadges) }
         }
         // Badges this workout earned, after the screen (and its award) has
         // landed, and never over the share card or the muscle map. Worked
         // out once with the summary, not on every pass.
-        .badgeMoments(badgesReady && !session.hasStoppedWork ? k.allBadges : [], ready: badgesReady && !session.hasStoppedWork && !sharing && !showsMuscles)
+        .badgeMoments(Self.showsBadges && badgesReady && !session.hasStoppedWork ? k.allBadges : [],
+                      ready: Self.showsBadges && badgesReady && !session.hasStoppedWork && !sharing && !showsMuscles)
     }
 
     // MARK: Header

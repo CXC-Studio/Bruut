@@ -1020,7 +1020,7 @@ struct LoggerView: View {
     private var nextBar: some View {
         let next = nextUp
         let warmedUp = session.warmupSets.values.contains { rows in rows.contains(where: \.done) }
-        let kind = LgrNextLine.label(setsDone: session.setsDone, warmupsDone: warmedUp,
+        let kind = LgrNextLine.kind(setsDone: session.setsDone, warmupsDone: warmedUp,
                                      upNow: expiredRest != nil, hasNext: next != nil)
         let words = next?.text ?? (session.hasLoggedWork ? "Finish when you’re ready" : "Nothing left to log")
         return HStack(spacing: 8) {

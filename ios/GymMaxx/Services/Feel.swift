@@ -80,25 +80,25 @@ enum Feel {
     static func plateOn(_ plate: Double) {
         let intensity: CGFloat = plate >= 45 ? 1 : plate >= 25 ? 0.8 : plate >= 10 ? 0.6 : plate >= 5 ? 0.45 : 0.35
         impact(.heavy, intensity)
-        play(.clank, gain: 0.25 + 0.3 * Float(intensity))
+        playTone(.clank, gain: 0.25 + 0.3 * Float(intensity))
     }
 
     /// A working set logged.
     static func setDone() {
         if hapticsOn { notify.notificationOccurred(.success) }
-        play(.tock, gain: 0.32)
+        playTone(.tock, gain: 0.32)
     }
 
     /// The biggest moment: pattern A, peaking at 0.48 s on the gold turn.
     static func record() {
         playPattern(Patterns.record)
-        play(.rise, gain: 1)
+        playTone(.rise, gain: 1)
     }
 
     /// Workout saved: pattern B on the summary.
     static func finished() {
         playPattern(Patterns.finish)
-        play(.chord, gain: 0.8)
+        playTone(.chord, gain: 0.8)
     }
 
     /// A small thing worked: a short session saved, text copied, a card
@@ -110,12 +110,12 @@ enum Feel {
 
     static func streak() {
         if hapticsOn { impact(.medium, 0.9) }
-        play(.sparkle, gain: 0.4)
+        playTone(.sparkle, gain: 0.4)
     }
 
     static func error() {
         if hapticsOn { notify.notificationOccurred(.error) }
-        play(.thud, gain: 0.16)
+        playTone(.thud, gain: 0.16)
     }
 
     /// Rest is nearly over: a light tap at 10 s, then Up's rising 3-2-1
@@ -138,14 +138,14 @@ enum Feel {
         let sound = restSound
         guard sound != .vibrate else { return }
         let gain: Float = [0.4, 0.7, 1.0][min(2, max(0, restVolume))]
-        play(Tone(rest: sound), gain: gain, throughSilent: alarmStyle)
+        playTone(Tone(rest: sound), gain: gain, throughSilent: alarmStyle)
     }
 
     /// Plays the rest sound from Settings so you hear what you picked.
     static func preview(_ sound: RestSound) {
         if sound == .vibrate { play(.knocks); return }
         let gain: Float = [0.4, 0.7, 1.0][min(2, max(0, restVolume))]
-        play(Tone(rest: sound), gain: gain, force: true)
+        playTone(Tone(rest: sound), gain: gain, force: true)
     }
 
     // MARK: Haptics
@@ -267,7 +267,7 @@ enum Feel {
     /// Mixes with music in the ambient session, so Silent mutes it and
     /// Spotify keeps playing. `throughSilent` ducks the music for the cue
     /// and hands it back afterwards.
-    private static func play(_ tone: Tone, gain: Float, throughSilent: Bool = false, force: Bool = false) {
+    private static func playTone(_ tone: Tone, gain: Float, throughSilent: Bool = false, force: Bool = false) {
         guard soundsOn || force, !Motion.uiTesting, tone != .silent else { return }
         let session = AVAudioSession.sharedInstance()
         if throughSilent {
@@ -535,13 +535,13 @@ extension Feel {
     /// page that drops it by itself, so the 2 s rule can drop it.
     static func lgrMedalCatch(ownTap: Bool = true) {
         play(.medal, ownTap: ownTap, gym: gymMode, celebrations: celebrations)
-        if recordClink, celebrations { play(.clink, gain: 0.5) }
+        if recordClink, celebrations { playTone(.clink, gain: 0.5) }
     }
 
     /// Finish: the system success and, when it's on, the rack.
     static func lgrDone() {
         play(.done)
-        if finishSound, celebrations { play(.rack, gain: 0.7) }
+        if finishSound, celebrations { playTone(.rack, gain: 0.7) }
     }
 
     /// Plate's intensity and sharpness for one plate (motion spec section 3).

@@ -319,7 +319,7 @@ struct LgrNextLine: View {
     }
 
     /// What the line says, from the session (pure so it can be tested).
-    static func label(setsDone: Int, warmupsDone: Bool, upNow: Bool, hasNext: Bool) -> Kind {
+    static func kind(setsDone: Int, warmupsDone: Bool, upNow: Bool, hasNext: Bool) -> Kind {
         guard hasNext else { return .allIn }
         if upNow { return .upNow }
         return setsDone == 0 && !warmupsDone ? .first : .next
@@ -376,6 +376,7 @@ struct LgrSpoken: ViewModifier {
 
 extension EnvironmentValues {
     /// Bumped when the next set's tick should breathe once: its rest ran
-    /// out (S2), or the logger opened with nothing logged (S3).
+    /// out (S2), or the logger opened with nothing logged (S3). `@Entry`,
+    /// as Board.swift and Shell.swift already use on this toolchain.
     @Entry var lgrBreathe: Int = 0
 }
