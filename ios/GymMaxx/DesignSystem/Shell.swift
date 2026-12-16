@@ -46,6 +46,12 @@ nonisolated struct TabTops: Equatable, Sendable {
 
 extension EnvironmentValues {
     @Entry var tabTops = TabTops()
+    /// Inside the tabs' stacks: the room the floating nav (and the workout
+    /// bar) takes at the foot of a pushed page, plus the gap above it. The
+    /// nav floats over the stacks, outside their safe area, so a page's
+    /// docked key and its last line keep this much clear. 0 elsewhere (the
+    /// logger, Done and sheets presented from the root).
+    @Entry var navRoom: CGFloat = 0
 }
 
 /// Scrolls a tab's root to its top when the tab bar asks: the tab opened

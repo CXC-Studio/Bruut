@@ -650,6 +650,7 @@ struct PrgPage<Content: View, Action: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.navRoom) private var navRoom
     @State private var titleShown = false
     @State private var scrolled = false
 
@@ -659,7 +660,8 @@ struct PrgPage<Content: View, Action: View>: View {
                 content
             }
             .padding(.top, 12)
-            .padding(.bottom, 28)
+            // The last line scrolls clear of the floating nav.
+            .padding(.bottom, 28 + navRoom)
             .onPreferenceChange(PrgTitleGone.self) { gone in
                 if gone != titleShown {
                     withAnimation(.easeOut(duration: 0.18)) { titleShown = gone }

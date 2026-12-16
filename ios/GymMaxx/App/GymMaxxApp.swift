@@ -799,6 +799,8 @@ struct RootView: View {
                 .navigationDestination(for: PrfRoute.self) { $0.page }
         }
         .environment(\.zoomNamespace, zoom)
+        // The nav steps aside while the keyboard is up.
+        .environment(\.navRoom, keyboardUp ? 0 : BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
     }
 }
 

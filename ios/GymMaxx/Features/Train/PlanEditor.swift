@@ -1280,10 +1280,17 @@ struct RepStyleRoute: Identifiable {
 
 struct RepStyleButton: View {
     let lift: Lift
+    /// The logger's row under the lift's name already opens this setup:
+    /// then the button only shows when it has more to say than its name.
+    var hidesPlain = false
     @Environment(WorkoutSession.self) private var session
     @State private var route: RepStyleRoute?
 
     var body: some View {
+        if !(hidesPlain && title == "Reps and rest") { button }
+    }
+
+    private var button: some View {
         Button { route = RepStyleRoute(lift, in: session) } label: {
             Label(title, systemImage: "slider.horizontal.3")
                 .font(.subheadline.weight(.medium))

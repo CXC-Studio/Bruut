@@ -185,6 +185,7 @@ struct PrfGreyKeyLabel: View {
 /// circular crop. Nothing is saved until Save.
 struct PrfEditProfilePage: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.navRoom) private var navRoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
     @AppStorage("userName") private var savedName = ""
@@ -301,7 +302,8 @@ struct PrfEditProfilePage: View {
                 .disabled(loading)
                 .padding(.horizontal, small ? 16 : 20)
                 .padding(.top, 8)
-                .padding(.bottom, small ? 8 : 4)
+                // Docked above the floating nav, 12 pt clear of it.
+                .padding(.bottom, navRoom > 0 ? navRoom - 8 : small ? 8 : 4)
                 .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
                 .accessibilityIdentifier("saveProfile")
         }

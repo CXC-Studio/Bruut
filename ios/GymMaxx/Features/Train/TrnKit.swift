@@ -66,6 +66,7 @@ struct TrnPage<Content: View, Foot: View>: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.navRoom) private var navRoom
     @State private var scrolled = false
     @State private var height: CGFloat = 874
 
@@ -77,8 +78,9 @@ struct TrnPage<Content: View, Foot: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
-            // The nav (and the workout bar) is the stack's bottom safe area.
-            .padding(.bottom, 24)
+            // The nav (and the workout bar) floats over the page: the last
+            // line scrolls clear of it, or of the docked foot.
+            .padding(.bottom, Foot.self == EmptyView.self ? 24 + navRoom : 24)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
@@ -94,7 +96,8 @@ struct TrnPage<Content: View, Foot: View>: View {
                 foot
                     .padding(.horizontal, k.gutter)
                     .padding(.top, 10)
-                    .padding(.bottom, 8)
+                    // Docked above the floating nav, 12 pt clear of it.
+                    .padding(.bottom, navRoom > 0 ? navRoom - 8 : 8)
                     .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
             }
         }

@@ -827,7 +827,12 @@ final class ScreenshotTests: XCTestCase {
         tap("profileButton", timeout: 15)
         // Your numbers sits on the profile's Body page (build 23).
         reveal("profileBody")
+        // A tap while the list still coasts from the reveal only stops it:
+        // let it settle, and tap again if the Body page didn't open.
+        Thread.sleep(forTimeInterval: 1)
         tap("profileBody")
+        if !waitFor("bodySettings", 3) { tap("profileBody") }
+        XCTAssertTrue(waitFor("bodySettings", 5), "The profile's Body page didn't open")
         reveal("yourNumbers")
         tap("yourNumbers")
         XCTAssertTrue(waitFor("calcTile-maintenance", 5))

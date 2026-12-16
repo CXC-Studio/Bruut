@@ -1589,7 +1589,7 @@ private struct LiftSection: View {
                             .frame(minHeight: 44)
                     }
                 }
-                RepStyleButton(lift: lift)
+                RepStyleButton(lift: lift, hidesPlain: TrainingMode.canTrain && !session.isProgramSession && session.canLog(lift.id))
                 if !session.started(lift.id), let help = session.plateauSuggestion(for: lift) {
                     PlateauActionView(session: session, lift: lift, help: help)
                 } else if let trial = session.prescriptions[lift.id]?.plateau,

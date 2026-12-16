@@ -78,13 +78,11 @@ struct DoneView: View {
                             .accessibilityIdentifier("doneProgramPending")
                         }
                         vsLast(k)
-                        actions
                         notes(k).disabled(session.programAdvancePending)
                         if k.summary.sets > 0 { muscles(k.story) }
                         if Self.showsBadges && !k.badges.isEmpty { badges(k.badges) }
                         week(k.week)
                     }
-                    if session.hasStoppedWork { actions }
                     savedLine
                     if session.healthSave == .failed { notSavedCard }
                 }
@@ -93,6 +91,13 @@ struct DoneView: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
+            // ✓ DONE docked at the foot, as in the mockup: always in reach.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                actions
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                    .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
+            }
         }
         .sprintScreen().background(BruutColor.page)
         .fullScreenCover(isPresented: $sharing) {

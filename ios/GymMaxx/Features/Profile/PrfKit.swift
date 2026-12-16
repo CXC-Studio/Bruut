@@ -63,6 +63,7 @@ struct PrfPage<Content: View, Action: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.navRoom) private var navRoom
     @State private var height: CGFloat = 874
     @State private var titleShown = false
 
@@ -74,7 +75,8 @@ struct PrfPage<Content: View, Action: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, m.small ? 4 : 10)
-            .padding(.bottom, 40)
+            // The last line scrolls clear of the floating nav.
+            .padding(.bottom, 40 + navRoom)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
