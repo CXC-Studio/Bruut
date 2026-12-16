@@ -55,12 +55,17 @@ struct ProfileView: View {
             version
         }
         .navigationDestination(isPresented: $editing) { PrfEditProfilePage() }
+        .navigationDestination(for: PrfRoute.self) { $0.page }
         .sheet(isPresented: $editingHome) { HomeEditSheet() }
         .sheet(isPresented: $exporting) { PrfExportSheet() }
         .manageSubscriptionsSheet(isPresented: $manage)
         .task {
             guard connected else { return }
             await numbers.refresh()
+        }
+        .onAppear {
+            // The screenshot walk's export sheet (`-screen prfExport`).
+            if PrfRoute.stagedScreen == "prfExport" { exporting = true }
         }
     }
 
@@ -197,6 +202,44 @@ struct ProfileView: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
         return PrfVersionLine(text: build.isEmpty ? "BRUUT \(short)" : "BRUUT \(short) (\(build))")
+    }
+}
+
+// MARK: - Routes
+
+/// The profile's pages as navigation values, so a launch can open one
+/// (`-screen prfBody` and so on; see `init(screen:)`). The profile's own
+/// rows push their pages directly; only the screenshot walk uses these.
+enum PrfRoute: String, Hashable, CaseIterable {
+    case workout, body, health, notifications, feel, appearance, privacy, terms, edit, lessons, voice, data
+
+    /// "prfBody" → `.body`; nil for any other screen name.
+    init?(screen: String) {
+        guard screen.hasPrefix("prf"), screen.count > 3 else { return nil }
+        let rest = screen.dropFirst(3)
+        self.init(rawValue: rest.prefix(1).lowercased() + rest.dropFirst())
+    }
+
+    /// The `-screen` launch value while UI testing; nil otherwise.
+    static var stagedScreen: String? {
+        Motion.uiTesting ? UserDefaults.standard.string(forKey: "screen") : nil
+    }
+
+    @ViewBuilder var page: some View {
+        switch self {
+        case .workout: PrfWorkoutPage()
+        case .body: PrfBodyPage()
+        case .health: PrfHealthPage()
+        case .notifications: NotificationSettingsView()
+        case .feel: FeelSettingsView()
+        case .appearance: AppIconPicker()
+        case .privacy: PrfLegalPage(kind: .privacy)
+        case .terms: PrfLegalPage(kind: .terms)
+        case .edit: PrfEditProfilePage()
+        case .lessons: ProfileLessonLibrary()
+        case .voice: CoachVoiceView()
+        case .data: PrfDataPage()
+        }
     }
 }
 

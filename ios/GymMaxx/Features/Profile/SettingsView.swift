@@ -507,7 +507,8 @@ struct EraseProfileData: View {
     @AppStorage("onboarded") private var onboarded = true
     @State private var store = Store.shared
     @State private var deletionBlocked = false
-    @State private var confirmDelete = false
+    /// The screenshot walk opens the confirmation (`-screen prfErase`).
+    @State private var confirmDelete = PrfRoute.stagedScreen == "prfErase"
 
     var body: some View {
         PrfRedRow(glyph: .trash, title: "Erase all data", last: true, id: "deleteAccount") {
