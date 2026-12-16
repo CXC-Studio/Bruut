@@ -13,9 +13,7 @@ struct ExerciseLibraryView: View {
     var pushed = false
     /// The tool pills' switch (TrainTools), on that page.
     var switchTo: ((Route) -> Void)?
-    @State private var scrolled = false
-    /// Where the page rests when it appears (shared rules §7): chosen once.
-    @State private var rest: CGFloat?
+    @Environment(\.dynamicTypeSize) private var type
     @State private var last: [String: LoggedSet] = [:]
     @State private var query = ""
     @State private var kit: Equipment?
@@ -29,7 +27,7 @@ struct ExerciseLibraryView: View {
     @AppStorage(CustomExercises.key) private var customData = Data()
 
     /// What the custom lift sheet is open for.
-    private struct Making: Identifiable {
+    struct Making: Identifiable {
         var editing: CustomExercise?
         var name = ""
         var id: String { editing?.id ?? "new-\(name)" }
@@ -47,8 +45,12 @@ struct ExerciseLibraryView: View {
         _query = State(initialValue: ScreenStage.screen == "libraryCustom" ? "Row" : "")
     }
 
-    private static let muscleOrder = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes",
-                                      "Calves", "Traps", "Forearms", "Core", "Grip", "Full body"]
+    /// The muscle chips (t-lib): Arms and Legs hold their muscles.
+    static let chips: [(title: String, muscles: Set<String>)] = [
+        ("All", []), ("Chest", ["Chest"]), ("Back", ["Back"]), ("Shoulders", ["Shoulders"]),
+        ("Arms", ["Biceps", "Triceps", "Forearms"]), ("Legs", ["Quads", "Hamstrings", "Glutes", "Calves"]),
+        ("Core", ["Core"]), ("Traps", ["Traps"]), ("Grip", ["Grip"]), ("Full body", ["Full body"]),
+    ]
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     /// Every lift the search, kit and station allow, before the muscle chip.
@@ -63,228 +65,226 @@ struct ExerciseLibraryView: View {
     }
 
     private var found: [Exercise] {
-        matching.filter { muscle == nil || $0.muscle == muscle }
+        guard let muscle, let chip = Self.chips.first(where: { $0.title == muscle }), !chip.muscles.isEmpty else { return matching }
+        return matching.filter { chip.muscles.contains($0.muscle) }
     }
+
+    private var pageTitle: String { title ?? (onPick == nil ? "Exercises" : "Add a lift") }
 
     var body: some View {
         if pushed {
-            VStack(spacing: 0) {
-                LibraryHeader(title: "Exercises", scrolled: scrolled) { EmptyView() }
-                page.trackScrolled($scrolled, threshold: 66)
-            }.bruutBackground().aheadPage()
+            TrnPage(title: pageTitle) { content }
+                .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: onPick))
         } else {
             NavigationStack {
-                page
-                    .background(Sprint.bg)
-                    .navigationTitle(title ?? (onPick == nil ? "Exercises" : "Add a lift"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
-                        }
+                ScrollView {
+                    content
+                        .padding(.top, 8)
+                        .padding(.bottom, 32)
+                }
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.immediately)
+                .background(BruutColor.page.ignoresSafeArea())
+                .navigationTitle(pageTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
                     }
+                }
             }
+            .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: onPick))
             .bruutSheet([.large])
         }
     }
 
-    private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                let results = found
-                let trained = results.filter { last[$0.name.lowercased()] != nil }
-                    .sorted { (last[$0.name.lowercased()]?.date ?? .distantPast) > (last[$1.name.lowercased()]?.date ?? .distantPast) }
-                let untrained = results.filter { last[$0.name.lowercased()] == nil }
-                if pushed {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(ExerciseLibrary.everything.count) lifts · \(results.count) shown, \(trained.count) done").trainCaps()
-                        Text("Exercises").font(TileType.number(28)).tracking(-1.12).accessibilityAddTraits(.isHeader)
-                    }
-                }
-                searchField
-                filters
-                if !trimmed.isEmpty { searchLine }
-                if !pushed { createButton }
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    if !trained.isEmpty { section("Done before", exercises: trained, last: last) }
-                    if !untrained.isEmpty { section(onPick == nil ? "Not tried" : "Exercises", exercises: untrained, last: last) }
-                }.padding(.top, 12)
-                if pushed { createButton }
-
-                if found.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text("No lift by that name yet").font(.headline)
-                        Text("Try the muscle instead, like \"chest\" or \"glutes\", clear a filter, or make it yourself.").tSub()
-                    }
-                    .padding(.vertical, Space.g4)
-                }
+    @ViewBuilder
+    private var content: some View {
+        let results = found
+        let trained = results.filter { last[$0.name.lowercased()] != nil }
+            .sorted { (last[$0.name.lowercased()]?.date ?? .distantPast) > (last[$1.name.lowercased()]?.date ?? .distantPast) }
+        let untrained = results.filter { last[$0.name.lowercased()] == nil }
+        VStack(alignment: .leading, spacing: 0) {
+            if pushed {
+                TrnTitle(label: onPick == nil ? "\(ExerciseLibrary.everything.count) lifts · \(trained.count) done" : "Pick one",
+                         title: pageTitle)
             }
-            .sprintScreen()
-            .padding(.top, max(0, (pushed ? 12 : 4) + (pushed ? rest ?? 0 : 0)))
-            .padding(.bottom, pushed ? 120 : Space.g8)
+            searchField
+                .padding(.top, pushed ? 14 : 0)
+            filters
+                .padding(.top, 6)
+            if !trimmed.isEmpty {
+                TrnNote(text: "\(results.count) matching", size: 13)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("librarySearchLine")
+            }
+            if !trained.isEmpty {
+                TrnSection(title: "Done before", note: "\(trained.count)", top: 16)
+                rows(trained)
+            }
+            if !untrained.isEmpty {
+                TrnSection(title: onPick == nil ? "Not tried" : (trained.isEmpty ? "Lifts" : "More"), note: "\(untrained.count)",
+                           top: trained.isEmpty ? 16 : nil)
+                rows(untrained)
+            }
+            if results.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No lift by that name yet")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Text("Try a muscle, like chest or glutes, or clear a filter.")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .padding(.top, 20)
+            }
+            createButton
+                .padding(.top, 16)
         }
-        .scrollIndicators(.hidden)
-        .progressRest($rest, gap: 20)
-        .scrollDismissesKeyboard(.immediately)
         .onAppear { if onPick == nil { last = Self.latest() } }
         .onChange(of: customData) { if onPick == nil { last = Self.latest() } }
-        .animation(Motion.glide, value: kit)
-        .animation(Motion.glide, value: station)
-        .animation(Motion.glide, value: muscle)
         // Each filter change ticks through Feel, so the Haptics setting holds.
         .onChange(of: kit) { Feel.selection() }
         .onChange(of: station) { Feel.selection() }
         .onChange(of: muscle) { Feel.selection() }
-        .sheet(item: $detail) { lift in
-            LiftDetailSheet(lift: lift, footer: "Close")
-        }
-        .sheet(item: $making) { m in
-            CustomExerciseSheet(editing: m.editing, name: m.name, onSaved: { made in
-                customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
-                // A new lift made while picking goes straight into the
-                // workout or plan, as a picked row would.
-                if m.editing == nil, let onPick {
-                    onPick(made.exercise)
-                    dismiss()
-                }
-            }, onDeleted: { _ in
-                customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
-            })
-        }
     }
 
-    private func section(_ title: String, exercises: [Exercise], last: [String: LoggedSet]) -> some View {
+    private func rows(_ list: [Exercise]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            Text("\(title) · \(exercises.count)").trainCaps().padding(.bottom, 4)
-            ForEach(exercises) { exercise in
-                row(exercise, best: last[exercise.name.lowercased()], divider: exercise.id != exercises.last?.id)
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
+                row(e, best: last[e.name.lowercased()], isLast: i == list.count - 1)
             }
-        }.trainPanel()
+        }
+        .padding(.top, 4)
     }
 
+    /// The muscle chips, then the kit and station menu.
     private var filters: some View {
-        HStack(spacing: 8) {
-            if let muscle {
-                Button { self.muscle = nil } label: { filterLabel(muscle, selected: true) }
-            } else {
-                Menu {
-                    ForEach(Self.muscleOrder, id: \.self) { m in
-                        Button(m) { muscle = m }.accessibilityIdentifier("muscle-\(m)")
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if kit != nil || station != nil {
+                    TrnChip(text: (kit?.rawValue ?? station?.title ?? "") + "  ✕", on: true, id: "libraryClearEquipment") {
+                        kit = nil
+                        station = nil
                     }
-                } label: { filterLabel("All muscles", selected: false) }
-            }
-            if kit != nil || station != nil {
-                Button { kit = nil; station = nil } label: { filterLabel(kit?.rawValue ?? station?.title ?? "", selected: true) }
-                    .accessibilityIdentifier("libraryClearEquipment")
-            } else {
-                Menu {
-                    ForEach(Equipment.filters) { value in
-                        Button(value.rawValue) { kit = value }.accessibilityIdentifier("kit-\(value.rawValue)")
-                    }
-                    Section("Stations") {
-                        ForEach(Station.chips) { value in
-                            Button(value.title) { station = value }.accessibilityIdentifier("station-\(value.rawValue)")
+                } else {
+                    Menu {
+                        ForEach(Equipment.filters) { value in
+                            Button(value.rawValue) { kit = value }.accessibilityIdentifier("kit-\(value.rawValue)")
                         }
+                        Section("Stations") {
+                            ForEach(Station.chips) { value in
+                                Button(value.title) { station = value }.accessibilityIdentifier("station-\(value.rawValue)")
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("Kit")
+                            BruutGlyphView(glyph: .chevron, size: 8, color: BruutColor.grey1)
+                                .rotationEffect(.degrees(90))
+                        }
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(BruutColor.raised))
+                        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
                     }
-                } label: { filterLabel("All equipment", selected: false) }
-                .accessibilityIdentifier("libraryEquipmentMenu")
+                    .accessibilityLabel("Equipment")
+                    .accessibilityIdentifier("libraryEquipmentMenu")
+                }
+                ForEach(Self.chips, id: \.title) { chip in
+                    let on = (muscle ?? "All") == chip.title
+                    TrnChip(text: chip.title, on: on, id: "muscle-\(chip.title)") {
+                        muscle = chip.title == "All" ? nil : chip.title
+                    }
+                }
             }
-        }.buttonStyle(.plain)
+            .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        }
+        .scrollIndicators(.hidden)
     }
 
-    private func filterLabel(_ text: String, selected: Bool) -> some View {
-        HStack {
-            Text(text).font(TrainKit.row).lineLimit(1).minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            Image(systemName: selected ? "xmark" : "chevron.down").font(.caption.bold())
-        }.padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(selected ? Color.black : Color.white)
-            .background(selected ? Color.white : TrainKit.key, in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    /// "Create your own lift", or "Create “…”" with the search's words.
+    /// "Make your own lift", or "Make “…”" with the search's words.
     private var createButton: some View {
-        Button {
-            making = Making(name: CustomExercises.clean(trimmed).capitalized)
+        let words = CustomExercises.clean(trimmed).capitalized
+        let plain = trimmed.isEmpty || ExerciseLibrary.named(trimmed) != nil
+        return Button {
+            Feel.play(.tick)
+            making = Making(name: words)
         } label: {
-            Label(trimmed.isEmpty || ExerciseLibrary.named(trimmed) != nil ? "Create your own lift" : "Create \u{201C}\(CustomExercises.clean(trimmed).capitalized)\u{201D}",
-                  systemImage: "plus")
-                .font(TrainLook.pill)
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .padding(.horizontal, Space.g3)
-                .frame(height: 34)
-                .background(pushed ? TrainLook.onWash : Sprint.s2, in: .capsule)
-                .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+            TrnRow(title: plain ? "Make your own lift" : "Make \u{201C}\(words)\u{201D}", last: true) { TrnGlyph(kind: .plus) }
         }
         .buttonStyle(.plain)
         .accessibilityHint("Makes a lift of your own, with the muscles it works")
         .accessibilityIdentifier("createExercise")
     }
 
-    private var searchLine: some View {
-        Text("\(found.count) matching lifts").font(.footnote).foregroundStyle(TrainKit.muted)
-            .accessibilityIdentifier("librarySearchLine")
-    }
-
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-            TextField(kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search \(ExerciseLibrary.everything.count) lifts or a muscle",
-                      text: $query)
-                .font(.subheadline.weight(.medium))
+        HStack(spacing: 8) {
+            ZStack {
+                Circle().stroke(BruutColor.grey2, lineWidth: 1.8).frame(width: 9.6, height: 9.6).offset(x: -1.5, y: -1.5)
+                Capsule().fill(BruutColor.grey2).frame(width: 1.8, height: 5).rotationEffect(.degrees(-45)).offset(x: 4, y: 4)
+            }
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
+            TextField(kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search a lift or a muscle", text: $query)
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.text)
+                .tint(BruutColor.red)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .accessibilityIdentifier("librarySearch")
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Sprint.muted)
+                    BruutGlyphShape(d: "M3 3l8 8M11 3l-8 8")
+                        .stroke(BruutColor.grey1, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: 10, height: 10)
                         .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.leading, Space.g4)
-        .frame(height: 48)
-        .background(Sprint.s1, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(trimmed.isEmpty ? Color.white.opacity(0.08) : Color.white.opacity(0.9),
-                                        lineWidth: trimmed.isEmpty ? 1 : 1.5))
+        .padding(.leading, 12)
+        .frame(minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BruutColor.raised))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
+        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
     }
 
-    private func row(_ e: Exercise, best: LoggedSet?, divider: Bool) -> some View {
+    private func row(_ e: Exercise, best: LoggedSet?, isLast: Bool) -> some View {
         let gap = HomeKit.missing(e)
         let record = best?.record == true
-        let caption = best.map { TrainKit.date($0.date) + (Lift.fresh(e).isPair ? " · each hand" : "") }
-            ?? gap.map { "No \($0.title.lowercased()) at home" } ?? e.detail
-        let label = HStack(spacing: 10) {
-            LiftThumb(name: e.name, glyph: e.glyph, size: 40)
-                .overlay(alignment: .topTrailing) {
-                    if record { Circle().fill(Sprint.gold).frame(width: 12, height: 12).offset(x: 2, y: -3).accessibilityLabel("Record") }
-                }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(e.name).font(TrainKit.row)
-                Text(caption + (e.isCustom ? " · Yours" : "")).font(.caption.weight(.semibold)).foregroundStyle(TrainKit.muted)
-            }.fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if let best { lastSet(best, equipment: e.equipment).foregroundStyle(record ? Sprint.gold : Color.white) }
-            Image(systemName: onPick == nil ? "chevron.right" : swapping ? "arrow.left.arrow.right" : "plus")
-                .font(.caption.bold()).foregroundStyle(TrainKit.muted)
-        }.padding(.vertical, 8).frame(minHeight: 63).contentShape(.rect)
+        let kitWords = e.equipment.rawValue == "Bodyweight" ? "Body weight" : e.equipment.rawValue
+        let sub = gap.map { "No \($0.title.lowercased()) at home" }
+            ?? "\(kitWords) · \(e.muscle)" + (e.isCustom ? " · yours" : "")
+        let value: String = onPick != nil ? (swapping ? "Swap" : "Add") : best.map { lastSet($0, equipment: e.equipment) } ?? ""
+        let face = TrnRow(title: e.name, sub: sub, value: value, valueColor: record ? BruutColor.gold : BruutColor.grey1,
+                          chevron: onPick == nil, last: isLast) {
+            TrnLiftGlyph(name: e.name, record: record)
+        }
         return Group {
             if pushed && onPick == nil {
-                NavigationLink(value: Route.lift(e.name)) { label }
+                NavigationLink(value: Route.lift(e.name)) { face }
             } else {
                 Button {
-                    if let onPick { onPick(e); dismiss() }
-                    else { detail = LiftHistory.apply(Lift.fresh(e)) }
-                } label: { label }
+                    if let onPick {
+                        Feel.play(.tick)
+                        onPick(e)
+                        dismiss()
+                    } else {
+                        detail = LiftHistory.apply(Lift.fresh(e))
+                    }
+                } label: { face }
             }
-        }.buttonStyle(.plain)
-        .overlay(alignment: .bottom) { if divider { TrainRule() } }
+        }
+        .buttonStyle(.plain)
         .contextMenu {
             if e.isCustom, let mine = CustomExercises.with(id: e.id) {
                 Button("Edit lift", systemImage: "pencil") { making = Making(editing: mine) }
@@ -295,20 +295,16 @@ struct ExerciseLibraryView: View {
                 Button("Edit lift") { making = Making(editing: mine) }
             }
         }
-        .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it to the workout")
+        .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it")
         .accessibilityIdentifier("exercise-\(e.id)")
     }
 
-    private func lastSet(_ set: LoggedSet, equipment: Equipment) -> some View {
-        let unit = set.enteredLoad?.unit ?? Units.current
+    /// "165 × 5", "12 reps", "30 assist × 8".
+    private func lastSet(_ set: LoggedSet, equipment: Equipment) -> String {
         let number = set.enteredLoad?.token ?? Units.number(set.weight)
         let reps = set.repsRight.map { "\(set.reps)/\($0)" } ?? String(set.reps)
         let loaded = RepPoint.load(set.weight, set.enteredLoad) > 0 || equipment == .assisted
-        return HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(loaded ? number : reps).font(TileType.number(15))
-            Text(loaded ? unit.symbol + (equipment == .assisted ? " assist" : "") + " × " + reps : "reps")
-                .font(.caption.weight(.semibold))
-        }.fixedSize()
+        return loaded ? "\(number)\(equipment == .assisted ? " assist" : "") × \(reps)" : "\(reps) reps"
     }
 
     /// Compare within the most recent compatible workout, including one-sided and assisted lifts.
@@ -324,5 +320,35 @@ struct ExerciseLibraryView: View {
                 ?? LiftHistory.topComparable(latest, for: lift)
         }
         return out
+    }
+}
+
+/// The library's sheets: a lift's detail (browsing in a sheet) and your
+/// own lift, made or changed.
+private struct LibrarySheets: ViewModifier {
+    @Binding var detail: Lift?
+    @Binding var making: ExerciseLibraryView.Making?
+    @Binding var customData: Data
+    let onPick: ((Exercise) -> Void)?
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $detail) { lift in
+                LiftDetailSheet(lift: lift, footer: "Close")
+            }
+            .sheet(item: $making) { m in
+                CustomExerciseSheet(editing: m.editing, name: m.name, onSaved: { made in
+                    customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
+                    // A new lift made while picking goes straight into the
+                    // workout or plan, as a picked row would.
+                    if m.editing == nil, let onPick {
+                        onPick(made.exercise)
+                        dismiss()
+                    }
+                }, onDeleted: { _ in
+                    customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
+                })
+            }
     }
 }
