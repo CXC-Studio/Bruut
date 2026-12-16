@@ -746,140 +746,141 @@ struct LiveQuietLine: View {
 
 // MARK: - Dynamic Island, expanded
 
-/// The island's left: the lift over a caps line, the plate and the set, the
-/// green "Trained", or the mark. Max 118 wide, so it clears the camera.
+// The prototype's expanded island (app-v1 lg-stills DI): the mark and the
+// workout's clock on the left of the camera, "set 2 of 3" on the right;
+// under them the lift in caps over the load, the rest ring beside it, and
+// the keys: −15 and +15 while resting, the red LOG SET. Skip rest stays on
+// the Lock Screen banner.
+
+/// The island's left, beside the camera: the mark and the workout's clock,
+/// or "Done" in green once finished.
 struct IslandLeadingFace: View {
     let face: LiveFace
 
     var body: some View {
-        let s = face.s
-        Group {
+        HStack(spacing: 7) {
+            LiveMark(height: 13)
             switch face.look {
-            case .record:
-                HStack(spacing: 7) {
-                    LivePlate(size: 30)
-                    LiveType.wide((s.record ?? "").replacingOccurrences(of: " ", with: ""), 14)
-                }
             case .complete:
-                HStack(spacing: 7) {
-                    LiveCheckDisc(size: 18)
-                    LiveType.words("Done", 14, .heavy, color: LiveInk.green)
-                }
+                LiveType.words("Done", 13, .semibold, color: LiveInk.green)
             case .stillTraining, .empty:
-                LiveMark(height: 14)
+                EmptyView()
             default:
-                VStack(alignment: .leading, spacing: 4) {
-                    LiveType.words(title, 15, .semibold)
-                    LiveType.caps(sub, 10)
-                }
+                Text(face.start, style: .timer)
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .frame(maxWidth: 72, alignment: .leading)
             }
         }
         .frame(maxWidth: 118, alignment: .leading)
     }
-
-    private var title: String {
-        switch face.look {
-        case .go: "Up now"
-        case .allIn: "All sets in"
-        default: face.s.lift
-        }
-    }
-
-    private var sub: String {
-        let s = face.s
-        return switch face.look {
-        case .lastSet: "Last set · \(s.set) of \(s.of)"
-        case .resting: "Rest · next set \(s.set)"
-        case .nextLift: "Up next" + (face.liftOf.map { " · lift \($0.lift)/\($0.of)" } ?? "")
-        case .go: "Set \(s.set) of \(s.of)"
-        case .allIn: "\(s.done) of \(s.total)"
-        default: "Set \(s.set) of \(s.of)"
-        }
-    }
 }
 
-/// The island's right: the clock, the countdown, "New record" or "Saved".
+/// The island's right: where the lift is ("set 2 of 3"), the new best in
+/// gold, "Saved".
 struct IslandTrailingFace: View {
     let face: LiveFace
 
     var body: some View {
         Group {
             switch face.look {
-            case .resting, .nextLift:
-                if let r = face.rest { LiveCountdown(range: r, size: 30, width: 96, alignment: .trailing) }
             case .record:
-                VStack(alignment: .trailing, spacing: 4) {
-                    LiveType.words("New record", 14, .heavy, color: LiveInk.gold)
-                    if let r = face.rest {
-                        HStack(spacing: 4) {
-                            LiveType.words("REST", 11, .semibold, color: LiveInk.quiet)
-                            LiveCountdown(range: r, size: 12, width: 34, alignment: .trailing)
-                        }
-                    }
+                HStack(spacing: 5) {
+                    LivePlate(size: 14)
+                    LiveType.wide((face.s.record ?? "New best").replacingOccurrences(of: " ", with: ""), 13, color: LiveInk.gold)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("New best" + (face.s.record.map { ", \($0)" } ?? ""))
+            case .allIn:
+                LiveType.words("\(face.s.done) of \(face.s.total)", 13, .semibold, color: LiveInk.second)
             case .complete:
                 LiveType.words("Saved", 13, .semibold, color: LiveInk.quiet)
+            case .stillTraining, .empty:
+                EmptyView()
+            case .nextLift:
+                LiveType.words(face.liftOf.map { "lift \($0.lift) of \($0.of)" } ?? "Up next", 13, .semibold, color: LiveInk.second)
             default:
-                Text(face.start, style: .timer)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(LiveInk.quiet)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(1)
-                    .frame(width: 64, alignment: .trailing)
+                LiveType.words("set \(face.s.set) of \(face.s.of)", 13, .semibold, color: LiveInk.second)
             }
         }
         .frame(maxWidth: 118, alignment: .trailing)
     }
 }
 
-/// The island's lower part: the track and the same white bar; resting
-/// adds the drain and the keys; GO grows the bar to 76.
+/// The island's lower part.
 struct IslandBottomFace: View {
     let face: LiveFace
 
     var body: some View {
         let s = face.s
         switch face.look {
-        case .setReady, .lastSet, .record:
-            VStack(spacing: 18) {
-                if let t = s.track { LiveTrack(track: t).padding(.horizontal, 22) }
-                LiveLogBar(face: face).padding(.horizontal, 14)
-            }
-        case .resting:
-            VStack(spacing: 8) {
-                HStack {
-                    if let r = face.rest { LiveDrain(range: r).frame(width: 150) }
-                    Spacer(minLength: 8)
-                    LiveRestKeys(token: face.s.controlToken)
+        case .setReady, .lastSet, .record, .resting, .nextLift, .go:
+            VStack(spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        LiveType.caps(caps, 11, color: LiveInk.second)
+                        LgrLiveLoad(state: s)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    LgrLiveRing(face: face, size: 50)
                 }
-                .padding(.leading, 22)
-                .padding(.trailing, 20)
-                LiveLogBar(face: face).padding(.horizontal, 14)
+                HStack(spacing: 8) {
+                    if face.rest != nil && face.look != .go {
+                        Button(intent: LessRestIntent(token: s.controlToken)) { LgrLivePill(text: "−15", width: 64) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("15 seconds less rest")
+                        Button(intent: MoreRestIntent(token: s.controlToken)) { LgrLivePill(text: "+15", width: 64) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("15 seconds more rest")
+                    }
+                    LgrLiveLogKey(face: face)
+                }
             }
-        case .nextLift:
-            VStack(spacing: 18) {
-                if let r = face.rest { LiveDrain(range: r).padding(.horizontal, 22) }
-                LiveLogBar(face: face, ringDone: 0).padding(.horizontal, 14)
-            }
-        case .go:
-            LiveGoBar(face: face, height: 76, radius: 30, go: 40).padding(.horizontal, 14)
+            .padding(.horizontal, 20)
         case .allIn:
-            VStack(spacing: 18) {
-                LiveTrack(track: face.fullTrack).padding(.horizontal, 22)
-                LiveFinishBar(token: face.s.controlToken, note: false).padding(.horizontal, 14)
-            }
-        case .complete:
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(s.volume.map { WidgetText.number(Units.whole($0)) } ?? "\(s.done)")
-                        .font(TileType.number(36)).tracking(-1.8).foregroundStyle(Color.white)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .fixedSize(horizontal: false, vertical: true)
-                    LiveType.words(s.volume == nil ? "sets" : "\(Units.current.symbol) moved", 13, color: LiveInk.second)
+            VStack(spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        LiveType.caps("All \(s.done) sets in", 11, color: LiveInk.green)
+                        LiveType.wide("Finish when ready", 20)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    LiveCheckDisc(size: 36)
                 }
-                LiveStats(face: face)
+                HStack(spacing: 8) {
+                    if let url = URL(string: "bruut://resume") {
+                        Link(destination: url) { LgrLivePill(text: "Keep going") }
+                    }
+                    Button(intent: FinishWorkoutIntent(token: s.controlToken)) { LgrLivePill(text: "FINISH", red: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Finish workout")
+                }
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 20)
+        case .complete:
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    LiveType.caps(face.name, 11, color: LiveInk.second)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(s.volume.map { WidgetText.number(Units.whole($0)) } ?? "\(s.done)")
+                            .font(TileType.number(26)).tracking(-0.8).foregroundStyle(Color.white)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        LiveType.words(s.volume == nil ? "sets" : Units.current.symbol, 14, .semibold, color: LiveInk.second)
+                    }
+                    LiveType.words(doneLine, 13, .semibold, color: LiveInk.second)
+                    if let r = s.records, r > 0 {
+                        HStack(spacing: 6) {
+                            LivePlate(size: 13)
+                            LiveType.words(r == 1 ? "1 new best" : "\(r) new bests", 13, .semibold, color: LiveInk.gold)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                LiveCheckDisc(size: 40)
+            }
+            .padding(.horizontal, 20)
             .padding(.bottom, 4)
         case .stillTraining, .empty:
             let still = face.look == .stillTraining
@@ -905,13 +906,30 @@ struct IslandBottomFace: View {
         }
     }
 
+    /// The caps line over the load.
+    private var caps: String {
+        let s = face.s
+        return switch face.look {
+        case .lastSet: "\(s.lift) · last set"
+        case .nextLift: "Up next · \(s.lift)"
+        default: s.lift
+        }
+    }
+
+    /// "18 sets · 58 min".
+    private var doneLine: String {
+        let s = face.s
+        let sets = s.done == 1 ? "1 set" : "\(s.done) sets"
+        guard let d = s.duration else { return sets }
+        return "\(sets) · \(max(1, d / 60)) min"
+    }
+
     /// The expanded island's height in the gallery (islX).
     static func height(_ look: LiveLook) -> CGFloat {
         switch look {
-        case .nextLift: 146
-        case .resting: 156
-        case .complete, .stillTraining, .empty: 132
-        default: 150
+        case .complete: 150
+        case .stillTraining, .empty: 132
+        default: 160
         }
     }
 
@@ -923,6 +941,110 @@ struct IslandBottomFace: View {
         case .complete: LiveInk.green
         default: nil
         }
+    }
+}
+
+/// "165 lb × 5": the load in Unbounded, the unit small and grey (the same
+/// split as `labeledLoad`).
+struct LgrLiveLoad: View {
+    let state: WorkoutActivityAttributes.ContentState
+    var size: CGFloat = 26
+
+    var body: some View {
+        let load = state.load
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if let unit = state.loadUnit, let space = load.firstIndex(of: " ") {
+                Text(String(load[..<space])).font(TileType.number(size)).tracking(-0.03 * size)
+                Text(" " + unit.symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(LiveInk.second)
+                Text(String(load[space...])).font(TileType.number(size)).tracking(-0.03 * size)
+            } else {
+                Text(load).font(TileType.number(size)).tracking(-0.03 * size)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(state.labeledLoad)
+    }
+}
+
+/// The rest ring, 50 across: draining with the time left inside while
+/// resting, full and green with UP NOW when rest is over, an empty track
+/// with READY otherwise.
+struct LgrLiveRing: View {
+    let face: LiveFace
+    var size: CGFloat = 50
+
+    var body: some View {
+        ZStack {
+            if face.look == .go {
+                Circle().strokeBorder(LiveInk.green, lineWidth: 4)
+                VStack(spacing: 2) {
+                    LiveType.caps("Up", 9, color: LiveInk.green)
+                    LiveType.caps("Now", 9, color: LiveInk.green)
+                }
+            } else if let r = face.rest {
+                ProgressView(timerInterval: r, countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.circular)
+                .tint(Color.white)
+                LiveCountdown(range: r, size: 13, width: size - 14, alignment: .center)
+            } else {
+                Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 4)
+                LiveType.caps("Ready", 8)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A grey pill key, 40 tall (−15, +15, Keep going), or the red one.
+struct LgrLivePill: View {
+    let text: String
+    var width: CGFloat?
+    var red = false
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 15, weight: red ? .heavy : .semibold))
+            .tracking(red ? 1.5 : 0)
+            .foregroundStyle(red ? WidgetStyle.onPrimary : Color.white)
+            .lineLimit(1)
+            .frame(width: width, height: 40)
+            .frame(maxWidth: width == nil ? CGFloat.infinity : nil)
+            .background(red ? WidgetStyle.red : Color.white.opacity(0.14), in: .capsule)
+    }
+}
+
+/// LOG SET n: the red key, the check before it; LogSetIntent, so it logs
+/// without unlocking.
+struct LgrLiveLogKey: View {
+    let face: LiveFace
+
+    var body: some View {
+        Button(intent: LogSetIntent(token: face.s.controlToken)) {
+            HStack(spacing: 8) {
+                FaceCheck()
+                    .stroke(WidgetStyle.onPrimary, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                    .frame(width: 14, height: 14)
+                Text("LOG SET \(face.s.set)")
+                    .font(.system(size: 15, weight: .heavy))
+                    .tracking(1.5)
+                    .foregroundStyle(WidgetStyle.onPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(height: 40)
+            .frame(maxWidth: .infinity)
+            .background(WidgetStyle.red, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Log set \(face.s.set), \(face.s.lift), \(face.s.labeledLoad)")
     }
 }
 
