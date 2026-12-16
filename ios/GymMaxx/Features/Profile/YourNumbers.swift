@@ -31,13 +31,13 @@ private struct CalcNumber: View {
             if type.isAccessibilitySize && !unit.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     number
-                    Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(BruutColor.grey1)
                 }
             } else {
                 HStack(alignment: .lastTextBaseline, spacing: Space.g1) {
                     number
                     if !unit.isEmpty {
-                        Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(BruutColor.grey1)
                             .lineLimit(1).fixedSize()
                     }
                 }
@@ -204,7 +204,7 @@ struct YourNumbersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("CALCULATORS").font(.caption2.bold()).tracking(1).foregroundStyle(Sprint.muted)
+                    Text("CALCULATORS").font(.caption2.bold()).tracking(1).foregroundStyle(BruutColor.grey1)
                     Text("Your numbers").font(ProfileStyle.identity).accessibilityAddTraits(.isHeader)
                     Text("Estimates · they stay on your phone").font(.subheadline)
                 }
@@ -214,7 +214,7 @@ struct YourNumbersView: View {
                 calculatorPanel("Body", pages: [.bodyFat, .ffmi], all: all)
                 ProfilePanel(title: "How these are worked out") {
                     Text("Energy uses your age, weight, height, sex category and typical activity. Protein uses your height and weight. Both give ranges and discard your entries when you leave.")
-                        .font(.subheadline).foregroundStyle(Sprint.muted)
+                        .font(.subheadline).foregroundStyle(BruutColor.grey1)
                 }
                 if numbers.canConnect {
                     ContextLine(text: "Apple Health can supply height, weight, body fat and sex for body composition and strength scores. Energy and protein estimates use only the details you enter in each calculator.")
@@ -324,7 +324,7 @@ private struct ProteinCalc: View {
                         Text("Sources • Morton et al., British Journal of Sports Medicine (2018). Jäger et al., International Society of Sports Nutrition (2017). Iraki et al., Sports (2019), on off-season bodybuilding. The height adjustment remains unvalidated.")
                     }
                     .font(.footnote)
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Space.g2)
                 }
@@ -634,7 +634,7 @@ struct MaxCalc: View {
                 }
 
                 Board("Percent of max") {
-                    Text("\(percent)%").boardTag(14).foregroundStyle(Sprint.muted).monospacedDigit()
+                    Text("\(percent)%").boardTag(14).foregroundStyle(BruutColor.grey1).monospacedDigit()
                 } content: {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 3 : 6), spacing: 6) {
                         ForEach(Self.percents, id: \.self) { p in percentButton(p) }
@@ -711,7 +711,7 @@ struct MaxCalc: View {
         } label: {
             VStack(spacing: 2) {
                 Text("\(p)%").font(.caption2.weight(.bold))
-                    .foregroundStyle(on ? Color.black : Sprint.muted)
+                    .foregroundStyle(on ? Color.black : BruutColor.grey1)
                 Text(Units.number(at(p))).font(.numeralStat).monospacedDigit().foregroundStyle(on ? Color.black : Color.white)
                     .padding(.trailing, 1)
                 Text("×\(BodyMath.reps(atPercent: Double(p)))").font(.caption2.weight(.semibold))
@@ -875,11 +875,11 @@ struct PercentOfMax: View {
     var body: some View {
         let p = Int((Double(weight) / Double(Swift.max(1, max)) * 100).rounded())
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(p)% of \(Units.number(max))").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            Text("\(p)% of \(Units.number(max))").font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
             HStack(alignment: .lastTextBaseline, spacing: 3) {
                 Text(Units.number(weight)).font(.numeralTile).foregroundStyle(Color.white)
                     .padding(.trailing, 2)
-                Text(Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                Text(Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
             }
             Text(p >= 100 ? "At or past your est. max" : "About \(BodyMath.reps(atPercent: Double(p))) reps in you").tCap()
         }

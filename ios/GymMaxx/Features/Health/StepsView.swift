@@ -163,7 +163,7 @@ struct StepsView: View {
                 .overlay(alignment: .bottom) { TileRule() }
                 Button { showsGoal = true } label: {
                     HealthRow(icon: "clock.fill", title: "The week", sub: "5 of 7 days at goal keeps it") {
-                        HealthQuietValue(text: "Saves \(store.savesLeft)", color: Sprint.muted)
+                        HealthQuietValue(text: "Saves \(store.savesLeft)", color: BruutColor.grey1)
                     }
                 }
                 .buttonStyle(.plain)
@@ -171,7 +171,7 @@ struct StepsView: View {
                 Button { showsGoal = true } label: {
                     HealthRow(icon: "shoeprints.fill", title: "Home tile",
                               sub: tileStyles.walker ? "With the walker" : "Without the walker") {
-                        HealthQuietValue(text: tileStyles.steps.title, color: Sprint.muted)
+                        HealthQuietValue(text: tileStyles.steps.title, color: BruutColor.grey1)
                     }
                 }
                 .buttonStyle(.plain)
@@ -201,7 +201,7 @@ struct StepsView: View {
                                 .saturation(0.6)
                             Text(a.info.name)
                                 .font(HealthLook.rowSub)
-                                .foregroundStyle(Sprint.muted)
+                                .foregroundStyle(BruutColor.grey1)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
@@ -305,11 +305,11 @@ struct StepsHero: View {
         if NotificationPlanner.isSuppressed { return Text("Steps recorded today.") }
         if best, goal > 0 {
             let was = store.best?.steps.formatted() ?? ""
-            return Text("\(Text("Best in the last 70 days.").foregroundStyle(Sprint.gold)) It was \(was).")
+            return Text("\(Text("Best in the last 70 days.").foregroundStyle(BruutColor.gold)) It was \(was).")
         }
         let line = HealthPageWords.stepsLine(count: count, goal: goal)
         guard let lead = line.lead else { return Text(line.rest) }
-        return Text("\(Text(lead).foregroundStyle(Sprint.green))\(line.rest)")
+        return Text("\(Text(lead).foregroundStyle(BruutColor.green))\(line.rest)")
     }
 
     /// "3.4 mi · 6 floors · ▲ 1,605 vs usual".
@@ -360,7 +360,7 @@ struct StepLane: View {
     var body: some View {
         let lane = HealthLook.lane
         let tick = Sprint.faint
-        let ink: Color = met ? Sprint.green : Color.white
+        let ink: Color = met ? BruutColor.green : Color.white
         let walkerInk: Color = Color.white
         let bg = Sprint.bg
         let shown = min(max(share, 0), 1)
@@ -475,7 +475,7 @@ struct StepWeekBars: View {
                             } else if d.value == nil {
                                 shape.fill(Color.white.opacity(0.05))
                             } else {
-                                shape.fill(d.value?.excused == true ? Sprint.muted : d.value?.met == true ? Sprint.green : Sprint.primary)
+                                shape.fill(d.value?.excused == true ? BruutColor.grey1 : d.value?.met == true ? BruutColor.green : Sprint.primary)
                             }
                         }
                         .frame(width: 26, height: d.value == nil && !isToday ? 4 : bh)
@@ -530,7 +530,7 @@ private struct StepDaysSheet: View {
                         VStack(alignment: .leading, spacing: Space.g1) {
                             Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))
                                 .font(.subheadline.weight(.semibold))
-                            Text(detail(on: date)).font(.body).foregroundStyle(Sprint.muted)
+                            Text(detail(on: date)).font(.body).foregroundStyle(BruutColor.grey1)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)

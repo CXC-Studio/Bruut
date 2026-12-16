@@ -98,14 +98,14 @@ struct YourDrinkSheet: View {
                     let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
                     Text(parts.first ?? text).wide(.row)
                     if parts.count > 1 {
-                        Text(parts[1]).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        Text(parts[1]).font(.caption2.weight(.semibold)).foregroundStyle(BruutColor.grey1)
                     }
                 }
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 Text(unit.presetNames[i])
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 96)
@@ -203,7 +203,7 @@ struct OtherAmountSheet: View {
                     let parts = label(amount).split(separator: " ", maxSplits: 1).map(String.init)
                     Text(parts.first ?? "").wide(.door).contentTransition(.numericText())
                     if parts.count > 1 {
-                        Text(parts[1]).font(HealthLook.bigUnit).foregroundStyle(Sprint.muted)
+                        Text(parts[1]).font(HealthLook.bigUnit).foregroundStyle(BruutColor.grey1)
                     }
                 }
                 .foregroundStyle(Color.white)

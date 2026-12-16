@@ -121,7 +121,7 @@ struct LiftPage: View {
         let m = series.heroMetric
         let best = series.best(m)
         return VStack(spacing: 10) {
-            Text(metricTitle(m).uppercased()).font(.caption.bold()).foregroundStyle(Sprint.muted)
+            Text(metricTitle(m).uppercased()).font(.caption.bold()).foregroundStyle(BruutColor.grey1)
             if let best {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(LiftSeries.valueText(best.value)).font(TileType.number(38))
@@ -131,7 +131,7 @@ struct LiftPage: View {
                    let value = series.value(m, of: base), best.value != value {
                     let change = LiftSeries.valueText(abs(best.value - value))
                     Text("\(best.value > value ? "+" : "−")\(change) \(series.unit(m)) since \(ProgressInk.day(base.date))")
-                        .font(.caption.bold()).foregroundStyle(Sprint.green)
+                        .font(.caption.bold()).foregroundStyle(BruutColor.green)
                 }
                 if m == .estimate, let source = best.session.estimateFrom {
                     Text("What you could lift once, estimated from \(series.setText(source))").progressCaption()
@@ -307,7 +307,7 @@ struct LiftPage: View {
         let c2: (Double) -> String = { Units.current == .kg ? LiftSeries.valueText(abs($0)) : "\(Int(abs($0)))" }
         let before = i > 0 ? points[i - 1].session.date.formatted(.dateTime.month(.abbreviated).day()) : "the session before"
         if p.best {
-            let lead = Text("Your best.").foregroundStyle(Sprint.gold).bold()
+            let lead = Text("Your best.").foregroundStyle(BruutColor.gold).bold()
             if let c = change, c != 0 {
                 return Text("\(lead) \(c2(c)) \(unit) over \(before).")
             }
@@ -317,7 +317,7 @@ struct LiftPage: View {
         if c == 0 { return Text("Same as \(before).") }
         let up = series.higherIsBetter(metric) ? c > 0 : c < 0
         if up {
-            return Text("\(Text("▲ \(c2(c)) \(unit)").foregroundStyle(Sprint.green)) on \(before).")
+            return Text("\(Text("▲ \(c2(c)) \(unit)").foregroundStyle(BruutColor.green)) on \(before).")
         }
         return Text("\(c2(c)) \(unit) under \(before).")
     }
@@ -394,12 +394,12 @@ private struct SessionRow: View {
         if session.record {
             HStack(spacing: 6) {
                 PlateMark(size: 14)
-                Text("Record").font(ProgressLook.rowRight).foregroundStyle(Sprint.gold)
+                Text("Record").font(ProgressLook.rowRight).foregroundStyle(BruutColor.gold)
             }
         } else {
             switch series.change(of: session) {
             case .up(let s):
-                Text("▲ \(s)").font(ProgressLook.rowRight).foregroundStyle(Sprint.green)
+                Text("▲ \(s)").font(ProgressLook.rowRight).foregroundStyle(BruutColor.green)
             case .down(let s):
                 Text(s).font(ProgressLook.rowRight).foregroundStyle(Color.white)
             case .same:

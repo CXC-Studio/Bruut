@@ -38,15 +38,16 @@ struct LiftGoalCard: View {
             ProgressHeading(text: "Your goal · " + ProgressInk.name(goal.name), opens: true)
             HStack(alignment: .firstTextBaseline) {
                 Text(Units.number(current)).font(TileType.number(32))
-                Text("of \(Units.text(goal.target)) est. max").font(.subheadline).foregroundStyle(Sprint.muted)
+                Text("of \(Units.text(goal.target)) est. max").font(.subheadline).foregroundStyle(BruutColor.grey1)
             }
             Text(current >= goal.target ? "Goal reached" : "\(Units.gap(goal.target, current)) \(Units.current.symbol) to go").progressCaption()
             GeometryReader { g in
                 let width = max(0, g.size.width - 4)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(ProgressInk.edge)
-                    Capsule().fill(HomeOpen.red).frame(width: width * CGFloat(goal.fraction(current)) + 4)
-                    Capsule().fill(.white).frame(width: 3, height: 12)
+                    Capsule().fill(BruutColor.track)
+                    Capsule().fill(current >= goal.target ? BruutColor.green : BruutColor.text)
+                        .frame(width: width * CGFloat(goal.fraction(current)) + 4)
+                    Capsule().fill(BruutColor.grey2).frame(width: 3, height: 12)
                         .offset(x: width * CGFloat(goal.fraction(next)))
                 }
             }.frame(height: 12).accessibilityHidden(true)
@@ -104,7 +105,7 @@ struct LiftGoalControl: View {
                     if goal?.name == lift {
                         Button(confirm ? "Tap again to remove goal" : "Remove goal") {
                             if confirm { saved = Data(); editing = false } else { confirm = true }
-                        }.foregroundStyle(confirm ? HomeOpen.red : .white)
+                        }.foregroundStyle(confirm ? BruutColor.redText : BruutColor.text)
                     }
                 }
                 .navigationTitle(ProgressInk.name(lift))

@@ -120,7 +120,7 @@ private struct PlateRackBoard: View {
                 Spacer(minLength: Space.g2)
                 Text(countLabel(rack.plates.count, "plate"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -279,13 +279,13 @@ struct EngravedPlate: View {
                 Text(number)
                     .font(TileType.number(side * 0.25))
                     .tracking(-0.05 * side * 0.25)
-                    .foregroundStyle(Sprint.gold)
+                    .foregroundStyle(BruutColor.gold)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 if !rest.isEmpty {
                     Text(rest)
                         .font(.caption2.weight(.heavy))
-                        .foregroundStyle(Sprint.gold.opacity(0.85))
+                        .foregroundStyle(BruutColor.gold.opacity(0.85))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .dynamicTypeSize(...DynamicTypeSize.large)
@@ -382,7 +382,7 @@ private struct PlatePeg: View {
 private struct BarePegBoard: View {
     var body: some View {
         Board("Plate Wall") {
-            Text("No records yet").boardTag(14).foregroundStyle(Sprint.muted)
+            Text("No records yet").boardTag(14).foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(spacing: Space.g4) {
                 ZStack(alignment: .top) {
@@ -485,7 +485,7 @@ struct PlateDetailSheet: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                StateTag(text: plate.kindTitle, tint: Sprint.goldSoft, ink: Sprint.gold)
+                StateTag(text: plate.kindTitle, tint: BruutColor.raised, ink: BruutColor.gold)
             }
             Spacer(minLength: Space.g2)
             CloseButton { dismiss() }
@@ -496,13 +496,13 @@ struct PlateDetailSheet: View {
     /// The set, the day, and what it beat.
     private var setBoard: some View {
         Board("The set") {
-            Text(PlateWall.tagText(plate.date)).boardTag(14).foregroundStyle(Sprint.muted)
+            Text(PlateWall.tagText(plate.date)).boardTag(14).foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(plate.fullText)
                         .font(.numeralBig)
-                        .foregroundStyle(Sprint.gold)
+                        .foregroundStyle(BruutColor.gold)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text(plate.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
@@ -529,7 +529,7 @@ struct PlateDetailSheet: View {
                          sub: plate.previousDate.map { PlateWall.tagText($0) }, valueSize: 24)
                 Rectangle().fill(BoardPalette.rule).frame(width: 0.5)
                 StatCell(label: "Beat it by", value: plate.gain.isEmpty ? "–" : plate.gain,
-                         sub: plate.gainLabel.isEmpty ? nil : plate.gainLabel, valueSize: 24, tint: Sprint.gold)
+                         sub: plate.gainLabel.isEmpty ? nil : plate.gainLabel, valueSize: 24, tint: BruutColor.gold)
             }
             .fixedSize(horizontal: false, vertical: true)
             BoardRule()
@@ -608,7 +608,7 @@ struct PlateShareCard: View {
                 // The brand mark, red on the black card (fixed size).
                 BrandWordmark(height: 14)
                 Spacer()
-                Text(plate.dateText).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                Text(plate.dateText).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
             }
             Spacer(minLength: 0)
             GoldPlateView(title: plate.lift, detail: plate.setText)
@@ -616,7 +616,7 @@ struct PlateShareCard: View {
             VStack(spacing: 6) {
                 Text("New record")
                     .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
-                    .foregroundStyle(Sprint.gold)
+                    .foregroundStyle(BruutColor.gold)
                 Text(plate.lift)
                     .font(YearShareCard.face(34)).textCase(.uppercase)
                     .lineLimit(2).minimumScaleFactor(0.6)
@@ -627,7 +627,7 @@ struct PlateShareCard: View {
                 if !plate.before.isEmpty {
                     Text("Previous best \(plate.before)")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                 }
             }
             .multilineTextAlignment(.center)

@@ -329,12 +329,10 @@ struct ProgressStats: View {
 
 // MARK: - Tile pieces
 
-/// A tile's chevron, #55555B.
+/// A row's chevron: the Bruut glyph in the third grey.
 struct TileChevron: View {
     var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(ProgressLook.chevron)
+        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
             .accessibilityHidden(true)
     }
 }
@@ -442,13 +440,12 @@ struct YearPagesMark: View {
 // MARK: - A page behind the tab
 
 extension View {
-    /// A Progress page's frame: the day's wash (as the tab's), its fade
-    /// under the status bar, no bar (the header's back is the way back,
-    /// top left), the edge swipe kept.
+    /// A Progress page's frame: the page black (no wash; `rest` is kept for
+    /// callers), its fade under the status bar, no bar (the header's back
+    /// is the way back, top left), the edge swipe kept.
     func progressPage(rest: Bool = DayKind.isRest) -> some View {
-        dayWash(rest: rest)
-            .bruutBackground()
-            .statusFade(wash: rest)
+        bruutBackground(BruutColor.page)
+            .statusFade(BruutColor.page)
             .aheadPage()
     }
 }
@@ -477,8 +474,8 @@ extension ProgressPageHeader where Trailing == EmptyView {
 
 // MARK: - On the wash
 
-/// A switch on the wash: a black 26% track with a 1 pt white 6% ring, the
-/// picked option a white capsule with dark words, the others white 82%.
+/// A switch (ui.js UI.SEG): the raised track, the picked option on the key
+/// fill in white, the others in grey. The name is kept for its callers.
 struct WashSwitch<Option: Hashable>: View {
     let options: [Option]
     let selected: Option
@@ -488,9 +485,10 @@ struct WashSwitch<Option: Hashable>: View {
     var identifier: (Option) -> String = { _ in "" }
     var label = ""
     let select: (Option) -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(options, id: \.self) { o in
                 let on = o == selected
                 Button {
@@ -499,14 +497,15 @@ struct WashSwitch<Option: Hashable>: View {
                     select(o)
                 } label: {
                     Text(title(o))
-                        .font(ProgressLook.switchWord(small ? 12 : 13, on: on))
-                        .foregroundStyle(on ? Sprint.onPrimary : Color.white.opacity(0.82))
+                        .font(BruutFont.text(small ? 12 : 13, .semibold, type))
+                        .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .padding(.horizontal, small ? 4 : 8)
                         .frame(maxWidth: .infinity)
-                        .frame(height: height - 6)
-                        .background(on ? Sprint.primary : Color.clear, in: .capsule)
+                        .frame(height: height - 4)
+                        .background(on ? BruutColor.key : Color.clear, in: .rect(cornerRadius: 8, style: .continuous))
+                        .frame(minHeight: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -514,10 +513,10 @@ struct WashSwitch<Option: Hashable>: View {
                 .accessibilityIdentifier(identifier(o))
             }
         }
-        .padding(3)
+        .padding(2)
         .frame(height: height)
-        .background(Color.black.opacity(0.26), in: .capsule)
-        .overlay { Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+        .background(BruutColor.raised, in: .rect(cornerRadius: 10, style: .continuous))
+        .frame(minHeight: 44)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }

@@ -490,7 +490,7 @@ struct StepAwardsSection: View {
                     BadgesView()
                 } label: {
                     HStack(spacing: 6) {
-                        Text("\(earned) of \(awards.count)").boardTag(14).foregroundStyle(Sprint.muted)
+                        Text("\(earned) of \(awards.count)").boardTag(14).foregroundStyle(BruutColor.grey1)
                             .monospacedDigit()
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.bold))

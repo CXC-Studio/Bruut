@@ -218,7 +218,7 @@ struct StepChartCard: View {
         let lead = Text("\(p.met) of \(p.goalDays)").foregroundStyle(Color.white).fontWeight(.heavy)
         var line = p.goalDays == 0 ? Text("No recorded goals") : Text("\(lead) goals met or excused")
         if let previous, let change = StepBuckets.change(p, from: previous) {
-            let arrow = Text("\(change >= 0 ? "▲" : "▼") \(abs(change))%").foregroundStyle(change >= 0 ? Sprint.done : Sprint.muted)
+            let arrow = Text("\(change >= 0 ? "▲" : "▼") \(abs(change))%").foregroundStyle(change >= 0 ? Sprint.done : BruutColor.grey1)
             line = Text("\(line) · \(arrow) on last \(range.rawValue.lowercased())")
         }
         return line
@@ -582,7 +582,7 @@ struct StepChartCard: View {
                             Image(systemName: "chevron.right").imageScale(.small)
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                     }
                     .contentShape(.rect)
                 }
@@ -607,7 +607,7 @@ struct StepChartCard: View {
                 .minimumScaleFactor(0.7)
             Text(words)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey1)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
         }

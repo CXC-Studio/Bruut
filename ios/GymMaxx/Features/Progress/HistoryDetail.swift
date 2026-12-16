@@ -97,12 +97,12 @@ struct WorkoutDetailView: View {
 
     private func number(_ label: String, _ value: String, delta: Int?, unit: String, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 4) {
-            Text(label.uppercased()).font(.caption.bold()).foregroundStyle(Sprint.muted)
+            Text(label.uppercased()).font(.caption.bold()).foregroundStyle(BruutColor.grey1)
             Text(value).font(TileType.number(17)).lineLimit(1).minimumScaleFactor(0.7)
             if let delta {
                 Text(delta == 0 ? "Same" : "\(WorkoutText.signed(delta)) \(unit)")
                     .font(ProgressLook.rowRest)
-                    .foregroundStyle(label == "Volume" && delta > 0 ? Sprint.green : .white)
+                    .foregroundStyle(label == "Volume" && delta > 0 ? BruutColor.green : .white)
             }
         }
         .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .top))
@@ -131,7 +131,7 @@ struct WorkoutDetailView: View {
                             let unit = lift.board.number == "BW" ? "" : " " + Units.current.symbol
                             Text("\(Text(lift.board.number).font(TileType.number(16)))\(Text(unit).font(ProgressLook.rise))")
                                 .foregroundStyle(record ? ProgressInk.gold : .white).fixedSize()
-                            Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.bold()).foregroundStyle(Sprint.muted)
+                            Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.bold()).foregroundStyle(BruutColor.grey1)
                         }.frame(minHeight: 64).contentShape(.rect)
                     }
                     .accessibilityIdentifier("pastLift-" + lift.id)
@@ -171,7 +171,7 @@ struct WorkoutDetailView: View {
                 Text("SET").frame(width: 30)
                 Text("SAVED").frame(maxWidth: .infinity)
                 Image(systemName: "checkmark").frame(width: 44)
-            }.font(ProgressLook.actionChevron).foregroundStyle(Sprint.muted)
+            }.font(ProgressLook.actionChevron).foregroundStyle(BruutColor.grey1)
             ForEach(lift.rows) { row in
                 savedRow(row, lift: lift)
             }
@@ -184,7 +184,7 @@ struct WorkoutDetailView: View {
 
     private func savedRow(_ row: WorkoutSetRow, lift: LiftSummary) -> some View {
         let saved: String = AllLifts.savedLine(lift.sets[row.number - 1], style: lift.style)
-        let tint: Color = row.record ? ProgressInk.gold : Sprint.green
+        let tint: Color = row.record ? ProgressInk.gold : BruutColor.green
         let fill: Color = tint.opacity(row.record ? 0.3 : 0.2)
         let shape = RoundedRectangle(cornerRadius: 12)
         let effort: String = row.rpe.map { ", RPE " + $0 } ?? ""
@@ -216,7 +216,7 @@ struct WorkoutDetailView: View {
                     Text("\(Units.total(workout.volume)) \(Units.current.symbol)").font(TileType.number(16))
                     HStack(alignment: .bottom) {
                         ForEach(recent) { w in
-                            RoundedRectangle(cornerRadius: 4).fill(w.start == workout.start ? Sprint.green : .white.opacity(0.2))
+                            RoundedRectangle(cornerRadius: 4).fill(w.start == workout.start ? BruutColor.green : .white.opacity(0.2))
                                 .frame(height: 40 * CGFloat(max(0, w.volume)) / CGFloat(peak))
                                 .accessibilityLabel("\(ProgressInk.day(w.start)), \(Units.total(w.volume)) \(Units.current.symbol)")
                         }

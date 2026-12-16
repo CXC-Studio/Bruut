@@ -773,7 +773,7 @@ struct MuscleLegend: View {
             }
         }
         .font(.caption2.weight(.semibold))
-        .foregroundStyle(Sprint.muted)
+        .foregroundStyle(BruutColor.grey1)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .accessibilityElement(children: .combine)
@@ -948,10 +948,10 @@ struct MusclesView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text(m.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                        Text(word).font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
+                        Text(word).font(.footnote.weight(.medium)).foregroundStyle(BruutColor.grey1)
                     }
                     if !made.isEmpty {
-                        Text(made).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                        Text(made).font(.caption.weight(.medium)).foregroundStyle(BruutColor.grey1).lineLimit(1)
                     }
                 }
                 Spacer(minLength: Space.g2)
@@ -1149,7 +1149,7 @@ struct MuscleDetailSheet: View {
     /// Every lift that worked the muscle, one row each.
     private var exercises: some View {
         Board("Exercises") {
-            Text("\(lines.count)").boardTag(14).foregroundStyle(Sprint.muted)
+            Text("\(lines.count)").boardTag(14).foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
@@ -1330,7 +1330,7 @@ struct MusclesTile: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(s.lastTrained[m].map { "Last trained " + MuscleDates.ago($0, now: s.now) } ?? "Not trained yet")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Space.g2)
                 Button { detail = m } label: {
@@ -1396,7 +1396,7 @@ struct MusclesTile: View {
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 2)
             Text(value).font(.numeral(18))
-            if let of { Text(of).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted) }
+            if let of { Text(of).font(.caption2.weight(.semibold)).foregroundStyle(BruutColor.grey1) }
         }
     }
 

@@ -104,7 +104,7 @@ struct WeightEntrySheet: View {
                            displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
                     .labelsHidden()
-                    .tint(Sprint.green)
+                    .tint(BruutColor.green)
                     .accessibilityIdentifier("weightDatePicker")
             }
             .padding(.horizontal, Space.gutter)
@@ -248,7 +248,7 @@ struct WeightEntrySheet: View {
             HStack(spacing: Space.g2) {
                 Label("When", systemImage: "clock")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                 Spacer(minLength: Space.g2)
                 Text(BodyDates.short(date, calendar: store.calendar))
                     .font(.subheadline.weight(.semibold))
@@ -400,7 +400,7 @@ struct AllWeighInsSheet: View {
                             Spacer()
                             Text("\(month.rows.count) weigh-ins")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Sprint.muted)
+                                .foregroundStyle(BruutColor.grey1)
                         }
                     }
                 }

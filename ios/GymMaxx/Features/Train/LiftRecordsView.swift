@@ -58,7 +58,7 @@ struct LiftRecordsView: View {
         if let t = board.topSet, let set = t.set {
             let plate = board.bestPlate
             Board("Best ever") {
-                Text(PlateWall.tagText(t.date)).boardTag(14).foregroundStyle(Sprint.muted)
+                Text(PlateWall.tagText(t.date)).boardTag(14).foregroundStyle(BruutColor.grey1)
             } content: {
                 VStack(spacing: 0) {
                     HStack(alignment: .center, spacing: 14) {
@@ -78,7 +78,7 @@ struct LiftRecordsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(bestTitle)
                                 .font(.caption.weight(.heavy)).tracking(1).textCase(.uppercase)
-                                .foregroundStyle(plate != nil ? Sprint.gold : Sprint.muted)
+                                .foregroundStyle(plate != nil ? BruutColor.gold : BruutColor.grey1)
                             Text(series.compactSet(set))
                                 .font(.numeral(44))
                                 .lineLimit(1)
@@ -86,7 +86,7 @@ struct LiftRecordsView: View {
                             if lift.equipment != .bodyweight {
                                 Text(series.unit(.topSet).uppercased())
                                     .boardTag(14)
-                                    .foregroundStyle(Sprint.muted)
+                                    .foregroundStyle(BruutColor.grey1)
                             }
                             Text(beatLine(t, set: { series.compactSet($0) }))
                                 .tSub()
@@ -208,7 +208,7 @@ struct LiftRecordsView: View {
 
     private var bests: some View {
         Board("Record board") {
-            Text(countLabel(board.sessions, "session")).boardTag(14).foregroundStyle(Sprint.muted)
+            Text(countLabel(board.sessions, "session")).boardTag(14).foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(spacing: 0) {
                 // The best set itself is the gold hero above, so the board starts
@@ -281,7 +281,7 @@ struct LiftRecordsView: View {
                     if let kind {
                         Text(kind)
                             .font(.system(size: 10, weight: .bold)).tracking(0.5).textCase(.uppercase)
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey1)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(Sprint.s2, in: .capsule)
                     }
@@ -291,7 +291,7 @@ struct LiftRecordsView: View {
             Spacer(minLength: Space.g2)
             VStack(alignment: .trailing, spacing: 0) {
                 Text(value).font(.numeral(26)).lineLimit(1).minimumScaleFactor(0.6)
-                Text(unit).boardTag(12).foregroundStyle(Sprint.muted)
+                Text(unit).boardTag(12).foregroundStyle(BruutColor.grey1)
             }
         }
         .padding(.horizontal, 14)
@@ -315,7 +315,7 @@ struct LiftRecordsView: View {
     private var repTable: some View {
         let rows = allReps ? board.reps : Array(board.reps.prefix(Self.repList))
         return Board("Rep records") {
-            Text(series.rule == .assist ? "least help first" : "heaviest first").boardTag(14).foregroundStyle(Sprint.muted)
+            Text(series.rule == .assist ? "least help first" : "heaviest first").boardTag(14).foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(spacing: 0) {
                 HStack(spacing: Space.g2) {
@@ -325,7 +325,7 @@ struct LiftRecordsView: View {
                     Text("First").frame(width: 64, alignment: .trailing)
                 }
                 .font(.system(size: 10, weight: .semibold)).tracking(0.6).textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey1)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 32)
                 .accessibilityHidden(true)
@@ -334,7 +334,7 @@ struct LiftRecordsView: View {
                     HStack(spacing: Space.g2) {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text(weightText(r.weight)).font(.numeral(22))
-                            Text(lift.equipment == .assisted ? "\(Units.current.symbol) assist" : Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                            Text(lift.equipment == .assisted ? "\(Units.current.symbol) assist" : Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(r.reps)")
@@ -343,12 +343,12 @@ struct LiftRecordsView: View {
                         if series.hasEstimate {
                             Text(r.estimate.map { "\($0)" } ?? "–")
                                 .font(.numeral(18))
-                                .foregroundStyle(Sprint.muted)
+                                .foregroundStyle(BruutColor.grey1)
                                 .frame(width: 64, alignment: .trailing)
                         }
                         Text(r.date.map { LiftSeries.shortDay($0) } ?? "–")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey1)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                             .frame(width: 64, alignment: .trailing)
@@ -395,7 +395,7 @@ struct LiftRecordsView: View {
         let rows = allRecords ? plates : Array(plates.prefix(Self.shortList))
         return Board("Record timeline") {
             Text(countLabel(plates.count, "record")).boardTag(14)
-                .foregroundStyle(plates.isEmpty ? Sprint.muted : Sprint.gold)
+                .foregroundStyle(plates.isEmpty ? BruutColor.grey1 : BruutColor.gold)
         } content: {
             VStack(spacing: 0) {
                 if plates.isEmpty {
@@ -430,7 +430,7 @@ struct LiftRecordsView: View {
                                 BoardPlate(size: 13)
                                 Text(plate.setText)
                                     .font(.numeral(20))
-                                    .foregroundStyle(Sprint.gold)
+                                    .foregroundStyle(BruutColor.gold)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                             }

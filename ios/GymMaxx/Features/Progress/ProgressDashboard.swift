@@ -108,6 +108,11 @@ struct TrainingWeeksPage: View {
     let board: Dashboard
     let time: Bool
     var body: some View {
+        // Volume is one page wherever it opens from (Home's tile, Progress's card).
+        if time { timePage } else { PrgVolumePage() }
+    }
+
+    private var timePage: some View {
         ProgressDetailPage(title: "All your weeks", eyebrow: time ? "Time training" : "Volume", facts: board.title) {
             if board.weeks.isEmpty {
                 Text("Finish a workout to start your weekly history.").progressCard()
@@ -140,7 +145,7 @@ struct TrainingWeeksPage: View {
                 }
             }
         }
-        .accessibilityIdentifier(time ? "timeWeeks" : "volumeWeeks")
+        .accessibilityIdentifier("timeWeeks")
     }
 }
 

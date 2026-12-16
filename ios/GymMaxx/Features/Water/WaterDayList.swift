@@ -131,7 +131,7 @@ struct WaterWeekBoard: View {
             } trailing: {
                 Text(water.hasGoal ? readout(days, met: met) : "Water log")
                     .boardTag(14)
-                    .foregroundStyle(selected == nil ? Sprint.muted : Color.white)
+                    .foregroundStyle(selected == nil ? BruutColor.grey1 : Color.white)
                     .lineLimit(1)
                     .contentTransition(.numericText())
             }
@@ -312,7 +312,7 @@ struct WaterDayListSheet: View {
                 if today.isEmpty {
                     Text("Nothing logged today.")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                 }
             }
             .navigationTitle("Today's drinks")

@@ -164,7 +164,7 @@ struct LiftDetailSheet: View {
             .font(.system(size: 11, weight: .bold))
             .tracking(0.6)
             .textCase(.uppercase)
-            .foregroundStyle(Sprint.muted)
+            .foregroundStyle(BruutColor.grey1)
             .lineLimit(1)
             .padding(.horizontal, 8)
             .frame(minHeight: 22)

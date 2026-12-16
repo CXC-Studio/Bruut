@@ -316,7 +316,7 @@ struct WeighInRow: View {
             HStack(spacing: Space.g3) {
                 Image(systemName: reading.isLogged ? "hand.point.up.left.fill" : "heart.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .frame(width: 28, height: 28)
                     .background(Sprint.s2, in: .rect(cornerRadius: 8, style: .continuous))
                     .accessibilityHidden(true)
@@ -326,7 +326,7 @@ struct WeighInRow: View {
                         .lineLimit(1)
                     Text(reading.isLogged ? "Logged in Bruut" : reading.sourceName)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                         .lineLimit(1)
                 }
                 Spacer(minLength: Space.g2)
@@ -338,7 +338,7 @@ struct WeighInRow: View {
                     if let change {
                         Text(BodyFormat.signed(units.mass(change)))
                             .font(.caption2.weight(.bold)).monospacedDigit()
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey1)
                     }
                 }
             }
@@ -458,7 +458,7 @@ struct BodyWeightChart: View {
             if pts.isEmpty {
                 Text("No weigh-ins in this range.")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .frame(maxWidth: .infinity, minHeight: Self.height)
             } else {
                 chart(pts, held: held)
@@ -666,7 +666,7 @@ struct BodyHealthToggle: View {
                 }
             }
         }
-        .tint(Sprint.green)
+        .tint(BruutColor.green)
         .disabled(store.healthStatus == .unavailable || enabling)
         .padding(.vertical, Space.g3)
         .onAppear { store.refreshHealthStatus() }
@@ -712,7 +712,7 @@ struct TrendInfoSheet: View {
 
     private func infoRow(_ n: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-            Text(n).font(.numeralStat).foregroundStyle(Sprint.muted).frame(width: 18)
+            Text(n).font(.numeralStat).foregroundStyle(BruutColor.grey1).frame(width: 18)
             Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -737,7 +737,7 @@ struct HealthReadingSheet: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(valueText).bigNumber(64)
-                Text(unitText).tTitle().foregroundStyle(Sprint.muted)
+                Text(unitText).tTitle().foregroundStyle(BruutColor.grey1)
             }
             Text("\(reading.sourceName) saved this to Apple Health, so it's \(reading.sourceName)'s to change. Edit or delete it in the Health app, and Bruut follows the next time it reads Health.")
                 .tSub()

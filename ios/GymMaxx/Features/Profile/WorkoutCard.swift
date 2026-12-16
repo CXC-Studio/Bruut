@@ -107,7 +107,7 @@ struct WorkoutCard: View {
                     .minimumScaleFactor(0.75)
             } trailing: {
                 HStack(spacing: 6) {
-                    Text(workout.timeTag).boardTag(14).foregroundStyle(Sprint.muted)
+                    Text(workout.timeTag).boardTag(14).foregroundStyle(BruutColor.grey1)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.heavy))
                         .foregroundStyle(Sprint.faint)
@@ -117,7 +117,7 @@ struct WorkoutCard: View {
             if lifts.isEmpty {
                 Text(workout.topSet.map { "Best set: \($0)" } ?? "Sets weren't kept for this workout.")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
                     .padding(.vertical, Space.g3)
@@ -132,7 +132,7 @@ struct WorkoutCard: View {
                     if lifts.count > maxLifts {
                         Text("+ \(countLabel(lifts.count - maxLifts, "more lift"))")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 14 + 34 + 12)
                             .padding(.bottom, Space.g2)
@@ -205,7 +205,7 @@ struct BattleStrip: View {
             .font(.system(size: 9.5, weight: .semibold))
             .tracking(0.6)
             .textCase(.uppercase)
-            .foregroundStyle(Sprint.muted)
+            .foregroundStyle(BruutColor.grey1)
             .lineLimit(1)
     }
 }

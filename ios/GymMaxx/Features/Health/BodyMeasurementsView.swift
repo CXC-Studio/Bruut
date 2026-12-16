@@ -101,7 +101,7 @@ struct BodyMeasurementsCard: View {
                 Text("No measurements yet").font(.headline.weight(.semibold)).foregroundStyle(Color.white)
                 Text("A tape every two to four weeks shows what the scale can't, like a waist going down while your arms go up.")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -129,7 +129,7 @@ struct BodyPartTile: View {
                 HStack {
                     Text(part.title)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(changeText(units, sites))
@@ -146,7 +146,7 @@ struct BodyPartTile: View {
                         .minimumScaleFactor(0.6)
                     Text(part == .bodyFat ? "%" : units.lengthSymbol)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                     Spacer(minLength: 4)
                     if !pair, history.count > 1 {
                         Sparkline(values: history.suffix(12).map(\.value))
@@ -366,12 +366,12 @@ struct MeasurementsEntrySheet: View {
                     HStack {
                         Label("When", systemImage: "clock")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey1)
                         Spacer()
                         DatePicker("When", selection: $date, in: BodyLimits.earliest...Date.now,
                                    displayedComponents: [.date, .hourAndMinute])
                             .labelsHidden()
-                            .tint(Sprint.green)
+                            .tint(BruutColor.green)
                     }
                     .frame(minHeight: 44)
                     VStack(spacing: 0) {
@@ -452,7 +452,7 @@ struct MeasurementsEntrySheet: View {
             Text(part.title).tTitle()
             Text(lastLine(part))
                 .font(.caption.weight(.medium))
-                .foregroundStyle(sites.contains { value($0)?.isNaN == true } ? Sprint.amber : Sprint.muted)
+                .foregroundStyle(sites.contains { value($0)?.isNaN == true } ? Sprint.amber : BruutColor.grey1)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -470,7 +470,7 @@ struct MeasurementsEntrySheet: View {
                     } label: {
                         Image(systemName: "link")
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(isLinked ? Sprint.green : Sprint.faint)
+                            .foregroundStyle(isLinked ? BruutColor.green : Sprint.faint)
                             .frame(width: 36, height: 44)
                             .contentShape(.rect)
                     }
@@ -501,14 +501,14 @@ struct MeasurementsEntrySheet: View {
         }
         return HStack(alignment: .firstTextBaseline, spacing: 3) {
             if let label {
-                Text(label).font(.caption2.weight(.heavy)).foregroundStyle(Sprint.muted)
+                Text(label).font(.caption2.weight(.heavy)).foregroundStyle(BruutColor.grey1)
             }
             TextField("–", text: binding)
                 .keyboardType(.decimalPad)
                 .focused($focus, equals: site)
                 .multilineTextAlignment(.trailing)
                 .font(.numeral(22))
-                .foregroundStyle(disabled ? Sprint.muted : bad ? Sprint.amber : Color.white)
+                .foregroundStyle(disabled ? BruutColor.grey1 : bad ? Sprint.amber : Color.white)
                 .disabled(disabled)
                 .frame(minWidth: 44)
                 .accessibilityLabel(site.title)
@@ -627,7 +627,7 @@ struct BodyPartSheet: View {
                                 if let last = readings.last {
                                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                                         Text(BodyFormat.one(units.shown(last.value, site: site))).bigNumber(52)
-                                        Text(units.symbol(for: site)).tTitle().foregroundStyle(Sprint.muted)
+                                        Text(units.symbol(for: site)).tTitle().foregroundStyle(BruutColor.grey1)
                                     }
                                     if let first = readings.first, readings.count > 1 {
                                         Text("\(BodyFormat.signed(units.shown(last.value - first.value, site: site))) since \(BodyDates.day(first.date, calendar: store.calendar))")
@@ -665,7 +665,7 @@ struct BodyPartSheet: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(BodyDates.short(r.date, calendar: store.calendar)).font(.subheadline.weight(.semibold))
-                                    Text(r.sourceName).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                                    Text(r.sourceName).font(.caption.weight(.medium)).foregroundStyle(BruutColor.grey1)
                                 }
                                 Spacer()
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -745,7 +745,7 @@ struct BodyValueChart: View {
         VStack(alignment: .leading, spacing: Space.g2) {
             if let shown {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(BodyDates.day(shown.date)).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    Text(BodyDates.day(shown.date)).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
                     Text("\(BodyFormat.one(u.shown(shown.value, site: s))) \(u.symbol(for: s))").font(.caption.weight(.bold))
                 }
                 .contentTransition(.numericText())
@@ -855,14 +855,14 @@ struct MeasurementEditSheet: View {
                         .font(.numeral(56))
                         .foregroundStyle(stored == nil ? Sprint.amber : Color.white)
                         .accessibilityLabel(e.site.title)
-                    Text(units.symbol(for: e.site)).tTitle().foregroundStyle(Sprint.muted)
+                    Text(units.symbol(for: e.site)).tTitle().foregroundStyle(BruutColor.grey1)
                 }
                 HStack {
-                    Label("When", systemImage: "clock").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    Label("When", systemImage: "clock").font(.subheadline.weight(.semibold)).foregroundStyle(BruutColor.grey1)
                     Spacer()
                     DatePicker("When", selection: $date, in: BodyLimits.earliest...Date.now, displayedComponents: [.date, .hourAndMinute])
                         .labelsHidden()
-                        .tint(Sprint.green)
+                        .tint(BruutColor.green)
                 }
                 .frame(minHeight: 44)
                 if failedSave { BodySaveWarning(changedUnits: units != store.units) }

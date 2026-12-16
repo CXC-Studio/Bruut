@@ -12,7 +12,7 @@ extension BoardPalette {
         switch level {
         case .record: goldInk
         case .trained: tier <= 1 ? Color.white.opacity(0.94) : greenInk
-        case .rest: emphasised ? Color.white : Sprint.muted
+        case .rest: emphasised ? Color.white : BruutColor.grey1
         case .future: emphasised ? Color.white : Sprint.faint.opacity(0.6)
         }
     }
@@ -20,7 +20,7 @@ extension BoardPalette {
     static func band(_ band: HeatmapDay.Band) -> Color {
         switch band {
         case .trained: Sprint.done
-        case .record: Sprint.gold
+        case .record: BruutColor.gold
         case .rest: steel
         case .today, .future: neutral
         }
@@ -101,7 +101,7 @@ struct StatStrip: View {
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
                     .textCase(.uppercase)
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -131,7 +131,7 @@ struct StatStrip: View {
             Text(s.label)
                 .font(.subheadline.weight(.semibold))
                 .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey1)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -249,7 +249,7 @@ struct DayBand: View {
                 if let best = record.best {
                     Text(best)
                         .font(.numeralRow)
-                        .foregroundStyle(Sprint.gold)
+                        .foregroundStyle(BruutColor.gold)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }

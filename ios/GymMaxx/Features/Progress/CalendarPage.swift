@@ -117,7 +117,7 @@ struct WorkoutCalendarView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
-                    Text(HomeGlance.letters[i]).font(.caption.bold()).foregroundStyle(Sprint.muted)
+                    Text(HomeGlance.letters[i]).font(.caption.bold()).foregroundStyle(BruutColor.grey1)
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 4).accessibilityHidden(true)
                 }
@@ -146,7 +146,7 @@ struct WorkoutCalendarView: View {
         let today = date == log.today
         let record = gold.contains(date)
         let before = date < (log.visits.first.map { log.calendar.startOfDay(for: $0) } ?? log.today)
-        let ink = trained && here ? BoardPalette.greenInk : today ? Color.white : Sprint.muted
+        let ink = trained && here ? BoardPalette.greenInk : today ? Color.white : BruutColor.grey1
         let shape = RoundedRectangle(cornerRadius: 11)
         return Button {
             picked = date
@@ -154,7 +154,7 @@ struct WorkoutCalendarView: View {
             Feel.selection()
         } label: {
             ZStack {
-                shape.fill(!here || before ? Color.clear : trained ? Sprint.green : .white.opacity(date > log.today ? 0.035 : 0.08))
+                shape.fill(!here || before ? Color.clear : trained ? BruutColor.green : .white.opacity(date > log.today ? 0.035 : 0.08))
                 Text(String(log.calendar.component(.day, from: date))).font(ProgressLook.sentence).foregroundStyle(ink).progressLine()
                 if today || (here && date == day && trained) {
                     shape.strokeBorder(.white, lineWidth: 2).padding(today ? 0 : -3)
@@ -164,7 +164,7 @@ struct WorkoutCalendarView: View {
                 if here && record { Circle().fill(ProgressInk.gold).frame(width: 7, height: 7).padding(4) }
             }
             .overlay(alignment: .bottom) {
-                if !here && trained { Circle().fill(Sprint.green).frame(width: 4, height: 4).padding(4) }
+                if !here && trained { Circle().fill(BruutColor.green).frame(width: 4, height: 4).padding(4) }
             }
             .frame(height: 42)
             .padding(2)
@@ -211,7 +211,7 @@ struct WorkoutCalendarView: View {
                 Text("\(weeks.count) of \(mondays.count)").font(TileType.number(19))
                 HStack {
                     ForEach(mondays, id: \.self) { day in
-                        RoundedRectangle(cornerRadius: 4).fill(weeks.contains(day) ? Sprint.green : .white.opacity(0.08))
+                        RoundedRectangle(cornerRadius: 4).fill(weeks.contains(day) ? BruutColor.green : .white.opacity(0.08))
                     }
                 }.frame(height: 40).accessibilityHidden(true)
             }.progressCard()

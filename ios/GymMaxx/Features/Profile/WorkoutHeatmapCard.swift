@@ -22,7 +22,7 @@ enum HeatmapPalette {
     /// Days still to come: a faint square.
     static let future = Color.white.opacity(0.035)
     /// Today's outline.
-    static let today = Sprint.muted
+    static let today = BruutColor.grey1
     /// The picked day's ring.
     static let selected = Color.white
 
@@ -82,7 +82,7 @@ struct HeatmapCell: View {
         case .future: label == nil ? Color.white.opacity(0.03) : Color.clear
         case .rest: label == nil ? Color.white.opacity(0.08) : BoardPalette.restCell
         case .trained: BoardPalette.trained(tier)
-        case .record: Sprint.gold
+        case .record: BruutColor.gold
         }
     }
 }
@@ -153,7 +153,7 @@ struct WorkoutHeatmapCard: View {
                 Text("Calendar").boardTag(14)
                 Image(systemName: "chevron.right").font(.caption.weight(.heavy))
             }
-            .foregroundStyle(Sprint.muted)
+            .foregroundStyle(BruutColor.grey1)
         }
         .buttonStyle(.plain)
         .hitSlop44()
@@ -181,7 +181,7 @@ struct WorkoutHeatmapCard: View {
                       mark: .ring(min(1, Double(days) / Double(goal))),
                       spoken: "\(days) of \(countLabel(goal, "day")) trained this week"),
             StripStat(id: "records", value: "\(records)", label: records == 1 ? "Record" : "Records",
-                      tint: records > 0 ? Sprint.gold : Color.white,
+                      tint: records > 0 ? BruutColor.gold : Color.white,
                       mark: records > 0 ? .plate : .nothing,
                       spoken: countLabel(records, "record"))
         ]
@@ -200,7 +200,7 @@ struct WorkoutHeatmapCard: View {
                     Text(c < initials.count ? initials[c] : "")
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.6)
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: s)
                 }
@@ -304,12 +304,12 @@ struct WorkoutHeatmapCard: View {
                             .font(.system(size: 10, weight: .semibold))
                             .tracking(0.6)
                             .textCase(.uppercase)
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey1)
                             .lineLimit(1)
                     }
                     Text(day.title)
                         .tTitle()
-                        .foregroundStyle(day.trained ? Color.white : Sprint.muted)
+                        .foregroundStyle(day.trained ? Color.white : BruutColor.grey1)
                         .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     if day.detailFacts != nil || day.hasRecord {
                         facts(day)
@@ -337,7 +337,7 @@ struct WorkoutHeatmapCard: View {
             if let facts = day.detailFacts {
                 Text(facts)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             }
             if day.hasRecord {
@@ -346,7 +346,7 @@ struct WorkoutHeatmapCard: View {
                     Text(countLabel(day.records, "record"))
                 }
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Sprint.gold)
+                .foregroundStyle(BruutColor.gold)
                 .lineLimit(1)
                 .fixedSize()
             }

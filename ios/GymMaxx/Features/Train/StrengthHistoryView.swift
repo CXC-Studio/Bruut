@@ -121,7 +121,7 @@ struct StrengthHistoryView: View {
     private var hero: some View {
         let best = series.best(heroMetric)
         return Board(heroTag) {
-            Text("All time").boardTag(14).foregroundStyle(Sprint.muted)
+            Text("All time").boardTag(14).foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .bottom, spacing: Space.g3) {
@@ -133,7 +133,7 @@ struct StrengthHistoryView: View {
                                 .minimumScaleFactor(0.6)
                             Text(series.unit(heroMetric))
                                 .boardTag(18)
-                                .foregroundStyle(Sprint.muted)
+                                .foregroundStyle(BruutColor.grey1)
                         }
                         if let best {
                             Text(heroSource(best.session))
@@ -202,12 +202,12 @@ struct StrengthHistoryView: View {
                 }
                 Text(n > 0 ? "+\(n.formatted())" : "Held")
                     .font(.numeral(22))
-                    .foregroundStyle(n > 0 ? Sprint.positive : Sprint.muted)
+                    .foregroundStyle(n > 0 ? Sprint.positive : BruutColor.grey1)
                 Text(label)
                     .font(.system(size: 9.5, weight: .semibold))
                     .tracking(0.6)
                     .textCase(.uppercase)
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
             }
             .fixedSize()
         }
@@ -234,7 +234,7 @@ struct StrengthHistoryView: View {
         Board("Time machine") {
             Text(thinned?.note ?? (points.count > 1 ? "Drag to go back" : ""))
                 .boardTag(14)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey1)
         } content: {
             VStack(alignment: .leading, spacing: Space.g3) {
                 metricChips
@@ -318,8 +318,8 @@ struct StrengthHistoryView: View {
                 Text(series.caption(metric, at: weight)).tCap()
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     RollNumber(LiftSeries.valueText(p.value), font: .numeral(44),
-                               color: gold ? Sprint.gold : .white, animation: Motion.snap)
-                    Text(series.unit(metric)).tTitle().foregroundStyle(Sprint.muted)
+                               color: gold ? BruutColor.gold : .white, animation: Motion.snap)
+                    Text(series.unit(metric)).tTitle().foregroundStyle(BruutColor.grey1)
                     if gold { RecordTag() }
                 }
                 Text("\(LiftSeries.dayText(p.date)) · top \(series.setText(p.session.top))")
@@ -372,7 +372,7 @@ struct StrengthHistoryView: View {
                 .minimumScaleFactor(0.75)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(better ? Sprint.positive : Sprint.muted)
+        .foregroundStyle(better ? Sprint.positive : BruutColor.grey1)
     }
 
     // MARK: Chart
@@ -380,7 +380,7 @@ struct StrengthHistoryView: View {
     private var chart: some View {
         // Read once here: the chart's closures may run off the main actor.
         let ink = Color.white
-        let gold = Sprint.gold
+        let gold = BruutColor.gold
         let ring = BoardPalette.surface
         let faint = Sprint.faint
         let format = xFormat
@@ -662,11 +662,11 @@ struct SessionBoard: View {
                         Text(LiftSeries.dayText(session.date)).boardTag()
                         if record != nil {
                             BoardPlate(size: 14)
-                            Text("Record").boardTag(14).foregroundStyle(Sprint.gold)
+                            Text("Record").boardTag(14).foregroundStyle(BruutColor.gold)
                         }
                     }
                 } trailing: {
-                    Text(summary).boardTag(14).foregroundStyle(Sprint.muted)
+                    Text(summary).boardTag(14).foregroundStyle(BruutColor.grey1)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: Space.tile, alignment: .top)], alignment: .leading, spacing: Space.tile) {
                     ForEach(Array(session.sets.enumerated()), id: \.offset) { i, set in
@@ -738,10 +738,10 @@ struct SessionBoard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .foregroundStyle(record ? Sprint.gold : top ? Color.white : Sprint.muted)
+        .foregroundStyle(record ? BruutColor.gold : top ? Color.white : BruutColor.grey1)
         .padding(.horizontal, Space.g2)
         .frame(maxWidth: .infinity, minHeight: 32)
-        .background(record ? Sprint.goldSoft : top ? Sprint.s3 : Sprint.s2,
+        .background(record ? BruutColor.raised : top ? Sprint.s3 : Sprint.s2,
                     in: .rect(cornerRadius: Radius.small, style: .continuous))
     }
 

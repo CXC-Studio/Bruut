@@ -155,7 +155,7 @@ struct WaterCard: View {
     private var flooded: Bool { water.progress > 1.0005 }
 
     /// Secondary text: grey on the dry card, near-white on the water.
-    private var ink: Color { flooded ? Color.white.opacity(0.82) : Sprint.muted }
+    private var ink: Color { flooded ? Color.white.opacity(0.82) : BruutColor.grey1 }
 
     private var fade: Animation? {
         if Motion.uiTesting { return nil }
@@ -308,7 +308,7 @@ struct WaterCard: View {
         } else {
             Text(water.hasGoal ? "\(water.remainingText) remaining" : "Logged today")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey1)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

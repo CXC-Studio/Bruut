@@ -24,11 +24,14 @@ enum NavEdge {
     }
 }
 
+/// The Progress pages' colours: the Bruut set (BruutTokens), so pages
+/// built on the older names match the tabs.
 enum ProgressInk {
-    static let page = Color(red: 12/255, green: 12/255, blue: 13/255)
-    static let card = Color(red: 16/255, green: 16/255, blue: 18/255)
-    static let edge = Color(red: 46/255, green: 46/255, blue: 50/255)
-    static let gold = Color(red: 201/255, green: 154/255, blue: 62/255)
+    static var page: Color { BruutColor.page }
+    static var card: Color { BruutColor.surface }
+    static var edge: Color { BruutColor.rim }
+    /// Records only.
+    static var gold: Color { BruutColor.gold }
 
     static func name(_ lift: String) -> String {
         lift == "Standing OHP" ? "Overhead Press" : lift
@@ -68,46 +71,76 @@ extension View {
     }
 
 
+    /// A card: Home's tile surface. `gold` is kept for callers and no
+    /// longer rings the card: gold marks the record itself, never a box.
     func progressCard(gold: Bool = false, vertical: CGFloat = 16) -> some View {
         padding(.horizontal, 16)
             .padding(.vertical, vertical)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ProgressInk.card, in: .rect(cornerRadius: 22))
-            .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(gold ? ProgressInk.gold : ProgressInk.edge) }
+            .bruutSurface()
     }
 
     func progressCaption() -> some View {
-        font(.system(size: 12, weight: .medium)).foregroundStyle(Sprint.muted)
-            .fixedSize(horizontal: false, vertical: true).progressLine()
+        modifier(ProgressCaptionStyle())
     }
 
     func progressKey() -> some View {
-        font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .frame(minWidth: 36, minHeight: 36)
-            .background(Color.white.opacity(0.08), in: .capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+        modifier(ProgressKeyStyle())
+    }
+}
+
+/// A quiet line: 13 medium in grey.
+private struct ProgressCaptionStyle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var type
+
+    func body(content: Content) -> some View {
+        content
+            .font(BruutFont.text(13, .medium, type))
+            .foregroundStyle(BruutColor.grey1)
+            .fixedSize(horizontal: false, vertical: true)
+            .progressLine()
+    }
+}
+
+/// A round key on the raised fill (the page's back and share keys).
+private struct ProgressKeyStyle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var type
+
+    func body(content: Content) -> some View {
+        content
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 40, minHeight: 40)
+            .background(BruutColor.raised, in: .capsule)
+            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
     }
 }
 
+/// A card's caps label, a quiet note on the right, and the chevron when
+/// the card opens a page (Home's tile label).
 struct ProgressHeading: View {
     let text: String
     var detail: String = ""
     var opens = false
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
-        HStack(spacing: 6) {
-            Text(text)
+        HStack(spacing: 8) {
+            BruutEyebrow(text: text)
             Spacer(minLength: 0)
-            if !detail.isEmpty { Text(detail) }
-            if opens { Image(systemName: "chevron.right").accessibilityHidden(true) }
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(BruutFont.text(11, .semibold, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            if opens { BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3).accessibilityHidden(true) }
         }
-        .font(.system(size: 11, weight: .bold))
-        .textCase(.uppercase)
-        .tracking(0.85)
-        .foregroundStyle(Sprint.muted)
+        .frame(minHeight: 16)
         .progressLine()
         .accessibilityAddTraits(.isHeader)
     }
@@ -139,6 +172,7 @@ struct ProgressDetailPage<Content: View>: View {
     var besideTitle: AnyView?
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var rest: CGFloat?
     @State private var scrolled = false
     @State private var collapsed = false
@@ -147,31 +181,31 @@ struct ProgressDetailPage<Content: View>: View {
         GeometryReader { frame in
             VStack(spacing: 0) {
                 HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.left").progressKey()
-                    }
-                    .accessibilityLabel("Back").accessibilityIdentifier("back")
+                    PrgBackKey { dismiss() }
                     Spacer()
                     action
                 }
                 .overlay {
                     if collapsed {
-                        Text(title).font(.system(size: 17, weight: .semibold))
+                        Text(title).font(BruutFont.text(17, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
                             .lineLimit(1).padding(.horizontal, 82)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, frame.safeAreaInsets.top > 24 ? 12 : 4)
+                .padding(.horizontal, 16)
+                .padding(.top, frame.safeAreaInsets.top > 24 ? 8 : 4)
                 .frame(height: frame.safeAreaInsets.top > 24 ? 61 : 53)
                 .overlay(alignment: .bottom) {
-                    if scrolled { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+                    if scrolled { BruutColor.hair.frame(height: 1) }
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            ProgressHeading(text: eyebrow)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !eyebrow.isEmpty { ProgressHeading(text: eyebrow) }
                             HStack(spacing: 0) {
-                                Text(title).font(TileType.number(28)).tracking(-1.2)
+                                Text(title).font(BruutFont.wide(28, type)).tracking(-1.1)
+                                    .foregroundStyle(BruutColor.text)
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityAddTraits(.isHeader)
                                     .onGeometryChange(for: Bool.self) { proxy in
                                         proxy.frame(in: .scrollView).maxY <= 0
@@ -180,15 +214,17 @@ struct ProgressDetailPage<Content: View>: View {
                                 besideTitle
                             }
                             if !facts.isEmpty {
-                                Text(facts).font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(Sprint.muted)
+                                Text(facts).font(BruutFont.text(15, .medium, type))
+                                    .foregroundStyle(BruutColor.grey1)
+                                    .monospacedDigit()
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(.top, 6 + (rest ?? 0) / 2)
                         .padding(.bottom, (rest ?? 0) / 2)
                         content()
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, BruutMetrics.pick(height: frame.size.height + frame.safeAreaInsets.top + frame.safeAreaInsets.bottom).gutter)
                     .padding(.bottom, 32)
                 }
                 .progressRest($rest, gap: 16)
@@ -196,11 +232,12 @@ struct ProgressDetailPage<Content: View>: View {
                 .scrollIndicators(.hidden)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(ProgressInk.page.ignoresSafeArea())
+            .foregroundStyle(BruutColor.text)
+            .background(BruutColor.page.ignoresSafeArea())
         }
         .accessibilityElement(children: .contain)
         .aheadPage()
+        .background(BruutColor.page.ignoresSafeArea())
     }
 }
 
@@ -217,7 +254,7 @@ struct ProgressHeatmap: View {
                         let day = log.add(.day, offset, to: monday)
                         let inMonth = highlight.map { log.month(day) == log.month($0) } ?? true
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(gold.contains(day) ? ProgressInk.gold : log.days.contains(day) ? Sprint.green : Color.white.opacity(day > log.today ? 0.035 : 0.09))
+                            .fill(gold.contains(day) ? BruutColor.gold : log.days.contains(day) ? BruutColor.green : (day > log.today ? BruutColor.raised : BruutColor.track))
                             .aspectRatio(1, contentMode: .fit)
                             .opacity(inMonth ? 1 : 0.5)
                             .overlay {

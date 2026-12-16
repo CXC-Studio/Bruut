@@ -383,7 +383,7 @@ struct SupplementsPage: View {
             Button { editor = item } label: {
                 HealthRow(icon: "pill.fill", title: item.name, sub: detail(item).isEmpty ? nil : detail(item),
                           subColor: Sprint.faint,
-                          iconColor: on ? Sprint.muted : HealthLook.footInk, chevron: false) {
+                          iconColor: on ? BruutColor.grey1 : HealthLook.footInk, chevron: false) {
                     EmptyView()
                 }
             }
@@ -397,7 +397,7 @@ struct SupplementsPage: View {
                     .font(.subheadline.weight(.heavy))
                     .foregroundStyle(on ? BoardPalette.greenInk : HealthLook.footInk)
                     .frame(width: 36, height: 36)
-                    .background(on ? Sprint.green : Color.white.opacity(0.08),
+                    .background(on ? BruutColor.green : Color.white.opacity(0.08),
                                 in: .rect(cornerRadius: 11, style: .continuous))
                     .frame(width: Space.minHit, height: Space.minHit)
                     .contentShape(.rect)
@@ -433,11 +433,11 @@ private struct StackDayCell: View {
         let share = possible > 0 ? min(1, Double(taken) / Double(possible)) : 0
         let full = possible > 0 && share >= 1
         ZStack {
-            shape.fill(full ? Sprint.green : (future || possible == 0 ? Color.white.opacity(0.05) : HealthLook.tag))
+            shape.fill(full ? BruutColor.green : (future || possible == 0 ? Color.white.opacity(0.05) : HealthLook.tag))
             if !full, share > 0 {
                 GeometryReader { g in
                     Rectangle()
-                        .fill(Sprint.green.opacity(0.32))
+                        .fill(BruutColor.green.opacity(0.32))
                         .frame(height: g.size.height * share)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 }
@@ -555,7 +555,7 @@ struct SupplementEditor: View {
     }
 
     private func fieldLabel(_ text: String) -> some View {
-        Text(text).boardTag(14).foregroundStyle(Sprint.muted)
+        Text(text).boardTag(14).foregroundStyle(BruutColor.grey1)
     }
 
     private var nameField: some View {
@@ -639,7 +639,7 @@ struct SupplementDots: View {
         HStack(spacing: size * 0.57) {
             ForEach(Array(taken.enumerated()), id: \.offset) { _, on in
                 if on {
-                    Circle().fill(Sprint.green).frame(width: size, height: size)
+                    Circle().fill(BruutColor.green).frame(width: size, height: size)
                 } else {
                     Circle().strokeBorder(HealthLook.dotRing, lineWidth: 1.5).frame(width: size, height: size)
                 }

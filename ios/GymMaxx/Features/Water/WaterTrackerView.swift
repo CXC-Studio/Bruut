@@ -126,7 +126,7 @@ struct WaterTrackerView: View {
         guard water.hasGoal else { return Text("Logged today.") }
         let over = water.todayMilliliters - water.goalMilliliters
         if water.reachedGoal {
-            guard water.unit.rounded(over) > 0 else { return Text("Goal reached.").foregroundStyle(Sprint.green) }
+            guard water.unit.rounded(over) > 0 else { return Text("Goal reached.").foregroundStyle(BruutColor.green) }
             return Text("\(water.format(over)) over.")
         }
         return Text("\(water.remainingText) to go.")

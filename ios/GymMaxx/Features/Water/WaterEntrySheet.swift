@@ -127,7 +127,7 @@ struct WaterEntrySheet: View {
                 if removing {
                     Text("Comes off today's newest drinks first, never below zero. \(water.todayText) \(water.unit.label) logged today.")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -214,7 +214,7 @@ struct WaterEntrySheet: View {
                     .accessibilityIdentifier("waterAmountField")
                 Text(water.unit.label.uppercased())
                     .font(.numeral(20))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey1)
                     .accessibilityHidden(true)
             }
             .frame(minHeight: 72)
