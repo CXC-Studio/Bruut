@@ -140,10 +140,13 @@ enum HltEnergy {
 
     /// One equation, or with "Skip" both: the lower low and the higher high.
     static func estimate(age: Int, sex: HltSex, activity: TDEE.Activity, heightCm: Double, weightKg: Double) -> Estimate? {
-        let sexes: [TDEE.Sex] = switch sex {
-        case .male: [.male]
-        case .female: [.female]
-        case .skip: [.female, .male]
+        let sexes: [TDEE.Sex]
+        if sex == .male {
+            sexes = [.male]
+        } else if sex == .female {
+            sexes = [.female]
+        } else {
+            sexes = [.female, .male]
         }
         let all = sexes.compactMap {
             TDEE(adultConfirmed: true, age: age, sex: $0, activity: activity, heightCm: heightCm, weightKg: weightKg)

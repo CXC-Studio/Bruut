@@ -1,11 +1,17 @@
 import SwiftUI
 
-/// One month at a time. A selected date can have multiple visits.
+/// History (mockups/app-v1 src/c-pages2.js P_HISTORY): a month at a time.
+/// Trained days are solid green with the workout's figure, a record day
+/// wears the gold medal; arrows or a swipe change the month; the picked
+/// day sits under the grid and opens its workout record; the month's
+/// workouts follow as a list.
 struct WorkoutCalendarView: View {
     var focus: Date? = nil
     @State private var month: Date?
     @State private var picked: Date?
     @State private var revision = 0
+    @State private var m = BruutMetrics.phone
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let _ = revision
@@ -13,78 +19,101 @@ struct WorkoutCalendarView: View {
         let log = board.log
         let start = log.month(month ?? min(focus ?? log.today, log.today))
         let prior = log.add(.month, -1, to: start)
-        let title = start.formatted(.dateTime.month(.wide))
         let workouts = board.weeks.flatMap(\.workouts)
         let byDay = Dictionary(grouping: workouts, by: { log.calendar.startOfDay(for: $0.start) })
-        let current = workouts.filter { log.month($0.start) == start }
+        let current = workouts.filter { log.month($0.start) == start }.sorted { $0.start > $1.start }
         let previous = workouts.filter { log.month($0.start) == prior }
         let day = picked ?? (month == nil ? focus.map { log.calendar.startOfDay(for: $0) } : nil)
             ?? current.first.map { log.calendar.startOfDay(for: $0.start) } ?? min(start, log.today)
         let records = board.plates.filter { log.month($0.date) == start }
-        ProgressDetailPage(title: title, eyebrow: "Calendar · \(log.calendar.component(.year, from: start))",
-                           facts: facts(current.count, previous.count, prior: prior, closed: start < log.month(log.today)),
-                           action: today(log, start: start), besideTitle: AnyView(arrows(log, start: start))) {
-            grid(log, start: start, day: day, gold: board.gold)
-            if let sessions = byDay[day] {
-                ForEach(sessions) { workout in
-                    NavigationLink {
-                        WorkoutDetailView(workout: workout)
-                    } label: {
-                        visit(workout, plates: records.filter { $0.date == workout.start }, cal: log.calendar)
-                    }
-                    .accessibilityIdentifier("calendarDayCard")
+        let since = log.visits.first.map { " since " + $0.formatted(.dateTime.month(.abbreviated).day()) } ?? ""
+        PrgPage(title: "History", identifier: "calendarView", action: {
+            if start != log.month(log.today) {
+                PrgTextAction(title: "Today", identifier: "calendarToday") {
+                    month = log.today
+                    picked = log.today
                 }
-                let notes = Self.notes(on: day, cal: log.calendar)
-                if !notes.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(notes.enumerated()), id: \.offset) { _, note in NoteLine(text: note, lines: 3) }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("calendarDayNotes")
+            }
+        }, content: {
+            PrgTitleBlock(label: "", title: "History", m: m)
+                .padding(.horizontal, m.gutter)
+            if !workouts.isEmpty && !m.small {
+                PrgNote(text: countLabel(workouts.count, "workout") + since + (log.streak > 0 ? " · \(log.streak)-week streak" : ""),
+                        size: 15, color: BruutColor.grey1)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, 2)
+            }
+            hero(log, start: start, day: day, current: current, previous: previous, byDay: byDay, records: records,
+                 gold: board.gold, empty: workouts.isEmpty)
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 10 : 14)
+            let notes = Self.notes(on: day, cal: log.calendar)
+            if !notes.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(notes.enumerated()), id: \.offset) { _, note in NoteLine(text: note, lines: 3) }
                 }
-            } else if !workouts.isEmpty {
-                Text("\(ProgressInk.day(day)) · No workouts logged").progressCaption().progressCard()
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.gap)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("calendarDayNotes")
             }
             if workouts.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    ProgressHeading(text: "As you train")
-                    Text("Finish a workout to turn a day green. A gold dot marks a new heaviest main lift.").progressCaption()
-                }.progressCard()
+                tips
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
             } else {
-                monthStats(log, start: start, workouts: current, previous: previous)
-                if let first = log.visits.first {
-                    VStack(spacing: 10) {
-                        ProgressHeading(text: "Since " + ProgressInk.day(first))
-                        Text("\(countLabel(workouts.count, "workout")) · \(log.streak)-week streak")
-                            .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                        ProgressHeatmap(log: log, gold: [], highlight: start)
-                    }.progressCard()
-                }
-                if !records.isEmpty {
-                    NavigationLink { PlateWallView(plates: records) } label: {
-                        ProgressRecordsCard(plates: records, month: true)
-                    }
-                }
+                list(current, start: start, records: records)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
             }
-        }
-        .accessibilityIdentifier("calendarView")
+        })
+        .prgMetrics($m)
         .onAppear { revision += 1 }
     }
 
-    private func facts(_ n: Int, _ priorCount: Int, prior: Date, closed: Bool) -> String {
-        if n == 0 { return "No workouts yet." }
-        let count = countLabel(n, "workout")
-        guard priorCount > 0, closed else { return count }
-        let change = n == priorCount ? "Same as" : "\(abs(n - priorCount)) \(n < priorCount ? "fewer" : "more") than"
-        return count + " · " + change + " " + prior.formatted(.dateTime.month(.wide))
+    // MARK: The month
+
+    private func hero(_ log: TrainingCalendar, start: Date, day: Date, current: [CalendarWorkout], previous: [CalendarWorkout],
+                      byDay: [Date: [CalendarWorkout]], records: [RecordPlate], gold: Set<Date>, empty: Bool) -> some View {
+        let recordDays = Set(records.map { log.calendar.startOfDay(for: $0.date) })
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                BruutEyebrow(text: start.formatted(.dateTime.month(.wide).year()))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if !empty { arrows(log, start: start) }
+            }
+            .frame(height: 16)
+            PrgNumberRow(value: "\(current.count)", unit: current.count == 1 ? "workout" : "workouts", size: m.tileNumber) {
+                if !records.isEmpty {
+                    Text(countLabel(records.count, "record"))
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.gold)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            PrgCaption(facts(current.count, previous.count, prior: log.add(.month, -1, to: start),
+                             closed: start < log.month(log.today), empty: empty))
+            grid(log, start: start, day: day, byDay: byDay, recordDays: recordDays)
+                .padding(.top, m.small ? 10 : 12)
+            dayFoot(log, day: day, workouts: byDay[day] ?? [], recordDays: recordDays, empty: empty)
+                .padding(.top, m.small ? 6 : 12)
+                .padding(.horizontal, m.small ? -(m.pad - 10) : -(m.pad - 12))
+                .padding(.bottom, m.small ? 10 : 12)
+        }
+        .padding(.top, m.pad - 2)
+        .padding(.horizontal, m.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
     }
 
-    private func today(_ log: TrainingCalendar, start: Date) -> AnyView? {
-        guard start != log.month(log.today) else { return nil }
-        return AnyView(Button {
-            month = log.today
-            picked = log.today
-        } label: { Text("Today").progressKey() })
+    private func facts(_ n: Int, _ priorCount: Int, prior: Date, closed: Bool, empty: Bool) -> String {
+        if empty { return "Your first workout turns its day green" }
+        if n == 0 { return "No workouts this month" }
+        guard priorCount > 0, closed else { return "Tap a day for its workout" }
+        if n == priorCount { return "Same as " + prior.formatted(.dateTime.month(.wide)) }
+        return "\(abs(n - priorCount)) \(n < priorCount ? "fewer" : "more") than " + prior.formatted(.dateTime.month(.wide))
     }
 
     private func move(_ log: TrainingCalendar, start: Date, step: Int) {
@@ -100,37 +129,45 @@ struct WorkoutCalendarView: View {
             ForEach([-1, 1], id: \.self) { step in
                 let disabled = step < 0 ? start <= log.month(log.visits.first ?? log.today) : start >= log.month(log.today)
                 Button { move(log, start: start, step: step) } label: {
-                    Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                        .font(.headline).frame(width: 44, height: 44).contentShape(.rect)
+                    BruutGlyphView(glyph: .chevron, size: 11, color: disabled ? BruutColor.grey3 : BruutColor.text)
+                        .scaleEffect(x: step < 0 ? -1 : 1, y: 1)
+                        .frame(width: 36, height: 44)
+                        .contentShape(.rect)
                 }
-                .disabled(disabled).opacity(disabled ? 0.3 : 1)
+                .buttonStyle(.plain)
+                .disabled(disabled)
                 .accessibilityLabel(step < 0 ? "Previous month" : "Next month")
             }
         }
+        .padding(.trailing, -10)
     }
 
-    /// The month as plain rows, so the card always holds every week (the
-    /// lazy grid measured short in build 17 and the last week ran out of it).
-    private func grid(_ log: TrainingCalendar, start: Date, day: Date, gold: Set<Date>) -> some View {
+    /// The month in rows of weeks, Monday first, so the card always holds
+    /// every week.
+    private func grid(_ log: TrainingCalendar, start: Date, day: Date, byDay: [Date: [CalendarWorkout]],
+                      recordDays: Set<Date>) -> some View {
         let dates = log.grid(start)
         let weeks = (dates.count + 6) / 7
-        return VStack(spacing: 0) {
+        return VStack(spacing: m.small ? 4 : 6) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
-                    Text(HomeGlance.letters[i]).font(.caption.bold()).foregroundStyle(BruutColor.grey1)
+                    Text(HomeGlance.letters[i])
+                        .font(BruutFont.text(11, .semibold, type))
+                        .foregroundStyle(BruutColor.grey2)
                         .frame(maxWidth: .infinity)
-                        .padding(.bottom, 4).accessibilityHidden(true)
+                        .accessibilityHidden(true)
                 }
             }
             ForEach(0..<weeks, id: \.self) { week in
                 HStack(spacing: 0) {
                     ForEach(Array(dates[(week * 7)..<min(dates.count, week * 7 + 7)]), id: \.self) { date in
-                        cell(log, date: date, start: start, day: day, gold: gold)
+                        cell(log, date: date, start: start, day: day, workouts: byDay[date] ?? [],
+                             record: recordDays.contains(date))
                     }
                 }
             }
         }
-        .progressCard()
+        .contentShape(.rect)
         .simultaneousGesture(DragGesture(minimumDistance: 32).onEnded { gesture in
             if abs(gesture.translation.width) > abs(gesture.translation.height) {
                 move(log, start: start, step: gesture.translation.width > 0 ? -1 : 1)
@@ -140,90 +177,221 @@ struct WorkoutCalendarView: View {
         .accessibilityIdentifier("calendarGrid")
     }
 
-    private func cell(_ log: TrainingCalendar, date: Date, start: Date, day: Date, gold: Set<Date>) -> some View {
+    private func cell(_ log: TrainingCalendar, date: Date, start: Date, day: Date, workouts: [CalendarWorkout],
+                      record: Bool) -> some View {
         let here = log.month(date) == start
-        let trained = log.days.contains(date)
+        let trained = !workouts.isEmpty
         let today = date == log.today
-        let record = gold.contains(date)
-        let before = date < (log.visits.first.map { log.calendar.startOfDay(for: $0) } ?? log.today)
-        let ink = trained && here ? BoardPalette.greenInk : today ? Color.white : BruutColor.grey1
-        let shape = RoundedRectangle(cornerRadius: 11)
+        let future = date > log.today
+        let on = here && date == day
+        let size: CGFloat = m.small ? 28 : 38
+        let shape = RoundedRectangle(cornerRadius: (size * 0.3).rounded(), style: .continuous)
+        let number = log.calendar.component(.day, from: date)
         return Button {
             picked = date
             month = start
             Feel.selection()
         } label: {
-            ZStack {
-                shape.fill(!here || before ? Color.clear : trained ? BruutColor.green : .white.opacity(date > log.today ? 0.035 : 0.08))
-                Text(String(log.calendar.component(.day, from: date))).font(ProgressLook.sentence).foregroundStyle(ink).progressLine()
-                if today || (here && date == day && trained) {
-                    shape.strokeBorder(.white, lineWidth: 2).padding(today ? 0 : -3)
+            VStack(spacing: m.small ? 2 : 6) {
+                ZStack {
+                    if trained {
+                        shape.fill(BruutColor.green)
+                        BruutLiftIcon(key: BruutIcons.key(workout: workouts[0].title), size: m.small ? 15 : 19,
+                                      color: BruutColor.onGreen, centred: true)
+                    } else {
+                        shape.strokeBorder(BruutColor.hair, lineWidth: 1)
+                    }
+                    if today && !trained {
+                        shape.strokeBorder(BruutColor.text, lineWidth: 1.5)
+                    }
+                    if on {
+                        shape.stroke(BruutColor.text, lineWidth: 2)
+                            .padding(-3)
+                    }
                 }
+                .frame(width: size, height: size)
+                .overlay(alignment: .topTrailing) {
+                    if record {
+                        BruutMedal(size: m.small ? 11 : 13, ring: BruutColor.surface)
+                            .offset(x: 5, y: -5)
+                    }
+                }
+                Text("\(number)")
+                    .font(BruutFont.text(13, on || today ? .bold : .medium, type))
+                    .foregroundStyle(today ? BruutColor.redText : (on ? BruutColor.text : BruutColor.grey2))
+                    .monospacedDigit()
+                    .lineLimit(1)
             }
-            .overlay(alignment: .topTrailing) {
-                if here && record { Circle().fill(ProgressInk.gold).frame(width: 7, height: 7).padding(4) }
-            }
-            .overlay(alignment: .bottom) {
-                if !here && trained { Circle().fill(BruutColor.green).frame(width: 4, height: 4).padding(4) }
-            }
-            .frame(height: 42)
-            .padding(2)
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .opacity(here && !future ? 1 : 0.28)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(!here || date > log.today || before)
-        .accessibilityLabel(ProgressInk.day(date) + (trained ? ", trained" : "") + (record ? ", new heaviest" : "") + (today ? ", today" : ""))
-        .accessibilityAddTraits(here && date == day ? .isSelected : [])
+        .disabled(!here || future)
+        .accessibilityLabel(ProgressInk.day(date) + (trained ? ", \(workouts[0].title)" : "") + (record ? ", record" : "")
+                            + (today ? ", today" : ""))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func visit(_ w: CalendarWorkout, plates: [RecordPlate], cal: Calendar) -> some View {
-        let facts = [w.sets > 0 ? countLabel(w.sets, "set") : nil,
-                     w.volume > 0 ? "\(Units.total(w.volume)) \(Units.current.symbol)" : nil,
-                     w.durationText].compactMap { $0 }
-        return HStack(spacing: 12) {
-            if let first = w.lifts.first { ProgressFigure(lift: first) }
-            VStack(alignment: .leading, spacing: 8) {
-                ProgressHeading(text: ProgressInk.day(w.start) + " · " + w.start.formatted(date: .omitted, time: .shortened))
-                Text(w.title).font(TileType.number(22))
-                if !facts.isEmpty { Text(facts.joined(separator: " · ")).progressCaption() }
-                if let lead = RecordPlate.lead(plates, calendar: cal) {
-                    HStack {
-                        HomeGoldPlate(size: 15)
-                        Text(ProgressInk.name(lead.lift) + " " + lead.fullText + (plates.count > 1 ? " · \(plates.count - 1) more" : ""))
-                            .font(ProgressLook.rise).foregroundStyle(ProgressInk.gold)
+    // MARK: The picked day
+
+    @ViewBuilder
+    private func dayFoot(_ log: TrainingCalendar, day: Date, workouts: [CalendarWorkout], recordDays: Set<Date>,
+                         empty: Bool) -> some View {
+        if workouts.isEmpty {
+            footFrame {
+                Color.clear.frame(width: 20)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(ProgressInk.day(day))
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                    Text(empty ? "Before your first workout" : "No workout logged")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+                Spacer(minLength: 0)
+            }
+        } else {
+            VStack(spacing: 8) {
+                ForEach(workouts) { w in
+                    NavigationLink { WorkoutDetailView(workout: w) } label: {
+                        footFrame {
+                            BruutLiftIcon(key: BruutIcons.key(workout: w.title), size: 18, color: BruutColor.green, centred: true)
+                                .frame(width: 20)
+                            VStack(alignment: .leading, spacing: 0) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(w.title)
+                                        .font(BruutFont.text(15, .semibold, type))
+                                        .foregroundStyle(BruutColor.text)
+                                        .lineLimit(1)
+                                    if let rel = relative(log, day) {
+                                        Text(rel)
+                                            .font(BruutFont.text(11, .bold, type))
+                                            .foregroundStyle(day == log.today ? BruutColor.redText : BruutColor.grey2)
+                                    }
+                                    if !w.records.isEmpty {
+                                        HStack(spacing: 5) {
+                                            BruutMedal(size: 10)
+                                            Text("Record")
+                                        }
+                                        .font(BruutFont.text(11, .semibold, type))
+                                        .foregroundStyle(BruutColor.gold)
+                                        .lineLimit(1)
+                                    }
+                                }
+                                Text(sub(w))
+                                    .font(BruutFont.text(13, .medium, type))
+                                    .foregroundStyle(BruutColor.grey2)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                            .layoutPriority(1)
+                            Spacer(minLength: 4)
+                            HStack(spacing: 4) {
+                                Text("View")
+                                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey1)
+                            }
+                            .font(BruutFont.text(13, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                        }
                     }
+                    .buttonStyle(PrgRowButtonStyle())
+                    .accessibilityIdentifier("calendarDayCard")
                 }
             }
-            TileChevron()
-        }.progressCard()
+        }
     }
 
-    private func monthStats(_ log: TrainingCalendar, start: Date, workouts: [CalendarWorkout], previous: [CalendarWorkout]) -> some View {
-        let mondays = log.grid(start).filter { log.calendar.component(.weekday, from: $0) == 2 && $0 <= log.today }
-        let weeks = Set(workouts.compactMap { log.calendar.dateInterval(of: .weekOfYear, for: $0.start)?.start })
-        let sets = workouts.reduce(0) { $0 + $1.sets }
-        let prior = previous.reduce(0) { $0 + $1.sets }
-        let series = workouts.reversed().map { Double($0.sets) }
-        return HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                ProgressHeading(text: "Weeks trained")
-                Text("\(weeks.count) of \(mondays.count)").font(TileType.number(19))
-                HStack {
-                    ForEach(mondays, id: \.self) { day in
-                        RoundedRectangle(cornerRadius: 4).fill(weeks.contains(day) ? BruutColor.green : .white.opacity(0.08))
-                    }
-                }.frame(height: 40).accessibilityHidden(true)
-            }.progressCard()
-            VStack(alignment: .leading, spacing: 8) {
-                ProgressHeading(text: "Sets · " + start.formatted(.dateTime.month(.abbreviated)))
-                Text(String(sets)).font(TileType.number(19))
-                if series.count > 1 {
-                    MaxSpark(values: series).frame(height: 40).accessibilityLabel("Sets per workout")
-                } else if prior > 0 {
-                    Text("\(prior) last month").progressCaption()
+    private func footFrame<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: m.small ? 10 : 12) {
+            content()
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 14)
+        .frame(minHeight: m.small ? 50 : 60)
+        .background(BruutColor.raised, in: .rect(cornerRadius: 16, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1) }
+    }
+
+    private func relative(_ log: TrainingCalendar, _ day: Date) -> String? {
+        let d = log.calendar.dateComponents([.day], from: day, to: log.today).day ?? 99
+        return d == 0 ? "Today" : (d == 1 ? "Yesterday" : nil)
+    }
+
+    /// "Tue, Dec 8 · 52 min · 13.1k lb".
+    private func sub(_ w: CalendarWorkout) -> String {
+        [ProgressInk.day(w.start), w.durationText,
+         w.volume > 0 ? "\(PrgVolume.short(w.volume)) \(Units.current.symbol)" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: The list
+
+    private func list(_ workouts: [CalendarWorkout], start: Date, records: [RecordPlate]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrgCardLabel(label: "Workouts", note: "\(workouts.count) in \(start.formatted(.dateTime.month(.wide)))")
+            VStack(spacing: 0) {
+                if workouts.isEmpty {
+                    Text("Nothing logged this month")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-            }.progressCard()
+                ForEach(workouts) { w in
+                    NavigationLink { WorkoutDetailView(workout: w) } label: {
+                        PrgRow(title: w.title, sub: sub(w), last: w.id == workouts.last?.id && records.isEmpty, m: m) {
+                            BruutLiftIcon(key: BruutIcons.key(workout: w.title), size: 20, color: BruutColor.green, centred: true)
+                                .overlay(alignment: .topTrailing) {
+                                    if !w.records.isEmpty { BruutMedal(size: 9).offset(x: 4, y: -4) }
+                                }
+                        }
+                    }
+                    .buttonStyle(PrgRowButtonStyle())
+                }
+                if !records.isEmpty {
+                    NavigationLink { PlateWallView(plates: records) } label: {
+                        PrgRow(title: countLabel(records.count, "record") + " this month", last: true, m: m) {
+                            BruutMedal(size: 16)
+                        }
+                    }
+                    .buttonStyle(PrgRowButtonStyle())
+                    .accessibilityIdentifier("calendarRecords")
+                }
+            }
+            .padding(.top, 2)
+        }
+        .padding(.top, m.pad - 2)
+        .padding(.horizontal, m.pad)
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("calendarList")
+    }
+
+    private var tips: some View {
+        let rows: [(String, String)] = [("Done days turn green", "with the workout’s figure"),
+                                        ("A gold medal", "marks a record")]
+        return PrgCard(m: m, bottom: m.pad - 6) {
+            PrgCardLabel(label: "How this fills in")
+            VStack(spacing: 0) {
+                ForEach(rows.indices, id: \.self) { i in
+                    HStack(spacing: 8) {
+                        Text(rows[i].0)
+                            .font(BruutFont.text(13, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                        Spacer(minLength: 4)
+                        Text(rows[i].1)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                    }
+                    .frame(minHeight: 32)
+                    .overlay(alignment: .bottom) {
+                        if i < rows.count - 1 { BruutColor.hair.frame(height: 1) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.top, 4)
         }
     }
 

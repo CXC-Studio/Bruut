@@ -107,45 +107,58 @@ struct Dashboard {
 struct TrainingWeeksPage: View {
     let board: Dashboard
     let time: Bool
+    @State private var m = BruutMetrics.phone
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         // Volume is one page wherever it opens from (Home's tile, Progress's card).
         if time { timePage } else { PrgVolumePage() }
     }
 
+    /// Time training: a card a week, newest first, its total time as the
+    /// number and a row a workout.
     private var timePage: some View {
-        ProgressDetailPage(title: "All your weeks", eyebrow: time ? "Time training" : "Volume", facts: board.title) {
-            if board.weeks.isEmpty {
-                Text("Finish a workout to start your weekly history.").progressCard()
+        PrgPage(title: "Time training", identifier: "timeWeeks") {
+            PrgTitleBlock(label: "", title: "Time training", m: m)
+                .padding(.horizontal, m.gutter)
+            if !board.title.isEmpty {
+                PrgNote(text: board.title)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, 2)
             }
-            LazyVStack(spacing: 16) {
+            if board.weeks.isEmpty {
+                PrgCard(m: m) {
+                    PrgCaption("Finish a workout to start your weekly history.")
+                }
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 10 : 14)
+            }
+            LazyVStack(spacing: m.gap) {
                 ForEach(board.weeks) { week in
-                    VStack(spacing: 0) {
-                        ProgressHeading(text: week.range, detail: String(board.log.calendar.component(.year, from: week.id)))
-                        Text(time ? week.duration : "\(Units.total(week.volume)) \(Units.current.symbol)")
-                            .font(TileType.number(22)).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 10)
-                        ForEach(week.workouts) { workout in
-                            TileRule()
-                            NavigationLink {
-                                WorkoutDetailView(workout: workout)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(workout.title).font(.headline)
-                                        Text(ProgressInk.day(workout.start)).progressCaption()
+                    PrgCard(m: m, bottom: 4) {
+                        PrgCardLabel(label: week.range, note: String(board.log.calendar.component(.year, from: week.id)))
+                        PrgNumberRow(value: week.duration, size: m.tileNumber)
+                        VStack(spacing: 0) {
+                            ForEach(Array(week.workouts.enumerated()), id: \.element.id) { i, workout in
+                                NavigationLink {
+                                    WorkoutDetailView(workout: workout)
+                                } label: {
+                                    PrgRow(title: workout.title, sub: ProgressInk.day(workout.start),
+                                           value: workout.durationText ?? "—", last: i == week.workouts.count - 1, m: m) {
+                                        BruutLiftIcon(key: BruutIcons.key(workout: workout.name), size: 20, color: BruutColor.grey1, centred: true)
                                     }
-                                    Spacer()
-                                    Text(time ? workout.durationText ?? "—" : "\(Units.total(workout.volume)) \(Units.current.symbol)")
-                                        .font(TileType.number(14))
-                                    TileChevron()
-                                }.frame(minHeight: 56).contentShape(.rect)
+                                }
+                                .buttonStyle(PrgRowButtonStyle())
                             }
                         }
-                    }.progressCard()
+                        .padding(.top, 4)
+                    }
                 }
             }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, m.small ? 10 : 14)
         }
-        .accessibilityIdentifier("timeWeeks")
+        .prgMetrics($m)
     }
 }
 

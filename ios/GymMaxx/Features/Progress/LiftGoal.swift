@@ -29,34 +29,61 @@ nonisolated struct LiftGoal: Codable, Equatable {
     }
 }
 
+/// The lift's goal, compact (c-pages2.js P_LIFT goal card): the goal, how
+/// far there is to go, a meter that turns green once it's hit, and Edit.
 struct LiftGoalCard: View {
     let goal: LiftGoal
     let current: Int
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
-        let next = goal.next(current)
-        VStack(alignment: .leading, spacing: 8) {
-            ProgressHeading(text: "Your goal · " + ProgressInk.name(goal.name), opens: true)
+        let met = current >= goal.target
+        LiftGoalFrame(action: "Edit") {
             HStack(alignment: .firstTextBaseline) {
-                Text(Units.number(current)).font(TileType.number(32))
-                Text("of \(Units.text(goal.target)) est. max").font(.subheadline).foregroundStyle(BruutColor.grey1)
+                BruutNumber(value: Units.number(goal.target), unit: Units.current.symbol, size: BruutMetrics.phone.tileNumber, unitSize: 13)
+                Spacer(minLength: 8)
+                Text(met ? "Hit" : "\(Units.gap(goal.target, current)) \(Units.current.symbol) to go")
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(met ? BruutColor.green : BruutColor.grey1)
+                    .monospacedDigit()
             }
-            Text(current >= goal.target ? "Goal reached" : "\(Units.gap(goal.target, current)) \(Units.current.symbol) to go").progressCaption()
-            GeometryReader { g in
-                let width = max(0, g.size.width - 4)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(BruutColor.track)
-                    Capsule().fill(current >= goal.target ? BruutColor.green : BruutColor.text)
-                        .frame(width: width * CGFloat(goal.fraction(current)) + 4)
-                    Capsule().fill(BruutColor.grey2).frame(width: 3, height: 12)
-                        .offset(x: width * CGFloat(goal.fraction(next)))
-                }
-            }.frame(height: 12).accessibilityHidden(true)
-            HStack {
-                Text("\(Units.number(goal.start)) on \(goal.date.formatted(.dateTime.month(.abbreviated).day()))").progressCaption()
-                Spacer()
-                if current < goal.target { Text("Next · \(Units.text(next))").font(.caption.bold()) }
+            .frame(minHeight: 32)
+            .padding(.top, 4)
+            BruutMeter(fraction: goal.fraction(current), color: met ? BruutColor.green : BruutColor.text)
+                .padding(.top, 8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Goal, \(Units.spoken(goal.target)) estimated max")
+        .accessibilityValue(met ? "Hit" : "\(Units.gap(goal.target, current)) \(Units.current.spoken) to go")
+        .accessibilityHint("Edits the goal")
+    }
+}
+
+/// The goal card's frame: the Goal label with Set or Edit on the right.
+struct LiftGoalFrame<Content: View>: View {
+    let action: String
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                BruutEyebrow(text: "Goal")
+                Spacer(minLength: 8)
+                Text(action)
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey2)
             }
-        }.progressCard()
+            .frame(minHeight: 16)
+            content
+        }
+        .padding(.top, 14)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .contentShape(.rect)
     }
 }
 
@@ -67,6 +94,7 @@ struct LiftGoalControl: View {
     @State private var editing = false
     @State private var target = ""
     @State private var confirm = false
+    @Environment(\.dynamicTypeSize) private var type
 
     private var proposed: Int? {
         guard let number = Double(target.replacingOccurrences(of: ",", with: ".")),
@@ -86,9 +114,19 @@ struct LiftGoalControl: View {
             if let goal, goal.name == lift {
                 LiftGoalCard(goal: goal, current: value)
             } else {
-                HealthRow(icon: "flag", title: "Set a goal", sub: "Choose an estimated max for this lift").progressCard(vertical: 8)
+                LiftGoalFrame(action: "Set") {
+                    Text("No goal yet")
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .padding(.top, 6)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Goal")
+                .accessibilityValue("No goal yet")
+                .accessibilityHint("Sets a goal")
             }
         }
+        .buttonStyle(PrgRowButtonStyle())
         .accessibilityIdentifier("liftGoal")
         .sheet(isPresented: $editing) {
             NavigationStack {

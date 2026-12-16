@@ -827,6 +827,8 @@ struct MusclesView: View {
     /// The coach hint over the figure shows until the first muscle is
     /// picked, once per phone. The screenshot walk always shows it.
     @AppStorage("muscleMapHintSeen") private var hintSeen = false
+    @State private var metrics = BruutMetrics.phone
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let now = HomeDemo.now
@@ -835,30 +837,45 @@ struct MusclesView: View {
         let pick = selected ?? sorted(summary).first
         let trained = Muscle.allCases.filter { summary.sets($0) > 0 }.count
         let facts = countLabel(summary.hardSets, "set") + " · \(trained) of \(Muscle.allCases.count) groups"
-        ProgressDetailPage(title: "Muscles", eyebrow: window == .week ? "Last 7 days" : "Last 4 weeks", facts: facts) {
-            VStack(spacing: 12) {
+        let g = metrics
+        PrgPage(title: "Muscles", identifier: "musclesView") {
+            PrgTitleBlock(label: window == .week ? "Last 7 days" : "Last 4 weeks", note: facts, title: "Muscles", m: g)
+                .padding(.horizontal, g.gutter)
+            PrgCard(m: g) {
                 controls
                 figures(summary, pick: pick)
+                    .padding(.top, 12)
                 if let m = pick, summary.hasHistory {
                     pickedRow(m, summary, logged: logged)
+                        .padding(.top, 8)
                 }
-            }.progressCard()
-            if summary.hasHistory {
-                VStack(spacing: 8) {
-                    ProgressHeading(text: "By muscle", detail: window == .week ? "Sets" : "Sets per week")
-                    list(summary)
-                }.progressCard()
-            } else {
-                EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
-                           message: "Finish a workout and the muscles it worked fill in here.")
             }
-            VStack(spacing: 8) {
-                ProgressHeading(text: "How this works")
-                Text("Each logged set counts once for a main muscle and half for each assisting muscle. The four-week view averages weekly counts. A dot marks more than 20 sets a week.")
-                    .progressCaption()
-            }.progressCard()
+            .padding(.horizontal, g.gutter)
+            .padding(.top, g.small ? 10 : 14)
+            if summary.hasHistory {
+                PrgCard(m: g, bottom: 4) {
+                    PrgCardLabel(label: "By muscle", note: window == .week ? "sets" : "sets a week")
+                    list(summary)
+                        .padding(.top, 4)
+                }
+                .padding(.horizontal, g.gutter)
+                .padding(.top, g.gap)
+            } else {
+                PrgCard(m: g) {
+                    Text("No sets logged yet")
+                        .font(BruutFont.text(17, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    PrgNote(text: "Finish a workout and the muscles it worked fill in here.", size: 15, color: BruutColor.grey1)
+                        .padding(.top, 4)
+                }
+                .padding(.horizontal, g.gutter)
+                .padding(.top, g.gap)
+            }
+            PrgNote(text: "Each logged set counts once for a main muscle and half for each assisting muscle. The four-week view averages weekly counts. A dot marks more than 20 sets a week.")
+                .padding(.horizontal, g.gutter)
+                .padding(.top, 14)
         }
-        .accessibilityIdentifier("musclesView")
+        .prgMetrics($metrics)
         .sheet(item: $detail) { m in
             MuscleDetailSheet(muscle: m, summary: summary,
                               lines: MuscleActivity.lifts(for: m, in: logged, now: summary.now, days: window.days))
@@ -900,8 +917,8 @@ struct MusclesView: View {
                         Feel.selection()
                         selected = m
                     }
-                    .frame(height: 260)
-                    Caps(text: side == .front ? "Front" : "Back")
+                    .frame(height: metrics.small ? 220 : 260)
+                    BruutEyebrow(text: side == .front ? "Front" : "Back", color: BruutColor.grey2)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -914,16 +931,20 @@ struct MusclesView: View {
                         // White bubble, 12 round, a soft drop shadow: the
                         // muscle in small grey, its sets wide.
                         VStack(spacing: 1) {
-                            Text(callout.0).font(.caption2.weight(.semibold)).foregroundStyle(Color.black.opacity(0.62))
-                            Text(callout.1).wide(.row).foregroundStyle(Color.black)
+                            Text(callout.0)
+                                .font(BruutFont.text(11, .semibold, type))
+                                .foregroundStyle(BruutColor.grey1)
+                            Text(callout.1)
+                                .font(BruutFont.wide(15, type))
+                                .foregroundStyle(BruutColor.text)
                         }
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 12)
                         .padding(.top, 6)
                         .padding(.bottom, 7)
-                        .background(Color(red: 0.957, green: 0.953, blue: 0.969), in: .rect(cornerRadius: 12, style: .continuous))
-                        .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 8)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BruutColor.raised))
+                        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1) }
                         .transition(.opacity)
                     }
                 }
@@ -944,26 +965,33 @@ struct MusclesView: View {
         let lines = MuscleActivity.lifts(for: m, in: logged, now: s.now, days: window.days)
         let made = lines.prefix(4).map { "\($0.lift) \($0.sets.count)" }.joined(separator: " · ")
         return Button { detail = m } label: {
-            HStack(alignment: .center, spacing: Space.g3) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
-                        Text(m.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                        Text(word).font(.footnote.weight(.medium)).foregroundStyle(BruutColor.grey1)
+                        Text(m.name)
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                        Text(word)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
                     }
                     if !made.isEmpty {
-                        Text(made).font(.caption.weight(.medium)).foregroundStyle(BruutColor.grey1).lineLimit(1)
+                        Text(made)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .lineLimit(1)
                     }
                 }
-                Spacer(minLength: Space.g2)
-                Text(MuscleShade.setsText(v))
-                    .wide(.stat)
-                    .foregroundStyle(Color.white)
+                Spacer(minLength: 8)
+                BruutNumber(value: MuscleShade.setsText(v), size: 20)
+                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
             }
-            .padding(.vertical, Space.g2)
-            .overlay(alignment: .top) { TileRule().padding(.top, -Space.g1) }
+            .padding(.vertical, 10)
+            .frame(minHeight: 52)
+            .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrgRowButtonStyle())
         .accessibilityHint("Shows its sets and exercises")
         .accessibilityIdentifier("musclePicked")
     }
@@ -993,27 +1021,36 @@ struct MusclesView: View {
                     }
                     detail = m
                 } label: {
-                    Row(divider: i < muscles.count - 1) {
-                        HStack(spacing: Space.g3) {
-                            swatch(m, s)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(m.name).tTitle()
-                                Text(sub(m, s)).tSub().lineLimit(1)
-                            }
+                    HStack(spacing: metrics.prgTextGap) {
+                        swatch(m, s)
+                            .frame(width: metrics.prgIcon)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(m.name)
+                                .font(BruutFont.text(15, .semibold, type))
+                                .foregroundStyle(BruutColor.text)
+                            Text(sub(m, s))
+                                .font(BruutFont.text(13, .medium, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .lineLimit(1)
                         }
-                    } trailing: {
-                        HStack(spacing: Space.g2) {
-                            Text(value(m, s))
-                                .font(Font.numeralStat)
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Sprint.faint)
+                        .padding(.vertical, metrics.small ? 7 : 9)
+                        Spacer(minLength: 8)
+                        Text(value(m, s))
+                            .font(BruutFont.text(15, .medium, type))
+                            .monospacedDigit()
+                            .foregroundStyle(s.sets(m) > 0 ? BruutColor.text : BruutColor.grey2)
+                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                    }
+                    .frame(minHeight: metrics.prgRow2)
+                    .overlay(alignment: .bottom) {
+                        if i < muscles.count - 1 {
+                            BruutColor.hair.frame(height: 1)
+                                .padding(.leading, metrics.prgIcon + metrics.prgTextGap)
                         }
                     }
+                    .contentShape(.rect)
                 }
-                .pressFeel()
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityLabel(m.name)
                 .accessibilityValue(spokenValue(m, s))
                 .accessibilityHint("Shows its sets and exercises")

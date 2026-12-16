@@ -138,8 +138,8 @@ struct StepChartCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: Space.g1) {
                         ViewThatFits(in: .horizontal) {
-                            Caps(text: title(p)).fixedSize()
-                            Caps(text: range == .day ? "By hour" : "A day").fixedSize()
+                            BruutEyebrow(text: title(p), color: BruutColor.grey2).fixedSize()
+                            BruutEyebrow(text: range == .day ? "By hour" : "A day", color: BruutColor.grey2).fixedSize()
                         }
                             .contentTransition(.opacity)
                             .accessibilityAddTraits(.isHeader)
@@ -150,8 +150,8 @@ struct StepChartCard: View {
                     }
                     if range != .day {
                         Text(p.counted > 0 ? p.average.formatted() : "–")
-                            .wide(.profile)
-                            .foregroundStyle(Color.white)
+                            .font(BruutFont.wide(22, typeSize))
+                            .foregroundStyle(BruutColor.text)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                             .contentTransition(.numericText())
@@ -215,15 +215,15 @@ struct StepChartCard: View {
 
     /// Unknown targets never count as misses.
     private func weekLine(_ p: StepPeriod, previous: StepPeriod?) -> some View {
-        let lead = Text("\(p.met) of \(p.goalDays)").foregroundStyle(Color.white).fontWeight(.heavy)
+        let lead = Text("\(p.met) of \(p.goalDays)").foregroundStyle(BruutColor.text).fontWeight(.semibold)
         var line = p.goalDays == 0 ? Text("No recorded goals") : Text("\(lead) goals met or excused")
         if let previous, let change = StepBuckets.change(p, from: previous) {
-            let arrow = Text("\(change >= 0 ? "▲" : "▼") \(abs(change))%").foregroundStyle(change >= 0 ? Sprint.done : BruutColor.grey1)
+            let arrow = Text("\(change >= 0 ? "▲" : "▼") \(abs(change))%").foregroundStyle(change >= 0 ? BruutColor.green : BruutColor.grey1)
             line = Text("\(line) · \(arrow) on last \(range.rawValue.lowercased())")
         }
         return line
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.white.opacity(0.86))
+            .font(BruutFont.text(13, .medium, typeSize))
+            .foregroundStyle(BruutColor.grey1)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -236,11 +236,11 @@ struct StepChartCard: View {
         Button {
             Motion.perform(Motion.snap, reduceMotion: reduceMotion) { offset += step }
         } label: {
-            Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                .font(.caption2.weight(.heavy))
-                .foregroundStyle(Color.white)
-                .frame(width: 22, height: 22)
-                .background(Sprint.s2, in: .circle)
+            BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.text)
+                .scaleEffect(x: step < 0 ? -1 : 1, y: 1)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(BruutColor.raised))
+                .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                 .hitArea44()
         }
         .buttonStyle(.plain)
@@ -532,9 +532,8 @@ struct StepChartCard: View {
 
     // MARK: Insights
 
-    /// The best hour (or day, or month), the day streak in green, and the
-    /// three newest awards as medals, over a hairline. Awards › opens All
-    /// badges.
+    /// The best hour (or day, or month) and the day run in green, over a
+    /// hairline. (The awards row is out with badges; the awards still count.)
     private func insights(_ p: StepPeriod) -> some View {
         let best = p.best
         let bestValue = best.map { $0.steps.formatted() } ?? "–"
@@ -551,63 +550,32 @@ struct StepChartCard: View {
             bestLabel = "Best month"
             bestWhen = best.map { $0.start.formatted(.dateTime.month(.abbreviated)) + " · a day" } ?? (p.counted == 0 ? "No readings" : "No steps yet")
         }
-        let infos = awards.map(\.info)
-        let newest = Array(awards.filter { !$0.locked }
-            .sorted { ($0.earnedOn ?? .distantPast) > ($1.earnedOn ?? .distantPast) }
-            .prefix(3))
-        let fresh = Date.now.addingTimeInterval(-2 * 86_400)
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.g3))
             : AnyLayout(HStackLayout(alignment: .top, spacing: Space.g1))
-        return VStack(alignment: .leading, spacing: Space.g3) {
-            TileRule()
+        return VStack(alignment: .leading, spacing: 12) {
+            BruutColor.hair.frame(height: 1)
             layout {
                 insight(bestValue, "\(bestLabel)\n\(bestWhen)")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                insight("\(model.streak)", "Day streak\non goal", tint: model.streak > 0 ? Sprint.done : Color.white)
+                insight("\(model.streak)", "Day run\nat goal", tint: model.streak > 0 ? BruutColor.green : BruutColor.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                NavigationLink(value: Route.badges) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: -8) {
-                            ForEach(newest) { a in
-                                let isNew = !NotificationPlanner.isSuppressed && (a.earnedOn ?? .distantPast) > fresh
-                                StepMedal(award: a, size: 40)
-                                    .padding(3)
-                                    .overlay { if isNew { Circle().strokeBorder(Sprint.done, lineWidth: 2) } }
-                            }
-                        }
-                        .frame(height: 46, alignment: .leading)
-                        HStack(spacing: 3) {
-                            Text("Awards")
-                            Image(systemName: "chevron.right").imageScale(.small)
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(BruutColor.grey1)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Awards, \(infos.filter { !$0.locked }.count) of \(infos.count) earned")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("allStepAwards")
             }
         }
-        .badgeMoments(infos, ready: store.loaded && history.loaded)
         .accessibilityElement(children: .contain)
     }
 
     /// A number in Unbounded 18 over two grey lines.
-    private func insight(_ value: String, _ words: String, tint: Color = .white) -> some View {
+    private func insight(_ value: String, _ words: String, tint: Color = BruutColor.text) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .wide(.figure)
+                .font(BruutFont.wide(18, typeSize))
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(words)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(BruutColor.grey1)
+                .font(BruutFont.text(13, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey2)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
         }

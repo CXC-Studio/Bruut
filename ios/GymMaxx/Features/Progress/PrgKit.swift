@@ -221,11 +221,12 @@ struct PrgCardLabel: View {
     var note: String? = nil
     var noteColor: Color = BruutColor.grey2
     var chevron = false
+    var labelColor: Color = BruutColor.grey2
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         HStack(spacing: 8) {
-            BruutEyebrow(text: label)
+            BruutEyebrow(text: label, color: labelColor)
             Spacer(minLength: 4)
             if let note, !note.isEmpty {
                 Text(note)

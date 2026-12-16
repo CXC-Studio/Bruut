@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Saved strength history, plan comparisons and optional display goals.
+/// One lift: est. max over time, its goal, bests and sessions.
 struct LiftPage: View {
     let name: String
 
@@ -67,197 +67,401 @@ struct LiftPage: View {
     }
 
     @AppStorage("hideStrengthLevels") private var hideLevels = false
+    @AppStorage(LiftGoal.key) private var savedGoal = Data()
+    @State private var m = BruutMetrics.phone
+    @Environment(\.dynamicTypeSize) private var type
 
+    // The Lift page (mockups/app-v1 src/c-pages2.js P_LIFT): the title,
+    // the hero (est. max, the chart with gold medals on records, the held
+    // session's line, the range), the compact goal, bests, sessions, then
+    // the muscles, the how-to and All lifts.
     var body: some View {
         let board = LiftRecordBoard.build(series)
-        let facts = countLabel(series.sessions.count, "session") + (series.sessions.first.map { " since " + $0.date.formatted(.dateTime.month(.abbreviated).day()) } ?? "")
-        ProgressDetailPage(title: ProgressInk.name(lift.name), eyebrow: [lift.primary, lift.kitLabel].filter { !$0.isEmpty }.joined(separator: " · "), facts: facts) {
+        let first = series.sessions.first
+        let facts = series.isEmpty ? "No sessions yet"
+            : countLabel(series.sessions.count, "session") + (first.map { " since " + Self.short($0.date) } ?? "")
+        let eyebrow = [lift.primary, lift.kitLabel].filter { !$0.isEmpty }.joined(separator: " · ")
+        PrgPage(title: ProgressInk.name(lift.name), identifier: "liftPage") {
+            PrgTitleBlock(label: eyebrow, title: ProgressInk.name(lift.name), m: m)
+                .padding(.horizontal, m.gutter)
+            PrgNote(text: facts, size: 15, color: BruutColor.grey1)
+                .padding(.horizontal, m.gutter)
+                .padding(.top, 2)
             if series.isEmpty {
                 empty
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 12 : 16)
             } else {
-                chart
-                if TrainingMode.featuresOn, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
+                hero
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 12 : 16)
+                if TrainingMode.featuresOn, series.sessions.count > 1, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
                     LiftGoalControl(lift: lift.name, value: estimate.value)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
                 }
-                PlanHistoryButton(lift: lift)
+                if series.sessions.count > 1 {
+                    bests(board)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
+                }
                 sessionRows
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
+                PlanHistoryButton(lift: lift)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
                 if TrainingMode.featuresOn, !hideLevels, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
                     level(estimate.value)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
                 }
-                if !board.reps.isEmpty { bests(board.reps) }
             }
             if !lift.primary.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ProgressHeading(text: "Muscles")
-                    HStack(spacing: 16) {
-                        let targets = MuscleTargets.of(lift: lift.name)
-                        let marks = Dictionary((targets?.all ?? []).map { ($0, 1.0) }, uniquingKeysWith: max)
-                        HStack(spacing: 0) {
-                            StoryMuscleFigure(side: .front, sets: marks)
-                            StoryMuscleFigure(side: .back, sets: marks)
-                        }.frame(width: 96, height: 120)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Main").progressCaption()
-                            Text(lift.primary).font(.headline)
-                            if !lift.secondary.isEmpty {
-                                Text("Helping").progressCaption()
-                                Text(lift.secondary).font(.subheadline)
-                            }
-                            Text("Kit").progressCaption()
-                            Text(lift.kitLabel).font(.subheadline)
-                        }
-                    }
-                }.progressCard()
+                muscles
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
             }
-            NavigationLink { LiftHowToPage(name: lift.name) } label: {
-                HealthRow(icon: "book", title: "How to do " + ProgressInk.name(lift.name), sub: "Setup, movement and common mistakes")
-                    .progressCard(vertical: 8)
-            }.accessibilityIdentifier("liftHowTo")
+            more
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.gap)
         }
-        .accessibilityIdentifier("liftPage")
+        .prgMetrics($m)
     }
 
-    private var chart: some View {
-        let m = series.heroMetric
-        let best = series.best(m)
-        return VStack(spacing: 10) {
-            Text(metricTitle(m).uppercased()).font(.caption.bold()).foregroundStyle(BruutColor.grey1)
+    /// "Sep 2".
+    private static func short(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    /// "Tue, Dec 8".
+    private static func day(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    /// This lift's goal in the chart's unit, when the chart shows est. max.
+    private var goalValue: Double? {
+        guard metric == .estimate, let goal = LiftGoal.read(savedGoal), goal.name == lift.name else { return nil }
+        return Units.value(goal.target)
+    }
+
+    // MARK: Hero
+
+    private var hero: some View {
+        let mt = series.heroMetric
+        let best = series.best(mt)
+        let latest = series.sessions.last
+        let newBest = latest.map { l in best.map { $0.session.date == l.date } ?? false } ?? false
+            && series.sessions.count > 1
+        let label = metricTitle(mt) + (newBest ? " · new best" : "")
+        let from = best.flatMap { b in b.session.estimateFrom.map { "from \(series.compactSet($0)) · \(Self.short(b.session.date))" } }
+        return PrgCard(m: m, bottom: m.pad - 2) {
+            PrgCardLabel(label: label, note: from, labelColor: newBest ? BruutColor.gold : BruutColor.grey2)
             if let best {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(LiftSeries.valueText(best.value)).font(TileType.number(38))
-                    Text(series.unit(m)).progressCaption()
-                }.accessibilityIdentifier("liftHero")
-                if let base = series.sessions.first(where: { series.value(m, of: $0) != nil }),
-                   let value = series.value(m, of: base), best.value != value {
-                    let change = LiftSeries.valueText(abs(best.value - value))
-                    Text("\(best.value > value ? "+" : "−")\(change) \(series.unit(m)) since \(ProgressInk.day(base.date))")
-                        .font(.caption.bold()).foregroundStyle(BruutColor.green)
-                }
-                if m == .estimate, let source = best.session.estimateFrom {
-                    Text("What you could lift once, estimated from \(series.setText(source))").progressCaption()
-                }
+                PrgNumberRow(value: LiftSeries.valueText(best.value), unit: series.unit(mt),
+                             color: newBest ? BruutColor.gold : BruutColor.text, size: m.small ? 26 : 30)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("liftHero")
+                PrgCaption(sinceText(mt, best: best.value))
             } else {
-                Text("An estimate needs a set of 1 to 10 reps.").progressCaption()
+                Text("An estimate needs a set of 1 to 10 reps")
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(minHeight: 36)
+                    .accessibilityIdentifier("liftHero")
             }
             if series.metrics.count > 1 {
-                WashSwitch(options: Self.ordered(series.metrics), selected: metric, title: metricTitle,
-                           identifier: { "metric-\($0.rawValue)" }, label: "Chart shows") { m in
-                    metric = m
-                    reload()
-                }
+                PrgSegment(options: Self.ordered(series.metrics).map { ($0, metricTitle($0)) },
+                           selected: Binding(get: { metric }, set: { metric = $0; reload() }),
+                           identifier: { "metric-\($0.rawValue)" }, label: "Chart shows")
+                    .padding(.top, 10)
             }
-            WashSwitch(options: LiftSeries.Span.allCases, selected: span, title: { $0.short },
-                       identifier: { "span-\($0.rawValue)" }, label: "Span") { s in
-                span = s
-                reload()
-            }
-            ProgressHeading(text: "\(metricTitle(metric)) in \(series.unit(metric))", detail: "● Record")
             if points.isEmpty {
-                Text("No matching sets in this period.").progressCaption()
+                PrgCaption("No sets in this range", color: BruutColor.grey2)
+                    .frame(height: 60)
             } else {
-                LiftDots(points: points, held: held, scrubbing: scrubbing, gold: ProgressInk.gold,
-                         callout: callout) { i, active in
+                PrgLiftChart(points: points, held: held, goal: goalValue) { i, active in
                     if let i, i != held {
                         held = i
                         Feel.selection()
                     }
                     scrubbing = active
                 }
-                .frame(height: 188)
+                .frame(height: m.small ? 108 : 132)
+                .padding(.top, 10)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(metricTitle(metric)) history, \(span.spoken.lowercased())")
                 .accessibilityValue(heldIndex.map { callout(points[$0]).joined(separator: ", ") } ?? "")
                 .accessibilityAdjustableAction { d in step(d == .increment ? 1 : -1) }
                 .accessibilityIdentifier("strengthScrub")
-                if let i = heldIndex { maths(i).font(.subheadline) }
+                if let first = points.first?.date, let last = points.last?.date {
+                    BruutAxis(leading: Self.short(first), trailing: Self.short(last))
+                        .padding(.trailing, 32)
+                        .padding(.top, 4)
+                }
+                heldLine
+                    .padding(.top, m.small ? 6 : 8)
             }
-        }.progressCard()
+            PrgSegment(options: LiftSeries.Span.allCases.map { ($0, $0.short) },
+                       selected: Binding(get: { span }, set: { span = $0; reload() }),
+                       identifier: { "span-\($0.rawValue)" }, label: "Range")
+                .padding(.top, m.small ? 8 : 10)
+        }
     }
+
+    /// "+15 lb since Sep 2" with the change in green.
+    private func sinceText(_ mt: LiftSeries.Metric, best: Double) -> Text {
+        guard series.sessions.count > 1 else { return Text("Your first session set the baseline") }
+        guard let base = series.sessions.first(where: { series.value(mt, of: $0) != nil }),
+              let value = series.value(mt, of: base), best != value else { return Text("Your best so far") }
+        let change = LiftSeries.valueText(abs(best - value))
+        let up = best > value
+        let lead = Text("\(up ? "+" : "−")\(change) \(series.unit(mt))").foregroundStyle(up ? BruutColor.green : BruutColor.grey1)
+        return Text("\(lead) since \(Self.short(base.date))")
+    }
+
+    /// The held session, or the legend when none is held.
+    @ViewBuilder private var heldLine: some View {
+        if let h = held, points.indices.contains(h) {
+            let p = points[h]
+            let set = series.compactSet(p.session.top)
+            let value = "\(LiftSeries.valueText(p.value)) \(series.unit(metric))"
+            let tail = p.best ? Text(" · \(Text("record").foregroundStyle(BruutColor.gold))") : Text("")
+            Text("\(Text(Self.day(p.session.date)).foregroundStyle(BruutColor.text).fontWeight(.semibold)) · \(set) · \(value)\(tail)")
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        } else {
+            HStack(spacing: 6) {
+                BruutMedal(size: 10)
+                Text("Record")
+            }
+            .font(BruutFont.text(11, .medium, type))
+            .foregroundStyle(BruutColor.grey2)
+        }
+    }
+
+    // MARK: Bests
+
+    private func bests(_ board: LiftRecordBoard) -> some View {
+        let plates = board.plates.count
+        let reps = Array(board.reps.sorted { $0.reps < $1.reps }.prefix(5))
+        return VStack(alignment: .leading, spacing: 0) {
+            PrgCardLabel(label: "Bests", note: plates > 0 ? "\(countLabel(plates, "record")) since \(series.sessions.first.map { Self.short($0.date) } ?? "")" : nil,
+                         noteColor: BruutColor.gold)
+            VStack(spacing: 0) {
+                if let e = board.estimate {
+                    bestRow(title: "Est. max", sub: Self.day(e.date) + (e.set.map { " · from \(series.compactSet($0))" } ?? ""),
+                            value: Units.number(e.value), unit: Units.current.symbol, last: board.topSet == nil)
+                }
+                if let t = board.topSet {
+                    bestRow(title: "Heaviest set", sub: Self.day(t.date),
+                            value: t.set.map { series.compactSet($0) } ?? Units.number(t.value), unit: nil, last: true)
+                }
+            }
+            .padding(.top, 2)
+            if !reps.isEmpty {
+                BruutEyebrow(text: "Rep maxes")
+                    .padding(.top, 10)
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(reps) { r in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(countLabel(r.reps, "rep"))
+                                .font(BruutFont.text(11, .semibold, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .lineLimit(1)
+                            Text(lift.equipment == .bodyweight ? "\(r.reps)" : Units.number(r.weight))
+                                .font(BruutFont.wide(17, type))
+                                .tracking(-0.5)
+                                .foregroundStyle(BruutColor.text)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.top, 8)
+                PrgCaption("Most reps you’ve done at each weight", color: BruutColor.grey2)
+                    .padding(.top, 10)
+            }
+        }
+        .padding(.top, m.pad - 2)
+        .padding(.horizontal, m.pad)
+        .padding(.bottom, m.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+    }
+
+    private func bestRow(title: String, sub: String, value: String, unit: String?, last: Bool) -> some View {
+        HStack(spacing: 0) {
+            BruutMedal(size: 16)
+                .frame(width: m.prgIcon + m.prgTextGap, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                Text(sub)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            BruutNumber(value: value, unit: unit, size: m.small ? 16 : 17, color: BruutColor.gold, unitColor: BruutColor.gold, unitSize: 11)
+        }
+        .frame(minHeight: m.prgRow2)
+        .overlay(alignment: .bottom) {
+            if !last { BruutColor.hair.frame(height: 1).padding(.leading, m.prgIcon + m.prgTextGap) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Sessions
 
     private var sessionRows: some View {
         let all = Array(series.sessions.reversed())
-        let shown = showAll ? all : Array(all.prefix(4))
+        let shown = showAll ? all : Array(all.prefix(5))
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: HomeDemo.now)
         let indexed = Dictionary(grouping: logs, by: \.date)
         return VStack(alignment: .leading, spacing: 0) {
-            ProgressHeading(text: showAll ? "All sessions" : "Last \(shown.count) sessions", detail: "Top set").padding(.top, 8)
-            ForEach(shown) { visit in
-                if visit.id != shown.first?.id { TileRule() }
-                if let log = indexed[visit.date]?.first {
-                    NavigationLink {
-                        WorkoutDetailView(workout: CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == log.date }))
-                    } label: {
-                        SessionRow(series: series, session: visit)
+            PrgCardLabel(label: "Sessions", note: "\(all.count) since \(series.sessions.first.map { Self.short($0.date) } ?? "")")
+            VStack(spacing: 0) {
+                ForEach(shown) { visit in
+                    if let log = indexed[visit.date]?.first {
+                        NavigationLink {
+                            WorkoutDetailView(workout: CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == log.date }))
+                        } label: {
+                            SessionRow(series: series, session: visit, m: m, chevron: true, last: visit.id == shown.last?.id && all.count <= 5)
+                        }
+                        .buttonStyle(PrgRowButtonStyle())
+                    } else {
+                        SessionRow(series: series, session: visit, m: m, chevron: false, last: visit.id == shown.last?.id && all.count <= 5)
                     }
-                } else {
-                    SessionRow(series: series, session: visit)
+                }
+                if all.count > 5 {
+                    Button { showAll.toggle() } label: {
+                        PrgRow(title: showAll ? "Show fewer" : "All \(all.count) sessions", chevron: !showAll, last: true, dim: true, m: m) {
+                            EmptyView()
+                        }
+                    }
+                    .buttonStyle(PrgRowButtonStyle())
+                    .accessibilityIdentifier("liftShowAll")
                 }
             }
-            if all.count > 4 {
-                TileRule()
-                Button(showAll ? "Show fewer" : "Show all \(all.count)") { showAll.toggle() }
-                    .font(.subheadline.bold()).frame(minHeight: 44).accessibilityIdentifier("liftShowAll")
-            }
-        }.progressCard(vertical: 8).accessibilityElement(children: .contain).accessibilityIdentifier("liftSessions")
+            .padding(.top, 2)
+        }
+        .padding(.top, m.pad - 2)
+        .padding(.horizontal, m.pad)
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("liftSessions")
     }
+
+    // MARK: Strength level, muscles, more
 
     private func level(_ estimate: Int) -> some View {
         let store = BodyStore.shared
-        return VStack(alignment: .leading, spacing: 8) {
+        return PrgCard(m: m) {
             HStack {
-                ProgressHeading(text: "Strength level")
-                Button("Hide") { hideLevels = true }.font(.caption.bold()).frame(minWidth: 52, minHeight: 44)
+                PrgCardLabel(label: "Strength level")
+                Button("Hide") { hideLevels = true }
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.vertical, -14)
             }
             if let kg = store.trend ?? store.latest?.value, kg.isFinite, kg > 0 {
                 let weight = kg / BodyUnits.kgPerLb
                 let ratio = Double(estimate) / weight
-                Text("\(String(format: "%.2f", ratio)) × body weight").font(TileType.number(19))
+                PrgNumberRow(value: String(format: "%.2f", ratio), unit: "× body weight", size: m.tileNumber)
                 // The existing threshold table applies to men only.
                 if BodyNumbers.shared.stats.male == true,
                    let main = MainLift.allCases.first(where: { $0.exercise == lift.name }),
                    let level = SmartSets.level(lift: main.rawValue, estimated: estimate, bodyweight: weight) {
-                    ProgressView(value: Double(level.index) + level.progress, total: Double(SmartSets.levels.count))
-                        .tint(.white)
-                    Text(level.name).font(.headline)
+                    BruutMeter(fraction: min(1, (Double(level.index) + level.progress) / Double(max(1, SmartSets.levels.count))),
+                               color: BruutColor.text)
+                        .padding(.top, 8)
+                    PrgCaption(level.name, color: BruutColor.text)
+                        .padding(.top, 6)
                 }
-                Text("A rough guide using your estimated max and recorded body weight.").progressCaption()
+                PrgCaption("A rough guide from your est. max and body weight", color: BruutColor.grey2)
+                    .padding(.top, 6)
             } else {
                 NavigationLink { BodyPage() } label: {
-                    HealthRow(icon: "scalemass", title: "Add weight", sub: "See your estimated max relative to your body weight.")
+                    PrgRow(glyph: .scale, title: "Add weight", sub: "Shows your max against body weight", last: true, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+            }
+        }
+    }
+
+    private var muscles: some View {
+        let targets = MuscleTargets.of(lift: lift.name)
+        let marks = Dictionary((targets?.all ?? []).map { ($0, 1.0) }, uniquingKeysWith: { a, _ in a })
+        return PrgCard(m: m) {
+            PrgCardLabel(label: "Muscles")
+            HStack(spacing: 16) {
+                HStack(spacing: 0) {
+                    StoryMuscleFigure(side: .front, sets: marks)
+                    StoryMuscleFigure(side: .back, sets: marks)
+                }
+                .frame(width: 96, height: 120)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 8) {
+                    muscleLine("Main", lift.primary)
+                    if !lift.secondary.isEmpty { muscleLine("Helping", lift.secondary) }
+                    muscleLine("Kit", lift.kitLabel)
                 }
             }
-        }.progressCard()
+            .padding(.top, 8)
+        }
     }
 
-    private func bests(_ records: [RepRecord]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ProgressHeading(text: "Best by rep count").padding(.top, 8)
-            ForEach(records.sorted { $0.reps < $1.reps }) { record in
-                if record.id != records.min(by: { $0.reps < $1.reps })?.id { TileRule() }
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(countLabel(record.reps, "rep")).font(.headline)
-                        if let date = record.date { Text(ProgressInk.day(date)).progressCaption() }
-                    }
-                    Spacer()
-                    Text(lift.weightText(record.weight)).font(TileType.number(16)).foregroundStyle(ProgressInk.gold)
-                }.frame(minHeight: 58)
-            }
-        }.progressCard(vertical: 8)
-    }
-
-
-    /// A lift with nothing logged: one tile that says so.
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TrainCaps(text: "No sets logged yet")
-            Text("Log \(lift.name) in a workout and its history starts here.")
-                .font(ProgressLook.line)
-                .foregroundStyle(ProgressLook.quiet)
+    private func muscleLine(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            BruutEyebrow(text: label)
+            Text(value)
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .aheadTile(radius: 22)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var more: some View {
+        VStack(spacing: 0) {
+            NavigationLink { LiftHowToPage(name: lift.name) } label: {
+                PrgRow(title: "How to " + ProgressInk.name(lift.name).lowercased(), m: m) { EmptyView() }
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("liftHowTo")
+            NavigationLink { AllLiftsPage() } label: {
+                PrgRow(title: "All lifts", last: true, m: m) { EmptyView() }
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("liftAllLifts")
+        }
+        .padding(.horizontal, m.pad)
+        .bruutSurface()
+    }
+
+    /// A lift with nothing logged: one card that says so.
+    private var empty: some View {
+        PrgCard(m: m) {
+            PrgCardLabel(label: "Est. max")
+            Text("No sets yet")
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .frame(minHeight: 36, alignment: .leading)
+            PrgCaption("Log one set and its history starts here", color: BruutColor.grey2)
+        }
     }
 
     /// "Est. max", "Top set", "Volume", "Reps at 185".
@@ -324,56 +528,61 @@ struct LiftPage: View {
 
 }
 
-/// One session: the date stacked, the top set wide with the rest beside
-/// it, the sets and volume (or the drop set) under it, and the top set
-/// against last time.
+/// One session (P_LIFT's rows): the sets with the top set first, the day
+/// and its est. max or volume under them, notes, and on the right Record in
+/// gold, the change on last time, or Same / First.
 private struct SessionRow: View {
     let series: LiftSeries
     let session: LiftSeries.Session
+    let m: BruutMetrics
+    var chevron = true
+    var last = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 4) {
-                TrainCaps(text: session.date.formatted(.dateTime.weekday(.abbreviated)))
-                Text(session.date.formatted(.dateTime.day()))
-                    .font(ProgressLook.rowDay)
-                    .tracking(-0.04 * 18)
-                    .foregroundStyle(Color.white)
-            }
-            .frame(width: 34, alignment: .leading)
-            VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 setsLine
+                    .font(BruutFont.text(15, .semibold, type))
+                    .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(detail)
-                    .font(ProgressLook.rowSub)
-                    .foregroundStyle(ProgressLook.quiet)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .monospacedDigit()
                     .lineLimit(1)
                 // Notes written on its sets, each with its set number.
                 ForEach(notes, id: \.self) { note in
                     NoteLine(text: note, lines: 2)
                 }
             }
-            Spacer(minLength: Space.g2)
+            .padding(.vertical, m.small ? 7 : 9)
+            .layoutPriority(1)
+            Spacer(minLength: 4)
             change
+            if chevron {
+                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+            }
         }
-        .frame(minHeight: 48)
-        .padding(.vertical, 4)
+        .frame(minHeight: m.prgRow2)
+        .overlay(alignment: .bottom) {
+            if !last { BruutColor.hair.frame(height: 1) }
+        }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Holds this session on the chart.")
     }
 
-    /// "205 × 5 · 190 × 3 · 175 × 5", the top set wide.
+    /// "205 × 5 · 5 · 4", the top set first.
     private var setsLine: Text {
-        let top = Text(series.compactSet(session.top)).font(ProgressLook.rowTop).foregroundStyle(Color.white)
+        let top = Text(series.compactSet(session.top)).foregroundStyle(BruutColor.text)
         let topIndex = series.topIndex(in: session)
         let rest = session.sets.indices.filter { $0 != topIndex }.map { i -> String in
             let s = session.sets[i]
             return s.weight == session.top.weight ? "\(s.reps)" : series.chipText(s).replacingOccurrences(of: "×", with: " × ")
         }
         if rest.isEmpty { return top }
-        return Text("\(top)\(Text(" · " + rest.joined(separator: " · ")).font(ProgressLook.rowRest).foregroundStyle(ProgressLook.second))")
+        return Text("\(top)\(Text(" · " + rest.joined(separator: " · ")).foregroundStyle(BruutColor.grey1))")
     }
 
     /// "Set 2: felt fast", one per set with a note.
@@ -381,31 +590,35 @@ private struct SessionRow: View {
         session.sets.compactMap { s in s.note.map { "Set \(s.position + 1): \($0)" } }
     }
 
-    /// "4 sets · 5,920 lb", or "↳ D1 135 × 10 · 7,110 lb".
+    /// "Tue, Dec 8 · est. max 241", or the sets and volume, or the drop set.
     private var detail: String {
-        let volume = session.volume > 0 ? " · \(Units.total(session.volume)) \(Units.current.symbol)" : ""
+        let day = session.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         if let drop = series.drops[session.date]?.first {
-            return "↳ D1 \(LiftHistory.shownSet(drop.set).replacingOccurrences(of: "×", with: " × "))\(volume)"
+            return "\(day) · ↳ D1 \(LiftHistory.shownSet(drop.set).replacingOccurrences(of: "×", with: " × "))"
         }
-        return "\(session.setCount) \(session.setCount == 1 ? "set" : "sets")\(volume)"
+        if let e = session.estimate { return "\(day) · est. max \(Units.number(e))" }
+        let volume = session.volume > 0 ? " · \(Units.total(session.volume)) \(Units.current.symbol)" : ""
+        return "\(day) · \(countLabel(session.setCount, "set"))\(volume)"
     }
 
     @ViewBuilder private var change: some View {
         if session.record {
-            HStack(spacing: 6) {
-                PlateMark(size: 14)
-                Text("Record").font(ProgressLook.rowRight).foregroundStyle(BruutColor.gold)
+            HStack(spacing: 5) {
+                BruutMedal(size: 10)
+                Text("Record")
             }
+            .font(BruutFont.text(11, .semibold, type))
+            .foregroundStyle(BruutColor.gold)
         } else {
             switch series.change(of: session) {
             case .up(let s):
-                Text("▲ \(s)").font(ProgressLook.rowRight).foregroundStyle(BruutColor.green)
+                BruutChip(kind: .up(s))
             case .down(let s):
-                Text(s).font(ProgressLook.rowRight).foregroundStyle(Color.white)
+                Text(s).font(BruutFont.text(11, .semibold, type)).foregroundStyle(BruutColor.grey1)
             case .same:
-                Text("Same").font(ProgressLook.rowRight).foregroundStyle(ProgressLook.quiet)
+                Text("Same").font(BruutFont.text(11, .semibold, type)).foregroundStyle(BruutColor.grey2)
             case .first:
-                Text("First").font(ProgressLook.rowRight).foregroundStyle(ProgressLook.quiet)
+                Text("Baseline").font(BruutFont.text(11, .semibold, type)).foregroundStyle(BruutColor.grey2)
             }
         }
     }

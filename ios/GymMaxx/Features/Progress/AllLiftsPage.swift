@@ -91,8 +91,13 @@ enum AllLifts {
 }
 
 /// Every tracked lift is searchable by name and muscle.
+/// Every lift you've logged, last trained first: the lift's icon, when and
+/// how, the last set at the right (gold for a lift whose newest set was a
+/// record). Search by lift or muscle. Opens the lift page.
 struct AllLiftsPage: View {
     @State private var query = ""
+    @State private var m = BruutMetrics.phone
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let now = HomeDemo.now
@@ -102,76 +107,110 @@ struct AllLiftsPage: View {
             LiftKit.lift(named: name).map { "\($0.primary) \($0.secondary)" } ?? ""
         }
         let shown = all.filter { AllLifts.matches($0, query) }
-        ProgressDetailPage(title: "All lifts", eyebrow: "Progress", facts: countLabel(all.count, "lift") + " logged") {
+        PrgPage(title: "All lifts", identifier: "allLiftsPage") {
+            PrgTitleBlock(label: "Progress", title: "All lifts", m: m)
+                .padding(.horizontal, m.gutter)
+            PrgNote(text: countLabel(all.count, "lift") + " logged")
+                .padding(.horizontal, m.gutter)
+                .padding(.top, 2)
             if all.isEmpty {
-                Text("Log a workout to see your lifts and latest sets here.").progressCaption().progressCard()
+                PrgCard(m: m) {
+                    PrgCaption("Log a workout to see your lifts and latest sets here.")
+                }
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 10 : 14)
             } else {
                 search(count: all.count)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 10 : 14)
                 if shown.isEmpty {
-                    Text("No lifts match your search.").progressCaption()
+                    PrgNote(text: "No lifts match your search.")
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, 14)
                 } else {
                     everyTile(shown, now: now, cal: cal)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
                 }
             }
         }
+        .prgMetrics($m)
         .scrollDismissesKeyboard(.interactively)
-        .accessibilityIdentifier("allLiftsPage")
     }
 
     private func search(count: Int) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(ProgressLook.actionChevron)
-                .foregroundStyle(Color.white)
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.grey1)
                 .accessibilityHidden(true)
-            TextField("", text: $query, prompt: Text("Search \(count) lifts or a muscle").foregroundStyle(Color.white.opacity(0.62)))
-                .font(ProgressLook.search)
-                .foregroundStyle(Color.white)
-                .tint(Color.white)
+            TextField("", text: $query, prompt: Text("Search \(count) lifts or a muscle").foregroundStyle(BruutColor.grey2))
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.text)
+                .tint(BruutColor.text)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("allLiftsSearch")
         }
         .padding(.horizontal, 15)
-        .frame(height: 48)
-        .background(ProgressInk.card, in: .capsule)
-        .overlay { Capsule().strokeBorder(ProgressInk.edge, lineWidth: 1) }
+        .frame(minHeight: 44)
+        .background(Capsule().fill(BruutColor.raised))
+        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
     }
 
     /// The last saved entry is neutral across machines and assistance.
     private func everyTile(_ lifts: [TrackedLift], now: Date, cal: Calendar) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ProgressTileHead(caps: "Last trained first", trailing: "Last set")
-                .padding(.bottom, 6)
-            ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
-                NavigationLink(value: Route.lift(l.name)) {
-                    HStack(spacing: 12) {
-                        ProgressFigure(lift: l.name, record: l.record)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(ProgressInk.name(l.name)).font(ProgressLook.rowName).foregroundStyle(Color.white).lineLimit(1)
-                            Text("\(AllLifts.dayWord(l.last, now: now, calendar: cal)) · \(l.scheme)")
-                                .font(ProgressLook.rowSub).foregroundStyle(ProgressLook.quiet).lineLimit(1)
-                        }
-                        Spacer(minLength: 6)
-                        HStack(spacing: 6) {
+        PrgCard(m: m, bottom: 4) {
+            PrgCardLabel(label: "Last trained first", note: "last set")
+            VStack(spacing: 0) {
+                ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
+                    NavigationLink(value: Route.lift(l.name)) {
+                        HStack(spacing: m.prgTextGap) {
+                            BruutLiftIcon(key: BruutIcons.key(lift: l.name), size: 20, color: BruutColor.grey1, centred: true)
+                                .frame(width: m.prgIcon)
+                                .overlay(alignment: .topTrailing) {
+                                    if l.record {
+                                        BruutMedal(size: 11, ring: BruutColor.surface)
+                                            .offset(x: 4, y: -4)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(ProgressInk.name(l.name))
+                                    .font(BruutFont.text(15, .semibold, type))
+                                    .foregroundStyle(BruutColor.text)
+                                    .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                                Text("\(AllLifts.dayWord(l.last, now: now, calendar: cal)) · \(l.scheme)")
+                                    .font(BruutFont.text(13, .medium, type))
+                                    .foregroundStyle(BruutColor.grey2)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                            .padding(.vertical, m.small ? 7 : 9)
+                            .layoutPriority(1)
+                            Spacer(minLength: 6)
                             Text(l.latest ?? l.top)
-                                .font(ProgressLook.rowTop)
-                                .tracking(-0.03 * 14.5)
-                                .foregroundStyle(l.record ? ProgressInk.gold : Color.white)
+                                .font(BruutFont.text(15, .medium, type))
+                                .foregroundStyle(l.record ? BruutColor.gold : BruutColor.grey1)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(maxWidth: 136, alignment: .trailing)
+                            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
                         }
-                        .frame(maxWidth: 136, alignment: .trailing)
-                        TileChevron()
+                        .frame(minHeight: m.prgRow2)
+                        .overlay(alignment: .bottom) {
+                            if i < lifts.count - 1 {
+                                BruutColor.hair.frame(height: 1)
+                                    .padding(.leading, m.prgIcon + m.prgTextGap)
+                            }
+                        }
+                        .contentShape(.rect)
                     }
-                    .frame(minHeight: 62)
-                    .contentShape(.rect)
+                    .buttonStyle(PrgRowButtonStyle())
                 }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { if i > 0 { TrainRule() } }
             }
+            .padding(.top, 4)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .padding(.bottom, 6)
-        .aheadTile(radius: 22)
     }
 }

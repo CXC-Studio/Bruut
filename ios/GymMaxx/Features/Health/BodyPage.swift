@@ -1,8 +1,13 @@
 import Charts
 import SwiftUI
 
-/// Observed weight trend and measurements. Historical weight goals are
-/// excluded from this screen, including the chart and empty state.
+/// Body weight (b-pages.js P_BODY): where your weight is really heading
+/// under the daily noise, and a five-second weigh-in. The trend as the hero
+/// with its weekly pace, the last weigh-in and the 30 and 90 day changes,
+/// Log weigh-in; the trend chart with its range; measurements; the newest
+/// weigh-ins (all of them on their own page); Apple Health. Historical
+/// weight goals are left off this screen, the chart and the empty state
+/// included.
 struct BodyPage: View {
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
     private var canConnect: Bool {
@@ -13,6 +18,7 @@ struct BodyPage: View {
     @State private var access = HealthAccess.shared
     @State private var connecting = false
     @State private var sheet: BodySheet? = BodyPage.staged
+    @State private var m = BruutMetrics.phone
     @Environment(\.openURL) private var openURL
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
@@ -56,81 +62,57 @@ struct BodyPage: View {
                     PrgRoundKey(systemName: "questionmark", label: "What trend weight means") { sheet = .trendInfo }
                         .accessibilityIdentifier("trendInfo")
                 }
-                if store.healthRetryNeeded {
-                    HealthFootnote(text: "Saved in Bruut. Some Apple Health changes failed.")
-                    Button("Retry Apple Health changes") { store.retryHealthSync() }
-                } else if store.healthSyncPending {
-                    HealthFootnote(text: "Saved in Bruut. Updating Apple Health…")
-                }
-                if store.healthReadFailed {
-                    HealthFootnote(text: "Apple Health could not refresh. Earlier readings may still appear. Check their dates or pull down to refresh.")
-                        .padding(.bottom, 10)
-                }
+                .padding(.horizontal, m.gutter - 4)
+                PrgTitleBlock(label: "", title: "Body weight", m: m)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, 8)
+                syncNotes
+                    .padding(.horizontal, m.gutter)
                 if store.hasWeights {
-                    HealthTitleBlock(eyebrow: "Trend · from your weigh-ins", title: "Body weight",
-                                     facts: "\(store.readings.count) weigh-ins" + (store.readings.first.map { " since " + HomeDate.line($0.date) } ?? ""))
                     hero
-                        .padding(.top, 16)
-                    VStack(alignment: .leading, spacing: 0) {
-                        BodyWeightChart(store: store)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.small ? 10 : 14)
+                    PrgCard(m: m, bottom: m.pad - 1) {
+                        BodyWeightChart(store: store, m: m)
                     }
-                    .padding(16)
-                    .aheadTile()
-                    .padding(.top, 20)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 14 : 16)
                     BodyMeasurementsCard(store: store, log: { sheet = .measure }, open: { sheet = .part($0) })
-                        .padding(.top, 10)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
                     recent
-                        .padding(.top, 10)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
                 } else {
                     // Manual entry stays available during a read, after a
                     // cancellation and with no Health access at all.
                     quiet
                 }
-                if canConnect && store.healthStatus != .unavailable {
-                    if !access.bodyAsked {
-                        Button {
-                            connecting = true
-                            Task {
-                                await access.connectBody()
-                                await store.refresh()
-                                connecting = false
-                            }
-                        } label: {
-                            HealthRow(icon: "heart.fill", title: "Read from Apple Health",
-                                      sub: "Weight, body fat and waist", iconColor: HealthLook.healthPink)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(connecting)
-                        .accessibilityIdentifier("bodyHealthRead")
-                        .padding(.horizontal, 16)
-                        .aheadTile()
-                        .padding(.top, 10)
+                healthCard
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
+                PrgCard(m: m, bottom: 2) {
+                    NavigationLink { YourNumbersView() } label: {
+                        PrgRow(glyph: .flame, title: "Your numbers", sub: "Energy use, protein and more", last: true, m: m)
                     }
-                    BodyHealthToggle(store: store)
-                        .padding(.horizontal, 16)
-                        .aheadTile()
-                        .padding(.top, 10)
+                    .buttonStyle(PrgRowButtonStyle())
+                    .accessibilityIdentifier("yourNumbers")
                 }
-                NavigationLink { YourNumbersView() } label: {
-                    HealthRow(icon: "chart.bar.fill", title: "Your numbers", sub: "Energy use, protein and more")
-                        .padding(.leading, 16)
-                        .padding(.trailing, 12)
-                        .padding(.vertical, 4)
-                        .aheadTile()
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("yourNumbers")
-                .padding(.top, 10)
-                HealthFootnote(text: "Only log weights when you choose.")
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.gap)
+                PrgNote(text: "Only log weights when you choose.")
+                    .padding(.horizontal, m.gutter)
                     .padding(.top, 14)
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 3)
+            .padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
         .bruutRefresh(on: .black) { await store.refresh() }
-        .aheadPage()
+        .background(BruutColor.page.ignoresSafeArea())
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .keepsSwipeBack()
+        .prgMetrics($m)
         .task { await store.refreshIfNeeded() }
         .safeAreaInset(edge: .top) {
             BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,
@@ -150,66 +132,108 @@ struct BodyPage: View {
         .accessibilityIdentifier("bodyPane")
     }
 
-    /// "Log weight", the one white button, with the scale glyph.
-    private var logButton: some View {
-        Button { sheet = .log } label: {
-            Label("Log weight", systemImage: "scalemass.fill")
-                .frame(maxWidth: .infinity)
+    /// Apple Health's sync state, in a quiet line or two.
+    @ViewBuilder private var syncNotes: some View {
+        if store.healthRetryNeeded {
+            PrgNote(text: "Saved in BRUUT. Some Apple Health changes failed.")
+                .padding(.top, 6)
+            Button("Retry Apple Health changes") { store.retryHealthSync() }
+                .font(BruutFont.text(13, .semibold, type))
+                .foregroundStyle(BruutColor.text)
+                .frame(minHeight: 44)
+        } else if store.healthSyncPending {
+            PrgNote(text: "Saved in BRUUT. Updating Apple Health…")
+                .padding(.top, 6)
         }
-        .buttonStyle(.sprint(.primary, .large))
+        if store.healthReadFailed {
+            PrgNote(text: "Apple Health could not refresh. Earlier readings may still appear. Check their dates or pull down to refresh.")
+                .padding(.top, 6)
+        }
+    }
+
+    /// "Log weigh-in", the page's one key.
+    private var logKey: some View {
+        Button { sheet = .log } label: {
+            HStack(spacing: 8) {
+                PrgGlyphView(glyph: .plus, size: 13, color: BruutColor.text)
+                Text("Log weigh-in")
+            }
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .frame(maxWidth: .infinity, minHeight: m.small ? 44 : 48)
+            .background(Capsule().fill(BruutColor.raised))
+            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(PrgRowButtonStyle())
         .accessibilityIdentifier("logWeight")
     }
 
     // MARK: Hero
 
-    /// One card (Health round 06): the trend and its weekly change, Log
-    /// weight beside it (it floated over the page in build 17 and covered
-    /// the measurement labels), then the 30 and 90 day changes.
+    /// The trend and its pace, the last weigh-in, the 30 and 90 day changes,
+    /// then Log weigh-in.
     private var hero: some View {
-        let trend = store.trend ?? 0
+        let one = store.trendDays.count < 2
+        let symbol = units.massSymbol
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HomeNumberLine(number: BodyFormat.one(units.mass(trend)), unit: units.massSymbol, size: 34)
-                        .progressLine()
-                    Text(HealthPageWords.bodyLine)
-                        .font(HomeType.font(15, .semibold, type))
-                        .foregroundStyle(Color.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .progressLine()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("bodyTrend")
-                Spacer(minLength: 0)
-                Button { sheet = .log } label: {
-                    Label("Log weight", systemImage: "plus")
-                        .font(HomeType.font(15, .semibold, type))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(HealthLookKeys.key, in: .capsule)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("logWeight")
+            PrgCardLabel(label: one ? "Trend · starts with weigh-in 2" : "Trend · from \(store.readings.count) weigh-ins")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                BruutNumber(value: store.trend.map { BodyFormat.one(units.mass($0)) } ?? "–", unit: one ? symbol : "\(symbol) avg",
+                            size: m.small ? 34 : 40, unitSize: 15)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 4)
+                Text(rateText)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .padding(.top, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("bodyTrend")
+            if one {
+                PrgCaption("One weigh-in so far. The average needs a few more.", color: BruutColor.grey2)
+                    .padding(.top, 6)
+            } else if let latest = store.latest {
+                PrgCaption(Text("Last weigh-in \(Text(BodyFormat.one(units.mass(latest.value))).foregroundStyle(BruutColor.text)) · \(BodyDates.short(latest.date, calendar: store.calendar))"),
+                           color: BruutColor.grey2)
+                    .padding(.top, 6)
             }
             let stats = changeStats
             if !stats.isEmpty {
-                StatsRow(stats: stats)
-                    .padding(.top, 14)
-                    .accessibilityIdentifier("bodyChanges")
+                HStack(alignment: .firstTextBaseline, spacing: m.small ? 16 : 22) {
+                    ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
+                        Text("\(Text(stat.0).font(BruutFont.wide(15, type)).foregroundStyle(BruutColor.text)) \(stat.1)")
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.top, m.small ? 6 : 10)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("bodyChanges")
             }
+            logKey
+                .padding(.top, m.small ? 10 : 14)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .homeOpenSurface()
     }
 
-    /// "−2.5 lb in 30 days · −6.8 lb in 90 days".
-    private var changeStats: [AheadStat] {
+    /// "−0.4 lb a week", "holding steady", or nothing yet.
+    private var rateText: String {
+        guard let rate = store.weeklyRate else { return "" }
+        let shown = units.mass(rate)
+        if abs(shown) < 0.05 { return "holding steady" }
+        return "\(BodyFormat.signed(shown)) \(units.massSymbol) a week"
+    }
+
+    /// ("−2.5", "lb in 30 days"), ("−6.8", "lb in 90 days").
+    private var changeStats: [(String, String)] {
         [30, 90].compactMap { days in
             store.change(over: days).map { c in
-                AheadStat(value: BodyFormat.signed(units.mass(c)), word: "\(units.massSymbol) in \(days) days")
+                (BodyFormat.signed(units.mass(c)), "\(units.massSymbol) in \(days) days")
             }
         }
     }
@@ -217,36 +241,72 @@ struct BodyPage: View {
     // MARK: No weigh-ins
 
     private var quiet: some View {
-        let words = HealthPageWords.bodyQuiet(goal: nil)
-        return VStack(alignment: .leading, spacing: 0) {
-            HealthQuietHero(caps: words.caps, title: words.title, why: words.why)
-                .padding(.top, 10)
-            logButton
-                .padding(.top, 14)
-            VStack(spacing: 0) {
-                HealthTileHead(title: "What the trend gives you").padding(.bottom, 4)
-                HealthRow(icon: "waveform.path.ecg", title: "Trend weight", sub: "Smooths out water days", chevron: false) {
-                    HealthQuietValue(text: "2nd weigh-in")
-                }
-                .overlay(alignment: .bottom) { TileRule() }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                PrgCardLabel(label: "Trend · no weigh-ins yet")
+                BruutNumber(value: "–", unit: units.massSymbol, size: m.small ? 34 : 40, color: BruutColor.grey2, unitSize: 15)
+                    .padding(.top, 4)
+                PrgNote(text: "Weighing in is optional. One number, most mornings, is enough.")
+                    .padding(.top, 6)
+                logKey
+                    .padding(.top, 14)
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, m.small ? 10 : 14)
+            PrgCard(m: m) {
+                PrgCardLabel(label: "What you get")
+                HltEmptyTrend()
+                    .frame(height: 56)
+                    .padding(.top, 10)
+                Text("A smoothed average of your weigh-ins. The scale jumps a pound or two a day with water and food; the average shows where your weight is really heading.")
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, 18)
+            PrgCard(m: m, bottom: 2) {
                 Button { sheet = .measure } label: {
-                    HealthRow(icon: "ruler.fill", title: "Measurements", sub: "Waist, arms, chest, body fat") {
-                        Label("Tape", systemImage: "plus").font(HealthLook.rowQuiet).foregroundStyle(Color.white)
-                            .fixedSize()
-                    }
+                    PrgRow(glyph: .tape, title: "Measurements", sub: "Waist, arms, chest, body fat", value: "Log", valueColor: BruutColor.text,
+                           last: true, m: m)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityIdentifier("logMeasurements")
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 12)
-            .padding(.bottom, 6)
-            .aheadTile()
-            .padding(.top, 20)
-
+            .padding(.horizontal, m.gutter)
+            .padding(.top, m.gap)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("weightEmpty")
+    }
+
+    // MARK: Apple Health
+
+    private var healthCard: some View {
+        PrgCard(m: m, bottom: 2) {
+            if canConnect && store.healthStatus != .unavailable {
+                if !access.bodyAsked {
+                    Button {
+                        connecting = true
+                        Task {
+                            await access.connectBody()
+                            await store.refresh()
+                            connecting = false
+                        }
+                    } label: {
+                        PrgRow(glyph: .heart, title: "Apple Health", sub: "Bring in weigh-ins from your scale",
+                               value: connecting ? "Connecting…" : "Connect", valueColor: BruutColor.text, m: m)
+                    }
+                    .buttonStyle(PrgRowButtonStyle())
+                    .disabled(connecting)
+                    .accessibilityIdentifier("bodyHealthRead")
+                }
+                BodyHealthToggle(store: store)
+            } else {
+                PrgRow(glyph: .heart, title: "Apple Health", sub: "Weigh-ins stay in BRUUT", value: "Off", chevron: false, last: true, m: m)
+            }
+        }
     }
 
     // MARK: Recent
@@ -254,40 +314,48 @@ struct BodyPage: View {
     private var recent: some View {
         let units = store.units
         let rows = Array(store.readings.suffix(5).reversed())
-        return VStack(alignment: .leading, spacing: 0) {
-            HealthTileHead(title: "Weigh-ins", trailing: Text("\(store.readings.count)"))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                WeighInRow(reading: r, previous: store.previous(before: r), units: units,
-                           calendar: store.calendar, divider: i < rows.count - 1 || store.readings.count > rows.count) { open(r) }
-                    .contextMenu {
-                        if let id = r.entryID {
-                            Button("Edit", systemImage: "pencil") { sheet = .edit(id) }
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                failedDelete = store.deleteWeight(id, screenUnits: units) ? nil : BodyDeleteAttempt(id: id, units: units)
+        let more = store.readings.count > rows.count
+        let since = store.readings.first.map { " since " + BodyDates.day($0.date, calendar: store.calendar) } ?? ""
+        return PrgCard(m: m, bottom: 4) {
+            PrgCardLabel(label: "Weigh-ins", note: "\(store.readings.count)\(since)")
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                    WeighInRow(reading: r, previous: store.previous(before: r), units: units,
+                               calendar: store.calendar, divider: i < rows.count - 1 || more, m: m) { open(r) }
+                        .contextMenu {
+                            if let id = r.entryID {
+                                Button("Edit", systemImage: "pencil") { sheet = .edit(id) }
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    failedDelete = store.deleteWeight(id, screenUnits: units) ? nil : BodyDeleteAttempt(id: id, units: units)
+                                }
+                            } else {
+                                Button("Open the Health app", systemImage: "heart") { openHealth() }
                             }
-                        } else {
-                            Button("Open the Health app", systemImage: "heart") { openHealth() }
                         }
-                    }
-            }
-            if store.readings.count > rows.count {
-                Button { sheet = .allWeights } label: {
-                    HStack {
-                        Text("Show all \(store.readings.count)").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(HealthLook.chevron)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 48)
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("showAllWeighIns")
+                if more {
+                    NavigationLink { HltWeighInsPage() } label: {
+                        HStack(spacing: 8) {
+                            Text("Edit or delete any you logged")
+                                .font(BruutFont.text(13, .medium, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 4)
+                            Text("All \(store.readings.count)")
+                                .font(BruutFont.text(15, .medium, type))
+                                .foregroundStyle(BruutColor.text)
+                            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(PrgRowButtonStyle())
+                    .accessibilityIdentifier("showAllWeighIns")
+                }
             }
+            .padding(.top, 4)
         }
-        .aheadTile()
     }
 
     private func open(_ r: BodyReading) {
@@ -301,55 +369,50 @@ struct BodyPage: View {
 
 // MARK: - Pieces
 
-/// One weigh-in: when, where from, the weight and the change since the one before.
+/// One weigh-in (b-pages.js WROW): where it came from as the glyph, when,
+/// the source, and the weight at the right.
 struct WeighInRow: View {
     let reading: BodyReading
     let previous: BodyReading?
     let units: BodyUnits
     let calendar: Calendar
     var divider = true
+    var m: BruutMetrics = .phone
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let change = previous.map { reading.value - $0.value }
         Button(action: action) {
-            HStack(spacing: Space.g3) {
-                Image(systemName: reading.isLogged ? "hand.point.up.left.fill" : "heart.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BruutColor.grey1)
-                    .frame(width: 28, height: 28)
-                    .background(Sprint.s2, in: .rect(cornerRadius: 8, style: .continuous))
+            HStack(spacing: m.prgTextGap) {
+                PrgGlyphView(glyph: reading.isLogged ? .scale : .heart, size: 18, color: BruutColor.grey1)
+                    .frame(width: m.prgIcon)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(BodyDates.short(reading.date, calendar: calendar))
-                        .font(.subheadline.weight(.semibold))
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
                         .lineLimit(1)
-                    Text(reading.isLogged ? "Logged in Bruut" : reading.sourceName)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(BruutColor.grey1)
+                    Text(reading.isLogged ? "Logged in BRUUT" : "\(reading.sourceName) · Apple Health")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
                         .lineLimit(1)
                 }
-                Spacer(minLength: Space.g2)
-                VStack(alignment: .trailing, spacing: 1) {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(BodyFormat.one(units.mass(reading.value))).wide(.row)
-                        UnitText(units.massSymbol)
-                    }
-                    if let change {
-                        Text(BodyFormat.signed(units.mass(change)))
-                            .font(.caption2.weight(.bold)).monospacedDigit()
-                            .foregroundStyle(BruutColor.grey1)
-                    }
-                }
+                .padding(.vertical, m.small ? 7 : 9)
+                Spacer(minLength: 8)
+                BruutNumber(value: BodyFormat.one(units.mass(reading.value)), unit: units.massSymbol,
+                            size: m.small ? 16 : 17, unitSize: 11)
             }
-            .padding(.horizontal, Space.g4)
-            .frame(minHeight: 50)
+            .frame(minHeight: m.prgRow2)
             .overlay(alignment: .bottom) {
-                if divider { TileRule().padding(.leading, 56) }
+                if divider {
+                    BruutColor.hair.frame(height: 1)
+                        .padding(.leading, m.prgIcon + m.prgTextGap)
+                }
             }
             .contentShape(.rect)
         }
-        .pressFeel()
+        .buttonStyle(PrgRowButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(BodyFormat.one(units.mass(reading.value))) \(units.massSpoken), \(BodyDates.spoken(reading.date))")
         .accessibilityValue([reading.isLogged ? "logged in Bruut" : "from \(reading.sourceName)",
@@ -360,18 +423,24 @@ struct WeighInRow: View {
     }
 }
 
-/// The empty hero's picture: a dashed line where the trend will be.
-private struct EmptyTrendArt: View {
+/// The empty card's picture: a dashed line where the trend will be.
+private struct HltEmptyTrend: View {
     var body: some View {
-        let ink: Color = Sprint.s3
+        let ink: Color = BruutColor.grey3
+        let floor: Color = BruutColor.hair
         Canvas { ctx, size in
             var p = Path()
             let w = size.width, h = size.height
-            p.move(to: CGPoint(x: 0, y: h * 0.35))
-            p.addCurve(to: CGPoint(x: w, y: h * 0.7),
-                       control1: CGPoint(x: w * 0.35, y: h * 0.2),
+            p.move(to: CGPoint(x: 2, y: h * 0.25))
+            p.addCurve(to: CGPoint(x: w - 8, y: h * 0.75),
+                       control1: CGPoint(x: w * 0.3, y: h * 0.1),
                        control2: CGPoint(x: w * 0.6, y: h * 0.85))
-            ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 7]))
+            ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 5]))
+            ctx.fill(Path(ellipseIn: CGRect(x: w - 11.4, y: h * 0.75 - 3.4, width: 6.8, height: 6.8)), with: .color(ink))
+            var base = Path()
+            base.move(to: CGPoint(x: 0, y: h - 0.5))
+            base.addLine(to: CGPoint(x: w, y: h - 0.5))
+            ctx.stroke(base, with: .color(floor), lineWidth: 1)
         }
         .accessibilityHidden(true)
     }
@@ -421,6 +490,8 @@ enum BodyDates {
 /// the day, its weigh-in and the trend.
 struct BodyWeightChart: View {
     let store: BodyStore
+    var m: BruutMetrics = .phone
+    @Environment(\.dynamicTypeSize) private var type
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var range: BodyRange = .quarter
@@ -439,30 +510,33 @@ struct BodyWeightChart: View {
     var body: some View {
         let pts = points
         let held = selected.flatMap { pts.indices.contains($0) ? pts[$0] : nil }
-        VStack(alignment: .leading, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: Space.g2) {
-                ViewThatFits(in: .horizontal) {
-                    Caps(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: ""))").fixedSize()
-                    Caps(text: "Trend").fixedSize()
-                }
-                // The switch steps aside while a day is held.
-                MiniTrack(options: BodyRange.allCases, selected: range, title: { $0.short },
-                          identifier: { "bodyRange-\($0.rawValue)" }, label: "Range", spokenTitle: { $0.spoken }) { r in
-                    range = r
-                    selected = nil
-                    Feel.selection()
-                }
-                .opacity(held == nil ? 1 : 0)
-                .allowsHitTesting(held == nil)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                BruutEyebrow(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: "").lowercased())", color: BruutColor.grey2)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                legend
             }
+            .frame(minHeight: 16)
+            MiniTrack(options: BodyRange.allCases, selected: range, title: { $0.short },
+                      identifier: { "bodyRange-\($0.rawValue)" }, label: "Range", spokenTitle: { $0.spoken }) { r in
+                range = r
+                selected = nil
+                Feel.selection()
+            }
+            .padding(.top, 10)
+            PrgCaption(readout(pts, held: held))
+                .padding(.top, 8)
             if pts.isEmpty {
                 Text("No weigh-ins in this range.")
-                    .font(.subheadline.weight(.medium))
+                    .font(BruutFont.text(15, .medium, type))
                     .foregroundStyle(BruutColor.grey1)
                     .frame(maxWidth: .infinity, minHeight: Self.height)
+                    .padding(.top, 12)
             } else {
                 chart(pts, held: held)
-                    .frame(height: Self.height)
+                    .frame(height: m.small ? 140 : Self.height)
+                    .padding(.top, 12)
             }
         }
         .accessibilityElement(children: .contain)
@@ -475,6 +549,38 @@ struct BodyWeightChart: View {
             guard !drawn else { return }
             if reduceMotion { drawn = true } else { withAnimation(.easeOut(duration: 0.8)) { drawn = true } }
         }
+    }
+
+    /// "— average  — scale".
+    private var legend: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                Capsule().fill(BruutColor.text).frame(width: 10, height: 2.4)
+                Text("average")
+            }
+            HStack(spacing: 4) {
+                Circle().fill(BruutColor.grey3).frame(width: 5, height: 5)
+                Text("scale")
+            }
+        }
+        .font(BruutFont.text(11, .semibold, type))
+        .foregroundStyle(BruutColor.grey2)
+        .accessibilityHidden(true)
+    }
+
+    /// The held day ("Tue, Dec 8 · scale 182.4 · avg 181.9"), or the
+    /// range's change ("Sep 2 – today · −3.1 lb").
+    private func readout(_ pts: [TrendDay], held: TrendDay?) -> Text {
+        let u = units
+        if let held {
+            let day = Text(held.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())).foregroundStyle(BruutColor.text)
+            return Text("\(day) · scale \(BodyFormat.one(u.mass(held.mean))) · avg \(BodyFormat.one(u.mass(held.trend)))")
+        }
+        guard let first = pts.first, let last = pts.last, pts.count > 1 else {
+            return Text("The line starts with your second weigh-in")
+        }
+        let change = Text("\(BodyFormat.signed(u.mass(last.trend - first.trend))) \(u.massSymbol)").foregroundStyle(BruutColor.text)
+        return Text("\(BodyDates.day(first.day, calendar: store.calendar)) – today · \(change)")
     }
 
     // MARK: Plot
@@ -494,21 +600,19 @@ struct BodyWeightChart: View {
 
     private func chart(_ pts: [TrendDay], held: TrendDay?) -> some View {
         // Read here: chart closures may run off the main actor.
-        let dot: Color = Color.white.opacity(0.34)
-        let line: Color = Color.white
-        let grid: Color = Color.white.opacity(0.10)
-        let axisInk: Color = Sprint.faint
-        let ring: Color = Sprint.bg
+        let dot: Color = BruutColor.grey3
+        let line: Color = BruutColor.text
+        let grid: Color = BruutColor.hair
+        let axisInk: Color = BruutColor.grey2
+        let ring: Color = BruutColor.surface
         let u = units
         let domain = yDomain(pts)
         let dayFormat = xFormat(pts)
         let last = pts.last
-        let symbol = u.massSymbol
-        let calloutFont: Font = .wide(.small)
         return Chart {
             if let held {
                 RuleMark(x: .value("Day", held.day))
-                    .foregroundStyle(Color.white.opacity(0.28))
+                    .foregroundStyle(BruutColor.grey3)
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
             ForEach(pts) { p in
@@ -534,21 +638,6 @@ struct BodyWeightChart: View {
                 PointMark(x: .value("Day", held.day), y: .value("Trend", u.mass(held.trend)))
                     .symbolSize(64)
                     .foregroundStyle(line)
-                    .annotation(position: .top, spacing: 8, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        VStack(spacing: 0) {
-                            Text("\(held.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · trend \(BodyFormat.one(u.mass(held.trend)))")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Color.black.opacity(0.6))
-                            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                Text(BodyFormat.one(u.mass(held.mean))).font(calloutFont)
-                                Text(symbol).font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(Color.black)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.white, in: .rect(cornerRadius: 10, style: .continuous))
-                    }
             }
         }
         .chartXScale(domain: xDomain(pts))
@@ -650,25 +739,23 @@ struct BodyHealthToggle: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         Toggle(isOn: binding) {
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text("Save to Apple Health").tTitle()
-                HStack(alignment: .firstTextBaseline, spacing: Space.g1) {
-                    if store.healthStatus == .denied {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Sprint.warning)
-                            .accessibilityHidden(true)
-                    }
-                    Text(sub).tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Save to Apple Health")
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                Text(sub)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(store.healthStatus == .denied ? BruutColor.grey1 : BruutColor.grey2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .tint(BruutColor.green)
         .disabled(store.healthStatus == .unavailable || enabling)
-        .padding(.vertical, Space.g3)
+        .padding(.vertical, 12)
         .onAppear { store.refreshHealthStatus() }
         .accessibilityIdentifier("bodyHealth")
     }

@@ -493,6 +493,7 @@ private struct BarePegBoard: View {
 struct PlateDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
     let plate: RecordPlate
 
     @State private var drops = 0
@@ -501,9 +502,9 @@ struct PlateDetailSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
-                    .padding(.top, Space.g4)
+                    .padding(.top, 16)
 
                 PlateDrop(falls: !reduceMotion && !Motion.uiTesting, delay: .milliseconds(drops == 0 ? 300 : 60),
                           rebound: 10, onImpact: impact) {
@@ -532,23 +533,25 @@ struct PlateDetailSheet: View {
         .accessibilityIdentifier("plateDetail")
     }
 
-    /// The object's header: the plate tile, the lift in the display face,
-    /// the rule it passed as a tag, and the ×.
+    /// The object's header: the medal, the lift in Unbounded, the rule it
+    /// passed in gold, and the ×.
     private var header: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            GoldPlateView(compact: true)
-                .frame(width: 56, height: 56)
+        HStack(alignment: .center, spacing: 12) {
+            BruutMedal(size: 28)
+                .frame(width: 34)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text(plate.lift)
-                    .font(.displayScreen)
-                    .textCase(.uppercase)
+            VStack(alignment: .leading, spacing: 2) {
+                BruutEyebrow(text: plate.kindTitle, color: BruutColor.gold)
+                    .lineLimit(1)
+                Text(ProgressInk.name(plate.lift))
+                    .font(BruutFont.wide(22, type))
+                    .tracking(-0.8)
+                    .foregroundStyle(BruutColor.text)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                StateTag(text: plate.kindTitle, tint: BruutColor.raised, ink: BruutColor.gold)
             }
-            Spacer(minLength: Space.g2)
+            Spacer(minLength: 8)
             CloseButton { dismiss() }
         }
         .frame(minHeight: 56)
@@ -556,74 +559,82 @@ struct PlateDetailSheet: View {
 
     /// The set, the day, and what it beat.
     private var setBoard: some View {
-        Board("The set") {
-            Text(PlateWall.tagText(plate.date)).boardTag(14).foregroundStyle(BruutColor.grey1)
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plate.fullText)
-                        .font(.numeralBig)
-                        .foregroundStyle(BruutColor.gold)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text(plate.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
-                        .tSub()
-                }
-                .padding(14)
-                .accessibilityElement(children: .combine)
-                comparison
+        PrgCard(m: .phone) {
+            PrgCardLabel(label: "The set", note: PlateWall.tagText(plate.date))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plate.fullText)
+                    .font(BruutFont.wide(28, type))
+                    .tracking(-1)
+                    .foregroundStyle(BruutColor.gold)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                PrgCaption(plate.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
             }
+            .padding(.top, 6)
+            .accessibilityElement(children: .combine)
+            comparison
         }
     }
 
-    /// The best it beat and by how much, as a two-cell grid.
+    /// The best it beat and by how much, side by side.
     @ViewBuilder private var comparison: some View {
-        BoardRule()
+        BruutColor.hair.frame(height: 1)
+            .padding(.top, 12)
         if plate.before.isEmpty {
-            Text(plate.line)
-                .tSub()
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
+            PrgNote(text: plate.line, color: BruutColor.grey1)
+                .padding(.top, 10)
         } else {
-            HStack(spacing: 0) {
-                StatCell(label: "Previous best", value: plate.before,
-                         sub: plate.previousDate.map { PlateWall.tagText($0) }, valueSize: 24)
-                Rectangle().fill(BoardPalette.rule).frame(width: 0.5)
-                StatCell(label: "Beat it by", value: plate.gain.isEmpty ? "–" : plate.gain,
-                         sub: plate.gainLabel.isEmpty ? nil : plate.gainLabel, valueSize: 24, tint: BruutColor.gold)
+            HStack(alignment: .top, spacing: 12) {
+                cell("Previous best", value: plate.before, sub: plate.previousDate.map { PlateWall.tagText($0) }, color: BruutColor.text)
+                cell("Beat it by", value: plate.gain.isEmpty ? "–" : plate.gain,
+                     sub: plate.gainLabel.isEmpty ? nil : plate.gainLabel, color: BruutColor.gold)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            BoardRule()
-            Text(plate.line)
-                .font(.footnote)
-                .foregroundStyle(Sprint.faint)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
+            .padding(.top, 10)
+            PrgNote(text: plate.line)
+                .padding(.top, 10)
         }
+    }
+
+    private func cell(_ label: String, value: String, sub: String?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            BruutEyebrow(text: label, color: BruutColor.grey2)
+            Text(value)
+                .font(BruutFont.wide(20, type))
+                .foregroundStyle(color)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let sub {
+                PrgCaption(sub, color: BruutColor.grey2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     /// Share is the one action; Replay and Done are secondary.
     private var actions: some View {
-        VStack(spacing: Space.g3) {
+        VStack(spacing: 10) {
             share
-            HStack(spacing: Space.g3) {
+            HStack(spacing: 10) {
                 // Under Reduce Motion the plate only fades in, so there's
                 // no drop to replay.
                 if !reduceMotion {
                     Button {
                         drops += 1
                     } label: {
-                        Label("Replay", systemImage: "arrow.counterclockwise")
+                        Text("Replay").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.sprint(.secondary, .medium))
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(PlateKeyStyle(primary: false))
                     .accessibilityHint("Drops the plate again")
                     .accessibilityIdentifier("plateReplay")
                 }
-                Button("Done") { dismiss() }
-                    .buttonStyle(.sprint(.secondary, .medium))
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("plateDone")
+                Button { dismiss() } label: {
+                    Text("Done").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(PlateKeyStyle(primary: false))
+                .accessibilityIdentifier("plateDone")
             }
         }
     }
@@ -634,13 +645,13 @@ struct PlateDetailSheet: View {
             if let card {
                 ShareLink(item: card, subject: Text("\(plate.lift) record"), message: Text(text),
                           preview: SharePreview("\(plate.lift) record", image: card)) {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                    Text("Share").frame(maxWidth: .infinity, minHeight: 48)
                 }
             } else {
-                ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
+                ShareLink(item: text) { Text("Share").frame(maxWidth: .infinity, minHeight: 48) }
             }
         }
-        .buttonStyle(.sprint(.primary, .large))
+        .buttonStyle(PlateKeyStyle(primary: true))
         .accessibilityIdentifier("plateShare")
     }
 
@@ -714,5 +725,21 @@ extension PlateWall {
             .replacingOccurrences(of: " × ", with: " for ")
         let day = plate.date.formatted(.dateTime.month(.wide).day())
         return "\(plate.lift), \(set), \(day), record. \(plate.kindTitle)."
+    }
+}
+
+/// The record sheet's keys: Share white on the page, the others raised.
+private struct PlateKeyStyle: ButtonStyle {
+    let primary: Bool
+    @Environment(\.dynamicTypeSize) private var type
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(primary ? BruutColor.ink : BruutColor.text)
+            .background(Capsule().fill(primary ? BruutColor.text : BruutColor.raised))
+            .overlay { if !primary { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) } }
+            .contentShape(.capsule)
+            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }

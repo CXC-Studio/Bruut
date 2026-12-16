@@ -45,22 +45,22 @@ struct BodyMeasurementsCard: View {
         // hairlines, two to a row.
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(lastDate.map { "Measurements · \(BodyDates.day($0, calendar: store.calendar))" } ?? "Measurements")
-                    .font(HealthLook.pageCaps)
-                    .tracking(0.95)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Sprint.faint)
+                BruutEyebrow(text: lastDate.map { "Measurements · \(BodyDates.day($0, calendar: store.calendar))" } ?? "Measurements",
+                             color: BruutColor.grey2)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: Space.g2)
+                Spacer(minLength: 8)
                 Button { log() } label: {
-                    Label("Log tape", systemImage: "plus")
-                        .font(HealthLook.headTrailing.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(minHeight: Space.minHit)
-                        .contentShape(.rect)
+                    HStack(spacing: 5) {
+                        PrgGlyphView(glyph: .plus, size: 11, color: BruutColor.text)
+                        Text("Log tape")
+                    }
+                    .font(BruutFont.text(13, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityIdentifier("logMeasurements")
             }
             .padding(.horizontal, 16)
@@ -70,25 +70,26 @@ struct BodyMeasurementsCard: View {
                     Array(parts[i..<min(parts.count, i + (typeSize.isAccessibilitySize ? 1 : 2))])
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    TileRule()
+                    BruutColor.hair.frame(height: 1)
                     HStack(spacing: 0) {
                         ForEach(Array(row.enumerated()), id: \.element) { j, part in
-                            if j > 0 { Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1) }
+                            if j > 0 { BruutColor.hair.frame(width: 1) }
                             BodyPartTile(store: store, part: part, flat: true) { open(part) }
                         }
                         if row.count == 1, !typeSize.isAccessibilitySize {
-                            Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
+                            BruutColor.hair.frame(width: 1)
                             Color.clear.frame(maxWidth: .infinity)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                TileRule()
+                BruutColor.hair.frame(height: 1)
                 empty
             }
         }
-        .aheadTile()
+        .padding(.top, 4)
+        .bruutSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("measurementsCard")
     }
@@ -98,9 +99,11 @@ struct BodyMeasurementsCard: View {
             BodyFigureDiagram(highlight: nil, showsAll: true)
                 .frame(width: 70, height: 136)
             VStack(alignment: .leading, spacing: Space.g2) {
-                Text("No measurements yet").font(.headline.weight(.semibold)).foregroundStyle(Color.white)
+                Text("No measurements yet")
+                    .font(BruutFont.text(15, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.text)
                 Text("A tape every two to four weeks shows what the scale can't, like a waist going down while your arms go up.")
-                    .font(.footnote.weight(.medium))
+                    .font(BruutFont.text(13, .medium, typeSize))
                     .foregroundStyle(BruutColor.grey1)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -118,6 +121,7 @@ struct BodyPartTile: View {
     /// A cell inside the measurements tile rather than a tile of its own.
     var flat = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let units = store.units
@@ -128,25 +132,25 @@ struct BodyPartTile: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(part.title)
-                        .font(.caption.weight(.semibold))
+                        .font(BruutFont.text(13, .semibold, type))
                         .foregroundStyle(BruutColor.grey1)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(changeText(units, sites))
-                        .font(.caption2.weight(.bold))
+                        .font(BruutFont.text(11, .bold, type))
                         .monospacedDigit()
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(BruutColor.grey1)
                         .lineLimit(1)
                 }
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
                     Text(sites.compactMap { s in store.latest(s).map { BodyFormat.one(units.shown($0.value, site: s)) } }.joined(separator: " · "))
-                        .wide(.figure)
-                        .foregroundStyle(Color.white)
+                        .font(BruutFont.wide(18, type))
+                        .foregroundStyle(BruutColor.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text(part == .bodyFat ? "%" : units.lengthSymbol)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(BruutColor.grey1)
+                        .font(BruutFont.text(11, .semibold, type))
+                        .foregroundStyle(BruutColor.grey2)
                     Spacer(minLength: 4)
                     if !pair, history.count > 1 {
                         Sparkline(values: history.suffix(12).map(\.value))
@@ -158,12 +162,11 @@ struct BodyPartTile: View {
             .padding(.horizontal, flat ? 16 : 12)
             .padding(.vertical, flat ? 14 : 10)
             .frame(maxWidth: .infinity, minHeight: flat ? 66 : 60, alignment: .topLeading)
-            .background { if !flat { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Sprint.s1) } }
-            .overlay { if !flat { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) } }
+            .background { if !flat { RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface) } }
+            .overlay { if !flat { RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) } }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .pressFeel()
+        .buttonStyle(PrgRowButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(part.title)
         .accessibilityValue(spoken(units, sites))

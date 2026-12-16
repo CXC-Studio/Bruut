@@ -1,15 +1,12 @@
 import SwiftUI
 
-/// Water, B, the drink-size grid (design/bruut-ahead/DESIGN.md, "Water: B,
-/// the drink-size grid"): flat black like the other Health pages, blue in
-/// the water itself. The hero is today in ounces with the small bottle at
-/// the right and what's left in one sentence; the 24 hours in the gauge's
-/// place (drag along them); drinks, how many of your drink to go and the
-/// last drink; then every size in one tap: tap adds it once, hold makes it
-/// your drink (the one setting Home, the widgets, the Lock Screen and the
-/// App Intents use). "Take off 12 oz" and "Other amount" under the grid,
-/// today's drinks as chips (tap to edit, × to delete), then the last seven
-/// days and Water settings. "Added 12 oz · Undo" for 5 seconds.
+/// Water (b-pages.js P_WATER): log a drink in one tap and see today against
+/// the goal. The hero is today with the goal beside it and what's left at
+/// the right; the tile's segments grown into glasses (tap the next empty
+/// one to drink your glass); your glass as the solid key with the sizes
+/// either side of it and Other (hold a size to make it your glass). Then
+/// today's log, newest first (tap to edit, hold to delete), the last seven
+/// days, and the settings. "Added 12 oz · Undo" for 5 seconds.
 struct WaterTrackerView: View {
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
@@ -18,10 +15,11 @@ struct WaterTrackerView: View {
     @State private var showsDrink = Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "drink"
     @State private var showsOther = false
     @State private var confirmsReset = false
+    @State private var showsAll = false
     @State private var toast: String?
     /// Goes up with each change, restarting the toast's 5 s.
     @State private var toastToken = 0
-    @State private var hour: Int?
+    @State private var m = BruutMetrics.phone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
 
@@ -33,38 +31,35 @@ struct WaterTrackerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PrgBackRow()
-                // Health round 06's pattern: the title block, then one card.
-                HealthTitleBlock(eyebrow: "Today", title: "Water",
-                                 facts: water.hasGoal ? "Goal \(water.goalText) · \(water.unit.drinkLabel(water.quickAddMilliliters)) a tap" : "No goal set")
-                VStack(alignment: .leading, spacing: 0) {
-                    hero
-                    hourStrip
-                        .padding(.top, 14)
-                    StatsRow(stats: stats)
-                        .padding(.top, 12)
+                PrgBackRow {
+                    PrgTextAction(title: "Goal", identifier: "waterGoalKey") { showsSettings = true }
+                        .accessibilityHint("Opens the water settings")
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .homeOpenSurface()
-                .padding(.top, 16)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("waterTracker")
-                grid
-                    .padding(.top, 20)
-                drinksTile
-                    .padding(.top, 10)
-                WaterWeekBoard(water: water)
-                    .padding(.top, Space.g6)
+                .padding(.horizontal, m.gutter - 4)
+                PrgTitleBlock(label: "", title: "Water", m: m)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, 8)
+                hero
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 10 : 14)
+                drinksCard
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 14 : 16)
+                WaterWeekBoard(water: water, m: m)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
                 settingsBlock
-                    .padding(.top, Space.g6)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 3)
+            .padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
-        .aheadPage()
+        .background(BruutColor.page.ignoresSafeArea())
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .keepsSwipeBack()
+        .prgMetrics($m)
         .overlay(alignment: .bottom) {
             if let toast, water.canUndoLast {
                 UndoToast(message: toast) { undo() }
@@ -97,175 +92,202 @@ struct WaterTrackerView: View {
 
     // MARK: Hero
 
-    /// "58oz" with the small bottle at the right, then "42 oz to go."
+    /// How many glasses the goal is (8 with no goal), at most 12 so they fit.
+    private var glassCount: Int {
+        guard water.hasGoal, water.quickAddMilliliters > 0 else { return 8 }
+        return min(12, max(1, Int((water.goalMilliliters / water.quickAddMilliliters).rounded())))
+    }
+
+    /// What one glass holds on the row: your drink, or the goal's share when
+    /// the goal needs more than 12.
+    private var glassMilliliters: Double {
+        guard water.hasGoal else { return max(1, water.quickAddMilliliters) }
+        return max(1, water.goalMilliliters / Double(glassCount))
+    }
+
     private var hero: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                HomeNumberLine(number: water.todayText, unit: water.unit.label, size: 34)
-                    .progressLine()
-                sentence
-                    .font(HomeType.font(15, .semibold, type))
-                    .foregroundStyle(Color.white)
-                    .progressLine()
+        let total = water.todayMilliliters
+        let glasses = total / glassMilliliters
+        let n = glassCount
+        let full = Int((glasses + 1e-6).rounded(.down))
+        let part = glasses - Double(full) > 0.02
+        return VStack(alignment: .leading, spacing: 0) {
+            PrgCardLabel(label: "Today · \(water.drinkText) a glass")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                BruutNumber(value: water.todayText, unit: water.hasGoal ? nil : "\(water.unit.label) today",
+                            size: m.small ? 34 : 40, unitSize: 15)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                heroUnit
+                Spacer(minLength: 4)
+                Text(right)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .monospacedDigit()
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
-            WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
-                            celebrate: moments.celebrations, tiltEnabled: false)
-                .frame(width: 34, height: 34 / WaterBottleGeometry.aspect)
-                .accessibilityHidden(true)
+            .padding(.top, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(water.accessibilitySummary)
+            .accessibilityValue(!water.hasGoal ? "No goal set" : water.reachedGoal ? "Goal reached" : "\(water.unit.spoken(water.remainingMilliliters)) to go")
+            .accessibilityIdentifier("waterProgress")
+            glassRow(glasses: glasses, count: n)
+                .padding(.top, 10)
+            HStack {
+                if water.hasGoal {
+                    Text(water.reachedGoal
+                         ? "\(n) of \(n) glasses\(full > n ? " · \(full - n) more" : "")"
+                         : "\(full)\(part ? "+" : "") of \(n) glasses")
+                } else {
+                    Text("\(countLabel(water.todayEntries.count, "drink")) · no goal set")
+                }
+                Spacer(minLength: 6)
+                if water.hasGoal { Text(water.goalText) }
+            }
+            .font(BruutFont.text(11, .medium, type))
+            .foregroundStyle(BruutColor.grey2)
+            .monospacedDigit()
+            .lineLimit(1)
+            .frame(minHeight: 14)
+            .padding(.top, 4)
+            .accessibilityHidden(true)
+            keys
+                .padding(.top, m.small ? 10 : 12)
         }
         .animation(fade, value: water.todayMilliliters)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(water.accessibilitySummary)
-        .accessibilityValue(!water.hasGoal ? "No goal set" : water.reachedGoal ? "Goal reached" : "\(water.unit.spoken(water.remainingMilliliters)) to go")
-        .accessibilityIdentifier("waterProgress")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("waterTracker")
     }
 
-    /// "42 oz to go.", "Goal reached." in green, "14 oz over."
-    private var sentence: Text {
-        guard water.hasGoal else { return Text("Logged today.") }
-        let over = water.todayMilliliters - water.goalMilliliters
+    @ViewBuilder private var heroUnit: some View {
         if water.reachedGoal {
-            guard water.unit.rounded(over) > 0 else { return Text("Goal reached.").foregroundStyle(BruutColor.green) }
-            return Text("\(water.format(over)) over.")
-        }
-        return Text("\(water.remainingText) to go.")
-    }
-
-    /// The day's 24 hours, blue on blue 9%, the hour now dashed; drag along.
-    private var hourStrip: some View {
-        let hours = WaterDaySummary.hourly(water.todayEntries, calendar: water.calendar)
-        let now = water.calendar.component(.hour, from: Date())
-        return WaterHourStrip(hours: hours, current: now, selected: $hour, tint: Sprint.water)
-            .frame(height: 64)
-            .accessibilityIdentifier("waterHours")
-    }
-
-    /// "6 drinks · 3½ cans to go · 3:52 last drink".
-    private var stats: [AheadStat] {
-        let entries = water.todayEntries
-        var out = [AheadStat(value: "\(entries.count)", word: entries.count == 1 ? "drink" : "drinks")]
-        if let h = hour {
-            let ml = WaterDaySummary.hourly(entries, calendar: water.calendar)[h]
-            out = [AheadStat(value: water.number(ml), word: "\(water.unit.label) at \(WaterHourStrip.label(h))M")]
-        }
-        if let left = WaterGrid.toGo(remaining: water.remainingMilliliters, drink: water.quickAddMilliliters,
-                                     name: water.drinkPresetIndex.map { water.unit.presetNames[$0] }) {
-            out.append(AheadStat(value: left.count, word: left.words))
-        }
-        if let last = entries.max(by: { $0.date < $1.date }) {
-            out.append(AheadStat(value: last.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()),
-                                 word: "last drink"))
-        }
-        return out
-    }
-
-    // MARK: Tap to add
-
-    /// Every size of your unit in a 3 × 2 grid: tap adds it once, hold makes
-    /// it your drink. Then "Take off 12 oz" and "Other amount".
-    private var grid: some View {
-        let cells = WaterGrid.cells(unit: water.unit, drinkMilliliters: water.quickAddMilliliters)
-        return VStack(alignment: .leading, spacing: 0) {
-            HealthTileHead(title: "Tap to add", trailing: Text("Hold one to make it your usual"))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ForEach(cells) { cell in sizeCell(cell) }
+            let over = water.todayMilliliters - water.goalMilliliters
+            HStack(spacing: 3) {
+                BruutGlyphView(glyph: .check, size: 12, color: BruutColor.green)
+                Text(water.unit.rounded(over) > 0 ? "+" + water.format(over) : "goal")
             }
-            .padding(.top, 12)
-            HStack(spacing: 8) {
-                Button { removeDrink() } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "minus").font(HealthLook.pill)
-                        Text(WaterGrid.takeOffLabel(water)).font(HealthLook.pill)
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.green)
+            .monospacedDigit()
+        } else if water.hasGoal {
+            Text("/ \(water.goalText)")
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.grey2)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
+    /// "42 oz to go", "Goal 100 oz", or nothing with no goal.
+    private var right: String {
+        guard water.hasGoal else { return "" }
+        return water.reachedGoal ? "Goal \(water.goalText)" : "\(water.remainingText) to go"
+    }
+
+    /// The glasses: each fills from the bottom, blue (green at the goal);
+    /// the next empty one adds your glass.
+    private func glassRow(glasses: Double, count: Int) -> some View {
+        let next = min(count - 1, Int((glasses + 1e-6).rounded(.down)))
+        let height: CGFloat = m.small ? 40 : 48
+        return HStack(spacing: 6) {
+            ForEach(0..<count, id: \.self) { i in
+                let fill = max(0, min(1, glasses - Double(i)))
+                let tappable = !water.reachedGoal && i == next && fill < 1
+                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                ZStack(alignment: .bottom) {
+                    shape.fill(BruutColor.track)
+                    GeometryReader { g in
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            Rectangle()
+                                .fill(water.reachedGoal ? BruutColor.green : BruutColor.blue)
+                                .frame(height: g.size.height * CGFloat(fill))
+                        }
                     }
-                    .foregroundStyle(Color.white)
+                    .clipShape(shape)
+                    if tappable && fill == 0 {
+                        PrgGlyphView(glyph: .plus, size: 12, color: BruutColor.grey2)
+                            .frame(maxHeight: .infinity)
+                    }
+                }
+                .frame(height: height)
+                .frame(maxWidth: .infinity)
+                .contentShape(.rect)
+                .onTapGesture { if tappable { add(water.quickAddMilliliters) } }
+                .accessibilityHidden(!tappable)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Add your glass, \(water.drinkText)")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { add(water.quickAddMilliliters) }
+                .accessibilityIdentifier(tappable ? "waterNextGlass" : "waterGlass-\(i)")
+            }
+        }
+    }
+
+    /// One size on the keys row.
+    private struct Key: Identifiable {
+        let milliliters: Double
+        let cell: WaterGrid.Cell?
+        let mine: Bool
+        var id: String { cell.map { "preset-\($0.index)" } ?? "mine" }
+    }
+
+    /// Your glass with the size under it and the size over it, then Other.
+    private var keys: some View {
+        let cells = WaterGrid.cells(unit: water.unit, drinkMilliliters: water.quickAddMilliliters)
+        var picked: [Key] = []
+        if let u = cells.firstIndex(where: \.usual) {
+            let start = min(max(0, u - 1), max(0, cells.count - 3))
+            picked = cells[start..<min(cells.count, start + 3)].map { Key(milliliters: $0.milliliters, cell: $0, mine: $0.usual) }
+        } else if cells.count >= 3 {
+            picked = [Key(milliliters: cells[0].milliliters, cell: cells[0], mine: false),
+                      Key(milliliters: water.quickAddMilliliters, cell: nil, mine: true),
+                      Key(milliliters: cells[2].milliliters, cell: cells[2], mine: false)]
+        }
+        return HStack(spacing: 8) {
+            ForEach(picked) { key in sizeKey(key) }
+            Button { showsOther = true } label: {
+                Text("Other")
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Sprint.s2, in: .capsule)
-                    .overlay { Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Capsule().fill(BruutColor.raised))
+                    .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                     .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .pressFeel()
-                .disabled(!water.canRemove)
-                .opacity(water.canRemove ? 1 : 0.4)
-                .accessibilityHint("Takes it off today's newest drinks")
-                .accessibilityIdentifier("waterRemoveDrink")
-                Button { showsOther = true } label: {
-                    Text("Other amount")
-                        .font(HealthLook.pill)
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Sprint.s2, in: .capsule)
-                        .overlay { Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .pressFeel()
-                .accessibilityLabel("A different amount")
-                .accessibilityIdentifier("waterCustom")
             }
-            .padding(.top, 12)
-            .padding(.bottom, 16)
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityLabel("A different amount")
+            .accessibilityIdentifier("waterCustom")
         }
-        .padding(.horizontal, 16)
-        .aheadTile()
         .accessibilityIdentifier("waterGrid")
     }
 
-    private func sizeCell(_ cell: WaterGrid.Cell) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return VStack(spacing: 6) {
-            DrinkPicture(index: cell.index)
-                .frame(height: 28)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("+" + water.unit.number(cell.milliliters, style: .preset)).wide(.cell)
-                Text(water.unit.label).font(HealthLook.change).foregroundStyle(Sprint.faint)
-            }
-            .foregroundStyle(Color.white)
+    private func sizeKey(_ key: Key) -> some View {
+        let label = "+" + water.unit.drinkLabel(key.milliliters)
+        return Text(label)
+            .font(BruutFont.text(15, .bold, type))
+            .foregroundStyle(key.mine ? BruutColor.ink : BruutColor.blueText)
+            .monospacedDigit()
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            Text(cell.name)
-                .font(HealthLook.change)
-                .foregroundStyle(Sprint.faint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, minHeight: 92)
-        .background(Sprint.s2, in: shape)
-        .overlay {
-            if cell.usual {
-                shape.strokeBorder(Sprint.primary, lineWidth: 2)
-            } else {
-                shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if cell.usual {
-                Image(systemName: "checkmark")
-                    .font(.caption2.weight(.heavy))
-                    .foregroundStyle(Sprint.onPrimary)
-                    .frame(width: 20, height: 20)
-                    .background(Sprint.primary, in: .circle)
-                    .background(Circle().fill(Sprint.s1).padding(-3))
-                    .offset(x: 5, y: -6)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(shape)
-        .onTapGesture { add(cell.milliliters) }
-        .onLongPressGesture(minimumDuration: 0.45) { makeUsual(cell) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(cell.name), \(water.unit.spoken(cell.milliliters, style: .preset))\(cell.usual ? ", your drink" : "")")
-        .accessibilityHint("Adds it once. Touch and hold to make it your drink.")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { add(cell.milliliters) }
-        .accessibilityAction(named: "Make it your drink") { makeUsual(cell) }
-        .accessibilityIdentifier("waterPreset-\(cell.index)")
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(Capsule().fill(key.mine ? BruutColor.blue : BruutColor.waterChip))
+            .contentShape(.capsule)
+            .onTapGesture { add(key.milliliters) }
+            .onLongPressGesture(minimumDuration: 0.45) { if let cell = key.cell { makeUsual(cell) } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Add \(water.unit.spoken(key.milliliters, style: .preset))\(key.mine ? ", your glass" : "")")
+            .accessibilityHint(key.cell == nil || key.mine ? "Adds it once." : "Adds it once. Touch and hold to make it your glass.")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { add(key.milliliters) }
+            .modifier(WaterKeyHold(cell: key.mine ? nil : key.cell) { makeUsual($0) })
+            .accessibilityIdentifier(key.cell.map { "waterPreset-\($0.index)" } ?? "waterYourGlass")
     }
 
-    // MARK: Today's drinks
+    // MARK: Today's log
 
     /// "37 drinks · avg 12 oz · first 7:05 AM", over the full list.
     static func summaryLine(_ totals: WaterDaySummary.Totals, water: WaterStore) -> String {
@@ -277,108 +299,160 @@ struct WaterTrackerView: View {
         return parts.joined(separator: " · ")
     }
 
-    private var drinksTile: some View {
+    private var drinksCard: some View {
         let all = water.todayEntries.sorted { $0.date > $1.date }
-        let totals = WaterDaySummary.totals(water.todayEntries)
-        var trailing = ""
-        if totals.count > 0 {
-            trailing = "avg " + water.format(totals.average)
-            if let first = totals.first { trailing += " · first " + first.formatted(date: .omitted, time: .shortened) }
+        let shown = showsAll ? all : Array(all.prefix(5))
+        var running: [Double] = []
+        var left = water.todayMilliliters
+        for e in shown {
+            running.append(left)
+            left -= e.milliliters
         }
-        return VStack(alignment: .leading, spacing: 0) {
-            HealthTileHead(title: "Today's drinks", trailing: trailing.isEmpty ? nil : Text(trailing))
+        let runs = running
+        return PrgCard(m: m, bottom: all.isEmpty ? nil : 4) {
+            PrgCardLabel(label: "Today’s log", note: all.isEmpty ? "nothing yet" : "\(countLabel(all.count, "drink")) · tap to edit")
             if all.isEmpty {
-                Text("Nothing logged today. Tap a size; each tap is saved straight away.")
-                    .font(HealthLook.rowSub)
-                    .foregroundStyle(Sprint.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-                    .padding(.bottom, 16)
-                    .accessibilityIdentifier("waterEmpty")
-            } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(all) { e in drinkChip(e) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nothing logged yet today.")
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                    Text("Each tap is saved straight away, with its time.")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
                 }
-                .padding(.top, 10)
-                .padding(.bottom, 14)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("waterEmpty")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, e in
+                        drinkRow(e, soFar: runs[i], last: i == shown.count - 1 && all.count <= 5)
+                    }
+                    if all.count > 5 {
+                        Button { withAnimation(fade) { showsAll.toggle() } } label: {
+                            HStack {
+                                Text(showsAll ? "Newest 5" : "\(all.count - 5) earlier")
+                                    .font(BruutFont.text(13, .medium, type))
+                                    .foregroundStyle(BruutColor.grey2)
+                                Spacer(minLength: 4)
+                                Text(showsAll ? "Show fewer" : "All \(all.count)")
+                                    .font(BruutFont.text(15, .medium, type))
+                                    .foregroundStyle(BruutColor.text)
+                                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                                    .rotationEffect(.degrees(showsAll ? -90 : 90))
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(PrgRowButtonStyle())
+                        .accessibilityIdentifier("waterShowAll")
+                    }
+                }
+                .padding(.top, 4)
             }
         }
-        .padding(.horizontal, 16)
-        .aheadTile()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("waterDrinks")
     }
 
-    /// "3:52 12 ×": the time grey, the amount, × to delete; tap to edit.
-    private func drinkChip(_ e: WaterEntry) -> some View {
-        HStack(spacing: 6) {
-            Text(e.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
-                .font(HealthLook.rowNote)
-                .foregroundStyle(Sprint.faint)
-                .lineLimit(1)
-                .fixedSize()
-            Spacer(minLength: 2)
-            Text(water.number(e.milliliters)).wide(.small).foregroundStyle(Color.white).lineLimit(1).fixedSize()
-            Button { remove(entry: e) } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Sprint.faint)
-                    .frame(width: 22, height: 22)
-                    .background(Color.white.opacity(0.06), in: .circle)
-                    .frame(width: 30, height: 34)
-                    .contentShape(.rect)
+    /// "7:05 PM" over "58 oz so far", the amount at the right. Tap to edit;
+    /// hold to delete.
+    private func drinkRow(_ e: WaterEntry, soFar: Double, last: Bool) -> some View {
+        Button { sheet = .edit(e) } label: {
+            HStack(spacing: m.prgTextGap) {
+                PrgGlyphView(glyph: .drop, size: 18, color: BruutColor.blue)
+                    .frame(width: m.prgIcon)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(e.date.formatted(date: .omitted, time: .shortened))
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .monospacedDigit()
+                    Text("\(water.format(soFar)) so far")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                }
+                .padding(.vertical, m.small ? 7 : 9)
+                Spacer(minLength: 4)
+                BruutNumber(value: water.number(e.milliliters), unit: water.unit.label, size: m.small ? 16 : 17, unitSize: 11)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete \(water.unit.spoken(e.milliliters)) at \(e.date.formatted(date: .omitted, time: .shortened))")
+            .frame(minHeight: m.prgRow2)
+            .overlay(alignment: .bottom) {
+                if !last {
+                    BruutColor.hair.frame(height: 1)
+                        .padding(.leading, m.prgIcon + m.prgTextGap)
+                }
+            }
+            .contentShape(.rect)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 2)
-        .frame(minHeight: 34)
-        .background(Sprint.s2, in: .capsule)
-        .contentShape(.capsule)
-        .onTapGesture { sheet = .edit(e) }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(PrgRowButtonStyle())
+        .contextMenu {
+            Button(role: .destructive) { remove(entry: e) } label: { Label("Delete", systemImage: "trash") }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(water.unit.spoken(e.milliliters)) at \(e.date.formatted(date: .omitted, time: .shortened))")
         .accessibilityHint("Opens it to edit")
+        .accessibilityAction(named: "Delete") { remove(entry: e) }
     }
 
     // MARK: Settings
 
-    private var settingsBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 0) {
-                HealthTileHead(title: "Water settings").padding(.bottom, 4)
-                settingRow("Daily goal", water.goalText, icon: "flag.fill", id: "waterGoalRow") { showsSettings = true }
-                settingRow("Your drink", water.drinkText, icon: "drop.fill", id: "yourDrinkRow") { showsDrink = true }
-                settingRow("Units", water.unit.label, icon: "ruler.fill", id: "waterUnitsRow", divider: false) { showsSettings = true }
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 12)
-            .padding(.bottom, 4)
-            .aheadTile()
-            .accessibilityIdentifier("waterSettingsRow")
-            Button { confirmsReset = true } label: {
-                Text("Reset today")
-                    .font(HealthLook.rowQuiet)
-                    .foregroundStyle(Sprint.faint)
-                    .frame(minHeight: Space.minHit)
-            }
-            .buttonStyle(.plain)
-            .disabled(!water.canRemove)
-            .opacity(water.canRemove ? 1 : 0.4)
-            .accessibilityIdentifier("waterReset")
-        }
+    private var healthLine: (title: String, value: String) {
+        if water.healthStatus == .on { return ("Drinks are saved as Water", "Saving") }
+        if water.healthStatus == .denied { return ("Apple Health doesn’t allow it", "Off") }
+        return ("Drinks stay in BRUUT", "Off")
     }
 
-    private func settingRow(_ title: String, _ value: String, icon: String, id: String, divider: Bool = true,
-                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HealthRow(icon: icon, title: title) {
-                Text(value).font(HealthLook.pill.weight(.medium)).foregroundStyle(Sprint.faint).lineLimit(1)
+    private var settingsBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrgCard(m: m, bottom: 2) {
+                Button { showsSettings = true } label: {
+                    PrgRow(glyph: .drop, title: "Daily goal", value: water.goalText, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("waterGoalRow")
+                Button { showsDrink = true } label: {
+                    PrgRow(glyph: .plus, title: "Your glass", value: water.drinkText, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("yourDrinkRow")
+                Button { showsSettings = true } label: {
+                    PrgRow(glyph: .ruler, title: "Units", value: water.unit.label, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("waterUnitsRow")
+                Button { showsSettings = true } label: {
+                    PrgRow(glyph: .heart, title: "Apple Health", sub: healthLine.title, value: healthLine.value, last: true, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("waterHealthRow")
             }
-            .overlay(alignment: .bottom) { if divider { TileRule() } }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("waterSettingsRow")
+            HStack(spacing: 16) {
+                Button { removeDrink() } label: {
+                    Text(WaterGrid.takeOffLabel(water))
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .disabled(!water.canRemove)
+                .accessibilityHint("Takes it off today's newest drinks")
+                .accessibilityIdentifier("waterRemoveDrink")
+                Spacer(minLength: 4)
+                Button { confirmsReset = true } label: {
+                    Text("Reset today")
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .disabled(!water.canRemove)
+                .accessibilityIdentifier("waterReset")
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .font(BruutFont.text(13, .semibold, type))
+            .foregroundStyle(water.canRemove ? BruutColor.grey1 : BruutColor.grey3)
+            .padding(.horizontal, 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
     }
 
     // MARK: Actions
@@ -425,5 +499,20 @@ struct WaterTrackerView: View {
         let total = water.todayMilliliters
         let cleared: Bool = moments.perform({ water.resetToday() })
         if cleared { note("Removed " + water.format(total)) }
+    }
+}
+
+/// Hold on a size other than your glass to make it your glass; VoiceOver
+/// gets the same as a named action.
+private struct WaterKeyHold: ViewModifier {
+    let cell: WaterGrid.Cell?
+    let hold: (WaterGrid.Cell) -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let cell {
+            content.accessibilityAction(named: "Make it your glass") { hold(cell) }
+        } else {
+            content
+        }
     }
 }

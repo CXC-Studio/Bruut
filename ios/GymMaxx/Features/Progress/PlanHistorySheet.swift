@@ -21,28 +21,13 @@ struct PlanHistoryButton: View {
                 )
                 report = PlanReport(name: lift.name, scope: scope, items: comparisons)
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "list.clipboard")
-                        .font(.title3)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Plan vs. log").font(.headline)
-                        Text("Compare each target with the set you saved.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(minHeight: 44)
-                .padding(16)
-                .aheadTile()
+                // Read-only facts about the plan: a row in the kit's card.
+                PrgRow(glyph: .clock, title: "Plan vs. log", sub: "Each target against the set you saved", last: true,
+                       m: .phone)
+                    .padding(.horizontal, 16)
+                    .bruutSurface()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("planHistory")
             .sheet(item: $report) { report in
                 PlanHistorySheet(report: report)

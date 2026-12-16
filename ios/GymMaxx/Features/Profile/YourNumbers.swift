@@ -109,19 +109,17 @@ private struct UseButton: View {
 private struct CalcScreen<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
+    @State private var m = BruutMetrics.phone
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) { content }
-                .sprintScreen()
-                .padding(.top, Space.g1)
-                .padding(.bottom, Space.g8)
+        PrgPage(title: title) {
+            PrgTitleBlock(label: "Calculator", title: title, m: m)
+                .padding(.horizontal, m.gutter)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 10 : 14)
         }
-        .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle(title)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .prgMetrics($m)
     }
 }
 
@@ -130,10 +128,7 @@ private struct ContextLine: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .tSub()
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Space.g1)
+        PrgNote(text: text, color: BruutColor.grey1)
     }
 }
 
@@ -199,54 +194,67 @@ struct YourNumbersView: View {
         ]
     }
 
+    @State private var m = BruutMetrics.phone
+
     var body: some View {
         let all = tiles
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("CALCULATORS").font(.caption2.bold()).tracking(1).foregroundStyle(BruutColor.grey1)
-                    Text("Your numbers").font(ProfileStyle.identity).accessibilityAddTraits(.isHeader)
-                    Text("Estimates · they stay on your phone").font(.subheadline)
-                }
+        PrgPage(title: "Your numbers", identifier: "yourNumbersPage") {
+            PrgTitleBlock(label: "Calculators", title: "Your numbers", m: m)
+                .padding(.horizontal, m.gutter)
+            PrgNote(text: "Estimates · they stay on your phone")
+                .padding(.horizontal, m.gutter)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 0) {
                 calculatorPanel("Daily estimates", pages: [.maintenance, .protein], all: all)
+                    .padding(.top, m.small ? 10 : 14)
                 calculatorPanel("Strength", pages: [.max, .score], all: all)
+                    .padding(.top, m.gap)
                 BodyRefreshNotice()
+                    .padding(.top, m.gap)
                 calculatorPanel("Body", pages: [.bodyFat, .ffmi], all: all)
-                ProfilePanel(title: "How these are worked out") {
-                    Text("Energy uses your age, weight, height, sex category and typical activity. Protein uses your height and weight. Both give ranges and discard your entries when you leave.")
-                        .font(.subheadline).foregroundStyle(BruutColor.grey1)
-                }
+                    .padding(.top, m.gap)
+                PrgNote(text: "Energy uses your age, weight, height, sex category and typical activity. Protein uses your height and weight. Both give ranges and discard your entries when you leave.")
+                    .padding(.top, 14)
                 if numbers.canConnect {
-                    ContextLine(text: "Apple Health can supply height, weight, body fat and sex for body composition and strength scores. Energy and protein estimates use only the details you enter in each calculator.")
+                    PrgNote(text: "Apple Health can supply height, weight, body fat and sex for body composition and strength scores. Energy and protein estimates use only the details you enter in each calculator.")
+                        .padding(.top, 10)
                     Button("Connect Apple Health") { Task { await numbers.connect() } }
-                        .buttonStyle(.sprint(.secondary, .medium))
+                        .buttonStyle(BruutPillStyle())
+                        .padding(.top, 10)
                 }
             }
-            .padding(16).padding(.bottom, 24)
+            .padding(.horizontal, m.gutter)
         }
-        .background(ProfileStyle.page.ignoresSafeArea())
-        .navigationTitle("")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .prgMetrics($m)
         .task { await numbers.refresh() }
     }
 
     private func calculatorPanel(_ title: String, pages: [Page], all: [Tile]) -> some View {
-        ProfilePanel(title: title) {
+        PrgCard(m: m, bottom: 2) {
+            PrgCardLabel(label: title)
             ForEach(pages, id: \.self) { p in
                 if let t = all.first(where: { $0.page == p }) {
                     NavigationLink {
                         page(p).zoomDestination(p, in: zoom)
                     } label: {
-                        ProfileRow(icon: symbol(p), title: t.title, detail: t.sub,
-                                   value: t.value == nil ? nil : t.valueText, divider: p != pages.last)
+                        PrgRow(glyph: glyph(p), title: t.title, sub: t.sub,
+                               value: t.value == nil ? nil : t.valueText, valueColor: BruutColor.text,
+                               last: p == pages.last, m: m)
                             .zoomSource(p, in: zoom, cornerRadius: 12)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PrgRowButtonStyle())
                     .accessibilityIdentifier("calcTile-\(p.rawValue)")
                 }
             }
         }
+    }
+
+    private func glyph(_ p: Page) -> PrgGlyph {
+        if p == .maintenance { return .flame }
+        if p == .protein { return .egg }
+        if p == .max || p == .score { return .muscle }
+        if p == .bodyFat { return .tape }
+        return .scale
     }
 
     private func symbol(_ p: Page) -> String {

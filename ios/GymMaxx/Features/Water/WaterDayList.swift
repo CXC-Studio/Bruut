@@ -108,14 +108,13 @@ struct WaterHourStrip: View {
 
 // MARK: - The last seven days
 
-/// The last seven days against the goal: a bar a day in the goal charts'
-/// language (green met, white short, today dashed, the goal a dashed
-/// line), scrubbed with a finger like the Steps chart (a tick per bar,
-/// the header reads the day), then the same days as rows, newest first,
-/// each a `DateStack`: "Goal met" in green, "36 oz short" in white,
-/// "Nothing logged" in steel, and the amount and drinks under it.
+/// The last seven days against the goal (b-pages.js P_WATER): the average
+/// of the full days, the day under the finger or the most you drank, and a
+/// bar a day (green at the goal, blue under it) with the goal dashed,
+/// scrubbed with a finger like the Steps chart.
 struct WaterWeekBoard: View {
     let water: WaterStore
+    var m: BruutMetrics = .phone
 
     @State private var picked: Int?
     @State private var selected: Int?
@@ -124,50 +123,41 @@ struct WaterWeekBoard: View {
     var body: some View {
         let days = water.days(7)
         let goal = water.goalMilliliters
-        let met = days.filter { WaterDayWords.met($0.milliliters, goal: goal) }.count
-        VStack(spacing: 0) {
-            BoardHeader {
-                Text("Last 7 days").boardTag()
-            } trailing: {
-                Text(water.hasGoal ? readout(days, met: met) : "Water log")
-                    .boardTag(14)
-                    .foregroundStyle(selected == nil ? BruutColor.grey1 : Color.white)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-            }
-            if water.hasGoal {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    chart(days, goal: goal)
-                        .frame(height: 96)
-                    GoalBarLegend(today: (days.last?.milliliters ?? 0) > 0 ? "today so far" : nil)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.g3)
-            }
-            BoardRule()
-            ForEach(Array(days.reversed().enumerated()), id: \.element.id) { i, day in
-                row(day, goal: goal, last: i == days.count - 1)
-            }
+        let full = days.filter { !water.isToday($0.day) && $0.milliliters > 0 }
+        let met = full.filter { WaterDayWords.met($0.milliliters, goal: goal) }.count
+        let average: Double? = full.isEmpty ? nil : full.reduce(0) { $0 + $1.milliliters } / Double(full.count)
+        let most = full.max { $0.milliliters < $1.milliliters }
+        PrgCard(m: m, bottom: m.pad - 1) {
+            PrgCardLabel(label: "Last 7 days", note: water.hasGoal && !full.isEmpty ? "\(met) of \(full.count) at goal" : nil)
+            PrgNumberRow(value: average.map { water.number($0) } ?? "–", unit: "\(water.unit.label) a day", size: m.tileNumber)
+            PrgCaption(readout(days, most: most, goal: goal))
+            chart(days, goal: goal)
+                .frame(height: m.small ? 84 : 96)
+                .padding(.top, 14)
         }
-        .boardCard()
     }
 
-    /// The day under the finger, or how many days met the goal.
-    private func readout(_ days: [WaterDay], met: Int) -> String {
-        guard let selected, days.indices.contains(selected) else { return "\(met) of 7 at goal" }
-        let day = days[selected]
-        let name = water.isToday(day.day) ? "Today" : day.day.formatted(.dateTime.weekday(.abbreviated))
-        return "\(name) · " + water.format(day.milliliters)
+    private func dayName(_ day: Date) -> String {
+        water.isToday(day) ? "Today" : day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
-    private func row(_ day: WaterDay, goal: Double, last: Bool) -> some View {
-        let isToday = water.isToday(day.day)
-        let words = WaterDayWords.row(milliliters: day.milliliters, drinks: day.entries.count, goal: goal,
-                                      unit: water.unit, isToday: isToday)
-        let spoken = DateStackText.spoken(date: day.day, state: words.spokenState, detail: words.spokenDetail,
-                                          isToday: isToday, calendar: water.calendar)
-        return DateStack(date: day.day, state: words.state, tone: words.tone, detail: words.detail,
-                         divider: !last, isToday: isToday, calendar: water.calendar, spoken: spoken)
+    /// "Tue, Dec 8 · 64 oz · goal met", "Most Tue, Dec 8 · 80 oz".
+    private func readout(_ days: [WaterDay], most: WaterDay?, goal: Double) -> Text {
+        if let selected, days.indices.contains(selected) {
+            let day = days[selected]
+            let name = Text(dayName(day.day)).foregroundStyle(BruutColor.text)
+            guard day.milliliters > 0 else { return Text("\(name) · nothing logged") }
+            guard water.hasGoal else { return Text("\(name) · \(water.format(day.milliliters))") }
+            if WaterDayWords.met(day.milliliters, goal: goal) {
+                return Text("\(name) · \(water.format(day.milliliters)) · \(Text("goal met").foregroundStyle(BruutColor.green))")
+            }
+            let gap = water.format(goal - day.milliliters)
+            return Text("\(name) · \(water.format(day.milliliters)) · \(gap) \(water.isToday(day.day) ? "to go" : "short")")
+        }
+        if let most {
+            return Text("Most \(Text(dayName(most.day)).foregroundStyle(BruutColor.text)) · \(water.format(most.milliliters))")
+        }
+        return Text("Your average shows tomorrow")
     }
 
     private func state(_ day: WaterDay, goal: Double) -> GoalBarState {
@@ -176,10 +166,9 @@ struct WaterWeekBoard: View {
 
     private func chart(_ days: [WaterDay], goal: Double) -> some View {
         // Swift Charts' closures get locals, never main-actor statics.
-        let fills = days.map { GoalBars.fill(state($0, goal: goal)) }
+        let fills: [Color] = days.map { goal > 0 && WaterDayWords.met($0.milliliters, goal: goal) ? BruutColor.green : BruutColor.blue }
         let values = days.map(\.milliliters)
         let todayIndex = days.firstIndex { water.isToday($0.day) }
-        let todayInk = todayIndex.map { GoalBars.outline(state(days[$0], goal: goal)) } ?? Color.white
         let letters = days.map { $0.day.formatted(.dateTime.weekday(.narrow)) }
         let radius = GoalBars.radius
         let dimmed = GoalBars.dimmed
@@ -187,9 +176,10 @@ struct WaterWeekBoard: View {
         let ruleStroke = GoalBars.goalStroke
         let grid = GoalBars.grid
         let gridStroke = GoalBars.gridStroke
-        let faint = Sprint.faint
+        let faint = BruutColor.grey2
+        let todayLetter = BruutColor.redText
         let chosen = selected
-        let top = max(goal * 1.15, (values.max() ?? 0) * 1.08)
+        let top = max(goal * 1.15, (values.max() ?? 0) * 1.08, 1)
         let width = max(4, min(26, plotWidth / 7 * 0.56))
         return Chart {
             ForEach(Array(values.enumerated()), id: \.offset) { i, ml in
@@ -198,9 +188,11 @@ struct WaterWeekBoard: View {
                     .foregroundStyle(fills[i])
                     .opacity((chosen == nil) || (chosen == i) ? 1 : dimmed)
             }
-            RuleMark(y: .value("Goal", goal))
-                .foregroundStyle(rule)
-                .lineStyle(ruleStroke)
+            if goal > 0 {
+                RuleMark(y: .value("Goal", goal))
+                    .foregroundStyle(rule)
+                    .lineStyle(ruleStroke)
+            }
         }
         .chartXScale(domain: -0.5...6.5)
         .chartYScale(domain: 0...top)
@@ -213,19 +205,13 @@ struct WaterWeekBoard: View {
             AxisMarks(values: Array(0..<7)) { v in
                 AxisValueLabel(centered: true) {
                     if let i = v.as(Int.self), letters.indices.contains(i) {
-                        Text(letters[i]).foregroundStyle(i == todayIndex ? Color.white : faint)
+                        Text(letters[i]).foregroundStyle(i == todayIndex ? todayLetter : faint)
                     }
                 }
                 .font(.caption2.weight(.semibold))
             }
         }
         .chartXSelection(value: $picked)
-        .chartOverlay { proxy in
-            if let todayIndex, (values[todayIndex] > 0) {
-                DashedBar(proxy: proxy, x: todayIndex, from: 0.0, to: values[todayIndex], width: width,
-                          color: todayInk, opacity: (chosen == nil) || (chosen == todayIndex) ? 1 : dimmed)
-            }
-        }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { w in
