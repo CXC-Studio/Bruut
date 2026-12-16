@@ -63,7 +63,7 @@ lifter=(-uiTesting -onboarded YES -waterOz 58 -userName Sam -stepsToday 7412 -ho
 ppl=(-program "6-Day Push Pull Legs" -programDone 1)
 shoot home-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen home
 shoot home-rest "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -restDay YES -screen home
-shoot home-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -screen homeActive
+shoot home-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen homeActive
 shoot home-first "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone NO -untrainedToday -screen home
 shoot home-free "^root home" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen home
 shoot home-kg "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -weightUnit kg -screen home
@@ -73,7 +73,7 @@ shoot home-scroll "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES 
 shoot train-scroll "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen train
 shoot health-scroll "^root health" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen health
 shoot train-done "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen train
-shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -screen trainActive
+shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen trainActive
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null

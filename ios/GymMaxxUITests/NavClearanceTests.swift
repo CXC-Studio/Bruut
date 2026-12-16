@@ -76,11 +76,14 @@ final class NavClearanceTests: XCTestCase {
         let water = find("healthWater", app)
         XCTAssertTrue(water.waitForExistence(timeout: 10))
         water.tap()
-        checkEnd("waterHealthRow", on: "Water", app)
+        // The line under the settings card: take one off, and Reset today.
+        checkEnd("waterReset", on: "Water", app)
     }
 
     @MainActor func testTrainScrollsClearOfTheWorkoutBar() {
-        let app = launch(["-screen", "homeActive"])
+        // The seeded run lets the staged Start open the program's day.
+        let app = launch(["-seedProgramRun", "-screen", "homeActive"])
+        XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 15), "No workout under way")
         tab("Train", app)
         XCTAssertTrue(find("workoutAccessory", app).waitForExistence(timeout: 10))
         checkEnd("quickLog", on: "Train, workout under way", app)
