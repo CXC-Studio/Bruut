@@ -9,6 +9,7 @@ struct LiftHowToView: View {
     let lift: Lift
     /// Opens another lift's sheet, for a swap.
     var openSwap: (Exercise) -> Void = { _ in }
+    @Environment(\.dynamicTypeSize) private var type
 
     private var name: String {
         lift.name.hasSuffix(", volume") ? String(lift.name.dropLast(", volume".count)) : lift.name
@@ -18,30 +19,52 @@ struct LiftHowToView: View {
 
     var body: some View {
         let g = self.guide
-        VStack(alignment: .leading, spacing: Space.g3) {
+        VStack(alignment: .leading, spacing: 12) {
             demonstration
             muscles(g)
             setup(g)
             if let g, !g.steps.isEmpty {
                 steps(g.steps)
-                if !g.cues.isEmpty { list("Key cues", g.cues, symbol: "checkmark", ink: .white, id: "howToCues") }
-                if !g.mistakes.isEmpty { list("Common mistakes", g.mistakes, symbol: "xmark", ink: Sprint.muted, id: "howToMistakes") }
+                if !g.cues.isEmpty { list("Key cues", g.cues, cross: false, id: "howToCues") }
+                if !g.mistakes.isEmpty { list("Common mistakes", g.mistakes, cross: true, id: "howToMistakes") }
                 if let safety = g.safety { safetyNote(safety) }
             } else {
                 notWritten
             }
             swaps
             if let g {
-                Text(g.source == .plan
-                     ? "Steps from your plan."
-                     : "Coaching basics written for Bruut.")
-                    .font(.caption)
-                    .foregroundStyle(Sprint.faint)
+                Text(g.source == .plan ? "Steps from your plan." : "Coaching basics written for Bruut.")
+                    .font(BruutFont.text(12, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
                     .padding(.horizontal, 2)
-                    .padding(.top, Space.g1)
+                    .padding(.top, 4)
             }
         }
     }
+
+    // MARK: The card
+
+    /// A section: its caps and a quiet note, then the content on a card.
+    private func card<Content: View>(_ title: String, note: String = "", @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                BruutEyebrow(text: title)
+                Spacer(minLength: 8)
+                if !note.isEmpty {
+                    Text(note)
+                        .font(BruutFont.text(11, .semibold, type))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+            }
+            .padding(.horizontal, 4)
+            .accessibilityAddTraits(.isHeader)
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .bruutSurface()
+        }
+    }
+
+    private var rule: some View { Rectangle().fill(BruutColor.hair).frame(height: 1) }
 
     // MARK: Demonstration
 
@@ -51,7 +74,7 @@ struct LiftHowToView: View {
     /// Whether Bruut's own demonstration exists for this lift yet.
     private var demoReady: Bool { slug.map { DemonstrationProvider.demonstration(for: $0) != nil } ?? false }
 
-    /// A real demonstration gets its own board, full width. Until then the
+    /// A real demonstration gets its own card, full width. Until then the
     /// shared placeholder sits small and silent beside the muscle figure
     /// (see `muscles`), so the slot is kept without an empty box or words.
     @ViewBuilder private var demonstration: some View {
@@ -59,8 +82,8 @@ struct LiftHowToView: View {
             ExerciseArtLoop(slug: slug)
                 .frame(height: 220)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, Space.g3)
-                .boardCard()
+                .padding(.vertical, 12)
+                .bruutSurface()
         }
     }
 
@@ -77,11 +100,9 @@ struct LiftHowToView: View {
         let main = Muscle.named(in: mainWords(g))
         let helpers = Muscle.named(in: helperWords(g)).filter { !main.contains($0) }
         let week = Muscle.works(primary: mainWords(g), secondary: helperWords(g))
-        return Board("Muscles worked") {
-            Text(exercise?.pattern.rawValue ?? lift.primary).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
+        return card("Muscles worked", note: exercise?.pattern.rawValue ?? lift.primary) {
             VStack(spacing: 0) {
-                HStack(alignment: .center, spacing: Space.g2) {
+                HStack(alignment: .center, spacing: 8) {
                     if let slug, !demoReady {
                         // The demonstration's place, silent: the placeholder only.
                         ExerciseArtLoop(slug: slug)
@@ -92,9 +113,8 @@ struct LiftHowToView: View {
                         .frame(height: slug != nil && !demoReady ? 170 : 210)
                         .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, Space.g3)
-                .padding(.vertical, Space.g3)
-                BoardRule()
+                .padding(12)
+                rule
                 legend("Main", main.isEmpty ? [lift.primary] : main.map(\.name), swatch: MuscleShade.high,
                        divider: !helpers.isEmpty)
                 if !helpers.isEmpty {
@@ -108,22 +128,25 @@ struct LiftHowToView: View {
     }
 
     private func legend(_ title: String, _ names: [String], swatch: Color, divider: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 3, style: .continuous).fill(swatch)
                     .frame(width: 12, height: 12)
                     .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 1 }
-                Text(title).boardTag(15)
+                Text(title)
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.grey1)
             }
             .frame(width: 92, alignment: .leading)
             Text(names.joined(separator: ", "))
-                .font(.subheadline.weight(.semibold))
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, Space.g3)
-        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { if divider { rule.padding(.leading, 14) } }
     }
 
     private func musclesSpoken(main: [Muscle], helpers: [Muscle]) -> String {
@@ -144,18 +167,32 @@ struct LiftHowToView: View {
         return bits.joined(separator: " · ")
     }
 
+    /// One numbered or marked line of a card.
+    private func line(_ text: String, mark: some View, divider: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            mark.frame(width: 24, alignment: .leading)
+            Text(text)
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .overlay(alignment: .bottom) { if divider { rule.padding(.leading, 50) } }
+    }
+
     private func setup(_ g: LiftGuide?) -> some View {
         let lines = g?.setup ?? []
         let gap = exercise.flatMap { HomeKit.missing($0) }
-        return Board("Setup") {
-            EmptyView()
-        } content: {
+        return card("Setup") {
             VStack(spacing: 0) {
-                HStack(spacing: Space.g3) {
-                    EquipmentIcon(kind: lift.glyph, filled: true, size: 22, weight: .bold)
-                        .foregroundStyle(Color.white)
-                        .frame(width: 28)
-                    Text(kitLine).font(.subheadline.weight(.semibold))
+                HStack(spacing: 12) {
+                    TrnLiftGlyph(name: name, color: BruutColor.text)
+                        .frame(width: 24)
+                    Text(kitLine)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -164,33 +201,17 @@ struct LiftHowToView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Kit: \(kitLine)")
                 if let gap {
-                    BoardRule().padding(.leading, 14)
-                    HStack(spacing: Space.g3) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Sprint.warning)
-                            .frame(width: 28)
-                        Text("Your home gym has no \(gap.title.lowercased()). Try a swap below.")
-                            .tSub()
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .accessibilityElement(children: .combine)
+                    rule.padding(.leading, 14)
+                    Text("Your home gym has no \(gap.title.lowercased()). Try a swap below.")
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.redText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    BoardRule().padding(.leading, 14)
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        Circle().fill(Sprint.muted).frame(width: 5, height: 5)
-                            .frame(width: 28)
-                            .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + 4 }
-                        Text(line).font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, Space.g3)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, text in
+                    rule.padding(.leading, 14)
+                    line(text, mark: Circle().fill(BruutColor.grey2).frame(width: 5, height: 5), divider: false)
                 }
             }
         }
@@ -200,49 +221,27 @@ struct LiftHowToView: View {
     // MARK: Steps
 
     private func steps(_ steps: [String]) -> some View {
-        Board("How to do it") {
-            Text(countLabel(steps.count, "step")).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
+        card("How to do it", note: "\(steps.count) \(steps.count == 1 ? "step" : "steps")") {
             VStack(spacing: 0) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        Text("\(i + 1)")
-                            .font(.numeral(30))
-                            .frame(width: 28, alignment: .leading)
-                        Text(step)
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .bottom) { if i < steps.count - 1 { BoardRule().padding(.leading, 54) } }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Step \(i + 1) of \(steps.count). \(step)")
+                    line(step, mark: Text("\(i + 1)").font(BruutFont.wide(15, type)).foregroundStyle(BruutColor.grey1),
+                         divider: i < steps.count - 1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Step \(i + 1) of \(steps.count). \(step)")
                 }
             }
         }
         .accessibilityIdentifier("howToSteps")
     }
 
-    private func list(_ title: String, _ items: [String], symbol: String, ink: Color, id: String) -> some View {
-        Board(title) {
-            EmptyView()
-        } content: {
+    private func list(_ title: String, _ items: [String], cross: Bool, id: String) -> some View {
+        card(title) {
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        Image(systemName: symbol)
-                            .font(.system(size: 12, weight: .black))
-                            .foregroundStyle(ink)
-                            .frame(width: 28)
-                        Text(item).font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .bottom) { if i < items.count - 1 { BoardRule().padding(.leading, 54) } }
+                    line(item, mark: BruutGlyphShape(d: cross ? "M3 3l8 8M11 3l-8 8" : "M2.5 7.5l3 3 6-7")
+                        .stroke(cross ? BruutColor.grey2 : BruutColor.text,
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .frame(width: 12, height: 12), divider: i < items.count - 1)
                 }
             }
         }
@@ -251,39 +250,24 @@ struct LiftHowToView: View {
     }
 
     private func safetyNote(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-            Image(systemName: "shield.lefthalf.filled")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Sprint.info)
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Safety").boardTag(15)
-                Text(text).font(.subheadline).foregroundStyle(Sprint.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+        card("Safety") {
+            Text(text)
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
         }
-        .padding(14)
-        .boardCard()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("howToSafety")
     }
 
     private var notWritten: some View {
-        Board("How to do it") {
-            EmptyView()
-        } content: {
-            HStack(alignment: .top, spacing: Space.g3) {
-                Image(systemName: "pencil.line")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(width: 28)
-                Text("Step-by-step coaching for \(name) isn't written yet. The muscles and kit above come from the exercise library.")
-                    .tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(14)
+        card("How to do it") {
+            Text("Step-by-step coaching for \(name) isn't written yet. The muscles and kit above come from the exercise library.")
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("howToNotWritten")
@@ -294,26 +278,35 @@ struct LiftHowToView: View {
     @ViewBuilder private var swaps: some View {
         let alternatives = ExerciseLibrary.alternatives(to: name)
         if !alternatives.isEmpty {
-            Board("Swap for") {
-                Text("Same movement").boardTag(14).foregroundStyle(Sprint.muted)
-            } content: {
+            card("Swap for", note: "Same movement") {
                 VStack(spacing: 0) {
                     ForEach(Array(alternatives.enumerated()), id: \.element.id) { i, e in
-                        Button { openSwap(e) } label: {
-                            HStack(spacing: Space.g3) {
-                                LiftThumb(name: e.name, glyph: e.glyph, size: 36)
-                                TitleSub(title: e.name, sub: e.detail)
+                        Button {
+                            Feel.play(.tick)
+                            openSwap(e)
+                        } label: {
+                            HStack(spacing: 12) {
+                                TrnLiftGlyph(name: e.name)
+                                    .frame(width: 24)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(e.name)
+                                        .font(BruutFont.text(15, .semibold, type))
+                                        .foregroundStyle(BruutColor.text)
+                                        .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                                    Text(e.detail)
+                                        .font(BruutFont.text(13, .medium, type))
+                                        .foregroundStyle(BruutColor.grey2)
+                                        .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                                }
                                 Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Sprint.faint)
+                                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
                             }
                             .padding(.horizontal, 14)
                             .frame(minHeight: 56)
                             .contentShape(.rect)
                         }
-                        .pressFeel()
-                        .overlay(alignment: .bottom) { if i < alternatives.count - 1 { BoardRule().padding(.leading, 62) } }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .bottom) { if i < alternatives.count - 1 { rule.padding(.leading, 50) } }
                         .accessibilityHint("Opens its history and how to")
                         .accessibilityIdentifier("swap-\(e.id)")
                     }

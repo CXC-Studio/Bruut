@@ -7,26 +7,22 @@ enum TrainInk {
 
 // MARK: - Workout preview
 
-/// The workout preview (train-pages.html, option A): the day card you
-/// tapped, opened. Every lift with its target as AD1's row; on your plan a
-/// link circle pairs a lift with its neighbour, a superset is one block
-/// with Break, and "Add a lift" ends the card. Tap a lift for its history,
-/// records and how to. Under the card the minutes and when you'd be done;
-/// Edit and Share sit in the header, back top left; Start in the slot.
+/// Today's workout as Start opens it (Route.workout), in Train's page kit:
+/// the day's title and numbers, every lift with what it starts on (tap for
+/// its history, records and how to), supersets as one block with Break, Add
+/// a lift on your plan, Share, and START docked at the foot. Edit is the
+/// header's word.
 struct WorkoutPreview: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     @Environment(\.workoutZoom) private var workoutZoom
-    @State private var scrolled = false
+    @Environment(\.dynamicTypeSize) private var type
     @State private var detail: Lift?
     @State private var pairing: Lift?
     @State private var sharing: RoutineShareSelection?
     @State private var editing = false
     @State private var adding = false
     @State private var saveFailed = false
-    /// Where the list rests under Start when the page appears (shared rules
-    /// §3): Start may cut a row's box, never its letters. Chosen once.
-    @State private var rest: CGFloat?
     /// A lift's sheet zooms out of the row that opened it.
     @Namespace private var zoom
 
@@ -55,72 +51,53 @@ struct WorkoutPreview: View {
         let day = preview?.isProgramDay == true ? preview : nil
         let lifts = day?.items.map(\.shown) ?? session.lifts
         let groups = Self.groups(lifts, pairs: day?.pairs ?? session.pairs, rest: day?.pairRest ?? session.pairRest)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if reviewing {
-                    Text("\(session.setsDone) completed sets").tTitle()
-                        .padding(.top, 10)
-                    Text("Open your log to review completed work.").tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Space.g2)
-                        .accessibilityIdentifier("previewStopped")
-                } else {
-                    card(day, lifts: lifts, groups: groups, now: now)
-                        .padding(.top, 10)
-                }
-                if let note = day?.note {
-                    Text(note).tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 12)
-                        .accessibilityIdentifier("previewProgramGuidance")
-                }
-                if !NotificationPlanner.isSuppressed, let line = mathsLine(now: now) {
-                    TileType.text(line, size: TrainLook.sentenceSize, plain: Color.white.opacity(0.66))
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 16)
-                        .accessibilityIdentifier("previewMaths")
-                }
+        let share = RoutineShareSelection(preview: preview, session: session)
+        let onEdit: () -> Void = {
+            Feel.play(.tick)
+            editing = true
+        }
+        TrnPage(title: reviewing ? "Review" : session.isActive ? "Under way" : "Today",
+                action: editable ? "Edit" : nil, actionID: "previewEdit", onAction: editable ? onEdit : nil) {
+            if reviewing {
+                TrnTitle(label: "Stopped", title: "\(session.setsDone) completed sets")
+                TrnNote(text: "Open your log to review completed work.")
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("previewStopped")
+            } else {
+                title(day, lifts: lifts, now: now)
+                liftsCard(day, lifts: lifts, groups: groups)
+                    .padding(.top, 12)
             }
-            .sprintScreen()
-            .padding(.top, max(0, Space.g1 + (rest ?? 0)))
-            .padding(.bottom, 110)
-        }
-        .scrollIndicators(.hidden)
-        .progressRest($rest, gap: 20, above: HomeLook.navGap + 52)
-        .trackScrolled($scrolled, threshold: 100)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            header(now, share: RoutineShareSelection(preview: preview, session: session))
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Start right above the floating nav, as on Train.
+            if let note = day?.note {
+                TrnNote(text: note)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("previewProgramGuidance")
+            }
+            if !NotificationPlanner.isSuppressed, let line = mathsLine(now: now) {
+                TrnNote(text: line)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("previewMaths")
+            }
+            TrnSection(title: "More")
             Button {
-                if session.isActive { session.showsLogger = true }
-                else { session.start() }
+                Feel.play(.tick)
+                sharing = share
             } label: {
-                TrainKey(title: reviewing ? "Review log" : session.isActive ? "Resume" : "Start",
-                         primary: !reviewing && !NotificationPlanner.isSuppressed)
-                    .contentShape(.rect)
+                TrnRow(title: "Share this workout", sub: "A link or a code a friend can scan", last: true) {
+                    TrnGlyph(kind: .share)
+                }
             }
-            // Keep the accessibility target on the visible button. The
-            // backdrop and the space for the floating tabs are outside it.
-            .accessibilityIdentifier("previewStart")
-            .accessibilityLabel(reviewing ? "Review log" : session.isActive ? "Resume workout" : "Start " + (preview?.title ?? session.title))
             .buttonStyle(.plain)
-            .pressFeel()
-            .workoutZoomSource(workoutZoom)
-            .padding(.horizontal, Space.gutter)
-            // The nav floats over the page: Start ends 20 above it.
-            .padding(.bottom, BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
-            .background { SlotBackdrop() }
+            .accessibilityIdentifier("shareRoutineButton")
+        } foot: {
+            startKey(preview)
         }
-        .bruutBackground()
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
                 .navigationTransition(.zoom(sourceID: lift.id, in: zoom))
         }
-        .sheet(isPresented: $adding) {
-            ExerciseLibraryView { e in
+        .navigationDestination(isPresented: $adding) {
+            ExerciseLibraryView(onPick: { e in
                 Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
                     session.addLift(e)
                     session.select(0)
@@ -128,7 +105,7 @@ struct WorkoutPreview: View {
                         saveFailed = !TodayPlan.save(name: session.title, lifts: session.lifts)
                     }
                 }
-            }
+            }, title: "Add a lift", pushed: true)
         }
         .alert("Plan couldn’t be saved", isPresented: $saveFailed) {
             Button("Close", role: .cancel) {}
@@ -136,102 +113,85 @@ struct WorkoutPreview: View {
             Text("This edit is only on screen. Check storage and save again in Edit.")
         }
         .navigationDestination(isPresented: $editing) { PlanEditorSheet() }
-        .sheet(item: $pairing) { lift in
-            PairSheet(lift: lift)
-        }
-        .sheet(item: $sharing) { selection in
+        .navigationDestination(item: $pairing) { lift in PairSheet(lift: lift) }
+        .navigationDestination(item: $sharing) { selection in
             ShareRoutineSheet(selection: selection).id(selection.id)
         }
-        .aheadPage()
     }
 
-    private func header(_ now: Date, share: RoutineShareSelection) -> some View {
-        LibraryHeader(title: reviewing ? "Review" : session.isActive ? "Under way" : "Today", scrolled: scrolled) {
-            HStack(spacing: Space.g2) {
-                if editable {
-                    HeaderCircle(systemName: "slider.horizontal.3", label: "Edit", onWash: false) { editing = true }
-                        .accessibilityIdentifier("previewEdit")
-                }
-                HeaderCircle(systemName: "square.and.arrow.up", label: "Share routine", onWash: false) { sharing = share }
-                    .accessibilityIdentifier("shareRoutineButton")
-            }
+    /// START, RESUME, or Review log once work has stopped.
+    @ViewBuilder
+    private func startKey(_ preview: TodayWorkout?) -> some View {
+        let label = reviewing ? "Review log" : session.isActive ? "Resume workout" : "Start " + (preview?.title ?? session.title)
+        if reviewing || NotificationPlanner.isSuppressed {
+            Button {
+                Feel.play(.tick)
+                if session.isActive { session.showsLogger = true } else { session.start() }
+            } label: { Text(reviewing ? "Review log" : session.isActive ? "Resume" : "Start") }
+                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("previewStart")
+        } else {
+            Button {
+                Feel.play(.start)
+                if session.isActive { session.showsLogger = true } else { session.start() }
+            } label: { TrnStartLabel(text: session.isActive ? "RESUME" : "START") }
+                .buttonStyle(BruutRedKeyStyle(height: 54))
+                .workoutZoomSource(workoutZoom)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("previewStart")
         }
     }
 
-    // MARK: The card
+    // MARK: The title and the lifts
 
-    /// The day card opened: its eyebrow and week, the title and its numbers,
-    /// every lift, then Add a lift on your plan.
-    private func card(_ day: TodayWorkout?, lifts: [Lift], groups: [LiftGroup], now: Date) -> some View {
+    private func title(_ day: TodayWorkout?, lifts: [Lift], now: Date) -> some View {
         let cal = TrainingLog.calendar
         let weekday = (cal.component(.weekday, from: now) + 5) % 7
-        let eyebrow = TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now),
-                                             tail: session.isActive ? "Under way" : "Today")
-        let title = day?.title ?? session.title
+        let label = TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now),
+                                           tail: session.isActive ? "Under way" : "Today")
         let sets = day?.setCount ?? session.setsTotal
-        var stats: [TrainStat] = []
-        if let m = day.flatMap({ TrainPace.estimate($0) }) ?? TrainPace.estimate(lifts) {
-            stats.append(TrainStat(value: "\(m)", word: "min"))
-        }
-        stats.append(TrainStat(value: "\(sets)", word: sets == 1 ? "set" : "sets"))
+        var note = "\(sets) \(sets == 1 ? "set" : "sets")"
+        if let m = day.flatMap({ TrainPace.estimate($0) }) ?? TrainPace.estimate(lifts) { note = "\(m) min · " + note }
+        return TrnTitle(label: label + (day.flatMap { TrainBoardState.weekCaps($0) }.map { " · " + $0 } ?? ""),
+                        note: note, title: day?.title ?? session.title)
+            .accessibilityIdentifier("previewTitle")
+    }
+
+    /// Every lift, supersets as one block, then Add a lift on your plan or
+    /// the program day's word.
+    private func liftsCard(_ day: TodayWorkout?, lifts: [Lift], groups: [LiftGroup]) -> some View {
         let readOnly = day != nil || session.isActive
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                TrainCaps(text: eyebrow)
-                Spacer(minLength: Space.g2)
-                if let caps = day.flatMap({ TrainBoardState.weekCaps($0) }) {
-                    TrainCaps(text: caps, color: TrainLook.second)
+            ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                if let second = g.second {
+                    supersetBlock(g.first, second, rest: g.rest, readOnly: readOnly, day: day,
+                                  last: i == groups.count - 1 && readOnly && day?.isProgramDay != true)
+                } else {
+                    liftRow(g.first, day: day, linkable: !readOnly && lifts.count > 1,
+                            last: i == groups.count - 1 && readOnly && day?.isProgramDay != true)
                 }
             }
-            .frame(height: 14)
-            .padding(.horizontal, 2)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(TileType.number(28)).tracking(-1.12)
-                    .accessibilityIdentifier("previewTitle")
-                TrainStats(stats: stats)
-            }
-            .padding(.top, 8)
-            VStack(spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
-                    if let second = g.second {
-                        supersetBlock(g.first, second, rest: g.rest, readOnly: readOnly, day: day)
-                            .padding(.top, i == 0 ? 0 : 6)
-                    } else {
-                        liftRow(g.first, readOnly: readOnly, day: day, linkable: !readOnly && lifts.count > 1)
-                            .overlay(alignment: .top) { if i > 0 && groups[i - 1].second == nil { TrainRule().padding(.trailing, readOnly ? 0 : 38) } }
-                    }
+            if !readOnly {
+                Button {
+                    Feel.play(.tick)
+                    adding = true
+                } label: {
+                    TrnRow(title: "Add a lift", value: "\(ExerciseLibrary.everything.count)", valueColor: BruutColor.grey2,
+                           last: true, inset: true) { TrnGlyph(kind: .plus) }
                 }
-                if !readOnly {
-                    Button { adding = true } label: {
-                        HStack(spacing: 11) {
-                            Image(systemName: "plus")
-                                .font(.subheadline.weight(.bold))
-                                .frame(width: 30)
-                            Text("Add a lift").font(TrainLook.rowName)
-                            Spacer()
-                            Text("from \(ExerciseLibrary.all.count)").font(TrainLook.statWord).foregroundStyle(Ahead.columnInk)
-                        }
-                        .foregroundStyle(TrainLook.second)
-                        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .overlay(alignment: .top) { TrainRule() }
-                    .padding(.top, 6)
-                    .accessibilityIdentifier("previewAddLift")
-                } else if let day, day.isProgramDay {
-                    Text(day.editable ? "The program's day. Edit changes it each time it comes round."
-                                      : "The program's day, so it isn't edited here.")
-                        .font(TrainLook.rowScheme)
-                        .foregroundStyle(TrainLook.quietInk)
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                        .overlay(alignment: .top) { TrainRule() }
-                        .padding(.top, 6)
-                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("previewAddLift")
+            } else if let day, day.isProgramDay {
+                Text(day.editable ? "The program's day. Edit changes it each time it comes round."
+                                  : "The program's day, so it isn't edited here.")
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-            .padding(.top, 20)
         }
-        .trainPanel()
+        .trnCard(top: 2, bottom: 2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("previewCard")
     }
@@ -254,111 +214,137 @@ struct WorkoutPreview: View {
 
     /// The scheme and top weight a lift starts on: the program day's sets,
     /// else what Start opens for the plan.
-    private func planned(_ lift: Lift, day: TodayWorkout?) -> (scheme: String, weight: String, unit: String?) {
+    private func planned(_ lift: Lift, day: TodayWorkout?) -> (scheme: String, top: Int) {
         if let item = day?.items.first(where: { $0.lift.id == lift.id }) {
-            let w = TrainBoardState.weight(item.lift, top: item.top)
-            return (TrainCardWords.scheme(reps: item.sets.map(\.reps), allOut: item.topRow?.allOut ?? false, topReps: item.topRow?.reps, weights: item.sets.map(\.weight)), w.value, w.unit)
+            return (TrainCardWords.scheme(reps: item.sets.map(\.reps), allOut: item.topRow?.allOut ?? false,
+                                          topReps: item.topRow?.reps, weights: item.sets.map(\.weight)), item.top)
         }
-        let w = TrainBoardState.weight(lift, top: session.plannedTop(lift))
+        let top = session.plannedTop(lift)
         if let item = session.plannedItem(lift) {
-            return (TrainCardWords.scheme(reps: item.sets.map(\.reps), allOut: false, topReps: item.topRow?.reps, weights: item.sets.map(\.weight)), w.value, w.unit)
+            return (TrainCardWords.scheme(reps: item.sets.map(\.reps), allOut: false, topReps: item.topRow?.reps,
+                                          weights: item.sets.map(\.weight)), top)
         }
-        return (lift.target, w.value, w.unit)
+        return (lift.target, top)
     }
 
-    /// AD1's row, 52 tall: tap for the lift's history and how to; the link
-    /// circle pairs it with a neighbour.
-    private func liftRow(_ lift: Lift, readOnly: Bool, day: TodayWorkout?, linkable: Bool) -> some View {
-        let name = lift.name
+    /// A lift: its figure, name and scheme, the weight it starts on; tap
+    /// for its history and how to. On your plan the link key pairs it.
+    private func liftRow(_ lift: Lift, day: TodayWorkout?, linkable: Bool, last: Bool, tag: String? = nil) -> some View {
         let p = planned(lift, day: day)
-        return HStack(spacing: 10) {
-            Button { detail = lift } label: {
-                TrainLiftRow(name: name, glyph: lift.glyph, scheme: p.scheme, weight: p.weight, unit: p.unit, height: 52)
-                    .contentShape(.rect)
+        let weight = TrnWords.weight(lift, top: p.top)
+        let large = type.isAccessibilitySize
+        return HStack(spacing: 8) {
+            Button {
+                Feel.play(.tick)
+                detail = lift
+            } label: {
+                HStack(spacing: 12) {
+                    TrnLiftGlyph(name: lift.name)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            if let tag {
+                                Text(tag)
+                                    .font(BruutFont.text(11, .bold, type))
+                                    .foregroundStyle(BruutColor.grey2)
+                            }
+                            Text(lift.name)
+                                .font(BruutFont.text(15, .semibold, type))
+                                .foregroundStyle(BruutColor.text)
+                                .lineLimit(large ? 3 : 1)
+                        }
+                        Text(p.scheme)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .monospacedDigit()
+                            .lineLimit(large ? 3 : 1)
+                    }
+                    Spacer(minLength: 4)
+                    if let weight {
+                        if weight.unit == nil {
+                            Text(weight.value)
+                                .font(BruutFont.text(13, .semibold, type))
+                                .foregroundStyle(BruutColor.grey1)
+                        } else {
+                            BruutNumber(value: weight.value, unit: weight.unit, size: 17)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .matchedTransitionSource(id: lift.id, in: zoom)
             .accessibilityHint("History, records and how to")
             .accessibilityIdentifier(lift.id == "bb-bench-p0" ? "lift-bench" : "lift-\(lift.id)")
             if linkable {
-                Button { pairing = lift } label: {
-                    Image(systemName: "link")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(TrainLook.second)
-                        .frame(width: 28, height: 28)
-                        .background(Sprint.s2, in: .circle)
-                        .frame(width: 28, height: 44)
+                Button {
+                    Feel.play(.tick)
+                    pairing = lift
+                } label: {
+                    BruutGlyphShape(d: "M6 8.5a3 3 0 0 1 3-3h1.5M8 5.5h-1a3 3 0 0 0 0 6h1M12.5 5.5h1a3 3 0 0 1 0 6h-1M9 8.5h4")
+                        .stroke(BruutColor.grey1, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                        .frame(width: 14, height: 14)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(BruutColor.raised))
+                        .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+                        .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .padding(.trailing, -8)
                 .accessibilityLabel("Superset \(lift.name) with another lift")
                 .accessibilityIdentifier("pair-\(lift.id)")
             }
         }
+        .overlay(alignment: .bottom) {
+            if !last { Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 36) }
+        }
     }
 
-    /// A superset: one block on white 3.5%, its caps and Break, the A1 and
-    /// A2 tags on a 2 pt bracket.
-    private func supersetBlock(_ a: Lift, _ b: Lift, rest: Int, readOnly: Bool, day: TodayWorkout?) -> some View {
+    /// A superset: its line and Break, then A1 and A2.
+    private func supersetBlock(_ a: Lift, _ b: Lift, rest: Int, readOnly: Bool, day: TodayWorkout?, last: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.g2) {
-                TrainCaps(text: "Superset · rest \(TimeInterval(rest).clock) after both")
-                Spacer(minLength: Space.g2)
+            HStack(spacing: 8) {
+                BruutEyebrow(text: "Superset · rest \(TimeInterval(rest).clock) after both")
+                Spacer(minLength: 8)
                 if !readOnly {
                     Button("Break") {
+                        Feel.play(.tick)
                         Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.breakSuperset(a.id) }
                     }
-                    .font(TrainLook.chip)
-                    .foregroundStyle(TrainLook.second)
-                    .frame(minHeight: Space.minHit)
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(minHeight: 44)
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("break-\(a.id)")
                 }
             }
-            .padding(.leading, 32)
-            .padding(.trailing, 2)
-            .frame(minHeight: readOnly ? 30 : 36)
-            HStack(alignment: .center, spacing: 6) {
-                VStack(spacing: 0) {
-                    Text("A1").font(TrainLook.rowCaps).foregroundStyle(TrainLook.quietInk).frame(height: 52)
-                    Text("A2").font(TrainLook.rowCaps).foregroundStyle(TrainLook.quietInk).frame(height: 52)
-                }
-                .frame(width: 22)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.28)).frame(width: 2).padding(.vertical, 14).offset(x: -6)
-                }
-                VStack(spacing: 0) {
-                    liftRow(a, readOnly: readOnly, day: day, linkable: false)
-                    liftRow(b, readOnly: readOnly, day: day, linkable: false)
-                        .overlay(alignment: .top) { TrainRule() }
-                }
-            }
+            .padding(.leading, 36)
+            .frame(minHeight: readOnly ? 30 : 44)
+            liftRow(a, day: day, linkable: false, last: false, tag: "A1")
+            liftRow(b, day: day, linkable: false, last: last, tag: "A2")
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 4)
-        .padding(.bottom, 2)
-        .background(Color.white.opacity(0.035), in: .rect(cornerRadius: 16, style: .continuous))
-        .padding(.horizontal, -8)
     }
 
-    /// "About 49 min. Done by 5:35 PM. Deadlift first.": the minutes from
+    /// "About 49 min · done by 5:35 PM · Deadlift first": the minutes from
     /// your pace (`TrainPace`), done by now plus them (`TrainFinish`).
-    private func mathsLine(now: Date) -> TileWords? {
+    private func mathsLine(now: Date) -> String? {
         guard !session.isActive else { return nil }
         let minutes = programDay.flatMap { TrainPace.estimate($0) } ?? TrainPace.estimate(session.lifts)
         let first = programDay?.items.first?.lift.name ?? session.lifts.first?.name
-        var runs: [TileWords.Run] = []
+        var parts: [String] = []
         if let minutes, minutes > 0 {
             let end = TrainFinish.doneBy(now: now, minutes: minutes)
-            runs += [.plain("About "), .bold("\(minutes) min"), .plain(". Done by "),
-                     .bold(end.formatted(date: .omitted, time: .shortened)), .plain(".")]
+            parts.append("About \(minutes) min")
+            parts.append("done by " + end.formatted(date: .omitted, time: .shortened))
         }
-        if let first { runs.append(.plain("\(runs.isEmpty ? "" : " ")\(first) first.")) }
-        return runs.isEmpty ? nil : TileWords(runs)
+        if let first { parts.append("\(first) first") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
-/// Pick a neighbour to superset with and the rest after both.
+/// Superset a lift with a neighbour, and the rest after both: a page.
 private struct PairSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
@@ -376,42 +362,36 @@ private struct PairSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            Text("Superset \(lift.name)").tM()
-            Text("One set of each back to back, then rest once.").tSub()
+        TrnPage(title: "Superset") {
+            TrnTitle(label: "Superset", title: lift.name)
+            TrnNote(text: "One set of each back to back, then rest once.")
+                .padding(.top, 8)
+            TrnSection(title: "With")
             if neighbours.isEmpty {
-                Text("The lifts next to this one are already paired.").tSub()
+                TrnNote(text: "The lifts next to this one are already paired.")
             } else {
-                HStack(spacing: Space.g2) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(neighbours) { other in
-                        let on = (partnerID ?? neighbours.first?.id) == other.id
-                        Button { partnerID = other.id } label: {
-                            Label(other.name, systemImage: on ? "checkmark.circle.fill" : "circle")
-                        }
-                        .buttonStyle(.sprint(.secondary, .medium))
-                        .accessibilityAddTraits(on ? .isSelected : [])
+                        TrnChip(text: other.name, on: (partnerID ?? neighbours.first?.id) == other.id,
+                                id: "pairWith-\(other.id)") { partnerID = other.id }
                     }
                 }
             }
-            HStack(spacing: Space.g3) {
-                Text("Rest after both").tTitle()
-                Spacer()
-                Button("−15") { rest = max(15, rest - 15) }.buttonStyle(.sprint(.secondary, .small))
-                Text(TimeInterval(rest).clock).nM().frame(width: 64)
-                Button("+15") { rest = min(600, rest + 15) }.buttonStyle(.sprint(.secondary, .small))
-            }
-            Button("Make superset") {
+            TrnSection(title: "Rest after both")
+            TrnStepper(value: TimeInterval(rest).clock, canDown: rest > 15, canUp: rest < 600,
+                       label: "Rest after both", id: "pairRest",
+                       down: { rest = max(15, rest - 15) }, up: { rest = min(600, rest + 15) })
+        } foot: {
+            Button {
                 if let other = partnerID ?? neighbours.first?.id {
+                    Feel.selection()
                     Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.makeSuperset(lift.id, with: other, rest: rest) }
                 }
                 dismiss()
-            }
-            .buttonStyle(.sprint())
-            .disabled(neighbours.isEmpty)
-            .accessibilityIdentifier("makeSuperset")
+            } label: { Text("Make superset") }
+                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .disabled(neighbours.isEmpty)
+                .accessibilityIdentifier("makeSuperset")
         }
-        .padding(Space.g4)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .bruutSheet([.medium])
     }
 }

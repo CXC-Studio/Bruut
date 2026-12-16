@@ -159,116 +159,102 @@ struct RoutineShareSelection: Identifiable {
     }
 }
 
-/// Share today's routine by QR, Messages, AirDrop or a copied link. A form
-/// sheet (design-system.md §3): the system inline bar with Cancel on the
-/// leading side, the QR and the weights switch on boards, and Share link as
-/// the primary at the foot.
+/// A selection is one share: its page is pushed by it.
+extension RoutineShareSelection: Hashable {
+    static func == (a: RoutineShareSelection, b: RoutineShareSelection) -> Bool { a.id == b.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// Share today's routine by a link (Messages, AirDrop, copy) or a QR code:
+/// a page in Train's kit. The lifts that travel, whether your weights go
+/// along (off by default), the code, and Share link docked at the foot.
 struct ShareRoutineSheet: View {
     let selection: RoutineShareSelection
-    @Environment(\.dismiss) private var dismiss
     @State private var weights = false
     @State private var showingCode = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let routine = selection.routine(weights: weights)
         let link = routine?.url
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    if let routine, let link {
-                        Text(verbatim: "\(selection.source) · \(routine.name)").tTitle()
-                        Text(verbatim: "Shared by \(routine.from)").tSub()
-                        Text("Links include names as written, even if they contain numbers. Only working sets are listed. One-sided lifts show reps per side.").tSub()
-                        if selection.canIncludeWeights {
-                            weightsBoard
-                        } else {
-                            Text("Some weights are missing or cannot be represented accurately. All weight fields are omitted.").tSub()
+        TrnPage(title: "Share") {
+            TrnTitle(label: selection.source, title: routine?.name ?? "Share")
+            if let routine, let link {
+                TrnNote(text: "Shared by \(routine.from)")
+                    .padding(.top, 6)
+                TrnSection(title: "What goes", note: "\(routine.items.count)")
+                VStack(spacing: 0) {
+                    ForEach(Array(routine.items.enumerated()), id: \.element.id) { i, item in
+                        TrnRow(title: item.name, sub: Self.line(item), value: item.weight.map { "\($0) lb" } ?? "",
+                               chevron: false, last: i == routine.items.count - 1, inset: true) {
+                            TrnLiftGlyph(name: item.name)
                         }
-                        ForEach(routine.items, id: \.id) { item in
-                            if let style = item.repStyle { Text(verbatim: style.summary).tSub() }
-                            let load = item.weight.map { " · \($0) lb" } ?? ""
-                            Text(verbatim: "\(item.name) · \(item.sets) × \(item.reps) · \(item.rest) s rest\(load)")
-                                .tSub()
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        // Maximum byte payload for a version 40 QR code at level M.
-                        if link.absoluteString.utf8.count <= 2331 {
-                            Button(showingCode ? "Hide QR code" : "Show QR code") { showingCode.toggle() }
-                                .buttonStyle(.sprint(.secondary, .medium))
-                            if showingCode { code(link, count: routine.items.count) }
-                        } else {
-                            Text("This routine is too long for a QR code. Use Share link.").tSub()
-                        }
-                    } else {
-                        Text("This preview cannot be shared accurately as a routine link.").tSub()
-                        if weights { weightsBoard }
                     }
                 }
-                .padding(.horizontal, Space.gutter)
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g4)
-            }
-            .scrollIndicators(.hidden)
-            .background(Sprint.bg)
-            .navigationTitle("Share routine")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let routine, let link {
-                    ShareLink(item: link, subject: Text(verbatim: routine.name), message: Text("Preview my \(routine.name) on Bruut")) {
-                        Label("Share link", systemImage: "square.and.arrow.up")
+                .trnCard(top: 2, bottom: 2)
+                TrnNote(text: "Names go as written. Only working sets travel. One-sided lifts show reps per side.")
+                    .padding(.top, 10)
+                weightsRow
+                    .padding(.top, 12)
+                // Maximum byte payload for a version 40 QR code at level M.
+                if link.absoluteString.utf8.count <= 2331 {
+                    Button {
+                        Feel.play(.tick)
+                        showingCode.toggle()
+                    } label: {
+                        TrnRow(title: showingCode ? "Hide QR code" : "Show QR code", sub: "Scan with the iPhone camera",
+                               chevron: false, last: true) { TrnGlyph(kind: .share) }
                     }
-                    .id(link)
-                    .buttonStyle(.sprint(.primary))
-                    .accessibilityIdentifier("shareRoutine")
-                    .padding(.horizontal, Space.gutter)
-                    .padding(.vertical, Space.g2)
-                    .background(Sprint.bg)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("shareShowCode")
+                    if showingCode {
+                        QRCode(text: link.absoluteString)
+                            .frame(width: 200, height: 200)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel("QR code for this routine, \(routine.items.count) \(routine.items.count == 1 ? "lift" : "lifts")")
+                            .padding(.top, 8)
+                    }
+                } else {
+                    TrnNote(text: "Too long for a QR code. Use Share link.")
+                        .padding(.top, 8)
                 }
+            } else {
+                TrnNote(text: "This workout can't be shared accurately as a routine link.")
+                    .padding(.top, 8)
+                if weights { weightsRow.padding(.top, 12) }
             }
-        }
-        .bruutSheet([.large])
-    }
-
-    /// The QR on its board, with what travels in it.
-    private func code(_ url: URL, count: Int) -> some View {
-        Board("Scan") {
-            Text("\(count) \(count == 1 ? "lift" : "lifts")")
-                .boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(spacing: Space.g2) {
-                QRCode(text: url.absoluteString)
-                    .frame(width: 168, height: 168)
-                    .accessibilityLabel("QR code for this routine")
-                Text("Scan with the iPhone camera. Sets, reps and rest go along.").tCap()
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+        } foot: {
+            if let routine, let link {
+                ShareLink(item: link, subject: Text(verbatim: routine.name), message: Text("Preview my \(routine.name) on Bruut")) {
+                    Text("Share link")
+                }
+                .id(link)
+                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .accessibilityIdentifier("shareRoutine")
             }
-            .frame(maxWidth: .infinity)
-            .padding(14)
         }
     }
 
-    /// Whether your weights go along: off by default. On reads green.
-    private var weightsBoard: some View {
-        Toggle(isOn: Binding(get: { weights }, set: { enabled in
-            showingCode = false
-            weights = enabled
-        })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Include my weights").tTitle()
-                Text(weights ? "Weights are sent in whole pounds. Kilogram displays are rounded." : "Weight fields are omitted.").tSub()
-            }
+    /// "3 × 10 · 90 s rest · build to 12, then +5 lb".
+    private static func line(_ item: SharedRoutine.Item) -> String {
+        var parts = ["\(item.sets) × \(item.reps)", "\(item.rest) s rest"]
+        if let style = item.repStyle { parts.append(TrnWords.rule(style) ?? style.summary) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Whether your weights go along: off by default.
+    @ViewBuilder
+    private var weightsRow: some View {
+        if selection.canIncludeWeights || weights {
+            TrnToggleRow(title: "Include my weights",
+                         sub: weights ? "Sent in whole pounds; kilograms are rounded." : "Weights stay on this phone.",
+                         isOn: Binding(get: { weights }, set: { enabled in
+                             showingCode = false
+                             weights = enabled
+                         }), id: "includeWeights", last: true)
+        } else {
+            TrnNote(text: "Some weights can't be sent accurately, so none are.")
         }
-        .tint(Sprint.done)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 64)
-        .boardCard()
-        .accessibilityIdentifier("includeWeights")
     }
 }
 
@@ -300,75 +286,40 @@ struct QRCode: View {
 
 /// Preview only until a received routine can be saved and selected reliably.
 /// Keep this view independent of the workout session and all training stores.
+/// Opened over the app from a link: its own stack; back closes it.
 struct ReceivedRoutineView: View {
-    @Environment(\.dismiss) private var dismiss
     let routine: SharedRoutine
 
     private static let notice = "Preview only. Saving a shared routine or using it as today’s plan is temporarily unavailable. Your plan stays unchanged."
 
     private static func detail(_ item: SharedRoutine.Item) -> String {
-        guard let weight = item.weight else { return "No weight shared" }
-        return "Shared weight of \(Units.text(weight))"
+        var parts = ["\(item.sets) × \(item.reps)", "rest \(item.rest) s"]
+        if let style = item.repStyle { parts.append(TrnWords.rule(style) ?? style.summary) }
+        parts.append(item.weight.map { "shared weight \(Units.text($0))" } ?? "no weight shared")
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g6) {
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        Text(Self.notice)
-                            .tTitle()
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("sharedRoutinePreviewOnly")
-                        Text("Shared details are unverified. Weights can differ between machines.").tSub()
-                        Text("Shared by \(routine.from)").tCap()
-                        Text(verbatim: routine.name)
-                            .font(.displayScreen)
-                            .textCase(.uppercase)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.75)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    Board("Lifts") {
-                        Text("\(routine.items.count)").boardTag(14).foregroundStyle(Sprint.muted)
-                    } content: {
-                        VStack(spacing: 0) {
-                            ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in
-                                itemRow(item, divider: i < routine.items.count - 1)
-                            }
+            TrnPage(title: "Shared routine", backID: "close") {
+                TrnTitle(label: "Shared by \(routine.from)", title: routine.name)
+                TrnNote(text: Self.notice)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("sharedRoutinePreviewOnly")
+                TrnNote(text: "Shared details are unverified. Weights can differ between machines.")
+                    .padding(.top, 6)
+                TrnSection(title: "Lifts", note: "\(routine.items.count)")
+                VStack(spacing: 0) {
+                    ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in
+                        TrnRow(title: item.name, sub: Self.detail(item), chevron: false,
+                               last: i == routine.items.count - 1, inset: true) {
+                            TrnLiftGlyph(name: item.name)
                         }
                     }
                 }
-                .sprintScreen()
-            }
-            .background(Sprint.bg)
-            .navigationTitle("Routine preview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
-                }
+                .trnCard(top: 2, bottom: 2)
             }
         }
         .bruutSheet([.large])
-    }
-
-    private func itemRow(_ item: SharedRoutine.Item, divider: Bool) -> some View {
-        return HStack(spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name).tTitle()
-                if let style = item.repStyle { Text(verbatim: style.summary).tSub() }
-                Text(Self.detail(item)).tSub()
-                Text("Rest \(item.rest) seconds").tSub()
-            }
-            Spacer(minLength: Space.g2)
-            Text("\(item.sets) × \(item.reps)").font(.numeralStat)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 56)
-        .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
-        }
-        .accessibilityElement(children: .combine)
     }
 }

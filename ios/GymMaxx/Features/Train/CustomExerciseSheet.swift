@@ -3,9 +3,9 @@ import SwiftUI
 /// Make a lift of your own, or change one you made (the library's
 /// "Create your own lift", or Edit on one of yours): the name, the kit,
 /// the muscles it works most and the ones it works some, and whether it's
-/// one side at a time. Flat boards like Settings, the white Save at the
-/// foot. Delete (yours only) takes it off the library; the sets you logged
-/// with it stay in your history.
+/// one side at a time. A page in Train's kit with Save docked at the foot.
+/// Delete (yours only) takes it off the library; the sets you logged with
+/// it stay in your history.
 struct CustomExerciseSheet: View {
     /// Saved: the lift as it was kept.
     let onSaved: (CustomExercise) -> Void
@@ -17,7 +17,11 @@ struct CustomExerciseSheet: View {
     @State private var problem: CustomExercises.Problem?
     @State private var confirmDelete = false
     @FocusState private var naming: Bool
+    @Environment(\.dynamicTypeSize) private var type
     private let isNew: Bool
+    /// Leaves on Save and Delete by itself; false when the page that pushed
+    /// it does the leaving (the library, which may close with it).
+    private let leaves: Bool
 
     /// The kits offered, in the library's order, weighted and assisted
     /// bodyweight after plain bodyweight.
@@ -26,7 +30,8 @@ struct CustomExerciseSheet: View {
     /// A new lift (its name from the search, when there was one), or one of
     /// yours to change.
     init(editing: CustomExercise? = nil, name: String = "", onSaved: @escaping (CustomExercise) -> Void,
-         onDeleted: ((String) -> Void)? = nil) {
+         onDeleted: ((String) -> Void)? = nil, leaves: Bool = true) {
+        self.leaves = leaves
         self.onSaved = onSaved
         self.onDeleted = onDeleted
         isNew = editing == nil
@@ -42,90 +47,89 @@ struct CustomExerciseSheet: View {
     private var kit: Equipment { draft.equipment }
 
     var body: some View {
-        VStack(spacing: 0) {
-            top
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    nameBoard
-                    kitBoard
-                    musclesBoard(title: "Works most", foot: nil, primary: true)
-                    musclesBoard(title: "Also works", foot: "Optional. The muscle map counts a set as 1 for each muscle it works most and ½ for each it also works.", primary: false)
-                    howBoard
-                    if !isNew { deleteRow }
-                }
-                .padding(.horizontal, Space.gutter)
-                .padding(.bottom, Space.g8)
+        TrnPage(title: isNew ? "New lift" : "Edit lift", backID: "customCancel") {
+            TrnTitle(label: isNew ? "Your own lift" : "Yours", title: draft.name.isEmpty ? (isNew ? "New lift" : "Edit lift") : draft.name)
+            nameField
+                .padding(.top, 14)
+            TrnSection(title: "Done with")
+            chips(Self.kits.map { (raw: $0.rawValue, title: $0.label) }, picked: [kit.rawValue], dimmed: [], id: { "customKit-\($0)" }) { raw in
+                guard kit.rawValue != raw else { return }
+                Feel.selection()
+                draft.kit = raw
             }
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
+            TrnNote(text: kitNote)
+                .padding(.top, 8)
+            musclesSection(title: "Works most", primary: true)
+            musclesSection(title: "Also works", primary: false)
+            TrnNote(text: "Optional. The muscle map counts a set as 1 for each muscle it works most and ½ for each it also works.")
+                .padding(.top, 8)
+            TrnSection(title: "How it's done")
+            TrnToggleRow(title: "One side at a time", sub: "Logs left and right reps", isOn: $draft.unilateral,
+                         id: "customUnilateral", last: !(kit == .dumbbell || kit == .kettlebell))
+            if kit == .dumbbell || kit == .kettlebell {
+                HStack {
+                    Text("Held")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Spacer(minLength: 12)
+                    TrnSegmented(options: [(value: 2, title: "A pair"), (value: 1, title: "One")],
+                                 selected: draft.hands == 1 ? 1 : 2, id: "customHeld") { draft.hands = $0 }
+                        .frame(width: 170)
+                }
+                .frame(minHeight: 52)
+                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+            }
+            if !isNew { deleteRow.padding(.top, 28) }
+        } foot: {
+            VStack(spacing: 8) {
+                if let problem {
+                    Text(problem.message)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.redText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("customProblem")
+                }
+                Button { save() } label: { Text(isNew ? "Save lift" : "Save changes") }
+                    .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                    .accessibilityIdentifier("customSave")
+            }
         }
-        .background(Sprint.bg)
-        .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .onAppear {
             if isNew, draft.name.isEmpty, !Motion.uiTesting { naming = true }
         }
-        .bruutSheet([.large])
         .accessibilityIdentifier("customExerciseSheet")
     }
 
-    /// "New lift" or "Edit lift", and the × to leave without saving.
-    private var top: some View {
-        HStack {
-            Text(isNew ? "New lift" : "Edit lift")
-                .font(TrainLook.sheetTitle)
-                .foregroundStyle(Color.white)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 36, height: 36)
-                    .background(Sprint.s2, in: .circle)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cancel")
-            .accessibilityIdentifier("customCancel")
-        }
-        .padding(.horizontal, Space.gutter + 4)
-        .padding(.top, Space.g4)
-        .padding(.bottom, Space.g3)
+    private var nameField: some View {
+        TextField("Like \u{201C}Landmine Row\u{201D}", text: $draft.name)
+            .font(BruutFont.text(17, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .tint(BruutColor.red)
+            .textInputAutocapitalization(.words)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .focused($naming)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BruutColor.surface))
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
+            .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+            .onChange(of: draft.name) { problem = nil }
+            .accessibilityLabel("Name")
+            .accessibilityIdentifier("customName")
     }
 
-    private var nameBoard: some View {
-        BoardGroup(title: "Name") {
-            TextField("Like \u{201C}Landmine Row\u{201D}", text: $draft.name)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .focused($naming)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 50)
-                .onChange(of: draft.name) { problem = nil }
-                .accessibilityLabel("Name")
-                .accessibilityIdentifier("customName")
-        }
-    }
-
-    /// Every kit as a chip, the picked one white.
-    private var kitBoard: some View {
-        BoardGroup(title: "Done with", foot: kitNote) {
-            ObFlow(spacing: 6) {
-                ForEach(Self.kits) { e in
-                    Chip(title: e.label, selected: kit == e) {
-                        guard kit != e else { return }
-                        Feel.selection()
-                        draft.kit = e.rawValue
-                    }
-                    .accessibilityIdentifier("customKit-\(e.rawValue)")
-                }
+    /// Chips that wrap: the picked ones white, the dimmed ones taken by the
+    /// other list.
+    private func chips(_ options: [(raw: String, title: String)], picked: Set<String>, dimmed: Set<String>,
+                       id: @escaping (String) -> String, tap: @escaping (String) -> Void) -> some View {
+        ObFlow(spacing: 8) {
+            ForEach(options, id: \.raw) { option in
+                TrnChip(text: option.title, on: picked.contains(option.raw), dim: dimmed.contains(option.raw),
+                        id: id(option.raw)) { tap(option.raw) }
             }
-            .padding(14)
         }
+        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
     }
 
     /// What the kit means for logging.
@@ -140,22 +144,18 @@ struct CustomExerciseSheet: View {
     }
 
     /// The map's muscles as chips. A muscle is primary or secondary, not both.
-    private func musclesBoard(title: String, foot: String?, primary: Bool) -> some View {
+    private func musclesSection(title: String, primary: Bool) -> some View {
         let picked = Set(primary ? draft.primary : draft.secondary)
         let other = Set(primary ? draft.secondary : draft.primary)
-        return BoardGroup(title: title, foot: foot) {
-            ObFlow(spacing: 6) {
-                ForEach(Muscle.allCases) { m in
-                    Chip(title: m.name, selected: picked.contains(m.rawValue), small: true) {
-                        Feel.selection()
-                        toggle(m, primary: primary)
-                        problem = nil
-                    }
-                    .opacity(other.contains(m.rawValue) ? 0.45 : 1)
-                    .accessibilityIdentifier("customMuscle-\(primary ? "main" : "also")-\(m.rawValue)")
-                }
+        return VStack(alignment: .leading, spacing: 0) {
+            TrnSection(title: title, note: picked.isEmpty ? "" : "\(picked.count)")
+            chips(Muscle.allCases.map { (raw: $0.rawValue, title: $0.name) }, picked: picked, dimmed: other,
+                  id: { "customMuscle-\(primary ? "main" : "also")-\($0)" }) { raw in
+                guard let m = Muscle(rawValue: raw) else { return }
+                Feel.selection()
+                toggle(m, primary: primary)
+                problem = nil
             }
-            .padding(14)
         }
     }
 
@@ -170,60 +170,35 @@ struct CustomExerciseSheet: View {
         }
     }
 
-    /// One side at a time, and for dumbbells and bells, a pair or one.
-    private var howBoard: some View {
-        BoardGroup(title: "How it's done") {
-            BoardToggleRow(title: "One side at a time", sub: "Logs left and right reps", isOn: $draft.unilateral,
-                           divider: kit == .dumbbell || kit == .kettlebell)
-                .accessibilityIdentifier("customUnilateral")
-            if kit == .dumbbell || kit == .kettlebell {
-                BoardControlRow(title: "Held", divider: false) {
-                    SegmentedTrack(options: [2, 1], selected: draft.hands == 1 ? 1 : 2,
-                                   title: { $0 == 2 ? "A pair" : "One" }, label: "Held") { draft.hands = $0 }
-                        .frame(width: 150)
-                }
-            }
-        }
-    }
-
+    /// Delete, then a second tap to be sure.
+    @ViewBuilder
     private var deleteRow: some View {
         VStack(spacing: 8) {
-            Button {
-                if confirmDelete {
+            if confirmDelete {
+                Button {
+                    Feel.play(.nope)
                     CustomExercises.delete(id: draft.id)
                     onDeleted?(draft.id)
-                    dismiss()
-                } else { confirmDelete = true }
-            } label: {
-                Text(confirmDelete ? "Tap again to delete" : "Delete lift").font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(confirmDelete ? Color.black : Color.white)
-                    .background(confirmDelete ? TrainKit.red : TrainKit.key, in: RoundedRectangle(cornerRadius: 14))
-            }.buttonStyle(.plain).accessibilityIdentifier("customDelete")
-            if confirmDelete {
-                Text("Logged sets stay in your history.").font(.footnote)
-                Button("Cancel") { confirmDelete = false }.frame(minHeight: 44)
+                    if leaves { dismiss() }
+                } label: { Text("Delete this lift") }
+                    .buttonStyle(BruutRedKeyStyle(height: 48))
+                    .accessibilityIdentifier("customDelete")
+                TrnNote(text: "Tap again · logged sets stay in your history")
+                Button("Keep it") { confirmDelete = false }
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("customDeleteCancel")
+            } else {
+                Button {
+                    Feel.play(.tick)
+                    confirmDelete = true
+                } label: { Text("Delete lift") }
+                    .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.grey1))
+                    .accessibilityIdentifier("customDelete")
             }
         }
-    }
-
-    /// What's missing, then Save.
-    private var foot: some View {
-        VStack(spacing: Space.g2) {
-            if let problem {
-                Text(problem.message)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.amber)
-                    .accessibilityIdentifier("customProblem")
-            }
-            Button(isNew ? "Save lift" : "Save changes") { save() }
-                .buttonStyle(.sprint(.primary, .large))
-                .accessibilityIdentifier("customSave")
-        }
-        .padding(.horizontal, Space.gutter)
-        .padding(.top, Space.g2)
-        .padding(.bottom, Space.g3)
-        .background(Sprint.bg)
+        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
     }
 
     private func save() {
@@ -239,6 +214,6 @@ struct CustomExerciseSheet: View {
         }
         Feel.entered()
         onSaved(kept)
-        dismiss()
+        if leaves { dismiss() }
     }
 }

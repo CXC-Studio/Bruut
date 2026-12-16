@@ -34,7 +34,7 @@ struct ExerciseLibraryView: View {
     @AppStorage(CustomExercises.key) private var customData = Data()
 
     /// What the custom lift sheet is open for.
-    struct Making: Identifiable {
+    struct Making: Identifiable, Hashable {
         var editing: CustomExercise?
         var name = ""
         var id: String { editing?.id ?? "new-\(name)" }
@@ -121,9 +121,10 @@ struct ExerciseLibraryView: View {
                         Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
                     }
                 }
+                // Inside the stack: your own lift's page is pushed on it.
+                .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: madeLift,
+                                        stays: multi))
             }
-            .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: madeLift,
-                                    stays: multi))
             .bruutSheet([.large])
         }
     }
@@ -381,18 +382,27 @@ private struct LibrarySheets: ViewModifier {
             .sheet(item: $detail) { lift in
                 LiftDetailSheet(lift: lift, footer: "Close")
             }
-            .sheet(item: $making) { m in
+            // Your own lift, made or changed: a page pushed on the library.
+            // It leaves through here, so one tap never pops twice.
+            .navigationDestination(item: $making) { m in
                 CustomExerciseSheet(editing: m.editing, name: m.name, onSaved: { made in
                     customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
-                    // A new lift made while picking goes straight into the
-                    // workout or plan, as a picked row would.
+                    // A new lift made while picking one goes straight into
+                    // the workout or plan, as a picked row would, and the
+                    // library closes with it. Picking several, it is added
+                    // and the library stays.
                     if m.editing == nil, let onPick {
                         onPick(made.exercise)
-                        if !stays { dismiss() }
+                        if !stays {
+                            dismiss()
+                            return
+                        }
                     }
+                    making = nil
                 }, onDeleted: { _ in
                     customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
-                })
+                    making = nil
+                }, leaves: false)
             }
     }
 }
