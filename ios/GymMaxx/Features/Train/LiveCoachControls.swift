@@ -9,6 +9,7 @@ struct StopControl: View {
     var onStop: (() -> Void)? = nil
     @State private var subject: Lift?
     @State private var showing = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button {
@@ -16,14 +17,15 @@ struct StopControl: View {
             showing = subject != nil
         } label: {
             Text("End")
-                .font(.subheadline.bold())
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
+        .buttonStyle(LgrPress())
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .foregroundStyle(.white)
         .accessibilityLabel("End exercise")
         .accessibilityHint("Choose whether to end one exercise or the whole workout.")
         .accessibilityIdentifier("stopExercise")
@@ -46,51 +48,72 @@ struct StopControl: View {
 
 struct StoppedWorkoutView: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var type
     @State private var confirmDiscard = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                Text(session.pausedForSafety ? "Workout ended" : "\(session.lift.name) ended")
-                    .font(.title.bold())
-                    .accessibilityAddTraits(.isHeader)
-                if session.pausedForSafety {
-                    Text("Save what you did, or discard it.")
-                } else {
-                    Text("No increase for this exercise this time. Your other exercises are unchanged.")
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    BruutEyebrow(text: session.title)
+                    Text(session.pausedForSafety ? "Workout ended" : "\(HomeLiftName.shown(session.lift.name)) ended")
+                        .font(BruutFont.wide(26, type))
+                        .foregroundStyle(BruutColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(session.pausedForSafety ? "Save what you did, or discard it."
+                         : "No increase for this exercise this time. Your other exercises are unchanged.")
+                        .lgrSub()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("\(WorkoutSession.countText(sets: session.setsDone, drops: session.dropsDone)) logged")
-                if session.hasLoggedWork {
-                    Button("Finish and save") { session.finish() }
-                        .buttonStyle(.sprint())
-                        .accessibilityIdentifier("saveStoppedWorkout")
-                    Button("Discard workout", role: .destructive) { confirmDiscard = true }
-                        .frame(minHeight: 44)
-                } else {
-                    Button("End without saving") { session.discard() }
-                        .buttonStyle(.sprint())
+                HStack(spacing: 8) {
+                    if session.hasLoggedWork { BruutDoneDisc(size: 18) }
+                    Text("\(WorkoutSession.countText(sets: session.setsDone, drops: session.dropsDone)) logged")
+                        .lgrTitle()
                 }
-                if !session.pausedForSafety {
-                    Button("End workout") {
-                        session.stopExercise(session.lift.id, wholeWorkout: true)
+                .accessibilityElement(children: .combine)
+                VStack(spacing: 10) {
+                    if session.hasLoggedWork {
+                        Button { session.finish() } label: { Text("FINISH") }
+                            .buttonStyle(BruutRedKeyStyle(height: 56))
+                            .accessibilityLabel("Finish and save")
+                            .accessibilityIdentifier("saveStoppedWorkout")
+                    } else {
+                        Button("End without saving") { session.discard() }
+                            .buttonStyle(LgrKey.primary())
                     }
-                    .frame(minHeight: 44)
-                    if session.lifts.contains(where: { session.canLog($0.id) }) {
-                        Menu("Other exercises") {
-                            ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, item in
-                                if session.canLog(item.id) {
-                                    Button(item.name) { session.select(i) }
+                    if !session.pausedForSafety {
+                        Button("End workout") {
+                            session.stopExercise(session.lift.id, wholeWorkout: true)
+                        }
+                        .buttonStyle(LgrKey.plain())
+                        if session.lifts.contains(where: { session.canLog($0.id) }) {
+                            Menu {
+                                ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, item in
+                                    if session.canLog(item.id) {
+                                        Button(item.name) { session.select(i) }
+                                    }
                                 }
+                            } label: {
+                                Text("Other exercises")
+                                    .font(BruutFont.text(15, .semibold, type))
+                                    .foregroundStyle(BruutColor.text)
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                                    .background(Capsule().fill(BruutColor.raised))
+                                    .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                             }
                         }
-                        .frame(minHeight: 44)
+                    }
+                    if session.hasLoggedWork {
+                        Button("Discard workout", role: .destructive) { confirmDiscard = true }
+                            .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.redText))
                     }
                 }
             }
-            .padding(.vertical, Space.g5)
+            .padding(.vertical, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .foregroundStyle(.white)
+        .scrollIndicators(.hidden)
         .accessibilityIdentifier("stoppedWorkout")
         .confirmationDialog("Discard all completed sets?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard workout", role: .destructive) { session.discard() }
@@ -105,6 +128,7 @@ struct LiveDecisionRow: View {
     @Environment(WorkoutSession.self) private var session
     let decision: LiveCoach.Decision
     @State private var why = false
+    @Environment(\.dynamicTypeSize) private var type
 
     private var message: String {
         decision.advice == .rest ? "Rest timer · \(RestPolicy.duration(decision.restSeconds))" : decision.message
@@ -113,51 +137,73 @@ struct LiveDecisionRow: View {
     var body: some View {
         HStack(spacing: Space.g2) {
             Button { why = true } label: {
-                Text(message + " Details")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                HStack(spacing: 6) {
+                    Text(message)
+                        .font(BruutFont.text(14, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .multilineTextAlignment(.leading)
+                    Text("Why ›")
+                        .font(BruutFont.text(14, .semibold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(message + " Details")
             .accessibilityIdentifier("liveWhy")
             Button { session.reply(.dismissed, to: decision) } label: {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
+                Image(systemName: "xmark")
+                    .font(BruutFont.text(12, .bold, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .frame(width: 44, height: 44)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Dismiss for this exercise")
             .accessibilityIdentifier("declineLiveHint")
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, Space.g3)
+        .padding(.horizontal, 12)
         .onAppear { session.markShown(decision) }
         .fullScreenCover(isPresented: $why) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    HeaderCircle(systemName: "xmark", label: "Close") { why = false }
-                    Text(message).font(.headline)
-                    Text(decision.at.formatted(date: .abbreviated, time: .shortened))
+            LgrPage(title: "Why", back: "Close") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message)
+                        .font(BruutFont.wide(20, type))
+                        .foregroundStyle(BruutColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(decision.at.formatted(date: .abbreviated, time: .shortened)).lgrSub()
                     Text(decision.reason)
-                    if decision.advice == .rest {
-                        Button("Add 60 seconds to this timer") {
-                            session.addMinute(to: decision)
-                            why = false
-                        }
-                        .frame(minHeight: 44)
-                        Button("Restart \(decision.restSeconds)-second timer") {
-                            session.reply(.restartedRest, to: decision)
-                            why = false
-                        }
-                        .buttonStyle(.sprint())
-                        .accessibilityHint("Restarts only the timer. No set is logged.")
-                    }
-                    Button("Keep my timer and plan") {
-                        session.reply(.dismissed, to: decision)
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
+                if decision.advice == .rest {
+                    Button("Restart \(decision.restSeconds)-second timer") {
+                        session.reply(.restartedRest, to: decision)
                         why = false
                     }
-                    .frame(minHeight: 44)
+                    .buttonStyle(LgrKey.primary())
+                    .accessibilityHint("Restarts only the timer. No set is logged.")
+                    Button("Add 60 seconds to this timer") {
+                        session.addMinute(to: decision)
+                        why = false
+                    }
+                    .buttonStyle(LgrKey.plain())
+                }
+                Button("Keep my timer and plan") {
+                    session.reply(.dismissed, to: decision)
+                    why = false
+                }
+                .buttonStyle(LgrKey.plain())
+                HStack {
+                    Spacer()
                     StopControl(liftID: decision.liftID) { why = false }
                 }
-                .padding(Space.gutter)
             }
-            .bruutBackground()
+            .environment(session)
         }
     }
 }
@@ -168,29 +214,31 @@ struct ShorterTodaySheet: View {
 
     var body: some View {
         let entries = session.shorterCandidates
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("Shorter today").font(.title.bold()).accessibilityAddTraits(.isHeader)
-                if entries.isEmpty {
-                    Text("No matching sets to shorten. Only unchanged, repeated sets in a routine are eligible.")
-                } else {
-                    Text("Skip the last set of each exercise below. These exercises won’t earn increases. Your saved routine stays the same.")
+        LgrPage(title: "Shorter today", back: "Keep my plan") {
+            if entries.isEmpty {
+                Text("No matching sets to shorten. Only unchanged, repeated sets in a routine are eligible.")
+                    .lgrSub()
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Skip the last set of each exercise below. These exercises won’t earn increases. Your saved routine stays the same.")
+                    .lgrSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                LgrCard {
                     ForEach(entries, id: \.id) { item in
                         let count = session.sets[item.id]?.count ?? 0
-                        Text("\(item.name) · \(count) sets → \(count - 1)")
+                        LgrRowFace(label: HomeLiftName.shown(item.name), detail: "\(count) sets → \(count - 1)", chevron: false)
                     }
-                    Text("Undo before logging or editing a set.").font(.footnote)
-                    Button("Use \(session.setsTotal - entries.count) sets today") {
-                        session.shortenToday(entries.map(\.id))
-                        dismiss()
-                    }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("confirmShorterToday")
                 }
-                Button("Keep my plan") { dismiss() }
-                    .frame(minHeight: 44)
+                Text("Undo before logging or editing a set.").lgrSub()
+                Button("Use \(session.setsTotal - entries.count) sets today") {
+                    session.shortenToday(entries.map(\.id))
+                    dismiss()
+                }
+                .buttonStyle(LgrKey.primary())
+                .accessibilityIdentifier("confirmShorterToday")
             }
-            .padding(Space.gutter)
+            Button("Keep my plan") { dismiss() }
+                .buttonStyle(LgrKey.plain())
         }
     }
 }

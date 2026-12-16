@@ -2310,6 +2310,7 @@ private struct SetRow: View {
 private struct WarmupSection: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let lift: Lift
     /// The current lift: its controls keep their plain test names.
     let current: Bool
@@ -2334,19 +2335,17 @@ private struct WarmupSection: View {
                     } label: {
                         HStack(spacing: gap) {
                             Text("W")
-                                .font(.display(18, .heavy))
-                                .foregroundStyle(Color.white)
+                                .font(BruutFont.wide(16, typeSize))
+                                .foregroundStyle(BruutColor.text)
                                 .frame(width: SetGrid.badge, height: SetGrid.height)
-                                .background(BoardPalette.steel, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                                .background(BruutColor.key, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
                             Text(summary(done: done))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.white)
+                                .font(BruutFont.text(15, .semibold, typeSize))
+                                .foregroundStyle(BruutColor.text)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(Sprint.muted)
-                                .rotationEffect(.degrees(open ? 180 : 0))
+                            BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+                                .rotationEffect(.degrees(open ? -90 : 90))
                             Spacer(minLength: 0)
                         }
                         .frame(minHeight: SetGrid.height)
@@ -2361,8 +2360,8 @@ private struct WarmupSection: View {
                         Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.removeWarmups(from: lift.id) }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Sprint.muted)
+                            .font(BruutFont.text(11, .bold, typeSize))
+                            .foregroundStyle(BruutColor.grey2)
                             .frame(width: SetGrid.check, height: SetGrid.height)
                             .contentShape(.rect)
                     }
@@ -2417,13 +2416,13 @@ private struct WarmupSetRow: View {
         let oneSide = lift.unilateral
         HStack(spacing: SetGrid.gap(oneSide)) {
             Text("W")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
+                .font(BruutFont.text(15, .semibold, typeSize))
+                .foregroundStyle(BruutColor.grey2)
                 .frame(width: SetGrid.badge, height: SetGrid.height)
                 .accessibilityLabel("Warm-up \(index + 1)")
             Text(hint(lift))
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(LoggerStyle.secondary)
+                .font(BruutFont.text(13, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey2)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                 .minimumScaleFactor(0.75)
                 // Centred under PREVIOUS, like the working sets.
@@ -2432,7 +2431,7 @@ private struct WarmupSetRow: View {
                 HStack(spacing: 4) {
                     if lift.equipment.hasWeight {
                         box(Units.number(warmup.weight), field: .weight, width: SetGrid.box)
-                        Text("×").foregroundStyle(Sprint.muted)
+                        Text("×").foregroundStyle(BruutColor.grey2)
                     }
                     box("\(warmup.reps)", field: .reps, width: SetGrid.side)
                 }
@@ -2446,12 +2445,8 @@ private struct WarmupSetRow: View {
                 guard session.canLog(lift.id) else { return }
                 session.toggleWarmup(index, lift: lift.id)
             } label: {
-                CheckGlyph()
-                    .stroke(done ? Sprint.green : LoggerStyle.secondary,
-                            style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
-                    .frame(width: 24, height: 24)
+                LgrTick(done: done, next: false)
                     .frame(width: SetGrid.check, height: SetGrid.height)
-                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(done ? Sprint.green : LoggerStyle.line) }
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -2484,15 +2479,17 @@ private struct WarmupSetRow: View {
             onEdit()
         } label: {
             Text(text)
-                .font(LoggerStyle.number).tracking(-0.8).offset(y: 2.5)
+                .font(BruutFont.wide(18, typeSize)).tracking(-0.5)
+                .monospacedDigit()
                 .contentTransition(.numericText())
-                .foregroundStyle(done ? Sprint.muted : Color.white)
+                .foregroundStyle(done ? BruutColor.grey2 : BruutColor.grey1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: SetGrid.height)
+                .background(done ? Color.clear : BruutColor.raised, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                        .strokeBorder(focused ? Color.white : done ? .clear : LoggerStyle.line, lineWidth: focused ? 2 : 1)
+                    RoundedRectangle(cornerRadius: LgrLook.corner, style: .continuous)
+                        .strokeBorder(focused ? BruutColor.text : Color.clear, lineWidth: 2)
                 }
                 .frame(height: SetGrid.height)
                 .contentShape(.rect)
@@ -2515,55 +2512,40 @@ private struct TargetsSheet: View {
     var body: some View {
         let options = session.targetOptions(for: lift)
         let current = session.picks[lift.id]
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Targets").tM()
-                    Spacer()
-                    Button("Done") { dismiss() }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .hitArea44()
-                        .accessibilityHint("Close without changing your targets")
-                        .accessibilityIdentifier("targetsDone")
-                }
-                Text("Choose targets for \(lift.name). Logged sets stay as they are.")
-                    .tSub()
+        LgrPage(title: "Targets", back: "Done", backID: "targetsDone") {
+            Text("Choose targets for \(lift.name). Logged sets stay as they are.")
+                .lgrSub()
+                .fixedSize(horizontal: false, vertical: true)
+            if options.isEmpty {
+                Text("Check the setup or edit open sets individually.").lgrSub()
+            } else if let request = session.prescriptions[lift.id] {
+                let original = request.targets.map(\.numbers)
+                Text("Original targets · \(description(original))")
+                    .lgrTitle()
                     .fixedSize(horizontal: false, vertical: true)
-                if options.isEmpty {
-                    Text("Check the setup or edit open sets individually.").tSub()
-                } else if let request = session.prescriptions[lift.id] {
-                    let original = request.targets.map(\.numbers)
-                    Text("Original targets · \(description(original))")
-                        .font(.subheadline.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("originalTargets")
-                    Text("A different target applies only today and won’t earn an increase.")
-                        .tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let mark = session.rotationOption(for: lift) {
-                    Button("Every other week? You earned \(Units.text(mark)) last time. Try it today?") {
-                        guard session.rotationOption(for: lift) == mark else { return }
-                        session.chooseTarget(.progress, for: lift.id)
-                        dismiss()
-                    }
-                    .hitArea44()
-                    Text("For today only. Or keep the current targets.").tSub()
-                }
-                ForEach(options) { option in
-                    row(option, selected: option.choice == current)
-                }
-                if let note = session.targetNotes[lift.id] {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(LoggerStyle.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    .accessibilityIdentifier("originalTargets")
+                Text("A different target applies only today and won’t earn an increase.")
+                    .lgrSub()
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(Space.gutter)
+            if let mark = session.rotationOption(for: lift) {
+                Button("Every other week? You earned \(Units.text(mark)) last time. Try it today?") {
+                    guard session.rotationOption(for: lift) == mark else { return }
+                    session.chooseTarget(.progress, for: lift.id)
+                    dismiss()
+                }
+                .buttonStyle(LgrKey.plain())
+                Text("For today only. Or keep the current targets.").lgrSub()
+            }
+            ForEach(options) { option in
+                row(option, selected: option.choice == current)
+            }
+            if let note = session.targetNotes[lift.id] {
+                Text(note)
+                    .lgrSub()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func description(_ rows: [Progression.Numbers]) -> String {
@@ -2581,28 +2563,26 @@ private struct TargetsSheet: View {
         } label: {
             HStack(spacing: Space.g3) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.choice.title).tTitle()
-                    Text(numbers).font(.body.monospacedDigit())
-                    Text(detail).tSub()
+                    Text(option.choice.title).lgrTitle()
+                    Text(numbers).lgrTitle().monospacedDigit()
+                    Text(detail).lgrSub()
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Space.g2)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
+                Spacer(minLength: 8)
+                BruutDoneDisc(size: 22)
                     .opacity(selected ? 1 : 0)
             }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, Space.g4)
-            .padding(.vertical, Space.g2)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .background(BruutColor.surface, in: .rect(cornerRadius: BruutRadius.card, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .strokeBorder(selected ? Color.white : Sprint.stroke, lineWidth: selected ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous)
+                    .strokeBorder(selected ? BruutColor.text.opacity(0.62) : Color.clear, lineWidth: 1.5)
             }
             .contentShape(.rect)
         }
-        .pressFeel()
+        .buttonStyle(LgrPress())
         .accessibilityLabel("\(option.choice.title). \(numbers). \(detail)")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(option.choice.identifier)
@@ -2907,6 +2887,7 @@ private struct SetDrag: ViewModifier {
 private struct DropRow: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let lift: Lift
     let current: Bool
     /// The working set it hangs off, and that set's place.
@@ -2928,16 +2909,16 @@ private struct DropRow: View {
     var body: some View {
         HStack(spacing: SetGrid.gap(oneSide)) {
             Text(name)
-                .font(.caption.weight(.heavy))
-                .foregroundStyle(Color.white)
+                .font(BruutFont.text(12, .heavy, typeSize))
+                .foregroundStyle(BruutColor.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(width: SetGrid.badge, height: Self.height)
-                .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .background(BruutColor.key, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
                 .accessibilityLabel("Drop set \(name) of set \(parentIndex + 1)")
             Text(note)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(LoggerStyle.secondary)
+                .font(BruutFont.text(13, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -2969,20 +2950,9 @@ private struct DropRow: View {
             guard session.canLog(lift.id) else { return }
             Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.toggleDrop(drop.id, lift: lift.id) }
         } label: {
-            ZStack {
-                CheckGlyph()
-                    .stroke(LoggerStyle.secondary, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                    .opacity(drop.done ? 0 : 1)
-                CheckGlyph()
-                    .trim(from: 0, to: drop.done ? 1 : 0)
-                    .stroke(Sprint.done, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
-                    .animation(still ? nil : Motion.fade, value: drop.done)
-            }
-            .frame(width: 18, height: 18)
-            .frame(width: SetGrid.check, height: Self.height)
-            .background(drop.done ? Sprint.done.opacity(0.18) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-            .frame(height: Self.height)
-            .contentShape(.rect)
+            LgrTick(done: drop.done, next: false)
+                .frame(width: SetGrid.check, height: Self.height)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(drop.done ? "Drop set \(name) logged" : "Log drop set \(name)")
@@ -3002,15 +2972,17 @@ private struct DropRow: View {
             onEdit()
         } label: {
             Text(text)
-                .font(.numeralStat)
+                .font(BruutFont.wide(18, typeSize)).tracking(-0.5)
+                .monospacedDigit()
                 .contentTransition(.numericText())
-                .foregroundStyle(drop.done ? Color.white : Sprint.muted)
+                .foregroundStyle(drop.done ? BruutColor.text : BruutColor.grey1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: Self.height)
+                .background(drop.done ? Color.clear : BruutColor.raised, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                        .strokeBorder(focused ? Color.white : drop.done ? Color.clear : Sprint.stroke, lineWidth: focused ? 2 : 1)
+                    RoundedRectangle(cornerRadius: LgrLook.corner, style: .continuous)
+                        .strokeBorder(focused ? BruutColor.text : Color.clear, lineWidth: 2)
                 }
                 .frame(height: Self.height)
                 .contentShape(.rect)

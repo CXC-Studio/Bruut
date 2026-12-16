@@ -41,6 +41,7 @@ struct DumbbellSelector: View {
     /// True while pulled past an end, so the bump plays once per pull.
     @State private var atEdge = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// One rack slot: the 96 pt render.
     static let slot: CGFloat = 96
@@ -111,7 +112,7 @@ struct DumbbellSelector: View {
     private var rackOrEmpty: some View {
         let sizes = rack.pounds
         if sizes.isEmpty {
-            Text("No dumbbells on your rack yet.").tSub()
+            Text("No dumbbells on your rack yet.").lgrSub()
                 .frame(maxWidth: .infinity, minHeight: Self.rackHeight)
         } else {
             rackRow(sizes)
@@ -128,15 +129,15 @@ struct DumbbellSelector: View {
         return HStack(spacing: Space.g3) {
             stepButton("minus", label: "Lighter dumbbell", id: "loadMinus", up: false, enabled: down != nil)
             VStack(spacing: 2) {
-                Caps(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
+                BruutEyebrow(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(Self.number(w, rack.unit)).font(.numeral(44))
+                    Text(Self.number(w, rack.unit)).font(BruutFont.wide(40, typeSize)).foregroundStyle(BruutColor.text)
                         .contentTransition(.numericText(value: Double(w)))
-                    Text(Self.unit(hands: lift.hands, unit: rack.unit)).tTitle().foregroundStyle(Sprint.muted)
+                    Text(Self.unit(hands: lift.hands, unit: rack.unit)).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                 }
                 .animation(reduceMotion ? nil : Motion.settle, value: w)
                 if let line = Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral, unit: rack.unit) {
-                    Text(line).tCap()
+                    Text(line).lgrSub()
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -149,7 +150,7 @@ struct DumbbellSelector: View {
     }
 
     private func stepButton(_ symbol: String, label: String, id: String, up: Bool, enabled: Bool) -> some View {
-        IconButton(systemName: symbol, label: label) { step(up: up) }
+        LgrRoundKey(symbol: symbol, label: label) { step(up: up) }
             .disabled(!enabled)
             .opacity(enabled ? 1 : 0.35)
             .accessibilityIdentifier(id)

@@ -29,6 +29,7 @@ struct NoteSheet: View {
     @State private var stopped = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var text: String
     @State private var failed = false
     @FocusState private var focused: Bool
@@ -50,18 +51,23 @@ struct NoteSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 10) {
+                    LgrBackKey(label: "Cancel") { dismiss() }
+                        .padding(.leading, -2)
+                        .accessibilityIdentifier("noteCancel")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
-                            .font(.headline)
-                            .foregroundStyle(Color.white)
+                            .font(BruutFont.wide(20, typeSize))
+                            .foregroundStyle(BruutColor.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .accessibilityAddTraits(.isHeader)
                         if let detail {
-                            Text(detail).tSub().lineLimit(1)
+                            Text(detail).lgrSub().lineLimit(1)
                         }
                     }
-                    Spacer(minLength: Space.g2)
+                    Spacer(minLength: 8)
                     if let stopID, !stopped {
                         StopControl(liftID: stopID) {
                             focused = false
@@ -69,29 +75,33 @@ struct NoteSheet: View {
                             if text == initial { dismiss() }
                         }
                     }
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(.sprint(.quiet, .small))
-                        .accessibilityIdentifier("noteCancel")
                 }
                 if draftOnly {
                     Text("Draft only while this set is unticked. Ending the workout removes this note unless you completed and logged the set.")
-                        .font(.footnote.weight(.semibold))
+                        .font(BruutFont.text(13, .semibold, typeSize))
+                        .foregroundStyle(BruutColor.grey1)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("draftSetNoteWarning")
                 }
                 if stopID != nil {
-                    Text(stopped ? "Stopped. Save your note or cancel to leave it out." : "Notes aren’t monitored. Use Stop to stop an exercise.")
-                        .font(.footnote)
+                    Text(stopped ? "Stopped. Save your note or cancel to leave it out." : "Notes aren’t monitored. Use End to stop an exercise.")
+                        .lgrSub()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 TextField("What to remember next time", text: $text, axis: .vertical)
                     .lineLimit(3...6)
-                    .font(.body)
-                    .foregroundStyle(Color.white)
+                    .font(BruutFont.text(17, .medium, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .tint(BruutColor.text)
                     .focused($focused)
                     .submitLabel(.done)
-                    .padding(14)
-                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BruutColor.raised))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(focused ? BruutColor.rim2 : Color.clear, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
                     .accessibilityLabel(title)
                     .accessibilityIdentifier("noteField")
                     // A note keeps `Notes.limit` characters: the field stops
@@ -101,30 +111,28 @@ struct NoteSheet: View {
                     }
                 if text.count > Notes.limit - 40 {
                     Text("\(max(0, Notes.limit - text.count)) characters left")
-                        .tSub()
+                        .lgrSub()
                         .accessibilityIdentifier("noteLeft")
                 }
-                HStack(spacing: Space.g2) {
-                    if !initial.isEmpty {
-                        Button("Remove note", role: .destructive) {
-                            save(nil)
-                        }
-                        .buttonStyle(.sprint(.quiet, .medium))
-                        .foregroundStyle(Sprint.destructive)
-                        .accessibilityIdentifier("noteRemove")
+                Button("Save") {
+                    save(Notes.clean(text))
+                }
+                .buttonStyle(LgrKey.primary(52))
+                .accessibilityIdentifier("noteSave")
+                if !initial.isEmpty {
+                    Button("Remove note", role: .destructive) {
+                        save(nil)
                     }
-                    Spacer(minLength: 0)
-                    Button("Save") {
-                        save(Notes.clean(text))
-                    }
-                    .buttonStyle(.sprint(.primary, .medium))
-                    .accessibilityIdentifier("noteSave")
+                    .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.redText))
+                    .accessibilityIdentifier("noteRemove")
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g5)
+            .padding(.horizontal, LgrLook.gutter)
+            .padding(.top, 8)
         }
+        .scrollIndicators(.hidden)
+        .background(BruutColor.page)
         .onAppear {
             // The screenshot walk shows the sheet as it is, keyboard down.
             if !Motion.uiTesting { focused = true }
@@ -150,7 +158,7 @@ struct NoteLine: View {
         let line = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "pencil.line")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
                 .accessibilityHidden(true)
             Text(Notes.oneLine(text))
                 .font(.footnote.weight(.medium))

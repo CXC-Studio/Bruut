@@ -23,6 +23,7 @@ struct LoadDetailSheet: View {
     @State private var weight: Int
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(lift: Lift, weight: Int, onPick: @escaping (Int) -> Void) {
         self.lift = lift
@@ -56,14 +57,14 @@ struct LoadDetailSheet: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
                 Button(useTitle) { use() }
-                    .buttonStyle(.sprint())
+                    .buttonStyle(LgrKey.primary())
                     .accessibilityIdentifier("loadUse")
             }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g5)
+            .padding(.horizontal, LgrLook.gutter)
+            .padding(.top, 8)
             .padding(.bottom, Space.g2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Sprint.bg)
+            .background(BruutColor.page)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("loadSheet")
             .toolbar(.hidden, for: .navigationBar)
@@ -73,26 +74,27 @@ struct LoadDetailSheet: View {
 
     // MARK: Parts
 
-    /// The object header (design-system.md §3): the lift's 56 tile, its
-    /// name in the display face, what kit this is as a tag, and the ×.
+    /// The page's head (lg-sheets.js lg-plates): back, the lift's tile, its
+    /// name in Unbounded and what kit this is.
     private var header: some View {
-        HStack(alignment: .top, spacing: Space.g3) {
-            LiftThumb(name: lift.name, glyph: lift.glyph, size: 56)
+        HStack(alignment: .center, spacing: 10) {
+            LgrBackKey(label: "Back") { dismiss() }
+                .padding(.leading, -2)
+            LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(lift.name)
-                    .font(.displayScreen)
-                    .textCase(.uppercase)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(HomeLiftName.shown(lift.name))
+                    .font(BruutFont.wide(20, typeSize))
+                    .foregroundStyle(BruutColor.text)
                     // Names wrap, never shrink much.
                     .lineLimit(2)
-                    .minimumScaleFactor(0.9)
+                    .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
-                StateTag(text: caption)
+                BruutEyebrow(text: caption)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Space.g2)
-            CloseButton { dismiss() }
+            Spacer(minLength: 0)
         }
     }
 
@@ -175,7 +177,7 @@ struct LoadDetailSheet: View {
     /// − and + beside the readout: drawn at 40, tappable at 44.
     private func stepButton(_ symbol: String, label: String, id: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
-        IconButton(systemName: symbol, label: label, action: action)
+        LgrRoundKey(symbol: symbol, label: label, action: action)
             .disabled(!enabled)
             .opacity(enabled ? 1 : 0.35)
             .accessibilityIdentifier(id)
@@ -185,13 +187,13 @@ struct LoadDetailSheet: View {
     private func readout(number: String, unit: String, line: String?, spoken: String) -> some View {
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(number).font(.numeral(44))
+                Text(number).font(BruutFont.wide(40, typeSize)).foregroundStyle(BruutColor.text)
                     .contentTransition(.numericText(value: Double(weight)))
-                Text(unit).tTitle().foregroundStyle(Sprint.muted)
+                Text(unit).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
             }
             .animation(reduceMotion ? nil : Motion.settle, value: weight)
             if let line {
-                Text(line).tCap()
+                Text(line).lgrSub()
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
@@ -236,13 +238,13 @@ struct LoadDetailSheet: View {
                 }
             }
             VStack(spacing: Space.g1) {
-                Text(words.title).font(.displaySection).textCase(.uppercase)
+                Text(words.title).font(BruutFont.wide(17, typeSize)).foregroundStyle(BruutColor.text)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text(words.note).tCap().multilineTextAlignment(.center)
+                Text(words.note).lgrSub().multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            .padding(Space.g4)
-            .boardCard()
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
             .accessibilityElement(children: .combine)
         }
     }
@@ -385,6 +387,9 @@ struct KiloPlateLoader: View {
     /// The weight as stored: whole pounds.
     @Binding var weight: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The opening (motion spec S8): plates drawn on so far, nil when all.
+    @State private var seated: Int? = Motion.uiTesting || UIAccessibility.isReduceMotionEnabled ? nil : 0
 
     private var kilos: Double { Units.value(weight, .kg) }
     private var side: (list: [Double], left: Double) {
@@ -398,25 +403,26 @@ struct KiloPlateLoader: View {
         let made = Loading.bar + 2 * side.list.reduce(0, +)
         VStack(spacing: Space.g3) {
             if side.list.count <= PlateStack.maxPerSide {
-                BarbellLoadView(perSide: side.list, barWeight: Int(Loading.bar), animated: !reduceMotion)
+                BarbellLoadView(perSide: seated.map { Array(side.list.prefix($0)) } ?? side.list,
+                                barWeight: Int(Loading.bar), animated: !reduceMotion)
                     .frame(height: 120)
                     .padding(.horizontal, Space.g4)
             } else {
                 Text("Drawing hidden · \(side.list.count) plates per side")
-                    .font(.caption).multilineTextAlignment(.center)
+                    .lgrSub().multilineTextAlignment(.center)
             }
             HStack(spacing: Space.g3) {
-                IconButton(systemName: "minus", label: "Lighter") { step(up: false) }
+                LgrRoundKey(symbol: "minus", label: "Lighter") { step(up: false) }
                     .disabled(down == weight)
                     .accessibilityIdentifier("loadMinus")
                 VStack(spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(Units.trim(kilos)).font(.numeralBig)
-                        Text("kg").tTitle().foregroundStyle(Sprint.muted)
+                        Text(Units.trim(kilos)).font(BruutFont.wide(40, typeSize)).foregroundStyle(BruutColor.text)
+                        Text("kg").font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                     }
                     Text(abs(made - kilos) < 0.01 ? BarLoad.split(bar: Loading.bar, list: side.list)
                          : "Your plates make \(Units.trim(made)) · " + BarLoad.split(bar: Loading.bar, list: side.list))
-                        .tCap()
+                        .lgrSub()
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
@@ -424,30 +430,54 @@ struct KiloPlateLoader: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(Units.trim(kilos)) kilograms requested, \(Units.trim(made)) kilograms shown, \(BarLoad.split(bar: Loading.bar, list: side.list))")
-                IconButton(systemName: "plus", label: "Heavier") { step(up: true) }
+                LgrRoundKey(symbol: "plus", label: "Heavier") { step(up: true) }
                     .disabled(up == weight)
                     .accessibilityIdentifier("loadPlus")
             }
             Text(side.list.isEmpty ? "Just the bar" : "\(SmartSets.plateText(side.list)) a side")
-                .font(.displaySection)
+                .font(BruutFont.wide(17, typeSize))
+                .foregroundStyle(BruutColor.text)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .padding(Space.g4)
-                .boardCard()
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
                 .accessibilityIdentifier("kiloPlates")
             if !side.list.isEmpty {
                 Text("Check the number of pairs and sleeve space. Your settings list plate sizes only.")
-                    .font(.caption).multilineTextAlignment(.center)
+                    .lgrSub().multilineTextAlignment(.center)
             }
         }
         .accessibilityIdentifier("kiloPlateLoader")
+        .onAppear(perform: seatPlates)
+    }
+
+    /// The plates slide on 70 ms apart from 180 ms on the seat spring, and
+    /// Plate plays once per plate, sized to it (motion spec S8).
+    private func seatPlates() {
+        let plates = side.list
+        guard !plates.isEmpty, !Motion.uiTesting else { seated = nil; return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            Feel.lgrPlates(plates, kilograms: true)
+        }
+        guard seated == 0 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            for i in plates.indices {
+                guard seated != nil else { return }
+                withAnimation(BruutSpring.seat) { seated = i + 1 }
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+            seated = nil
+        }
     }
 
     /// The next total on the plates' grid, never under the bar.
     private func step(up: Bool) {
         let stored = Loading.nudge(weight, up: up, .barbell)
         guard stored != weight else { return }
+        seated = nil
         weight = stored
         Feel.selection()
     }

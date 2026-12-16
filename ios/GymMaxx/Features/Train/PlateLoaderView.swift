@@ -26,6 +26,12 @@ struct PlateLoaderView: View {
     /// The weight before typing began, back again if the field is cleared.
     @State private var beforeTyping: Int?
     @FocusState private var typingFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The opening (motion spec S8): how many plates a side are drawn on
+    /// so far, nil once they're all on. Only the drawing waits; the weight
+    /// and the plates are the real ones throughout.
+    @State private var seated: Int?
 
     /// How far a plate is dragged out along the sleeve before it comes off.
     private static let dragOff: CGFloat = 36
@@ -35,6 +41,10 @@ struct PlateLoaderView: View {
         self.unit = unit
         let start = PlateStack.fewest(for: Double(max(0, weight.wrappedValue)), bar: Loading.bar, owned: Loading.plates)
         _stack = State(initialValue: start)
+        // Empty at first when the plates will slide on, so the drawing never
+        // shows them all for a frame before they go on.
+        let opens = !start.perSide.isEmpty && !Motion.uiTesting && !UIAccessibility.isReduceMotionEnabled
+        _seated = State(initialValue: opens ? 0 : nil)
     }
 
     var body: some View {
@@ -55,7 +65,7 @@ struct PlateLoaderView: View {
 
             if rejectedEntry {
                 Text("Weight unchanged. Enter up to four digits in whole pounds.")
-                    .font(.caption.weight(.semibold))
+                    .font(BruutFont.text(13, .semibold, typeSize))
                     .foregroundStyle(Sprint.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -67,6 +77,29 @@ struct PlateLoaderView: View {
             tray
 
             footer
+        }
+        .onAppear(perform: seatPlates)
+    }
+
+    /// The plates slide on one at a time, 70 ms apart from 180 ms, on the
+    /// seat spring, with one Plate haptic each sized to the plate (S8).
+    /// Under Reduce Motion they're simply there; the haptic still plays.
+    private func seatPlates() {
+        let plates = stack.perSide
+        guard !plates.isEmpty, !Motion.uiTesting else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            Feel.lgrPlates(plates, kilograms: unit == .kg)
+        }
+        guard seated == 0 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            for i in plates.indices {
+                guard seated != nil else { return }
+                withAnimation(BruutSpring.seat) { seated = i + 1 }
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+            seated = nil
         }
     }
 
@@ -80,11 +113,11 @@ struct PlateLoaderView: View {
             Button { startTyping() } label: {
                 VStack(spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        RollNumber(weight, font: .numeral(44), color: .white)
-                        Text(LoadUnit.symbol(unit)).tTitle().foregroundStyle(Sprint.muted)
+                        RollNumber(weight, font: BruutFont.wide(40, typeSize), color: BruutColor.text)
+                        Text(LoadUnit.symbol(unit)).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                     }
                     Text(stack.weight == weight ? BarLoad.split(bar: stack.bar, list: stack.perSide)
-                         : "Preview shows \(Plates.text(stack.total)) \(LoadUnit.symbol(unit))").tCap()
+                         : "Preview shows \(Plates.text(stack.total)) \(LoadUnit.symbol(unit))").lgrSub()
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
@@ -105,7 +138,8 @@ struct PlateLoaderView: View {
             TextField("\(weight)", text: Binding(get: { typed }, set: { typedChanged($0) }))
                 .keyboardType(.numberPad)
                 .focused($typingFocused)
-                .font(.numeral(44))
+                .font(BruutFont.wide(40, typeSize))
+                .foregroundStyle(BruutColor.text)
                 .multilineTextAlignment(.center)
                 .frame(minWidth: 72, maxWidth: 140, minHeight: Space.minHit)
                 .onAppear { typingFocused = true }
@@ -115,7 +149,7 @@ struct PlateLoaderView: View {
                 .accessibilityLabel("Weight in \(LoadUnit.spoken(unit))")
                 .accessibilityIdentifier("plateTyped")
             Button("Done") { finishTyping() }
-                .buttonStyle(.sprint(.secondary, .small))
+                .buttonStyle(BruutPillStyle())
                 .accessibilityIdentifier("plateTypedDone")
         }
     }
@@ -158,7 +192,8 @@ struct PlateLoaderView: View {
     /// The render, with taps and drags read off it: a tap takes off the
     /// plate under the finger, a drag out along the sleeve slides it off.
     private var touchBar: some View {
-        BarbellLoadView(perSide: stack.perSide, barWeight: Int(stack.bar.rounded()), animated: true)
+        BarbellLoadView(perSide: seated.map { Array(stack.perSide.prefix($0)) } ?? stack.perSide,
+                        barWeight: Int(stack.bar.rounded()), animated: true)
             .accessibilityAction(named: "Take off the outside plate") { removeOutside() }
             .aspectRatio(EquipmentGeometry.Bar.aspect, contentMode: .fit)
             .overlay {
@@ -203,7 +238,7 @@ struct PlateLoaderView: View {
     private var onBar: some View {
         let list: [Double] = stack.perSide
         if list.isEmpty {
-            Text("Just the bar").tCap()
+            Text("Just the bar").lgrSub()
                 .frame(minHeight: Space.minHit)
         } else {
             ViewThatFits(in: .horizontal) {
@@ -216,7 +251,7 @@ struct PlateLoaderView: View {
 
     private func chipRow(_ list: [Double]) -> some View {
         HStack(spacing: 0) {
-            Caps(text: "A side")
+            BruutEyebrow(text: "A side")
                 .padding(.trailing, Space.g1)
                 .accessibilityHidden(true)
             ForEach(Array(list.enumerated()), id: \.offset) { (pair: (offset: Int, element: Double)) in
@@ -228,10 +263,11 @@ struct PlateLoaderView: View {
     private func chip(_ plate: Double, at index: Int) -> some View {
         Button { remove(at: index) } label: {
             Text(Plates.text(plate))
-                .font(.caption.weight(.semibold)).monospacedDigit()
+                .font(BruutFont.text(13, .semibold, typeSize)).monospacedDigit()
+                .foregroundStyle(BruutColor.text)
                 .lineLimit(1)
-                .padding(.horizontal, Space.g2).padding(.vertical, 4)
-                .background(Sprint.s2, in: .capsule)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(BruutColor.key))
                 .frame(minWidth: Space.minHit, minHeight: Space.minHit)
                 .contentShape(.rect)
         }
@@ -245,7 +281,7 @@ struct PlateLoaderView: View {
     /// The plate sizes you own, each a button that loads one a side.
     private var tray: some View {
         VStack(spacing: Space.g2) {
-            Caps(text: stack.isFull ? "Preview limit · \(PlateStack.maxPerSide) a side" : "Plate sizes · tap to load")
+            BruutEyebrow(text: stack.isFull ? "Preview limit · \(PlateStack.maxPerSide) a side" : "Plate sizes · tap to load")
             ViewThatFits(in: .horizontal) {
                 trayRow
                 ScrollView(.horizontal) { trayRow }
@@ -253,9 +289,9 @@ struct PlateLoaderView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, Space.g3)
-        .padding(.horizontal, Space.g2)
-        .boardCard()
+        .padding(.vertical, 14)
+        .padding(.horizontal, 12)
+        .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
     }
 
     private var trayRow: some View {
@@ -272,13 +308,13 @@ struct PlateLoaderView: View {
         let hint: String = can ? "Loads one on each side." : "Preview limit reached."
         return Button { add(plate) } label: {
             ZStack {
-                Circle().fill(Sprint.s3)
-                Circle().strokeBorder(Sprint.strokeHigh, lineWidth: 1)
-                Circle().strokeBorder(Sprint.stroke, lineWidth: 1)
+                Circle().fill(BruutColor.key)
+                Circle().strokeBorder(BruutColor.rim2, lineWidth: 1)
+                Circle().strokeBorder(BruutColor.hair, lineWidth: 1)
                     .padding(d * 0.14)
                 Text(Plates.text(plate))
-                    .font(.caption.weight(.heavy)).monospacedDigit()
-                    .foregroundStyle(.white)
+                    .font(BruutFont.text(13, .heavy, typeSize)).monospacedDigit()
+                    .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -311,7 +347,7 @@ struct PlateLoaderView: View {
             Group {
                 if exact {
                     Text("Check the number of pairs and sleeve space. Settings lists plate sizes only.")
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey2)
                 } else if required.left == 0 && required.list.count > PlateStack.maxPerSide {
                     Label("\(weight) \(symbol) needs \(required.list.count) plates per side. The preview stops at \(Plates.text(made)) \(symbol). Check pairs and sleeve space.",
                           systemImage: "exclamationmark.triangle.fill")
@@ -322,11 +358,11 @@ struct PlateLoaderView: View {
                         .foregroundStyle(Sprint.warning)
                 }
             }
-            .font(.caption.weight(.semibold))
+            .font(BruutFont.text(13, .medium, typeSize))
             .multilineTextAlignment(.center)
 
             Button("Fewest plates") { simplify() }
-                .buttonStyle(.sprint(.secondary, .small))
+                .buttonStyle(BruutPillStyle())
                 .disabled(!stack.canSimplify)
                 .opacity(stack.canSimplify ? 1 : 0.35)
                 .accessibilityHint("Same total with the fewest plates.")
@@ -339,7 +375,7 @@ struct PlateLoaderView: View {
     /// − and + beside the readout: drawn at 40, tappable at 44.
     private func stepButton(_ symbol: String, label: String, id: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
-        IconButton(systemName: symbol, label: label, action: action)
+        LgrRoundKey(symbol: symbol, label: label, action: action)
             .disabled(!enabled)
             .opacity(enabled ? 1 : 0.35)
             .accessibilityIdentifier(id)
@@ -395,6 +431,7 @@ struct PlateLoaderView: View {
     /// edit leaves the typing field, so the number shows what's loaded.
     private func load(_ next: PlateStack, weight w: Int, typed fromField: Bool = false) {
         if !fromField { rejectedEntry = false; finishTyping() }
+        seated = nil
         stack = next
         weight = w
     }

@@ -495,3 +495,44 @@ struct LgrPenNumber: View {
         phase = 3
     }
 }
+
+// MARK: - Keys and words for the logger's other pages
+
+/// The logger's keys in the Bruut look: the one white key a page has, the
+/// neutral raised key, and the small pill.
+enum LgrKey {
+    /// The page's main action: white, dark words.
+    static func primary(_ height: CGFloat = 56) -> BruutKeyStyle {
+        BruutKeyStyle(height: height, ink: BruutColor.ink, fill: BruutColor.text)
+    }
+
+    /// A neutral key on the raised grey.
+    static func plain(_ height: CGFloat = 48) -> BruutKeyStyle {
+        BruutKeyStyle(height: height)
+    }
+}
+
+/// The logger pages' words: a row title, a grey line, a caps label.
+struct LgrWords: ViewModifier {
+    enum Role { case title, sub, caption }
+    let role: Role
+    @Environment(\.dynamicTypeSize) private var type
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch role {
+        case .title:
+            content.font(BruutFont.text(15, .semibold, type)).foregroundStyle(BruutColor.text)
+        case .sub:
+            content.font(BruutFont.text(13, .medium, type)).foregroundStyle(BruutColor.grey2)
+        case .caption:
+            content.font(BruutFont.text(11, .bold, type)).tracking(BruutFont.capsTracking).foregroundStyle(BruutColor.grey2)
+        }
+    }
+}
+
+extension View {
+    func lgrTitle() -> some View { modifier(LgrWords(role: .title)) }
+    func lgrSub() -> some View { modifier(LgrWords(role: .sub)) }
+    func lgrCaption() -> some View { modifier(LgrWords(role: .caption)) }
+}

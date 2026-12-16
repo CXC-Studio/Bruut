@@ -30,6 +30,8 @@ struct LgrBackKey: View {
 struct LgrPage<Content: View>: View {
     let title: String
     var back = "Back"
+    /// The back key's identifier, when tests look for it.
+    var backID: String? = nil
     var scrolls = true
     @ViewBuilder let content: () -> Content
     @Environment(\.dismiss) private var dismiss
@@ -39,6 +41,7 @@ struct LgrPage<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 LgrBackKey(label: back) { dismiss() }
+                    .accessibilityIdentifier(backID ?? "pageBack")
                 Text(title)
                     .font(BruutFont.wide(20, type))
                     .foregroundStyle(BruutColor.text)
@@ -556,5 +559,29 @@ struct LgrReorderPage: View {
             .environment(\.editMode, .constant(.active))
             .accessibilityIdentifier("reorderLifts")
         }
+    }
+}
+
+/// A round key with a symbol: 40 pt on the raised grey, 44 pt to tap.
+struct LgrRoundKey: View {
+    let symbol: String
+    let label: String
+    var size: CGFloat = 40
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(BruutFont.text(15, .bold, type))
+                .foregroundStyle(BruutColor.text)
+                .frame(width: size, height: size)
+                .background(Circle().fill(BruutColor.raised))
+                .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+        .accessibilityLabel(label)
     }
 }
