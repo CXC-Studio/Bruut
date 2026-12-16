@@ -78,9 +78,9 @@ struct TrnPage<Content: View, Foot: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
-            // The nav (and the workout bar) floats over the page: the last
-            // line scrolls clear of it, or of the docked foot.
-            .padding(.bottom, Foot.self == EmptyView.self ? 24 + navRoom : 24)
+            // The last line scrolls clear of the docked foot, or of the
+            // floating nav when nothing docks.
+            .padding(.bottom, Foot.self == EmptyView.self ? NavClearance.foot(navRoom: navRoom, rest: 24) : 24)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)

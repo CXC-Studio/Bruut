@@ -168,6 +168,15 @@ enum TrnDayKey: Equatable {
 }
 
 enum TrnTabRules {
+    /// What heads the chosen day's lifts, beside its name: "Today",
+    /// "Tomorrow", "Fri, Dec 11", "Done yesterday", "Live", or a lighter
+    /// week's own words.
+    static func when(_ line: TrnDayLine) -> String {
+        let parts = line.second.components(separatedBy: " · ")
+        if let lighter = parts.first(where: { $0 == "Lighter week" }) { return lighter }
+        return parts.first ?? ""
+    }
+
     /// "6 lifts · about 55 min" → "6 lifts · 55 min".
     static func short(_ meta: String) -> String {
         meta.replacingOccurrences(of: "about ", with: "")
@@ -346,8 +355,91 @@ struct TrnDayStrip: View {
     }
 }
 
+// MARK: - The day's lifts
+
+/// The chosen day's workout on the card, as Home's card lists it: its name
+/// and day over the same lift rows (`HomeLiftList`). The name opens what
+/// the day's line opens.
+struct TrnDayLifts: View {
+    let line: TrnDayLine
+    let card: HomeCardModel
+    let keyed: Bool
+    let m: BruutMetrics
+    let action: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle()
+                .fill(BruutColor.hair)
+                .frame(height: 1)
+                .accessibilityHidden(true)
+            if let action {
+                Button(action: action) { head(chevron: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the workout")
+                    .accessibilityIdentifier("trainPlan")
+            } else {
+                head(chevron: false)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("trainDayLine")
+            }
+            // A day that opens nothing shows every lift: there's no page
+            // for "+N more" to lead to.
+            HomeLiftList(rows: card.rows,
+                         limit: action == nil ? card.rows.count : HomeLiftList.limit(small: m.small, keyed: keyed),
+                         m: m, openMore: action ?? {})
+        }
+    }
+
+    private func head(chevron: Bool) -> some View {
+        let large = type.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return HStack(spacing: 8) {
+            layout {
+                Text(line.name)
+                    .font(BruutFont.text(17, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(large ? 2 : 1)
+                    .layoutPriority(1)
+                HStack(spacing: 4) {
+                    if line.check { BruutGlyphView(glyph: .check, size: 11, color: BruutColor.green) }
+                    Text(TrnTabRules.when(line))
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(card.eyebrowColor)
+                        .lineLimit(1)
+                }
+                if !large { Spacer(minLength: 4) }
+                if line.record {
+                    HStack(spacing: 4) {
+                        BruutMedal(size: 13)
+                        Text("record")
+                    }
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.gold)
+                    .fixedSize()
+                } else if !card.meta.isEmpty {
+                    Text(TrnTabRules.short(card.meta))
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            if large { Spacer(minLength: 4) }
+            if chevron { BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(.rect)
+    }
+}
+
 // MARK: - The day's line
 
+/// A day with no lifts to list: a rest day, a day missed, a pause.
 struct TrnDayLineView: View {
     let line: TrnDayLine
     let m: BruutMetrics

@@ -103,6 +103,42 @@ struct TrnTrainTests {
         #expect(line.opens == .calendar)
     }
 
+    // MARK: The lifts, as on Home
+
+    @Test func theListsHeadSaysWhichDay() {
+        let today = card("Today · Workout 82", title: "Push", meta: "6 lifts · about 55 min", opens: .workout)
+        #expect(TrnTabRules.when(TrnTabRules.line(day: day(3, .today), card: today, today: 3, quiet: false, hasRoutine: false)) == "Today")
+        let plan = card("Fri, Dec 11", title: "Pull", meta: "5 lifts")
+        #expect(TrnTabRules.when(TrnTabRules.line(day: day(4, .planned, ahead: 0), card: plan, today: 3, quiet: false, hasRoutine: false)) == "Tomorrow")
+        #expect(TrnTabRules.when(TrnTabRules.line(day: day(5, .planned, ahead: 1), card: plan, today: 3, quiet: false, hasRoutine: false)) == "Fri, Dec 11")
+        // A lighter week is worth more than the date the strip already shows.
+        let lighter = card("Fri, Dec 11 · Lighter week", title: "Pull", meta: "5 lifts")
+        #expect(TrnTabRules.when(TrnTabRules.line(day: day(5, .planned, ahead: 1), card: lighter, today: 3, quiet: false, hasRoutine: false)) == "Lighter week")
+        let done = card("Done · yesterday", title: "Pull", meta: "48 min · 16 sets", opens: .visit(monday), done: true)
+        #expect(TrnTabRules.when(TrnTabRules.line(day: day(2, .done), card: done, today: 3, quiet: false, hasRoutine: false)) == "Done yesterday")
+        let live = card("Live · started 7:40 AM", title: "Push", meta: "6 lifts · 4 min in", key: .resume(rest: nil), opens: .logger)
+        #expect(TrnTabRules.when(TrnTabRules.line(day: day(3, .today), card: live, today: 3, quiet: false, hasRoutine: false)) == "Live")
+    }
+
+    @Test func bothCardsListSixLiftsAndThreeOnTheSmallPhone() {
+        #expect(HomeLiftList.limit(small: false, keyed: true) == 6)
+        #expect(HomeLiftList.limit(small: false, keyed: false) == 6)
+        #expect(HomeLiftList.limit(small: true, keyed: true) == 3)
+        #expect(HomeLiftList.limit(small: true, keyed: false) == 6)
+    }
+
+    // MARK: The foot of a page
+
+    @Test func pagesEndClearOfTheNavOnlyWhereItFloats() {
+        // The pill, its lift and the gap; with the workout bar on top of them.
+        #expect(BottomNav.room(workout: false) == BottomNav.height + BottomNav.lift + HomeLook.navGap)
+        #expect(BottomNav.room(workout: true) == BottomNav.room(workout: false) + BottomNav.accessory + BottomNav.accessoryGap)
+        #expect(HomeLook.navGap >= 16 && HomeLook.navGap <= 24)
+        #expect(NavClearance.foot(navRoom: BottomNav.room(workout: false), rest: 40) == BottomNav.room(workout: false))
+        // No nav (the profile, the logger, a sheet): the page's own foot, no dead gap.
+        #expect(NavClearance.foot(navRoom: 0, rest: 24) == 24)
+    }
+
     // MARK: Words
 
     @Test func rowWords() {

@@ -447,9 +447,7 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardUp {
                 VStack(spacing: BottomNav.accessoryGap) {
-                    // Home's root shows the workout in its card with
-                    // Resume, so the bar steps aside there (app-v1).
-                    if session.isActive, !(tab == .home && homePath.isEmpty) {
+                    if showsWorkoutBar(tab) {
                         // In the nav's glass (nav-31): the two never
                         // overlap, so no container joins them.
                         WorkoutAccessory()
@@ -580,11 +578,18 @@ struct RootView: View {
 
     @ViewBuilder private func page(_ t: AppTab) -> some View {
         switch t {
-        case .home: stack($homePath, homeZoom) { HomeView(path: $homePath) }
-        case .train: stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
-        case .health: stack($healthPath, healthZoom) { HealthTab(path: $healthPath) }
-        case .progress: stack($progressPath, progressZoom) { ProgressTab(path: $progressPath) }
+        case .home: stack(t, $homePath, homeZoom) { HomeView(path: $homePath) }
+        case .train: stack(t, $trainPath, trainZoom) { TrainView(path: $trainPath) }
+        case .health: stack(t, $healthPath, healthZoom) { HealthTab(path: $healthPath) }
+        case .progress: stack(t, $progressPath, progressZoom) { ProgressTab(path: $progressPath) }
         }
+    }
+
+    /// The workout bar floats over the nav on this tab. Home's root shows
+    /// the workout in its card with Resume, so the bar steps aside there
+    /// (app-v1).
+    private func showsWorkoutBar(_ t: AppTab) -> Bool {
+        session.isActive && !(t == .home && homePath.isEmpty)
     }
 
     /// Design-review renders (Scripts/screens.sh): `-screen train` and the
@@ -756,7 +761,7 @@ struct RootView: View {
         }
     }
 
-    private func stack<Content: View>(_ path: Binding<NavigationPath>, _ zoom: Namespace.ID,
+    private func stack<Content: View>(_ tab: AppTab, _ path: Binding<NavigationPath>, _ zoom: Namespace.ID,
                                       @ViewBuilder _ content: () -> Content) -> some View {
         NavigationStack(path: path) {
             content()
@@ -779,7 +784,7 @@ struct RootView: View {
         }
         .environment(\.zoomNamespace, zoom)
         // The nav steps aside while the keyboard is up.
-        .environment(\.navRoom, keyboardUp ? 0 : BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
+        .environment(\.navRoom, keyboardUp ? 0 : BottomNav.room(workout: showsWorkoutBar(tab)))
     }
 }
 

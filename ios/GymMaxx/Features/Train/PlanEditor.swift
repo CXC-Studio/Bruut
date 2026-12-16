@@ -236,7 +236,7 @@ struct PlanEditorSheet: View {
             if let undo {
                 UndoToast(message: undo.message) { putBack(undo) }
                     .padding(.horizontal, k.gutter)
-                    .padding(.bottom, 12)
+                    .clearsNav(else: 12)
                     .transition(.opacity)
             }
         }
@@ -600,7 +600,7 @@ struct PlanEditorSheet: View {
                         .padding(.top, 8)
                 }
             }
-            Color.clear.frame(height: 24)
+            Color.clear.frame(height: 0).clearsNav()
         }
     }
 

@@ -78,7 +78,7 @@ struct PrivacyPolicyView: View {
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .clearsNav(else: Space.g8)
         }
         .scrollIndicators(.hidden)
         .bruutBackground()

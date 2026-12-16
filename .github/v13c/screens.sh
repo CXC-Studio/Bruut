@@ -8,7 +8,7 @@ mkdir "$dir"
 xcrun simctl install "$id" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/GymMaxx.app"
 xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
-# Build 23: every main screen and each rebuilt page (Train, the logger, Progress, Health and the profile's pages).
+# Build 24: every main screen and each rebuilt page (Train, the logger, Progress, Health and the profile's pages).
 for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings \
   program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements energy healthNumbers weighIns \
   equipment iconPicker prfBody prfHealth prfNotifications prfFeel prfPrivacy prfTerms prfEdit prfData prfExport prfErase prfVoice prfLessons; do
@@ -68,6 +68,12 @@ shoot home-first "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone NO -u
 shoot home-free "^root home" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen home
 shoot home-kg "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -weightUnit kg -screen home
 shoot home-scroll "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen home
+# The other tabs at their foot: the last line clears the nav (Progress's is
+# progressDoors, above), and Train on a lift day already done.
+shoot train-scroll "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen train
+shoot health-scroll "^root health" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen health
+shoot train-done "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen train
+shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -screen trainActive
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null

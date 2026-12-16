@@ -54,6 +54,30 @@ extension EnvironmentValues {
     @Entry var navRoom: CGFloat = 0
 }
 
+/// The foot of everything that scrolls under the nav: the last line can be
+/// scrolled clear of the pill (and the workout bar), with the gap above it
+/// (`BottomNav.room`). The nav's own safe area doesn't reach the scroll
+/// views inside the tabs' stacks, so every page there ends with this.
+struct NavClearance: ViewModifier {
+    @Environment(\.navRoom) private var navRoom
+    /// The foot where no nav floats: a sheet, or the keyboard up.
+    let rest: CGFloat
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, Self.foot(navRoom: navRoom, rest: rest))
+    }
+
+    nonisolated static func foot(navRoom: CGFloat, rest: CGFloat) -> CGFloat {
+        navRoom > 0 ? navRoom : rest
+    }
+}
+
+extension View {
+    /// On a page's scroll content, or on what docks at its foot: it ends
+    /// clear of the floating nav, or `rest` from the edge with no nav.
+    func clearsNav(else rest: CGFloat = 24) -> some View { modifier(NavClearance(rest: rest)) }
+}
+
 /// Scrolls a tab's root to its top when the tab bar asks: the tab opened
 /// from another, or tapped again at its root.
 struct TabTopScroll: ViewModifier {
@@ -107,6 +131,10 @@ struct BottomNav: View {
     static func floating(workout: Bool) -> CGFloat {
         height + lift + (workout ? accessory + accessoryGap : 0)
     }
+
+    /// What a page under the nav leaves free at its foot (`navRoom`): all
+    /// that floats there, and the gap its last line keeps above it.
+    static func room(workout: Bool) -> CGFloat { floating(workout: workout) + HomeLook.navGap }
 
     @Binding var selection: AppTab
     /// The current tab tapped again: its stack goes back to the root, or

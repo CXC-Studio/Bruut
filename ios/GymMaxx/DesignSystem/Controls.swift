@@ -291,5 +291,7 @@ extension View {
         presentationDetents(detents)
             .presentationDragIndicator(.visible)
             .presentationBackground(Sprint.bg)
+            // A sheet covers the nav: its pages keep no room for it.
+            .environment(\.navRoom, 0)
     }
 }

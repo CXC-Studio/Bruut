@@ -267,7 +267,7 @@ struct MonthlyRecapView: View {
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 3)
+            .clearsNav(else: Space.g8)
         }
         .scrollIndicators(.hidden)
         .progressPage()

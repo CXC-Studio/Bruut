@@ -52,7 +52,7 @@ struct WaterTrackerView: View {
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.gap)
             }
-            .padding(.bottom, 40)
+            .clearsNav(else: 40)
         }
         .scrollIndicators(.hidden)
         .background(BruutColor.page.ignoresSafeArea())
@@ -63,7 +63,7 @@ struct WaterTrackerView: View {
         .overlay(alignment: .bottom) {
             if let toast, water.canUndoLast {
                 UndoToast(message: toast) { undo() }
-                    .padding(.bottom, 96)
+                    .clearsNav()
                     .transition(.opacity)
             }
         }

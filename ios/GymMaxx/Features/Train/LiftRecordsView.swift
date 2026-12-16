@@ -40,6 +40,7 @@ struct LiftRecordsView: View {
         }
         .sheet(isPresented: $showsWall) {
             NavigationStack { PlateWallView() }
+                .environment(\.navRoom, 0)
         }
         .task(id: board.bestPlate?.id) { render() }
     }

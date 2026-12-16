@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Train tab (mockups/app-v1 t-train.js): Home's header; the program
-/// card with this week's days, the chosen day's line and its key (START
+/// card with this week's days, the chosen day's lifts and its key (START
 /// today, TRAIN NOW on the next program day once today is settled, View
 /// workout on a day trained); then Your routines and Library. The week and
 /// the day come from Home's own context, so the two tabs agree.
@@ -73,12 +73,12 @@ struct TrainView: View {
             }
             .environment(\.trnMetrics, TrnMetrics(m: m))
             .padding(.top, 4)
-            // The nav (and the workout bar) is the scroll view's bottom
-            // safe area: 20 clear above it.
-            .padding(.bottom, 20)
+            .clearsNav()
         }
         .scrollIndicators(.hidden)
         .tabTop(.train)
+        // The screenshot walk's look at the tab's foot (-homeScrolled).
+        .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
         .bruutRefresh { await reload() }
         .bruutBackground(BruutColor.page)
         .navigationDestination(item: $visit) { date in TrainingVisitPage(date: date) }
@@ -176,8 +176,14 @@ struct TrainView: View {
                 .padding(.top, m.small ? 12 : 14)
 
             Group {
-                TrnDayLineView(line: line, m: m, action: lineAction(line, model: model, shown: shown))
-                    .padding(.top, m.small ? 8 : 10)
+                if card.rows.isEmpty {
+                    TrnDayLineView(line: line, m: m, action: lineAction(line, model: model, shown: shown))
+                        .padding(.top, m.small ? 8 : 10)
+                } else {
+                    TrnDayLifts(line: line, card: card, keyed: key != .none, m: m,
+                                action: lineAction(line, model: model, shown: shown))
+                        .padding(.top, m.small ? 8 : 10)
+                }
                 dayKey(key, card: card, model: model, shown: shown, m: m)
             }
             .id(shown)
@@ -225,6 +231,11 @@ struct TrainView: View {
         }
     }
 
+    /// The key sits close under the day's line, and Home's 14 under a list.
+    private func keyGap(_ card: HomeCardModel, _ m: BruutMetrics) -> CGFloat {
+        card.rows.isEmpty ? (m.small ? 4 : 6) : 14
+    }
+
     @ViewBuilder
     private func dayKey(_ key: TrnDayKey, card: HomeCardModel, model: TrnTabModel, shown: Int, m: BruutMetrics) -> some View {
         switch key {
@@ -236,7 +247,7 @@ struct TrainView: View {
                 .accessibilityLabel("Start \(card.title)")
                 .workoutZoomSource(workoutZoom)
                 .accessibilityIdentifier(id)
-                .padding(.top, m.small ? 4 : 6)
+                .padding(.top, keyGap(card, m))
         case .resume:
             Button {
                 Feel.play(.tick)
@@ -261,7 +272,7 @@ struct TrainView: View {
             .accessibilityLabel("Resume workout")
             .workoutZoomSource(workoutZoom)
             .accessibilityIdentifier("trainResume")
-            .padding(.top, m.small ? 4 : 6)
+            .padding(.top, keyGap(card, m))
         case .anyway:
             Button {
                 Feel.play(.start)
@@ -271,7 +282,7 @@ struct TrainView: View {
                 .workoutZoomSource(workoutZoom)
                 .accessibilityLabel("Train anyway")
                 .accessibilityIdentifier("trainAnyway")
-                .padding(.top, m.small ? 4 : 6)
+                .padding(.top, keyGap(card, m))
         case .trainNow:
             Button {
                 Feel.play(.start)
@@ -281,7 +292,7 @@ struct TrainView: View {
                 .workoutZoomSource(workoutZoom)
                 .accessibilityLabel("Train now: \(card.title)")
                 .accessibilityIdentifier("trainNow")
-                .padding(.top, m.small ? 4 : 6)
+                .padding(.top, keyGap(card, m))
         case .view:
             Button {
                 Feel.play(.tick)
@@ -294,7 +305,7 @@ struct TrainView: View {
             }
             .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
             .accessibilityIdentifier("trainViewWorkout")
-            .padding(.top, m.small ? 4 : 6)
+            .padding(.top, keyGap(card, m))
         case .program:
             Button {
                 Feel.play(.tick)
@@ -302,7 +313,7 @@ struct TrainView: View {
             } label: { Text("View program") }
                 .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
                 .accessibilityIdentifier("trainViewProgram")
-                .padding(.top, m.small ? 4 : 6)
+                .padding(.top, keyGap(card, m))
         case .review(let active):
             Button {
                 Feel.play(.tick)
@@ -310,7 +321,7 @@ struct TrainView: View {
             } label: { Text(active ? "Review log" : "History") }
                 .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
                 .accessibilityIdentifier("trainReview")
-                .padding(.top, m.small ? 4 : 6)
+                .padding(.top, keyGap(card, m))
         }
     }
 

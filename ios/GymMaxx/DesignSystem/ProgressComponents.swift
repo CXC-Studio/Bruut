@@ -225,7 +225,7 @@ struct ProgressDetailPage<Content: View>: View {
                         content()
                     }
                     .padding(.horizontal, BruutMetrics.pick(height: frame.size.height + frame.safeAreaInsets.top + frame.safeAreaInsets.bottom).gutter)
-                    .padding(.bottom, 32)
+                    .clearsNav(else: 32)
                 }
                 .progressRest($rest, gap: 16)
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, b in scrolled = b }

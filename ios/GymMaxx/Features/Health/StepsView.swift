@@ -57,7 +57,7 @@ struct StepsView: View {
                     content
                 }
             }
-            .padding(.bottom, 40)
+            .clearsNav(else: 40)
         }
         .scrollIndicators(.hidden)
         .bruutRefresh(on: .black) {

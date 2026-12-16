@@ -104,7 +104,7 @@ struct BodyPage: View {
                     .padding(.horizontal, m.gutter)
                     .padding(.top, 14)
             }
-            .padding(.bottom, 40)
+            .clearsNav(else: 40)
         }
         .scrollIndicators(.hidden)
         .bruutRefresh(on: .black) { await store.refresh() }

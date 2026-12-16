@@ -37,6 +37,7 @@ struct MachineStations: View {
                 .accessibilityIdentifier("stationList-" + exercise.id)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).clearsNav(else: 0) }
         .navigationTitle("Machines")
         .searchable(text: $search, prompt: "Find an exercise")
     }
@@ -95,6 +96,7 @@ private struct MachineStationEditor: View {
                 Text(errorMessage).accessibilityIdentifier("stationError")
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).clearsNav(else: 0) }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
     }

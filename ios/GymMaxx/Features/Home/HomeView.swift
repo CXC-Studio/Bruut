@@ -294,9 +294,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 4)
-            // 20 clear above the nav (and the workout bar): the floating
-            // chrome is the scroll view's bottom safe area.
-            .padding(.bottom, 20)
+            .clearsNav()
         }
         .scrollIndicators(.hidden)
         .tabTop(.home)
@@ -342,7 +340,7 @@ struct HomeView: View {
                     _ = WaterMoments.shared.perform { WaterStore.shared.undo() }
                     withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { self.toast = nil }
                 }
-                .padding(.bottom, 96)
+                .clearsNav()
                 .transition(.opacity)
             }
         }

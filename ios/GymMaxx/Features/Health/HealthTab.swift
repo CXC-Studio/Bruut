@@ -45,10 +45,12 @@ struct HealthTab: View {
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 4)
-            .padding(.bottom, 20)
+            .clearsNav()
         }
         .scrollIndicators(.hidden)
         .tabTop(.health)
+        // The screenshot walk's look at the tab's foot (-homeScrolled).
+        .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
         .bruutRefresh {
             await BodyStore.shared.refresh()
             await steps.refresh()
@@ -63,7 +65,7 @@ struct HealthTab: View {
                     _ = WaterMoments.shared.perform { WaterStore.shared.undo() }
                     withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { self.toast = nil }
                 }
-                .padding(.bottom, 96)
+                .clearsNav()
                 .transition(.opacity)
                 .task(id: toast) {
                     try? await Task.sleep(for: .seconds(5))

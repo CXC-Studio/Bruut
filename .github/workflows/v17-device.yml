@@ -1,8 +1,8 @@
-name: BRUUT Build 23 screens, performance and device archive
-run-name: BRUUT 23 · device archive and UI checks
+name: BRUUT Build 24 screens, performance and device archive
+run-name: BRUUT 24 · device archive and UI checks
 on:
   push:
-    branches: ['review/bruut-23']
+    branches: ['review/bruut-24']
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,7 +17,7 @@ jobs:
         suite: [screens-Debug, compact-Debug, performance-Debug]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    # Build 23's walk has about 60 screens; the small iPhone took 21 of 33
+    # Build 24's walk has about 60 screens; the small iPhone took 21 of 33
     # minutes with 28.
     timeout-minutes: 45
     env:
@@ -47,7 +47,7 @@ jobs:
         if: success() && (matrix.suite == 'screens-Debug' || matrix.suite == 'compact-Debug')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: bruut-23-${{ matrix.suite }}
+          name: bruut-24-${{ matrix.suite }}
           path: ${{ runner.temp }}/screens/*.png
           retention-days: 7
           if-no-files-found: error

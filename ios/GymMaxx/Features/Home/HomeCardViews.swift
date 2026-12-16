@@ -108,9 +108,6 @@ struct HomeDayCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var written: CGFloat = 1
     private static var penPlayed = false
-    static let shownRows = 6
-    /// The small iPhone's rows under a key: START stays clear of the nav on open.
-    static let compactRows = 3
 
     var body: some View {
         let large = type.isAccessibilitySize
@@ -123,7 +120,8 @@ struct HomeDayCard: View {
                     .padding(.top, 6)
             }
             if !model.rows.isEmpty {
-                rows
+                HomeLiftList(rows: model.rows, limit: HomeLiftList.limit(small: m.small, keyed: hasKey), m: m,
+                             openMore: actions.openTitle)
                     .padding(.top, 8)
             }
             if let next = model.next {
@@ -212,7 +210,7 @@ struct HomeDayCard: View {
             (hasWhy
                 ? Text("\(sentence) \(Text("Why ›").foregroundStyle(BruutColor.text).fontWeight(.semibold))")
                 : sentence)
-                .font(BruutFont.text(17, .medium, type))
+                .font(BruutFont.text(15, .medium, type))
                 .lineLimit(type.isAccessibilitySize ? 6 : 3)
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
@@ -252,40 +250,9 @@ struct HomeDayCard: View {
         }
     }
 
-    private var rows: some View {
-        let shown = Array(model.rows.prefix(rowLimit))
-        let more = model.rows.count - shown.count
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(shown) { row in
-                if row.id > 0 { hairline }
-                HomeLiftRow(row: row, m: m)
-            }
-            if more > 0 {
-                hairline
-                Button(action: actions.openTitle) {
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: m.textColumn, height: 1)
-                        Text("+\(more) more")
-                            .font(BruutFont.text(15, .semibold, type))
-                            .foregroundStyle(BruutColor.grey1)
-                        Spacer(minLength: 4)
-                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
-                    }
-                    .frame(minHeight: m.more)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(more) more lifts")
-            }
-        }
-    }
-
-    /// Rows before "+N more": three on the small iPhone when the card has a
-    /// key, so the key is fully on screen above the nav.
-    private var rowLimit: Int {
-        guard m.small else { return Self.shownRows }
-        if case .none = model.key { return Self.shownRows }
-        return Self.compactRows
+    private var hasKey: Bool {
+        if case .none = model.key { return false }
+        return true
     }
 
     private var hairline: some View {
@@ -306,7 +273,7 @@ struct HomeDayCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         BruutEyebrow(text: next.eyebrow)
                         Text("\(Text(next.name).foregroundStyle(BruutColor.text))\(Text(next.detail.isEmpty ? "" : " · " + next.detail).foregroundStyle(BruutColor.grey1))")
-                            .font(BruutFont.text(17, .semibold, type))
+                            .font(BruutFont.text(15, .semibold, type))
                             .lineLimit(type.isAccessibilitySize ? 3 : 1)
                             .minimumScaleFactor(0.8)
                     }
@@ -420,6 +387,60 @@ struct HomeDayCard: View {
     }
 }
 
+/// A workout's lifts, the same on Home's card and Train's: a row each with
+/// a hairline between, then "+N more" past the limit.
+struct HomeLiftList: View {
+    let rows: [HomeLiftLine]
+    /// Rows before "+N more".
+    let limit: Int
+    let m: BruutMetrics
+    let openMore: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
+    static let shownRows = 6
+    /// The small iPhone's rows under a key: START stays clear of the nav on open.
+    static let compactRows = 3
+
+    static func limit(small: Bool, keyed: Bool) -> Int { small && keyed ? compactRows : shownRows }
+
+    var body: some View {
+        let shown = Array(rows.prefix(limit))
+        let more = rows.count - shown.count
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown) { row in
+                if row.id > 0 { hairline }
+                HomeLiftRow(row: row, m: m)
+            }
+            if more > 0 {
+                hairline
+                Button(action: openMore) {
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: m.textColumn, height: 1)
+                        Text("+\(more) more")
+                            .font(BruutFont.text(13, .semibold, type))
+                            .foregroundStyle(BruutColor.grey1)
+                        Spacer(minLength: 4)
+                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                    }
+                    .frame(minHeight: m.more)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(more) more lifts")
+                .accessibilityIdentifier("homeLiftsMore")
+            }
+        }
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(BruutColor.hair)
+            .frame(height: 1)
+            .padding(.leading, m.textColumn)
+            .accessibilityHidden(true)
+    }
+}
+
 /// One lift: its figure, name and sets, and the weight on the right.
 struct HomeLiftRow: View {
     let row: HomeLiftLine
@@ -430,7 +451,7 @@ struct HomeLiftRow: View {
         let large = type.isAccessibilitySize
         HStack(alignment: .top, spacing: 0) {
             BruutLiftIcon(key: row.icon, size: m.rowIcon, color: BruutColor.grey1)
-                .frame(width: m.textColumn, height: 24, alignment: .leading)
+                .frame(width: m.textColumn, height: 20, alignment: .leading)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             let layout = large
@@ -439,12 +460,12 @@ struct HomeLiftRow: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.name)
-                        .font(BruutFont.text(17, .semibold, type))
+                        .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.text)
                         .lineLimit(large ? 3 : 1)
                         .minimumScaleFactor(0.8)
                     Text(row.detail)
-                        .font(BruutFont.text(15, row.bright ? .semibold : .regular, type))
+                        .font(BruutFont.text(13, row.bright ? .semibold : .regular, type))
                         .foregroundStyle(row.bright ? BruutColor.text : BruutColor.grey1)
                         .lineLimit(large ? 3 : 1)
                         .minimumScaleFactor(0.8)
@@ -457,7 +478,7 @@ struct HomeLiftRow: View {
                         } else if let up = row.up {
                             BruutChip(kind: .up(up))
                         }
-                        BruutNumber(value: row.value, unit: row.unit, size: 20,
+                        BruutNumber(value: row.value, unit: row.unit, size: 17,
                                     color: row.best ? BruutColor.gold : BruutColor.text)
                     }
                     if !row.dots.isEmpty {
@@ -485,9 +506,10 @@ struct HomeLiftRow: View {
                 }
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .frame(minHeight: m.row, alignment: .top)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("homeLift-\(row.id)")
     }
 }
 

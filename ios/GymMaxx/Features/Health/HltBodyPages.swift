@@ -76,8 +76,11 @@ struct HltWeighInsPage: View {
         }
         .prgMetrics($m)
         .safeAreaInset(edge: .bottom) {
-            BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,
-                            remove: { store.deleteWeight($0.id, screenUnits: $0.units) })
+            if failedDelete != nil {
+                BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,
+                                remove: { store.deleteWeight($0.id, screenUnits: $0.units) })
+                    .clearsNav(else: 0)
+            }
         }
         .sheet(item: $editing) { target in
             WeightEntrySheet(store: store, mode: .edit(target.id))

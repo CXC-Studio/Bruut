@@ -34,7 +34,7 @@ struct ProgressTab: View {
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 4)
-            .padding(.bottom, 20)
+            .clearsNav()
         }
         .scrollIndicators(.hidden)
         .tabTop(.progress)
