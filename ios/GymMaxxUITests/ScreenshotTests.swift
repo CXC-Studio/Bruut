@@ -837,10 +837,19 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(waitFor("calcTile-maintenance", 5))
     }
 
-    /// Drags the page until the element sits near the middle of the
-    /// screen, holding at the end of each drag so the page doesn't coast on
-    /// past it. Drags start on the left, where rows have labels and no
-    /// controls.
+    /// Moves the page up by a share of the screen's height (down when
+    /// negative), holding at the end so it doesn't coast on: a swipe could
+    /// carry a row under a page's fixed header, which then took the tap
+    /// while the row still read as hittable. Drags start on the left, where
+    /// rows have labels and no controls, and above where a keyboard sits.
+    @MainActor
+    private func drag(_ share: CGFloat) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: share > 0 ? 0.55 : 0.25))
+        let to = from.withOffset(CGVector(dx: 0, dy: -share * screen.height))
+        from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
+
+    /// Drags the page until the element sits near the middle of the screen.
     @MainActor
     private func centre(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         if skipping { skipStep(); return }
@@ -851,10 +860,7 @@ final class ScreenshotTests: XCTestCase {
             guard let f = frameOf(e) else { return }
             let offset = f.midY - s.midY
             if abs(offset) < s.height * 0.2 { return }
-            let step = max(-s.height * 0.4, min(s.height * 0.4, offset))
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: step > 0 ? 0.75 : 0.25))
-            let to = from.withOffset(CGVector(dx: 0, dy: -step))
-            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+            drag(max(-0.35, min(0.35, offset / s.height)))
         }
         if let f = frameOf(e), abs(f.midY - s.midY) >= s.height * 0.2 {
             miss("centre \(id): still at \(Int(f.midY)) of \(Int(s.height))", file: file, line: line)
@@ -998,6 +1004,15 @@ final class ScreenshotTests: XCTestCase {
         if skipping { skipStep(); return }
         let field = element(id)
         guard field.waitForExistence(timeout: 5) else { miss("\(id): the field never showed", file: file, line: line); return }
+        // A field under the keyboard or its Done bar can't take the tap:
+        // close the keyboard first. Focus scrolls the field back above it.
+        let keys = app.keyboards.firstMatch
+        if keys.exists, let f = frameOf(field), f.maxY > keys.frame.minY - 50 {
+            let done = app.buttons["Done"].firstMatch
+            if done.exists { done.tap() }
+            _ = keys.waitForNonExistence(timeout: 2)
+        }
+        guard bringIntoClear(field, id) else { miss("\(id): gone after scrolling to it", file: file, line: line); return }
         field.tap()
         field.typeText(text)
     }
@@ -1193,7 +1208,7 @@ final class ScreenshotTests: XCTestCase {
         for _ in 0..<5 {
             guard let f = frameOf(e) else { return false }
             if f.maxY > s.maxY - 200, f.maxY > clearBottom() - 8 {
-                app.swipeUp(velocity: .slow)
+                drag(0.3)
             } else if f.midY < s.minY + 150, !e.isHittable, f.midY < clearTop(), !inNavigationBar(id) {
                 app.swipeDown(velocity: .fast)
             } else if f.maxX > s.maxX + 1 || f.minX < s.minX - 1, sideways < 3 {
@@ -1218,8 +1233,9 @@ final class ScreenshotTests: XCTestCase {
         XCUIScreen.main.screenshot().pngRepresentation
     }
 
-    /// Scrolls up until the element sits in the top half of the screen.
-    /// Stops as soon as a swipe changes nothing (the end of the page), so a
+    /// Scrolls up until the element sits in the top half of the screen, in
+    /// held drags of a third of it, so it stays clear of a page's fixed header.
+    /// Stops as soon as a drag changes nothing (the end of the page), so a
     /// missing element costs a swipe or two, not eight.
     @MainActor
     private func reveal(_ id: String, swipes: Int = 8, file: StaticString = #filePath, line: UInt = #line) {
@@ -1231,7 +1247,7 @@ final class ScreenshotTests: XCTestCase {
         for _ in 0..<swipes {
             if let f = frameOf(e), f.minY < limit, f.maxY > s.minY, e.isHittable { return }
             let start = before ?? pixels()
-            app.swipeUp(velocity: .slow)
+            drag(0.35)
             let after = pixels()
             if after == start { break }
             before = after
@@ -1257,10 +1273,15 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func back(file: StaticString = #filePath, line: UInt = #line) {
         if skipping { skipStep(); return }
-        let custom = app.buttons["back"].firstMatch
-        if custom.exists {
-            if !custom.isHittable { top() }
-            if custom.isHittable { custom.tap(); return }
+        // Pages under this one keep their back keys in the tree, covered:
+        // the key to tap is the one on screen.
+        func shownKey() -> XCUIElement? {
+            app.buttons.matching(identifier: "back").allElementsBoundByIndex.last { $0.isHittable }
+        }
+        if app.buttons["back"].exists {
+            if let key = shownKey() { key.tap(); return }
+            top()
+            if let key = shownKey() { key.tap(); return }
         }
         let b = app.navigationBars.buttons.element(boundBy: 0)
         guard b.waitForExistence(timeout: 3) else { miss("back: no navigation bar button", file: file, line: line); return }
