@@ -825,56 +825,40 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func openYourNumbers() {
         tap("profileButton", timeout: 15)
-        // Your numbers sits on the profile's Body page (build 23).
-        reveal("profileBody")
-        // A tap while the list still coasts from the reveal only stops it:
-        // let it settle, and tap again if the Body page didn't open.
-        Thread.sleep(forTimeInterval: 1)
+        // Your numbers sits on the profile's Body page (build 23). A swipe
+        // carried Height and weight up under the profile's top bar, which
+        // took the tap while the row still read as hittable: bring the row
+        // to the middle of the screen instead.
+        centre("profileBody")
         tap("profileBody")
-        if !waitFor("bodySettings", 3) { tap("profileBody") }
-        guard waitFor("bodySettings", 5) else {
-            reportBodyPageMiss()
-            return
-        }
+        XCTAssertTrue(waitFor("bodySettings", 5), "The profile's Body page didn't open")
         reveal("yourNumbers")
         tap("yourNumbers")
         XCTAssertTrue(waitFor("calcTile-maintenance", 5))
     }
 
-    /// Fails with what the screen held when Height and weight didn't open
-    /// its page: CI keeps only the failure lines, not the result bundle.
+    /// Drags the page until the element sits near the middle of the
+    /// screen, holding at the end of each drag so the page doesn't coast on
+    /// past it. Drags start on the left, where rows have labels and no
+    /// controls.
     @MainActor
-    private func reportBodyPageMiss() {
-        let row = element("profileBody")
-        var facts = ["state \(app.state.rawValue)"]
-        for id in ["profilePage", "profileBody", "bodySettings", "bodyHeight", "bodyWeight", "yourNumbers", "restStepper"] {
-            facts.append("\(id) \(element(id).exists ? "yes" : "no")")
+    private func centre(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
+        let e = element(id)
+        guard e.waitForExistence(timeout: 4) else { miss("centre \(id): not found", file: file, line: line); return }
+        let s = screen
+        for _ in 0..<6 {
+            guard let f = frameOf(e) else { return }
+            let offset = f.midY - s.midY
+            if abs(offset) < s.height * 0.2 { return }
+            let step = max(-s.height * 0.4, min(s.height * 0.4, offset))
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: step > 0 ? 0.75 : 0.25))
+            let to = from.withOffset(CGVector(dx: 0, dy: -step))
+            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
         }
-        if let f = frameOf(row) { facts.append("row \(Int(f.minY))-\(Int(f.maxY)) hittable \(row.isHittable)") }
-        facts.append("screen \(Int(screen.height))")
-        XCTFail("The profile's Body page didn't open: " + facts.joined(separator: ", "))
-        XCTFail("On screen: " + onScreenIdentifiers().prefix(40).joined(separator: " "))
-        // Whether any row of the profile opens its page.
-        top()
-        reveal("openSettings")
-        tap("openSettings")
-        XCTFail("Workout from the profile: " + (waitFor("restStepper", 5) ? "opened" : "didn't open")
-                + "; " + onScreenIdentifiers().prefix(20).joined(separator: " "))
-    }
-
-    /// The accessibility identifiers in the app's tree, in order, once each.
-    @MainActor
-    private func onScreenIdentifiers() -> [String] {
-        let text = app.debugDescription
-        let pattern = try! NSRegularExpression(pattern: "identifier: '([^']+)'")
-        var seen = Set<String>()
-        var ids: [String] = []
-        for m in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            guard let r = Range(m.range(at: 1), in: text) else { continue }
-            let id = String(text[r])
-            if seen.insert(id).inserted { ids.append(id) }
+        if let f = frameOf(e), abs(f.midY - s.midY) >= s.height * 0.2 {
+            miss("centre \(id): still at \(Int(f.midY)) of \(Int(s.height))", file: file, line: line)
         }
-        return ids
     }
 
     @MainActor
