@@ -109,6 +109,8 @@ struct HomeDayCard: View {
     @State private var written: CGFloat = 1
     private static var penPlayed = false
     static let shownRows = 6
+    /// The small iPhone's rows under a key: START stays clear of the nav on open.
+    static let compactRows = 3
 
     var body: some View {
         let large = type.isAccessibilitySize
@@ -251,7 +253,7 @@ struct HomeDayCard: View {
     }
 
     private var rows: some View {
-        let shown = Array(model.rows.prefix(Self.shownRows))
+        let shown = Array(model.rows.prefix(rowLimit))
         let more = model.rows.count - shown.count
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(shown) { row in
@@ -276,6 +278,14 @@ struct HomeDayCard: View {
                 .accessibilityLabel("\(more) more lifts")
             }
         }
+    }
+
+    /// Rows before "+N more": three on the small iPhone when the card has a
+    /// key, so the key is fully on screen above the nav.
+    private var rowLimit: Int {
+        guard m.small else { return Self.shownRows }
+        if case .none = model.key { return Self.shownRows }
+        return Self.compactRows
     }
 
     private var hairline: some View {

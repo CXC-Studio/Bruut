@@ -38,6 +38,13 @@ struct HomeView: View {
         return (weekday == 2 || weekday == 3) && recapSeen != cal.component(.weekOfYear, from: .now) && TrainingLog.recap().sessions > 0
     }
 
+    /// The recap's moment: the demo history's when the walk pins it to
+    /// Home's (-demoAtHomeNow), else now. The recap and the week row then
+    /// read the same weeks.
+    private var recapNow: Date {
+        Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-demoAtHomeNow") ? HomeDemo.now : .now
+    }
+
     /// Bumped by pull to refresh, so the log-based numbers are read again.
     @State private var reloads = 0
     @State private var comebackChanged = false
@@ -266,7 +273,7 @@ struct HomeView: View {
                     .rise(2, $shown)
 
                 if !quiet, firstDone, showsRecapCard {
-                    RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }
+                    RecapCard(recap: TrainingLog.recap(now: recapNow)) { session.showsRecap = true }
                         .padding(.top, 14)
                         .rise(3, $shown)
                 }
@@ -690,10 +697,13 @@ enum HomeDemo {
     /// (the demo log's own sets for today come later in the day).
     static func doneLifts(_ w: TodayWorkout) -> [TrainDoneLift] {
         let record = Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-trainedRecord")
-        return w.items.map { item in
+        // The record is the day's first weighted lift, so the card's record
+        // row names a lift in its own list.
+        let best = w.items.firstIndex { $0.top > 0 }
+        return w.items.enumerated().map { i, item in
             TrainDoneLift(name: item.lift.name, sets: item.sets.count, weight: item.top,
                           reps: item.topRow?.reps ?? item.lift.reps,
-                          record: record && item.lift.name == "Barbell Row", even: true)
+                          record: record && i == best, even: true)
         }
     }
 }

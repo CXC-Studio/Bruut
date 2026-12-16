@@ -427,7 +427,13 @@ enum HomeBuild {
             HomeCardRecord(id: $0.id, lift: $0.lift, set: $0.setText, before: $0.before, more: plates.count - 1)
         }
         if record == nil, let b = t?.best {
-            record = HomeCardRecord(id: "demo-\(b.lift)", lift: b.lift, set: "\(b.weightText) \(b.repsText)", before: "", more: 0)
+            // The record names a lift in the card's own list: the day's best
+            // when it is there, else the lift the list marks as a record.
+            let listed = lifts.isEmpty || lifts.contains { $0.name.lowercased() == b.lift.lowercased() }
+            let marked = lifts.first(where: \.record).map { HomeRecordSet(lift: $0.name, weight: $0.weight, reps: $0.reps) }
+            if let s = listed ? b : marked {
+                record = HomeCardRecord(id: "demo-\(s.lift)", lift: s.lift, set: "\(s.weightText) \(s.repsText)", before: "", more: 0)
+            }
         }
         let count = max(plates.count, t?.records.count ?? 0)
         var m = HomeCardModel(eyebrow: "Done · " + when, eyebrowColor: BruutColor.green, meta: metaParts.joined(separator: " · "),
