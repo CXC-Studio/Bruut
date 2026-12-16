@@ -14,7 +14,7 @@ struct HomeHeader: View {
     var body: some View {
         let large = type.isAccessibilitySize
         HStack(alignment: .center, spacing: 10) {
-            BruutMark(width: m.small ? 28 : 33)
+            BruutLogoMark(width: m.small ? 28 : 33)
                 .accessibilityLabel("Bruut")
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -204,7 +204,7 @@ struct HomeDayCard: View {
         let sentence = self.sentence
         let hasWhy = !model.why.isEmpty
         let line = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            BruutMark(width: 16, color: BruutColor.grey2)
+            BruutLogoMark(width: 16, color: BruutColor.grey2)
                 .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
                 .accessibilityHidden(true)
             (hasWhy
@@ -412,7 +412,7 @@ struct HomeDayCard: View {
 
 /// One lift: its figure, name and sets, and the weight on the right.
 struct HomeLiftRow: View {
-    let row: HomeCardRow
+    let row: HomeLiftLine
     let m: BruutMetrics
     @Environment(\.dynamicTypeSize) private var type
 

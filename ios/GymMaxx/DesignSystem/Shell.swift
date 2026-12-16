@@ -35,11 +35,6 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 
 // MARK: - Bottom nav
 
-/// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully
-/// rounded, the system's glass tinted dark (#1C1C20 at 46%). The current tab
-/// is a solid brand red pill (44 tall, never tinted glass) with a black icon
-/// and its name; the others are icons only in white 90%, 50 × 44. The pill
-/// slides between tabs. Reduce Transparency is the glass's own.
 /// How many times each tab was asked to show its top (`RootView`): a tab's
 /// root scroll view goes to its top when its count changes (`tabTop`).
 nonisolated struct TabTops: Equatable, Sendable {
@@ -87,6 +82,11 @@ extension View {
     func tabTop(_ tab: AppTab) -> some View { modifier(TabTopScroll(tab: tab)) }
 }
 
+/// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully
+/// rounded, the system's glass tinted dark (#1C1C20 at 46%). The current tab
+/// is a solid brand red pill (44 tall, never tinted glass) with a black icon
+/// and its name; the others are icons only in white 90%, 50 × 44. The pill
+/// slides between tabs. Reduce Transparency is the glass's own.
 struct BottomNav: View {
     /// The pill's height, and the space under it above the home indicator.
     static let height: CGFloat = 58

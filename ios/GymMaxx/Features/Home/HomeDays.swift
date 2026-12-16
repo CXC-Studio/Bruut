@@ -23,7 +23,7 @@ struct HomeRowDay: Identifiable, Equatable {
 }
 
 /// A lift on the card.
-struct HomeCardRow: Identifiable {
+struct HomeLiftLine: Identifiable {
     let id: Int
     let name: String
     let icon: String
@@ -89,7 +89,7 @@ struct HomeCardModel {
     var coachUp: String? = nil
     var coachTail = ""
     var why: [HomeWhyLine] = []
-    var rows: [HomeCardRow] = []
+    var rows: [HomeLiftLine] = []
     var record: HomeCardRecord? = nil
     var next: HomeCardNext? = nil
     var key: Key = .none
@@ -289,14 +289,14 @@ enum HomeBuild {
         if let m = TrainPace.estimate(w) { meta += " · about \(m) min" }
         if w.items.isEmpty { meta = "" }
         let last = lastTops(c)
-        var rows: [HomeCardRow] = []
+        var rows: [HomeLiftLine] = []
         var why: [HomeWhyLine] = []
         var engine: String? = nil
         for (i, item) in w.items.enumerated() {
             let wt = TrainBoardState.weight(item.lift, top: item.top)
             let each = wt.unit == "EACH"
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
-            var row = HomeCardRow(id: i, name: item.lift.name, icon: BruutIcons.key(lift: item.lift.name),
+            var row = HomeLiftLine(id: i, name: item.lift.name, icon: BruutIcons.key(lift: item.lift.name),
                                   detail: item.scheme + (each ? " · each hand" : ""), value: wt.value, unit: unit)
             let before = last[item.lift.name.lowercased()]
             let plain = item.lift.equipment != .assisted && item.lift.equipment != .bodyweight
@@ -361,13 +361,13 @@ enum HomeBuild {
             meta += " · \(minutes) min in"
         }
         let current = session.lift.id
-        let rows: [HomeCardRow] = session.lifts.enumerated().map { i, lift in
+        let rows: [HomeLiftLine] = session.lifts.enumerated().map { i, lift in
             let entries = session.sets[lift.id] ?? []
             let doneCount = entries.filter(\.done).count
             let top = entries.map(\.weight).max() ?? lift.today
             let wt = TrainBoardState.weight(lift, top: top)
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
-            var row = HomeCardRow(id: i, name: lift.name, icon: BruutIcons.key(lift: lift.name),
+            var row = HomeLiftLine(id: i, name: lift.name, icon: BruutIcons.key(lift: lift.name),
                                   detail: lift.target, value: wt.value, unit: unit)
             if lift.id == current, !entries.isEmpty {
                 let next = min((entries.firstIndex { !$0.done } ?? entries.count - 1) + 1, entries.count)
@@ -402,13 +402,13 @@ enum HomeBuild {
         let daySets = c.sets.filter { starts.contains($0.date) }
         var lifts = TrainDoneLift.lifts(daySets)
         if lifts.isEmpty, isToday, Motion.uiTesting { lifts = HomeDemo.doneLifts(c.workout) }
-        let rows: [HomeCardRow] = lifts.enumerated().map { i, l in
+        let rows: [HomeLiftLine] = lifts.enumerated().map { i, l in
             let special = l.equipment == Equipment.assisted.rawValue || l.equipment == Equipment.weighted.rawValue
             let value = special ? l.labeledValue() : l.value
             let unit: String? = special ? nil : (l.weight > 0 ? Units.current.symbol : (l.reps == 1 ? "rep" : "reps"))
             let mine = daySets.filter { $0.lift.lowercased() == l.name.lowercased() && $0.dropOf == nil }
             let judged = mine.compactMap(\.matchedTarget)
-            var row = HomeCardRow(id: i, name: l.name, icon: BruutIcons.key(lift: l.name), detail: l.scheme,
+            var row = HomeLiftLine(id: i, name: l.name, icon: BruutIcons.key(lift: l.name), detail: l.scheme,
                                   value: value, unit: unit, best: l.record)
             if !l.record, !judged.isEmpty {
                 let met = judged.filter { $0 }.count
@@ -460,10 +460,10 @@ enum HomeBuild {
     }
 
     private static func comebackCard(_ c: HomeContext) -> HomeCardModel {
-        let rows: [HomeCardRow] = c.back.enumerated().map { i, lift in
+        let rows: [HomeLiftLine] = c.back.enumerated().map { i, lift in
             let wt = TrainBoardState.weight(lift, top: lift.today)
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
-            return HomeCardRow(id: i, name: lift.name, icon: BruutIcons.key(lift: lift.name),
+            return HomeLiftLine(id: i, name: lift.name, icon: BruutIcons.key(lift: lift.name),
                                detail: lift.target + (wt.unit == "EACH" ? " · each hand" : ""), value: wt.value, unit: unit)
         }
         let days = TrainingLog.daysSinceLast(now: c.now)

@@ -183,7 +183,7 @@ struct BruutMissedRing: View {
 
 /// The brand's B mark (the icon's B with its plates), at a width, in one
 /// colour. The launch image holds the mark in its top 330 of 484 px.
-struct BruutMark: View {
+struct BruutLogoMark: View {
     var width: CGFloat = 33
     var color: Color = BruutColor.red
 

@@ -33,7 +33,7 @@ private struct HomeOfLine: View {
 
 // MARK: - Steps
 
-struct HomeStepsTile: View {
+struct HomeStepsGlance: View {
     let m: BruutMetrics
     let open: () -> Void
     @State private var steps = StepsStore.shared
@@ -92,7 +92,7 @@ struct HomeStepsTile: View {
 
 // MARK: - Water
 
-struct HomeWaterTile: View {
+struct HomeWaterGlance: View {
     let m: BruutMetrics
     let open: () -> Void
     var added: (String) -> Void = { _ in }

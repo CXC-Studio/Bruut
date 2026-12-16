@@ -554,11 +554,11 @@ struct HomeView: View {
     private func tile(_ kind: HomeTileKind, ctx: HomeContext, row: [HomeRowDay], numbers: Glance, m: BruutMetrics) -> some View {
         switch kind {
         case .steps:
-            HomeStepsTile(m: m) { path.append(Route.steps) }
+            HomeStepsGlance(m: m) { path.append(Route.steps) }
                 .zoomSource(ZoomID.steps, in: stackZoom, cornerRadius: BruutRadius.card)
                 .splashArrival(.steps)
         case .water:
-            HomeWaterTile(m: m, open: { path.append(Route.water) }, added: note)
+            HomeWaterGlance(m: m, open: { path.append(Route.water) }, added: note)
                 .zoomSource(ZoomID.water, in: stackZoom, cornerRadius: BruutRadius.card)
                 .splashArrival(.water)
         case .volume:
