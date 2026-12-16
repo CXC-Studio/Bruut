@@ -1275,16 +1275,29 @@ final class ScreenshotTests: XCTestCase {
         if skipping { skipStep(); return }
         // Pages under this one keep their back keys in the tree, covered:
         // the key to tap is the one on screen.
-        func shownKey() -> XCUIElement? {
-            app.buttons.matching(identifier: "back").allElementsBoundByIndex.last { $0.isHittable }
-        }
-        if app.buttons["back"].exists {
+        func keys() -> [XCUIElement] { app.buttons.matching(identifier: "back").allElementsBoundByIndex }
+        func shownKey() -> XCUIElement? { keys().last { $0.isHittable } }
+        let found = keys().count
+        if found > 0 {
             if let key = shownKey() { key.tap(); return }
             top()
             if let key = shownKey() { key.tap(); return }
+            // A key in a page's fixed header can read as not hittable, as
+            // glass trays do (tap()): tap the centre of the one on screen
+            // when nothing that takes taps sits over it. The keys of the
+            // pages under this one sit at the same point, covered by it.
+            let s = screen
+            if let key = keys().last(where: { k in frameOf(k).map { s.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false }),
+               let f = frameOf(key), !covered(CGPoint(x: f.midX, y: f.midY), tapping: "back") {
+                key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
         }
         let b = app.navigationBars.buttons.element(boundBy: 0)
-        guard b.waitForExistence(timeout: 3) else { miss("back: no navigation bar button", file: file, line: line); return }
+        guard b.waitForExistence(timeout: 3) else {
+            miss("back: no back key on screen (\(found) in the tree) and no navigation bar button", file: file, line: line)
+            return
+        }
         b.tap()
     }
 
