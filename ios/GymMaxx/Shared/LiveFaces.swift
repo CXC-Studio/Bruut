@@ -302,7 +302,8 @@ struct LiveLogBar: View {
     }
 }
 
-/// Rest over: the same bar grown, "GO" in it, the set on the right.
+/// Rest over: the same bar grown, in emerald, "UP NOW" in it, the set on
+/// the right (motion spec S2: no "rest over" count-up).
 struct LiveGoBar: View {
     let face: LiveFace
     var height: CGFloat = 82
@@ -312,26 +313,28 @@ struct LiveGoBar: View {
     var body: some View {
         Button(intent: LogSetIntent(token: face.s.controlToken)) {
             HStack {
-                Text("GO")
-                    .font(TileType.number(go))
-                    .tracking(-0.05 * go)
-                    .foregroundStyle(WidgetStyle.onPrimary)
+                Text("UP NOW")
+                    .font(TileType.number(go * 0.6))
+                    .tracking(-0.03 * go)
+                    .foregroundStyle(LiveInk.checkInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 5) {
                     Text("Log set \(face.s.set)").font(.system(size: 15, weight: .bold)).tracking(-0.15)
                     Text(face.s.labeledLoad).font(TileType.number(15)).tracking(-0.035 * 15)
                 }
-                .foregroundStyle(WidgetStyle.onPrimary)
+                .foregroundStyle(LiveInk.checkInk)
                 .lineLimit(1)
             }
             .padding(.leading, 20)
             .padding(.trailing, 18)
             .frame(height: height)
             .frame(maxWidth: .infinity)
-            .background(WidgetStyle.primary, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background(LiveInk.green, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Go. Log set \(face.s.set), \(face.s.labeledLoad)")
+        .accessibilityLabel("Up now. Log set \(face.s.set), \(face.s.labeledLoad)")
     }
 }
 
@@ -641,7 +644,7 @@ struct LiveBannerFace: View {
             }
         case .go:
             ZStack(alignment: .topLeading) {
-                Text("\(Text("Rest over.").foregroundStyle(Color.white)) Set \(s.set) of \(s.of) is up.")
+                Text("\(Text("Up now.").foregroundStyle(LiveInk.green)) Set \(s.set) of \(s.of), \(s.lift).")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(LiveInk.second)
                     .lineLimit(1)
@@ -683,7 +686,7 @@ struct LiveBannerFace: View {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 7) {
                     LiveCheckDisc(size: 18)
-                    LiveType.words("Trained", 14, .heavy, color: LiveInk.green)
+                    LiveType.words("Done", 14, .heavy, color: LiveInk.green)
                     LiveType.words("· \(s.done) of \(s.total) sets", 13, color: LiveInk.quiet)
                 }
                 .offset(x: 16, y: 40)
@@ -760,7 +763,7 @@ struct IslandLeadingFace: View {
             case .complete:
                 HStack(spacing: 7) {
                     LiveCheckDisc(size: 18)
-                    LiveType.words("Trained", 14, .heavy, color: LiveInk.green)
+                    LiveType.words("Done", 14, .heavy, color: LiveInk.green)
                 }
             case .stillTraining, .empty:
                 LiveMark(height: 14)
@@ -776,7 +779,7 @@ struct IslandLeadingFace: View {
 
     private var title: String {
         switch face.look {
-        case .go: "Rest over"
+        case .go: "Up now"
         case .allIn: "All sets in"
         default: face.s.lift
         }
@@ -912,10 +915,10 @@ struct IslandBottomFace: View {
         }
     }
 
-    /// Its keyline: white for GO, gold for a record, green when finished.
+    /// Its keyline: green for UP NOW and when finished, gold for a record.
     static func keyline(_ look: LiveLook) -> Color? {
         switch look {
-        case .go: WidgetStyle.primary
+        case .go: LiveInk.green
         case .record: LiveInk.gold
         case .complete: LiveInk.green
         default: nil
@@ -968,12 +971,13 @@ struct IslandCompactLeadingFace: View {
         case .setReady, .lastSet, .allIn: SetBars(face: face)
         case .resting, .nextLift: LiveClockGlyph()
         case .go:
-            Text("GO")
+            Text("UP")
                 .font(TileType.number(11))
-                .foregroundStyle(WidgetStyle.onPrimary)
+                .foregroundStyle(LiveInk.checkInk)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(WidgetStyle.primary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(LiveInk.green, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityLabel("Up now")
         case .record: LivePlate(size: 22)
         case .complete: LiveCheckDisc(size: 20)
         case .stillTraining: LiveType.words("?", 15, .bold, color: LiveInk.quiet)
@@ -1000,7 +1004,7 @@ struct IslandCompactTrailingFace: View {
             case .lastSet: LiveType.wide("Last", 15)
             case .resting, .nextLift:
                 if let r = face.rest { LiveCountdown(range: r, size: 16, width: 50, alignment: .trailing) }
-            case .go: LiveType.wide("Set \(s.set)", 15, color: WidgetStyle.primary)
+            case .go: LiveType.wide("Set \(s.set)", 15, color: LiveInk.green)
             case .record: LiveType.wide((s.record ?? "").replacingOccurrences(of: " ", with: ""), 15, color: LiveInk.gold)
             case .allIn: LiveType.wide("\(s.done)/\(s.total)", 15)
             case .complete: LiveType.wide(s.duration.map { "\(max(1, $0 / 60))m" } ?? "Saved", 15)
@@ -1033,11 +1037,12 @@ struct IslandMinimalFace: View {
         case .resting, .nextLift:
             if let r = face.rest { LiveCountdown(range: r, size: 11, width: 30, alignment: .center) }
         case .go:
-            Text("GO")
+            Text("UP")
                 .font(TileType.number(9.5))
-                .foregroundStyle(WidgetStyle.onPrimary)
+                .foregroundStyle(LiveInk.checkInk)
                 .frame(width: 27, height: 27)
-                .background(WidgetStyle.primary, in: .circle)
+                .background(LiveInk.green, in: .circle)
+                .accessibilityLabel("Up now")
         case .record: LivePlate(size: 24)
         case .allIn, .complete: LiveCheckDisc(size: 22)
         case .stillTraining: LiveType.words("?", 15, .bold, color: LiveInk.quiet)

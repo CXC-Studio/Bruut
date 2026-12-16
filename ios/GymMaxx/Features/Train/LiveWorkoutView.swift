@@ -284,10 +284,17 @@ struct LoggerLiftResult: View {
 
 /// The confirmation uses the live session, including edits arriving from
 /// the lock screen while this page is open. Only the session commits data.
+/// A full page with a back key: the stats, a gold "New best" pill when a
+/// record was set, what isn't logged, Keep going and Discard, and the red
+/// FINISH key that turns to a check before the Done page comes up.
 struct LoggerFinishPage: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var discard = false
+    /// FINISH has been pressed: the key shows the check while it holds.
+    @State private var sealed = false
 
     private var pendingDrops: Int {
         session.lifts.filter { !session.skipped.contains($0.id) }.reduce(0) { count, lift in
@@ -295,94 +302,152 @@ struct LoggerFinishPage: View {
         }
     }
 
+    /// Lifts with sets or drops not ticked, in order, with what's left.
+    private var notLogged: [(name: String, left: String)] {
+        session.lifts.compactMap { lift in
+            guard !session.skipped.contains(lift.id) else { return nil }
+            let left = (session.sets[lift.id] ?? []).filter { !$0.done }.count
+            let drops = (session.drops[lift.id] ?? []).filter { !$0.done }.count
+            guard left > 0 || drops > 0 else { return nil }
+            return (lift.name, WorkoutSession.countText(sets: left, drops: drops))
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                HeaderCircle(systemName: "xmark", label: "Back to the logger") { dismiss() }
-                Spacer()
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { dismiss() } label: {
+                    BruutGlyphView(glyph: .back, size: 16, color: BruutColor.text)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(BruutColor.raised))
+                        .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(LgrPress())
+                .accessibilityLabel("Back to the logger")
+                Spacer(minLength: 0)
                 if let end = session.restEndsAt {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text("REST \(max(0, end.timeIntervalSince(context.date)).clock)")
-                            .font(.caption.bold()).monospacedDigit().foregroundStyle(Sprint.steelInk)
+                            .font(BruutFont.text(12, .bold, typeSize)).monospacedDigit()
+                            .tracking(BruutFont.capsTracking)
+                            .foregroundStyle(BruutColor.grey1)
                     }
                 }
                 if !session.isEmptyWorkout {
                     StopControl(liftID: session.stopCandidate) { dismiss() }
                 }
             }
+            .padding(.top, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(session.title.uppercased()).font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
-                    Text(session.finishTitle)
-                        .font(.custom(AheadFont.bold, size: 28, relativeTo: .title)).tracking(-1.12)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(session.finishMessage).font(.subheadline).foregroundStyle(Sprint.muted)
-                    HStack(spacing: 8) {
-                        stat("\(session.setsDone)", "Sets")
-                        stat(Units.total(session.volume), "Volume · \(Units.current.symbol)")
+                    VStack(alignment: .leading, spacing: 8) {
+                        BruutEyebrow(text: session.title)
+                        Text(session.finishTitle)
+                            .font(BruutFont.wide(26, typeSize))
+                            .foregroundStyle(BruutColor.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(session.finishMessage)
+                            .font(BruutFont.text(14, .medium, typeSize))
+                            .foregroundStyle(BruutColor.grey2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    if session.setsOpen > 0 || pendingDrops > 0 {
-                        Text("LEFT OUT").font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
-                        VStack(spacing: 0) {
-                            ForEach(session.lifts, id: \.id) { lift in
-                                let left = (session.sets[lift.id] ?? []).filter { !$0.done }.count
-                                let drops = (session.drops[lift.id] ?? []).filter { !$0.done }.count
-                                if !session.skipped.contains(lift.id), left > 0 || drops > 0 {
-                                    HStack {
-                                        Text(lift.name)
-                                        Spacer()
-                                        Text(WorkoutSession.countText(sets: left, drops: drops)).foregroundStyle(Sprint.muted)
-                                    }
-                                    .frame(minHeight: 52)
+                    statsCard
+                    if let lift = session.newRecords.first, !session.recoveryConflict {
+                        HStack(spacing: 8) {
+                            BruutMedal(size: 15)
+                            Text(session.newRecords.count > 1 ? "\(session.newRecords.count) new bests" : "New best · \(lift)")
+                                .font(BruutFont.text(13, .semibold, typeSize))
+                                .foregroundStyle(BruutColor.gold)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(BruutColor.raised))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(session.newRecords.count > 1 ? "\(session.newRecords.count) new bests" : "New best, \(lift)")
+                        .accessibilityIdentifier("finishRecord")
+                    }
+                    if !notLogged.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            BruutEyebrow(text: "Not logged")
+                                .padding(.top, 14)
+                                .padding(.bottom, 4)
+                            ForEach(Array(notLogged.enumerated()), id: \.offset) { i, row in
+                                HStack(spacing: 12) {
+                                    Text(row.name)
+                                        .font(BruutFont.text(15, .semibold, typeSize))
+                                        .foregroundStyle(BruutColor.text)
+                                        .lineLimit(2)
+                                    Spacer(minLength: 8)
+                                    Text(row.left)
+                                        .font(BruutFont.text(14, .medium, typeSize))
+                                        .foregroundStyle(BruutColor.grey2)
+                                        .lineLimit(1)
+                                        .fixedSize()
                                 }
+                                .frame(minHeight: 48)
+                                .overlay(alignment: .bottom) {
+                                    if i < notLogged.count - 1 { Rectangle().fill(BruutColor.hair).frame(height: 1) }
+                                }
+                                .accessibilityElement(children: .combine)
                             }
                         }
                         .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity)
-                        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
-                        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.line) }
-                    }
-                    Button { discard = true } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Discard this workout")
-                                Text("Nothing will be saved.").font(.caption).foregroundStyle(Sprint.muted)
-                            }
-                            Spacer()
-                            Text("Discard")
-                            Image(systemName: "chevron.right")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: BruutRadius.card).fill(BruutColor.surface))
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("finishNotLogged")
+                    } else if session.setsDone > 0 {
+                        HStack(spacing: 8) {
+                            BruutDoneDisc(size: 18)
+                            Text("All sets in")
+                                .font(BruutFont.text(14, .semibold, typeSize))
+                                .foregroundStyle(BruutColor.grey1)
                         }
-                        .padding(16)
-                        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
-                        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.line) }
+                        .accessibilityElement(children: .combine)
                     }
-                    .accessibilityIdentifier("discardWorkout")
                 }
+                .padding(.top, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
-            VStack(spacing: 12) {
-                Button { dismiss() } label: {
-                    Text("Keep going").frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Sprint.s2, in: .rect(cornerRadius: 14))
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button("Keep going") { dismiss() }
+                        .buttonStyle(BruutKeyStyle(height: 48))
+                    Button { discard = true } label: { Text("Discard") }
+                        .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.red))
+                        .accessibilityLabel("Discard this workout")
+                        .accessibilityHint("Nothing will be saved")
+                        .accessibilityIdentifier("discardWorkout")
                 }
                 if session.hasLoggedWork {
-                    Button {
-                        dismiss()
-                        session.finish()
-                    } label: {
-                        Text("Finish and save").textCase(.uppercase).foregroundStyle(Sprint.onRed)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(Sprint.finishAction, in: .rect(cornerRadius: 14))
+                    Button(action: finish) {
+                        HStack(spacing: 8) {
+                            if sealed {
+                                BruutGlyphView(glyph: .check, size: 18, color: BruutColor.ink)
+                                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                            }
+                            Text(sealed ? "DONE" : "FINISH")
+                                .contentTransition(.opacity)
+                        }
                     }
+                    .buttonStyle(BruutRedKeyStyle(height: 56))
                     .accessibilityLabel("Finish and save")
                     .accessibilityIdentifier("confirmFinishAndSave")
-                    .disabled(session.logLocked)
+                    .disabled(session.logLocked || sealed)
+                    .opacity(session.logLocked ? 0.4 : 1)
                 }
             }
+            .padding(.top, 12)
         }
-        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-        .buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 8).bruutBackground()
+        .padding(.horizontal, LgrLook.gutter).padding(.bottom, 8)
+        .bruutBackground(BruutColor.page)
         .confirmationDialog("Discard this workout permanently?", isPresented: $discard, titleVisibility: .visible) {
             Button("Discard workout", role: .destructive) { dismiss(); session.discard() }
             Button("Keep going", role: .cancel) {}
@@ -390,13 +455,61 @@ struct LoggerFinishPage: View {
         .onChange(of: session.stoppedHere) { _, stopped in if stopped { dismiss() } }
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 8) {
-            Text(value).font(LoggerStyle.number).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-            Text(label).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+    /// Time, sets and volume, in one card.
+    private var statsCard: some View {
+        let minutes = Int((session.elapsed() / 60).rounded())
+        return HStack(alignment: .top, spacing: 8) {
+            stat("Time", "\(minutes)", "min")
+            stat("Sets", "\(session.setsDone)", session.setsTotal > 0 ? "of \(session.setsTotal)" : nil)
+            stat("Volume", Units.total(session.volume), Units.current.symbol)
         }
-        .padding(16).frame(maxWidth: .infinity)
-        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
-        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.line) }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: BruutRadius.card).fill(BruutColor.surface))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("finishStats")
+    }
+
+    private func stat(_ title: String, _ value: String, _ unit: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BruutEyebrow(text: title)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(BruutFont.wide(21, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .monospacedDigit()
+                if let unit {
+                    Text(unit)
+                        .font(BruutFont.text(12, .semibold, typeSize))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// FINISH turns to a check and holds 450 ms, then the session saves and
+    /// the Done page comes up (it plays the Done haptic). Straight through
+    /// in UI tests. The save is the session's; nothing is lost if the page
+    /// goes away during the hold, since the session is untouched until then.
+    private func finish() {
+        guard !sealed else { return }
+        if Motion.uiTesting {
+            dismiss()
+            session.finish()
+            return
+        }
+        withAnimation(BruutSpring.pick(BruutSpring.confirm, reduceMotion: reduceMotion)) { sealed = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            // A lock that came in during the hold (another device saving)
+            // wins: the key comes back and nothing is finished twice.
+            guard !session.logLocked else { sealed = false; return }
+            dismiss()
+            session.finish()
+        }
     }
 }

@@ -4543,6 +4543,8 @@ final class WorkoutSession {
             return
         }
         celebrated.insert(set.id)
+        // A record's tick plays Medal in place of Set (motion spec S5).
+        Feel.lgrSet(record: true)
         // The award lands with its clank in about 0.6 s: no tock over it.
         SetSounds.hush(for: 1.2)
         // Worded against today's best so far, not the one the workout started with.

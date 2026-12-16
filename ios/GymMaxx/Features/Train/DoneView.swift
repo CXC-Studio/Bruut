@@ -5,6 +5,7 @@ import SwiftUI
 struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The share sheet; up from the start on the screenshot walk's
     /// `-screen share` stop.
     @State private var sharing = ScreenStage.screen == "share"
@@ -19,8 +20,6 @@ struct DoneView: View {
     /// the share card closes.
     @State private var entered = false
     // The award's fall. UI tests start it where it lands.
-    @State private var plateDrop: CGFloat = Motion.uiTesting ? 0 : -140
-    @State private var plateSquash: CGFloat = 1
     @State private var plateOpacity: Double = Motion.uiTesting ? 1 : 0
     @State private var recordTextShown = Motion.uiTesting
     /// The entrance, and the award's landing when there is one, are done:
@@ -91,7 +90,7 @@ struct DoneView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
-        .sprintScreen().background(Sprint.bg)
+        .sprintScreen().background(BruutColor.page)
         .fullScreenCover(isPresented: $sharing) {
             ShareCardView(workout: k.story)
                 .bruutSheet()
@@ -146,15 +145,17 @@ struct DoneView: View {
             }
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text((short ? "SAVED · " : "") + Day.header(s.finished).uppercased())
-                        .font(LoggerStyle.caps).tracking(0.8).foregroundStyle(Sprint.muted)
-                    Text(name(s)).font(.custom(AheadFont.bold, size: 34, relativeTo: .largeTitle))
-                        .tracking(-1.36).fixedSize(horizontal: false, vertical: true)
-                    if !s.muscles.isEmpty { Text(s.muscles).font(.callout.weight(.semibold)) }
+                    BruutEyebrow(text: (short ? "Saved · " : "") + Day.header(s.finished))
+                    Text(name(s)).font(BruutFont.wide(28, typeSize))
+                        .foregroundStyle(BruutColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !s.muscles.isEmpty {
+                        Text(s.muscles).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey1)
+                    }
                     Text("\(s.liftsText) · \(began.formatted(date: .omitted, time: .shortened)) to \(s.finished.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        .font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                     if k.week.streak > 0 {
-                        Text("\(k.week.streak)-week streak").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        Text("\(k.week.streak)-week streak").font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -182,20 +183,19 @@ struct DoneView: View {
         let minutes = Int((s.duration / 60).rounded())
         let short = s.sets <= 2
         let plate = short ? nil : k.report.plate
-        let edge = plate == nil ? Sprint.green.opacity(0.45) : Sprint.gold.opacity(0.55)
         return VStack(alignment: .leading, spacing: 16) {
             if let plate {
                 records(plate, others: k.report.otherRecords)
                 BoardRule()
             } else if !short {
                 HStack(spacing: 12) {
-                    Image(systemName: "checkmark").font(.title2.bold()).foregroundStyle(Sprint.green)
-                        .frame(width: 52, height: 52).overlay { Circle().strokeBorder(Sprint.green, lineWidth: 3) }
+                    BruutDoneDisc(size: 44)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("WORKOUT SAVED").font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
-                        Text("\(s.liftsText) completed").font(.callout.weight(.semibold))
+                        BruutEyebrow(text: "Trained", color: BruutColor.green)
+                        Text("\(s.liftsText) completed").font(BruutFont.text(15, .semibold, typeSize))
                     }
                 }
+                .accessibilityElement(children: .combine)
                 BoardRule()
             }
             HStack(alignment: .top, spacing: 8) {
@@ -208,23 +208,24 @@ struct DoneView: View {
                 let delta = Units.whole(s.volume) - Units.whole(last)
                 let amount = delta == 0 ? "Same volume" : "\(abs(delta).grouped) \(Units.current.symbol) \(delta > 0 ? "more" : "less")"
                 Text("\(amount) vs your last \(name(s))")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    .font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
                     .accessibilityIdentifier("doneVolume")
             }
         }
-        .foregroundStyle(Color.white).padding(16)
+        .foregroundStyle(BruutColor.text).padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
-        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(short ? LoggerStyle.line : edge) }
+        .background(RoundedRectangle(cornerRadius: BruutRadius.card).fill(BruutColor.surface))
         .accessibilityElement(children: .contain).accessibilityIdentifier("doneTiles")
     }
 
     private func resultStat(_ title: String, _ number: String, _ unit: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
+            BruutEyebrow(text: title)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(number).font(.custom(AheadFont.bold, size: 22, relativeTo: .title2)).tracking(-0.88)
-                if !unit.isEmpty { Text(unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted) }
+                Text(number).font(BruutFont.wide(21, typeSize)).monospacedDigit()
+                if !unit.isEmpty {
+                    Text(unit).font(BruutFont.text(12, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
+                }
             }
             .lineLimit(1).minimumScaleFactor(0.75)
         }
@@ -266,11 +267,12 @@ struct DoneView: View {
             if session.workoutNote == nil {
                 Button { editingNote = true } label: {
                     Label("Add a note", systemImage: "square.and.pencil")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 13)
+                        .font(BruutFont.text(13, .semibold, typeSize))
+                        .foregroundStyle(BruutColor.text)
+                        .padding(.horizontal, 14)
                         .frame(height: 34)
-                        .background(Sprint.s2, in: .capsule)
+                        .background(Capsule().fill(BruutColor.raised))
+                        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                 }
@@ -293,18 +295,21 @@ struct DoneView: View {
     private func records(_ plate: CompletionReport.RecordRow, others: [CompletionReport.RecordRow]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                GoldPlateView(compact: true)
-                    .frame(width: 68, height: 68)
-                    .scaleEffect(x: 1 + (1 - plateSquash) * 0.6, y: plateSquash, anchor: .bottom)
-                    .offset(y: plateDrop)
-                    .opacity(plateOpacity)
-                    .allowsHitTesting(false)
+                // The hanging medal (motion spec S5) comes in once the page
+                // is up; it falls onto its ribbon and swings still.
+                ZStack {
+                    if plateOpacity > 0 {
+                        BruutHangingMedal(size: 48, id: "done-\(plate.lift)-\(plate.set)", drop: 36)
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    TrainCaps(text: others.isEmpty ? "New record" : "New record · \(others.count + 1) today", color: Sprint.gold)
-                    Text(plate.lift).font(.callout.weight(.semibold)).foregroundStyle(Color.white)
+                    TrainCaps(text: others.isEmpty ? "New record" : "New record · \(others.count + 1) today", color: BruutColor.gold)
+                    Text(plate.lift).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.text)
                     Text(plate.set.replacingOccurrences(of: " each ×", with: " each hand ×"))
-                        .font(.custom(AheadFont.bold, size: 28, relativeTo: .title))
-                        .tracking(-1.12).foregroundStyle(Sprint.gold)
+                        .font(BruutFont.wide(24, typeSize))
+                        .foregroundStyle(BruutColor.gold)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -312,7 +317,7 @@ struct DoneView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
             .accessibilityIdentifier("donePlate")
-            Text(plate.line).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            Text(plate.line).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey2)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12).accessibilityHidden(true)
 
             if !others.isEmpty {
@@ -332,7 +337,7 @@ struct DoneView: View {
     /// the set in gold.
     private func recordRow(_ r: CompletionReport.RecordRow, divider: Bool) -> some View {
         HStack(spacing: Space.g3) {
-            BoardPlate(size: 16)
+            BruutMedal(size: 16)
             Text(r.lift)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.white)
@@ -341,12 +346,12 @@ struct DoneView: View {
             Spacer(minLength: Space.g2)
             Text(r.was)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(r.set)
                 .wide(.small)
-                .foregroundStyle(Sprint.gold)
+                .foregroundStyle(BruutColor.gold)
                 .lineLimit(1)
                 .fixedSize()
         }
@@ -380,7 +385,7 @@ struct DoneView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel(row.coachSpoken ?? row.lift)
                     }
-                    .tint(Sprint.muted)
+                    .tint(BruutColor.grey2)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 10)
                     .accessibilityIdentifier("doneCoach-\(i)")
@@ -417,11 +422,11 @@ struct DoneView: View {
         if row.skipped {
             Text("skipped")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
                 .lineLimit(1)
                 .fixedSize()
         } else if row.record {
-            BoardPlate(size: 16)
+            BruutMedal(size: 16)
         } else if let t = row.trend {
             switch t.kind {
             case .up:
@@ -431,23 +436,23 @@ struct DoneView: View {
             case .same:
                 Text("Same")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey2)
             case .first:
-                StateTag(text: "First", tint: Color.white.opacity(0.12))
+                BruutChip(kind: .neutral("First"))
             }
         }
     }
 
     private func arrowed(_ short: String, up: Bool) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
-                .font(.system(size: 8, weight: .black))
+            BruutGlyphView(glyph: .up, size: 9, color: up ? BruutColor.green : BruutColor.grey2)
+                .rotationEffect(.degrees(up ? 0 : 180))
             Text(short)
-                .font(.caption.weight(.bold))
+                .font(BruutFont.text(12, .bold, typeSize))
                 .monospacedDigit()
                 .lineLimit(1)
         }
-        .foregroundStyle(up ? Sprint.done : Sprint.muted)
+        .foregroundStyle(up ? BruutColor.green : BruutColor.grey2)
         .fixedSize()
     }
 
@@ -519,7 +524,7 @@ struct DoneView: View {
             Text(sets == 1 ? "set" : "sets")
                 .font(.caption2.weight(.semibold))
                 .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
         }
     }
 
@@ -537,7 +542,7 @@ struct DoneView: View {
         Board("Badges") {
             Text("Earned today")
                 .boardTag(14)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
         } content: {
             VStack(spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.offset) { i, b in
@@ -559,7 +564,7 @@ struct DoneView: View {
                 if let earned = b.earned {
                     Text(earned)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(BruutColor.grey2)
                         .lineLimit(2)
                 }
             }
@@ -581,13 +586,13 @@ struct DoneView: View {
         Board("This week") {
             Text("\(w.streak)-week streak")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
         } content: {
             VStack(alignment: .leading, spacing: 12) {
                 WeekSquares(days: w.squares)
                 Text(w.detail)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(BruutColor.grey2)
             }
             .padding(16)
         }
@@ -606,7 +611,7 @@ struct DoneView: View {
         return Board(review ? "Targets" : "Next time") {
             Text(review ? "Coach" : "Suggested")
                 .boardTag(14)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
         } content: {
             VStack(spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, n in
@@ -617,7 +622,7 @@ struct DoneView: View {
                     if n.showDetail {
                         Text(n.text)
                             .font(.subheadline)
-                            .foregroundStyle(Sprint.muted)
+                            .foregroundStyle(BruutColor.grey2)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 14)
@@ -640,11 +645,11 @@ struct DoneView: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
             Image(systemName: "checkmark")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(session.healthSave == .saved ? Sprint.done : Sprint.muted)
+                .foregroundStyle(session.healthSave == .saved ? BruutColor.green : BruutColor.grey2)
                 .accessibilityHidden(true)
             Text(healthText)
                 .font(.footnote)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(BruutColor.grey2)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Space.g1)
@@ -706,64 +711,50 @@ struct DoneView: View {
 
     private var actions: some View {
         Button { session.close() } label: {
-            Text("DONE").font(.subheadline.bold()).foregroundStyle(Sprint.onRed)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Sprint.finishAction, in: .rect(cornerRadius: 14))
+            HStack(spacing: 8) {
+                BruutGlyphView(glyph: .check, size: 18, color: BruutColor.ink)
+                Text("DONE")
+            }
         }
-        .buttonStyle(.plain).pressFeel()
+        .buttonStyle(BruutRedKeyStyle(height: 56))
         .accessibilityLabel("Done").accessibilityIdentifier("saveWorkout")
     }
 
     // MARK: Entrance
 
-    /// One haptic for finishing; then, with a record, the award drops into
-    /// its slot, lands with one firm clunk, and the other records appear.
-    /// Everything else is already on screen and usable while it falls.
+    /// One haptic for finishing (Done, or a plain success tap for a short
+    /// session); then, with a record, the medal comes in once the page is
+    /// up, falls onto its ribbon (230 ms) and is caught with the Medal
+    /// haptic, and the other records appear. Everything else is already on
+    /// screen and usable while it falls.
     private func enter(hasPlate: Bool, short: Bool) async {
         guard !entered else { settle(); return }
         entered = true
-        // A short session gets one plain success tap, not the finish pattern.
-        if short { Feel.success() } else { Feel.finished() }
+        if short { Feel.success() } else { Feel.lgrDone() }
         guard hasPlate else { return }
         if Motion.uiTesting { settle(); return }
         if reduceMotion {
-            // No fall: a fade in place, with the same single haptic.
-            plateDrop = 0
-            withAnimation(EquipmentMotion.fade) {
+            // No fall: the medal fades in place, with the same catch.
+            withAnimation(BruutSpring.fade) {
                 plateOpacity = 1
                 recordTextShown = true
             }
-            EquipmentMotion.clunk(45)
+            Feel.lgrMedalCatch(ownTap: false)
             return
         }
-        // The award's fall is its own choreography (fall, squash, one damped
-        // rebound), tuned with the clunk, so it keeps its timings rather than
-        // the motion tokens.
-        // Let the screen finish coming up, then fall, faster as it goes.
+        // Let the screen finish coming up, then hang the medal.
         try? await Task.sleep(for: .milliseconds(450))
         if Task.isCancelled { settle(); return }
-        withAnimation(.easeOut(duration: 0.1)) { plateOpacity = 1 }
-        withAnimation(.easeIn(duration: 0.45)) { plateDrop = 0 }
-        try? await Task.sleep(for: .milliseconds(450))
+        plateOpacity = 1
+        try? await Task.sleep(for: .milliseconds(230))
         if Task.isCancelled { settle(); return }
-        // Contact: one firm clunk and a slight squash.
-        EquipmentMotion.clunk(45)
-        withAnimation(.easeOut(duration: 0.06)) { plateSquash = 0.95 }
-        try? await Task.sleep(for: .milliseconds(60))
-        if Task.isCancelled { settle(); return }
-        // One small, heavily damped rebound, then still. The rows follow.
-        withAnimation(.spring(duration: 0.3, bounce: 0.15)) { plateSquash = 1 }
-        withAnimation(.easeOut(duration: 0.1)) { plateDrop = -5 }
-        withAnimation(EquipmentMotion.fade) { recordTextShown = true }
-        try? await Task.sleep(for: .milliseconds(100))
-        withAnimation(.easeIn(duration: 0.1)) { plateDrop = 0 }
+        Feel.lgrMedalCatch(ownTap: false)
+        withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { recordTextShown = true }
     }
 
     /// The award at rest, with no motion: after UI tests, an interrupted
     /// fall, or coming back from the share card.
     private func settle() {
-        plateDrop = 0
-        plateSquash = 1
         plateOpacity = 1
         recordTextShown = true
     }
@@ -931,7 +922,7 @@ private struct CoachDetail: View {
             }
         }
         .font(.subheadline)
-        .foregroundStyle(Sprint.muted)
+        .foregroundStyle(BruutColor.grey2)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 8)

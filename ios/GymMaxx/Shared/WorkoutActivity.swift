@@ -106,9 +106,9 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
 /// asks "Still training?" with Keep going and Finish.
 nonisolated enum WorkoutActivityTiming {
     static let forgottenAfter: TimeInterval = 45 * 60
-    /// The finished card stays this long, then goes: within the HIG's
-    /// 15–30 minutes for a summary.
-    static let finishedLingers: TimeInterval = 15 * 60
+    /// The finished card stays this long, then goes: the owner's call
+    /// (motion spec S11), so the result is still there an hour after Done.
+    static let finishedLingers: TimeInterval = 60 * 60
 
     /// The update that ends a rest by itself (not Skip, not a log): it
     /// carries an alert, so the screen wakes for GO.

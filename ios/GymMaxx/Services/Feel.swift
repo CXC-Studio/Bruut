@@ -118,18 +118,23 @@ enum Feel {
         play(.thud, gain: 0.16)
     }
 
-    /// Rest is nearly over: a light tap at 10 s, firm taps and pips at 3, 2, 1.
+    /// Rest is nearly over: a light tap at 10 s, then Up's rising 3-2-1
+    /// (motion spec S2: T .35, .45, .55 at sharpness .8), one a second.
     static func restTick(_ secondsLeft: Int) {
         guard UIApplication.shared.applicationState == .active else { return }
         if secondsLeft >= 10 { impact(.light, 0.5); return }
-        impact(.rigid, 0.6)
-        if restSound != .vibrate { play(.pip, gain: 0.2) }
+        switch secondsLeft {
+        case 3: play(.up3, gym: gymMode)
+        case 2: play(.up2, gym: gymMode)
+        default: play(.up1, gym: gymMode)
+        }
     }
 
-    /// Rest over with the app open: three sharp taps and the chosen sound.
-    /// Mixes with music; plays through Silent only with the Alarm-style timer on.
+    /// Rest over with the app open: Up's two knocks (unless Rest-over
+    /// knocks is off) and the chosen sound. Mixes with music; plays through
+    /// Silent only with the Alarm-style timer on.
     static func restEnd() {
-        playPattern(Patterns.restEnd)
+        if restKnocks { play(.knocks, gym: gymMode) }
         let sound = restSound
         guard sound != .vibrate else { return }
         let gain: Float = [0.4, 0.7, 1.0][min(2, max(0, restVolume))]
@@ -138,7 +143,7 @@ enum Feel {
 
     /// Plays the rest sound from Settings so you hear what you picked.
     static func preview(_ sound: RestSound) {
-        if sound == .vibrate { playPattern(Patterns.restEnd); return }
+        if sound == .vibrate { play(.knocks); return }
         let gain: Float = [0.4, 0.7, 1.0][min(2, max(0, restVolume))]
         play(Tone(rest: sound), gain: gain, force: true)
     }
@@ -243,6 +248,8 @@ enum Feel {
 
     enum Tone: String, CaseIterable {
         case tock, rise, chord, sparkle, pip, thud, bell, clank, whistle, chime, silent
+        /// The medal's catch (Record clink) and a bar racked (Finish sound).
+        case clink, rack
         init(rest: RestSound) {
             switch rest {
             case .bell: self = .bell
@@ -325,6 +332,9 @@ enum Feel {
 extension Feel {
     enum Haptic: String, CaseIterable, Sendable {
         case tick, set, start, lock, medal, done, nope, lands, raise, full, streak, lift, seat
+        /// Up (motion spec S2): the rest's 3-2-1, one event a second, then
+        /// the two knocks at its end. Split so +15 or Skip simply stops it.
+        case up3, up2, up1, knocks
 
         /// Transient events as (ms, intensity, sharpness); empty for the
         /// system feedback (Tick, Done, Nope).
@@ -341,6 +351,10 @@ extension Feel {
             case .streak: return [(0, 0.90, 0.30)]
             case .lift: return [(0, 0.55, 0.50)]
             case .seat: return [(0, 0.45, 0.40)]
+            case .up3: return [(0, 0.35, 0.80)]
+            case .up2: return [(0, 0.45, 0.80)]
+            case .up1: return [(0, 0.55, 0.80)]
+            case .knocks: return [(0, 0.95, 0.45), (110, 0.60, 0.45)]
             }
         }
 
@@ -436,6 +450,11 @@ enum Synth {
                            Note(f: 783.99, at: 0.36, dur: 0.38, gain: 0.55, partials: bellPartials)])
         case .silent:
             return (0.3, [])
+        case .clink:
+            return (0.3, [Note(f: 2637, at: 0, dur: 0.26, gain: 0.5, partials: bellPartials)])
+        case .rack:
+            return (0.32, [Note(f: 98, at: 0, dur: 0.18, gain: 0.9, partials: [(1, 1), (2.4, 0.5), (4.1, 0.3)], noise: 0.3),
+                           Note(f: 220, at: 0.12, dur: 0.18, gain: 0.5, partials: [(1, 1), (2.32, 0.6), (3.87, 0.4)], noise: 0.2)])
         }
     }
 
@@ -479,5 +498,99 @@ enum Synth {
         data.append(contentsOf: Array("data".utf8)); put32(UInt32(bytes))
         for s in buffer { put16(UInt16(bitPattern: Int16(max(-1, min(1, s * scale)) * Double(Int16.max)))) }
         return data
+    }
+}
+
+// MARK: - The logger's moments
+
+/// The logger's named moments (motion spec S1, S4, S5, S8) and the
+/// switches behind them. The switches live under Settings › Sounds and
+/// haptics; until that page shows one, its default applies.
+extension Feel {
+    /// While a workout runs every custom intensity is lifted by a fifth.
+    static let gymModeKey = "feel.gymMode"
+    /// Off: Medal, Streak and Full play as Set and the medal hangs still.
+    static let celebrationsKey = "feel.celebrations"
+    /// Up's two knocks at the end of rest.
+    static let restKnocksKey = "feel.restKnocks"
+    /// A small clink as the record's medal catches.
+    static let recordClinkKey = "feel.recordClink"
+    /// A bar racked as the workout is finished.
+    static let finishSoundKey = "feel.finishSound"
+
+    static var gymMode: Bool { UserDefaults.standard.object(forKey: gymModeKey) as? Bool ?? true }
+    static var celebrations: Bool { UserDefaults.standard.object(forKey: celebrationsKey) as? Bool ?? true }
+    static var restKnocks: Bool { UserDefaults.standard.object(forKey: restKnocksKey) as? Bool ?? true }
+    static var recordClink: Bool { UserDefaults.standard.object(forKey: recordClinkKey) as? Bool ?? false }
+    static var finishSound: Bool { UserDefaults.standard.object(forKey: finishSoundKey) as? Bool ?? false }
+
+    /// A working set ticked: Set, or Medal when it is a record (one
+    /// pattern per moment).
+    static func lgrSet(record: Bool) {
+        play(record ? .medal : .set, gym: gymMode, celebrations: celebrations)
+    }
+
+    /// The record's medal catches on its ribbon: Medal (Set with
+    /// Celebrations off) and the clink when it's on. `ownTap` is false on a
+    /// page that drops it by itself, so the 2 s rule can drop it.
+    static func lgrMedalCatch(ownTap: Bool = true) {
+        play(.medal, ownTap: ownTap, gym: gymMode, celebrations: celebrations)
+        if recordClink, celebrations { play(.clink, gain: 0.5) }
+    }
+
+    /// Finish: the system success and, when it's on, the rack.
+    static func lgrDone() {
+        play(.done)
+        if finishSound, celebrations { play(.rack, gain: 0.7) }
+    }
+
+    /// Plate's intensity and sharpness for one plate (motion spec section 3).
+    static func plateFeel(_ plate: Double, kilograms: Bool) -> (intensity: Float, sharpness: Float) {
+        if kilograms {
+            switch plate {
+            case 20...: return (1.00, 0.20)
+            case 15..<20: return (0.85, 0.25)
+            case 10..<15: return (0.70, 0.30)
+            case 5..<10: return (0.50, 0.45)
+            case 2.5..<5: return (0.38, 0.55)
+            default: return (0.30, 0.60)
+            }
+        }
+        switch plate {
+        case 45...: return (1.00, 0.20)
+        case 35..<45: return (0.85, 0.25)
+        case 25..<35: return (0.70, 0.30)
+        case 10..<25: return (0.50, 0.45)
+        case 5..<10: return (0.38, 0.55)
+        default: return (0.30, 0.60)
+        }
+    }
+
+    /// The events Plate plays for a side's plates, heaviest first: one
+    /// transient per plate, 70 ms apart, after the gym-mode and Low Power
+    /// rules. Kept apart from the motor so it can be tested.
+    static func plateEvents(_ plates: [Double], kilograms: Bool, gym: Bool, lowPower: Bool)
+        -> [(ms: Double, intensity: Float, sharpness: Float)] {
+        var list = plates.enumerated().map { i, p in
+            let f = plateFeel(p, kilograms: kilograms)
+            return (ms: Double(i) * 70, intensity: f.intensity, sharpness: f.sharpness)
+        }
+        if lowPower, let strongest = list.max(by: { $0.intensity < $1.intensity }) {
+            list = [(ms: 0, intensity: strongest.intensity, sharpness: strongest.sharpness)]
+        }
+        let gain: Float = gym ? 1.2 : 1
+        return list.map { (ms: $0.ms, intensity: min(1, $0.intensity * gain), sharpness: $0.sharpness) }
+    }
+
+    /// Plates seating on the bar (the Plates page opening, a unit switch).
+    static func lgrPlates(_ plates: [Double], kilograms: Bool) {
+        guard hapticsOn, !Motion.uiTesting, !plates.isEmpty else { return }
+        let list = plateEvents(plates, kilograms: kilograms, gym: gymMode,
+                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        lgrPattern(list)
+    }
+
+    private static func lgrPattern(_ list: [(ms: Double, intensity: Float, sharpness: Float)]) {
+        playPattern((events: list.map { Patterns.tap($0.ms / 1000, $0.intensity, $0.sharpness) }, curves: []))
     }
 }

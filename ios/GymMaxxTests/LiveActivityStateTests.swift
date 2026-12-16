@@ -184,8 +184,9 @@ struct LiveActivityStateTests {
 
     @Test func aQuietWorkoutAsksAfterFortyFiveMinutes() {
         #expect(WorkoutActivityTiming.forgottenAfter == 45 * 60)
-        // A finished summary stays within the HIG's 15–30 minutes.
-        #expect((15 * 60...30 * 60).contains(WorkoutActivityTiming.finishedLingers))
+        // The finished result stays on the Lock Screen for one hour after Done
+        // (owner decision, motion spec S11).
+        #expect(WorkoutActivityTiming.finishedLingers == 60 * 60)
     }
 
     // MARK: Round 3

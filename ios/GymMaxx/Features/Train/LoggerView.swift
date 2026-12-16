@@ -5,6 +5,7 @@ struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The lift whose sheet is open: its name opens History, its drawing How to.
     @State private var detailLift: Lift?
     @State private var detailPane: LiftDetailSheet.Pane = .history
@@ -51,6 +52,8 @@ struct LoggerView: View {
     @State private var rackOpen = false
     /// The opt-in 3-2-1 before the first set is playing.
     @State private var countingDown = false
+    /// Bumped to make the next set's tick breathe once (LgrTick).
+    @State private var breathe = 0
     /// The note being written: on a set (its hold menu, or its note line)
     /// or on the whole workout (a lift's ••• menu, or its note line).
     @State private var noteTarget: NoteTarget?
@@ -216,7 +219,8 @@ struct LoggerView: View {
                 }
             }
         }
-        .bruutBackground()
+        .environment(\.lgrBreathe, breathe)
+        .bruutBackground(BruutColor.page)
         .safeAreaInset(edge: .top, spacing: 0) { saveWarning }
         // The opt-in 3-2-1 before the first set: over everything, tap to skip.
         .overlay {
@@ -284,6 +288,12 @@ struct LoggerView: View {
             }
             ScreenStage.ready("logger")
             settleSequence += 1
+            if session.setsDone == 0, !still {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(620))
+                    breathe += 1
+                }
+            }
         }
         .onChange(of: Spot(lift: session.liftIndex, set: session.activeSet)) { _, _ in
             if quietSwitch { quietSwitch = false } else { settleSequence += 1 }
@@ -325,6 +335,7 @@ struct LoggerView: View {
         .onChange(of: session.restEndsAt) { old, new in
             if new == nil, let old, old <= Date.now {
                 expiredRest = old
+                breathe += 1
             } else {
                 expiredRest = nil
             }
@@ -392,20 +403,34 @@ struct LoggerView: View {
 
     // MARK: Top
 
+    /// The pinned head (lg-view.js HEAD): ⌄ to put the workout away, the
+    /// dumbbell and the workout's name (the whole workout), End, and the red
+    /// FINISH; under it DURATION, VOLUME, SETS and the bar filling as you
+    /// train, then a hairline.
     private var topBar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
                 Button { session.showsLogger = false } label: {
-                    Image(systemName: "chevron.down").frame(width: 44, height: 44)
-                        .background(Sprint.s2, in: Circle())
+                    BruutGlyphView(glyph: .chevron, size: 14, color: BruutColor.text)
+                        .rotationEffect(.degrees(90))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(BruutColor.raised))
+                        .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
                 .accessibilityLabel("Minimise workout")
                 .accessibilityIdentifier("minimiseWorkout")
                 Button { showsLive = true } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: session.isPaused ? "pause.fill" : "dumbbell.fill")
-                        Text(session.title).font(LoggerStyle.number).tracking(-0.8)
-                            .multilineTextAlignment(.leading)
+                    HStack(spacing: 8) {
+                        if session.isPaused {
+                            Image(systemName: "pause.fill").font(BruutFont.text(15, .bold, typeSize))
+                        } else {
+                            LgrDumbbell().fill(BruutColor.text).frame(width: 22, height: 20)
+                        }
+                        Text(session.title)
+                            .font(BruutFont.wide(20, typeSize)).tracking(-0.7)
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
@@ -417,51 +442,72 @@ struct LoggerView: View {
                     StopControl(liftID: padVisible ? session.lift.id : session.stopCandidate)
                 }
                 Button { finishTapped() } label: {
-                    Text("Finish").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.onPrimary)
-                        .padding(.horizontal, 14).frame(minHeight: 44).background(.white, in: Capsule())
+                    Text("FINISH")
+                        .font(BruutFont.text(13, .heavy, typeSize)).tracking(1.3)
+                        .foregroundStyle(BruutColor.ink)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(Capsule().fill(BruutColor.red))
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
                 }
+                .opacity(session.logLocked ? 0.4 : 1)
                 .disabled(session.logLocked)
+                .accessibilityLabel("Finish")
                 .accessibilityIdentifier("finishWorkout")
             }
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 16) {
                 headerStat("Duration") { WorkoutClock() }
-                headerStat("Volume") { Text(Units.total(session.volume)) + Text(" \(Units.current.symbol)").font(.caption).foregroundColor(Sprint.muted) }
-                headerStat("Sets") { Text("\(session.setsDone) of \(session.setsTotal)") }
-                    .accessibilityIdentifier("loggedSetCount")
-                Spacer(minLength: 0)
-                if !session.lifts.isEmpty {
-                    HStack(spacing: 2) {
-                        ForEach(session.lifts.indices, id: \.self) { i in
-                            Capsule()
-                                .fill(isFinished(i) ? .white : i == session.liftIndex ? Sprint.currentPosition : Color.white.opacity(0.16))
-                                .frame(maxWidth: 6, maxHeight: 24)
-                        }
+                headerStat("Volume", unit: Units.current.symbol) {
+                    Text(Units.total(session.volume)).contentTransition(.numericText())
+                }
+                headerStat("Sets", spoken: "Sets, \(session.setsDone) of \(session.setsTotal)") {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(session.setsDone)").contentTransition(.numericText())
+                        Text("of").font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
+                        Text("\(session.setsTotal)")
                     }
-                    .frame(width: min(76, CGFloat(session.lifts.count * 8)), height: 24)
-                    .background(Color.white.opacity(0.34).frame(height: 3).padding(.horizontal, -4))
-                    .accessibilityHidden(true)
+                }
+                .accessibilityIdentifier("loggedSetCount")
+                Spacer(minLength: 0)
+                if session.setsTotal > 0 {
+                    LgrBarFill(done: session.setsDone, total: session.setsTotal)
+                        .padding(.top, 10)
                 }
             }
+            .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: session.setsDone)
             if let stationLine {
-                Text(stationLine).font(.footnote).foregroundStyle(Sprint.muted)
+                Text(stationLine).font(BruutFont.text(13, .medium, typeSize)).foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("loggerStation")
             }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.white)
+        .foregroundStyle(BruutColor.text)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, LgrLook.gutter)
+        .padding(.top, 4)
         .padding(.bottom, 12)
-        .overlay(alignment: .bottom) { BoardRule() }
+        .overlay(alignment: .bottom) {
+            BruutColor.hair.frame(height: 1).padding(.horizontal, LgrLook.gutter)
+        }
     }
 
-    private func headerStat<Content: View>(_ title: String, @ViewBuilder value: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title.uppercased()).font(LoggerStyle.caps).foregroundStyle(LoggerStyle.secondary)
-            value().font(LoggerStyle.number).monospacedDigit().tracking(-0.8)
+    /// A caps label over an Unbounded number, its unit small and grey.
+    private func headerStat<Content: View>(_ title: String, unit: String? = nil, spoken: String? = nil,
+                                           @ViewBuilder value: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BruutEyebrow(text: title)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                value().font(BruutFont.wide(21, typeSize)).monospacedDigit().tracking(-0.63)
+                if let unit {
+                    Text(unit).font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
+                }
+            }
         }
         .lineLimit(1).minimumScaleFactor(0.72)
         .accessibilityElement(children: .combine)
+        .modifier(LgrSpoken(text: spoken))
     }
 
     /// Offline: logging works on the phone, so it's only a glyph.
@@ -480,11 +526,11 @@ struct LoggerView: View {
         return LoggerLayout.finished(rows, drops: session.drops[lift.id] ?? [], skipped: session.skipped.contains(lift.id))
     }
 
+    /// Every lift on one page, in order (lg-view.js LIST): a finished lift
+    /// stays where it is, its rows emerald, so it can still be corrected or
+    /// given another set. Lifts skipped for today fold to rows at the foot.
     private var content: some View {
-        let done = session.lifts.indices.filter(isFinished).sorted { a, b in
-            completedAt(a) < completedAt(b)
-        }
-        let open = session.lifts.indices.filter { !done.contains($0) && !session.skipped.contains(session.lifts[$0].id) }
+        let open = session.lifts.indices.filter { !session.skipped.contains(session.lifts[$0].id) }
         return ScrollView {
             VStack(spacing: 0) {
                 if session.isEmptyWorkout {
@@ -493,31 +539,30 @@ struct LoggerView: View {
                 }
                 if let note = session.workoutNote {
                     NoteLine(text: note, lines: 2) { noteTarget = .workout }
-                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .padding(.horizontal, LgrLook.gutter).frame(minHeight: 44)
                         .accessibilityIdentifier("workoutNoteLine")
                 }
-                if !done.isEmpty { doneBox(done).padding(.bottom, 12) }
                 ForEach(open, id: \.self) { i in
                     if let lift = session.lifts[safe: i] {
                         liftSection(i, lift)
-                        BoardRule().padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 8)
+                        BruutColor.hair.frame(height: 1)
+                            .padding(.horizontal, LgrLook.gutter).padding(.top, 22).padding(.bottom, 4)
                     }
                 }
                 ForEach(session.lifts.indices.filter { session.skipped.contains(session.lifts[$0].id) }, id: \.self) { i in
                     if let lift = session.lifts[safe: i] {
                         FoldedLiftRow(index: i, lift: lift, open: { selectLift(i) },
                                       move: { to in moveLift(lift.id, to: to) })
-                            .disabled(!session.canLog(lift.id)).padding(.horizontal, 16)
+                            .disabled(!session.canLog(lift.id)).padding(.horizontal, LgrLook.gutter)
                     }
                 }
                 Button { openLibrary(nil) } label: {
                     Label(session.isEmptyWorkout ? "Add first lift" : "Add a lift", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(LoggerStyle.line) }
                 }
+                .buttonStyle(BruutKeyStyle(height: 44))
                 .accessibilityIdentifier(session.isEmptyWorkout ? "addFirstLift" : "addLift")
-                .padding(16)
+                .padding(.horizontal, LgrLook.gutter)
+                .padding(.vertical, 16)
             }
             .padding(.top, 12)
             .padding(.bottom, 22)
@@ -898,16 +943,22 @@ struct LoggerView: View {
 
     // MARK: Dock
 
+    /// The dock (lg-view.js DOCK): the rest panel while a rest runs, else
+    /// the one-line Next bar (UP NOW in emerald once a rest has run out),
+    /// each with undo; the number pad takes its place while a box is being
+    /// typed into. The coach's and the record's rows sit above it.
     private var dock: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             if padVisible {
                 padTile.transition(padTransition)
             } else if !session.isEmptyWorkout {
                 if let decision = session.liveDecision {
                     LiveDecisionRow(decision: decision)
+                        .lgrDock()
                 } else if let moment = session.recordBanner, session.canLog(moment.liftID),
                           !session.pausedForSafety, session.pendingLoadCheck == nil {
                     RecordBanner(moment: moment) { openRecordBanner() }
+                        .lgrDock()
                         .id(moment.id)
                         .onAppear {
                             guard announcedRecord != moment.id, session.recordBanner?.id == moment.id,
@@ -919,66 +970,98 @@ struct LoggerView: View {
                 } else if let note = session.upNote, session.recordBanner == nil, RestPolicy.hints,
                           !session.hasStoppedWork, !session.recoveryConflict, session.pendingLoadCheck == nil {
                     UpOnLastTime(text: note.text, detail: note.detail).id(note.id)
+                        .lgrDock()
                 }
                 if let rating = session.ratingFor, session.canLog(rating.lift), session.liveDecision == nil {
                     EffortRow(liftID: rating.lift)
+                        .lgrDock()
                 }
-                if let end = session.restEndsAt ?? expiredRest {
-                    LoggerRestBand(end: end, next: restNext, over: expiredRest != nil) { expiredRest = nil }
-                } else if session.restPending || session.undoable != nil {
-                    HStack {
-                        if let offer = session.undoable { undoKey(offer.id) }
-                        Spacer()
-                        if session.restPending {
-                            Button("Start rest · \(TimeInterval(session.restTotal).clock)") { session.startPendingRest() }
-                                .frame(minHeight: 52).accessibilityIdentifier("startRest")
-                        }
-                    }
-                    .foregroundStyle(Color.white).padding(.horizontal, 16)
+                if let end = session.restEndsAt {
+                    LoggerRestBand(end: end, next: nextUp?.text)
+                        .transition(restTransition)
+                } else {
+                    nextBar
+                        .transition(restTransition)
                 }
             }
         }
+        .padding(.horizontal, padVisible ? 0 : LgrLook.gutter)
+        .padding(.top, padVisible ? 0 : 8)
+        .padding(.bottom, padVisible ? 0 : 8)
         .frame(maxWidth: .infinity)
-        .background {
-            if !padVisible && panelHeight > 0 {
-                LoggerStyle.raised.ignoresSafeArea(edges: [.horizontal, .bottom])
-                    .overlay(alignment: .top) { LoggerStyle.line.frame(height: 1) }
-            }
-        }
-        .animation(still ? nil : Motion.glide, value: session.restEndsAt != nil)
-        .animation(still ? nil : Motion.glide, value: session.ratingFor != nil)
+        .background(BruutColor.page.ignoresSafeArea(edges: [.horizontal, .bottom]))
+        .animation(BruutSpring.pick(BruutSpring.sheet, reduceMotion: reduceMotion), value: session.restEndsAt != nil)
+        .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: session.ratingFor != nil)
     }
 
-    private func undoKey(_ id: UUID) -> some View {
-        Button("Undo") { session.undoLast(targetID: id) }
-            .frame(minWidth: 52, minHeight: 52)
-            .accessibilityLabel("Undo last set").accessibilityIdentifier("undoSet")
+    /// The rest panel grows up out of the Next bar and folds back into it.
+    private var restTransition: AnyTransition {
+        still ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.move(edge: .bottom))
+    }
+
+    /// The set the dock names: the current lift's open set, else the first
+    /// lift, in order, that still has one.
+    private var nextUp: (index: Int, text: String)? {
+        if let n = session.openSet, let set = session.currentSets[safe: n], !set.done, session.liveDecision == nil {
+            return (session.liftIndex, "\(session.lift.name) · set \(n + 1) · \(LoggerStyle.result(set, session.lift))")
+        }
+        for (i, lift) in session.lifts.enumerated() where session.canLog(lift.id) && !session.skipped.contains(lift.id) {
+            let rows = session.sets[lift.id] ?? []
+            if let n = rows.firstIndex(where: { !$0.done }) {
+                return (i, "\(lift.name) · set \(n + 1) · \(LoggerStyle.result(rows[n], lift))")
+            }
+        }
+        return nil
+    }
+
+    /// The one-line Next bar: FIRST UP, NEXT, UP NOW (the rest ran out; it
+    /// stays until the next tick) or ALL IN; a tap shows that set. Start
+    /// rest sits here when rest doesn't start by itself.
+    private var nextBar: some View {
+        let next = nextUp
+        let warmedUp = session.warmupSets.values.contains { rows in rows.contains(where: \.done) }
+        let kind = LgrNextLine.label(setsDone: session.setsDone, warmupsDone: warmedUp,
+                                     upNow: expiredRest != nil, hasNext: next != nil)
+        let words = next?.text ?? (session.hasLoggedWork ? "Finish when you’re ready" : "Nothing left to log")
+        return HStack(spacing: 8) {
+            Button {
+                if let next { selectLift(next.index) }
+            } label: {
+                LgrNextLine(label: kind, text: words).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(next == nil ? "" : "Shows that set")
+            if session.restPending {
+                Button("Rest \(TimeInterval(session.restTotal).clock)") { session.startPendingRest() }
+                    .buttonStyle(BruutPillStyle())
+                    .accessibilityLabel("Start rest, \(TimeInterval(session.restTotal).clock)")
+                    .accessibilityIdentifier("startRest")
+            }
+            LgrUndoKey(enabled: session.undoable != nil) {
+                if let offer = session.undoable { session.undoLast(targetID: offer.id) }
+            }
+            .padding(.trailing, -8)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 52)
+        .lgrDock(radius: 26)
     }
 
     private var padTile: some View {
         VStack(spacing: 8) {
             if rackShown { DockRack { closeRack() } }
-            if !keypad, let line = session.editComparison {
-                UpOnLastTime(text: line.text, live: line)
-            }
-            if !keypad {
-                if session.lift.equipment.hasWeight {
-                    stepper(.weight)
-                }
-                stepper(.reps)
-                if session.lift.unilateral && session.warmupFocus == nil { stepper(.repsRight) }
-            }
             HStack(spacing: 8) {
                 if keypad {
-                    Text(keypadTitle).fixedSize(horizontal: false, vertical: true)
-                        .font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
+                    BruutEyebrow(text: keypadTitle)
+                        .minimumScaleFactor(0.8)
                 } else if session.lift.equipment.hasWeight {
                     Button {
                         focus(.weight)
                         openLoad()
                     } label: {
                         Label(LoggerStyle.load(session.lift, session.activeWeight), systemImage: "dumbbell")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).frame(minHeight: 44)
+                            .font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey1)
+                            .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("loggerLoad")
                 }
@@ -992,15 +1075,25 @@ struct LoggerView: View {
                     Button("Done") { hidePad() }.frame(minWidth: 44, minHeight: 44)
                 }
             }
+            if let line = session.editComparison {
+                UpOnLastTime(text: line.text, live: line)
+            }
+            if !keypad {
+                if session.lift.equipment.hasWeight {
+                    stepper(.weight)
+                }
+                stepper(.reps)
+                if session.lift.unilateral && session.warmupFocus == nil { stepper(.repsRight) }
+            }
             if keypad {
-                NumberPad(keys: keys, height: 52) { key in padKey(key) }
+                LgrPad(keys: keys, height: 48) { key in padKey(key) }
             }
         }
-        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-        .padding(.horizontal, 16).padding(.top, keypad ? 4 : 16).padding(.bottom, keypad ? 16 : 4)
-        .background(LoggerStyle.raised, in: .rect(cornerRadius: 22))
-        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.raisedLine) }
-        .padding(.horizontal, 16).padding(.bottom, 8)
+        .font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.text)
+        .buttonStyle(.plain)
+        .padding(.horizontal, LgrLook.gutter).padding(.top, 4).padding(.bottom, 12)
+        .background(BruutColor.page)
+        .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
     }
 
     private func focus(_ field: WorkoutSession.Field) {
@@ -1028,13 +1121,14 @@ struct LoggerView: View {
         let reps = session.focusedWarmup?.reps ?? row.map { WorkoutSession.value($0, field) } ?? 0
         let value = weight ? Units.number(session.activeWeight) : String(reps)
         return HStack(spacing: 8) {
-            Text(name.uppercased()).font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
+            BruutEyebrow(text: name)
             Spacer(minLength: 0)
             stepKey(weight ? weightChange(up: false) : "−1", field: field, key: "−5")
             Button { focus(field) } label: {
-                Text(value).font(.custom(AheadFont.bold, size: 22, relativeTo: .title2))
+                Text(value).font(BruutFont.wide(22, typeSize)).tracking(-0.66)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(minWidth: 60, maxWidth: 90, minHeight: 52)
+                    .contentTransition(.numericText())
+                    .frame(minWidth: 60, maxWidth: 90, minHeight: 48)
             }
             .accessibilityLabel("\(name) \(value)")
             stepKey(weight ? weightChange(up: true) : "+1", field: field, key: "+5")
@@ -1047,9 +1141,11 @@ struct LoggerView: View {
             session.key(key)
         } label: {
             Text(text).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: 64, height: 52)
-                .background(Sprint.s2, in: .rect(cornerRadius: 14))
+                .frame(width: 64, height: 48)
+                .background(Capsule().fill(BruutColor.key))
+                .contentShape(.capsule)
         }
+        .buttonStyle(LgrPress())
         .disabled(text == "0")
         .accessibilityLabel("\(field == .weight ? "Weight" : field == .repsRight ? "Right reps" : "Reps") \(text)")
     }
@@ -1074,7 +1170,7 @@ struct LoggerView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Space.g4)
                 .padding(.vertical, Space.g2)
-                .background(Sprint.bg, in: .rect(cornerRadius: 12))
+                .background(BruutColor.raised, in: .rect(cornerRadius: 12))
                 .alignmentGuide(.top) { [gap = Space.g2] d in d[.bottom] + gap }
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("layoutUndoNotice")
@@ -1301,6 +1397,7 @@ private func tagged(_ base: String, _ lift: Lift, _ current: Bool) -> String {
 private struct LiftSection: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let index: Int
     let lift: Lift
     let inCard: Bool
@@ -1384,8 +1481,10 @@ private struct LiftSection: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text((current ? "NOW · " : "") + "LIFT \(index + 1) OF \(session.lifts.count)")
-                    .font(LoggerStyle.caps).tracking(0.8).foregroundStyle(current ? .white : LoggerStyle.secondary)
+                eyebrow
+                    .font(BruutFont.text(11, .bold, typeSize)).tracking(BruutFont.capsTracking)
+                    .monospacedDigit()
+                    .lineLimit(1)
                 Spacer()
                 liftMenu
             }
@@ -1395,8 +1494,9 @@ private struct LiftSection: View {
                 artTile
                 Button { openDetail(.history) } label: {
                     Text(HomeLiftName.shown(lift.name))
-                        .font(LoggerStyle.number).tracking(-0.8)
-                        .foregroundStyle(Color.white).multilineTextAlignment(.leading)
+                        .font(BruutFont.wide(nameSize, typeSize)).tracking(-0.035 * nameSize)
+                        .foregroundStyle(BruutColor.text).multilineTextAlignment(.leading)
+                        .lineLimit(2).minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(.rect)
@@ -1407,13 +1507,19 @@ private struct LiftSection: View {
                 .accessibilityIdentifier(tagged("liftTitle", lift, current))
             }
             .loggerFrame("name-\(lift.id)")
-            subline.loggerFrame("meta-\(lift.id)")
             if !session.recoveryConflict, let record = list.last(where: { $0.isRecord && $0.done }) {
                 HStack(spacing: 8) {
-                    HomeGoldPlate(size: 18)
-                    Text("New record · \(LoggerStyle.result(record, lift))").font(.caption.bold()).foregroundStyle(Sprint.gold)
+                    BruutMedal(size: 15)
+                    Text("New record · \(LoggerStyle.result(record, lift))")
+                        .font(BruutFont.text(13, .semibold, typeSize)).monospacedDigit()
+                        .foregroundStyle(BruutColor.gold)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
+                .frame(minHeight: 18)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(tagged("recordLine", lift, current))
             }
+            subline.loggerFrame("meta-\(lift.id)")
             if current, !session.started(lift.id) { firstTime.loggerFrame("first-\(lift.id)") }
             if current, RestPolicy.hints, session.canLog(lift.id), !session.skipped.contains(lift.id),
                !session.draftSaveFailed, !session.finishPending, let request = session.prescriptions[lift.id],
@@ -1464,7 +1570,7 @@ private struct LiftSection: View {
                     .accessibilityIdentifier(tagged("lastNote", lift, current))
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, LgrLook.gutter)
         .padding(.top, 12)
         .accessibilityAction(named: "Move up") { if index > 0 { move(-1) } }
         .accessibilityAction(named: "Move down") { if index < session.lifts.count - 1 { move(1) } }
@@ -1512,16 +1618,57 @@ private struct LiftSection: View {
         .accessibilityIdentifier(tagged("liftArt", lift, current))
     }
 
+    /// "Reps and rest" (lg-view.js, the row under the lift's name): what
+    /// the lift is set to today, and a tap opens its setup when it has one
+    /// you can change (not on a program day).
     private var subline: some View {
         let kit = lift.unilateral ? "\(lift.kitLabel) · left and right" : lift.isPair ? "\(lift.kitLabel) · each hand" : lift.kitLabel
         let row = list.first(where: { !$0.done }) ?? list.first
         let load = row.map { LoggerStyle.load(lift, $0.weight) } ?? kit
         let detail = lift.equipment == .barbell || lift.equipment == .cable || lift.equipment == .machine ? load : kit
         let scheme = LoggerLayout.scheme(list, reps: lift.reps)
-        return Label("Rest \(TimeInterval(session.restAfter(lift.id)).clock) · \(scheme) · \(detail)", systemImage: "timer")
-            .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier(tagged("liftKit", lift, current))
+        let words = "\(scheme) · rest \(TimeInterval(session.restAfter(lift.id)).clock) · \(detail)"
+        let canEdit = TrainingMode.canTrain && !session.isProgramSession && session.canLog(lift.id)
+        return Button {
+            if canEdit { progressionRoute = RepStyleRoute(lift, in: session) }
+        } label: {
+            HStack(spacing: 10) {
+                BruutGlyphView(glyph: .sliders, size: 17, color: BruutColor.grey1)
+                Text(canEdit ? "Reps and rest" : "Rest")
+                    .font(BruutFont.text(15, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                Text(words)
+                    .font(BruutFont.text(13, .medium, typeSize)).monospacedDigit()
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                if canEdit { BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(canEdit)
+        .accessibilityLabel(canEdit ? "Reps and rest, \(words)" : words)
+        .accessibilityHint(canEdit ? "Set the rep range, reps to add and weight to add for next time." : "")
+        .accessibilityIdentifier(tagged("liftKit", lift, current))
+    }
+
+    /// LIFT 2 OF 6, A1 or A2 in a superset, and DONE in emerald once every set is in.
+    private var eyebrow: Text {
+        let pair = session.partner(of: lift.id).map { $0.isFirst ? "A1 · " : "A2 · " } ?? ""
+        let base = Text("\(pair)LIFT \(index + 1) OF \(session.lifts.count)").foregroundStyle(BruutColor.grey2)
+        guard LoggerLayout.finished(list, drops: session.drops[lift.id] ?? [], skipped: session.skipped.contains(lift.id))
+        else { return base }
+        return base + Text(" · DONE").foregroundStyle(BruutColor.green)
+    }
+
+    /// Long names step down so they keep one line where they can.
+    private var nameSize: CGFloat {
+        let n = HomeLiftName.shown(lift.name).count
+        return n > 18 ? 18 : n > 15 ? 20 : 22
     }
 
     /// The lift's options. Targets sets where its open sets start.
@@ -1647,10 +1794,10 @@ private struct LiftSection: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(TrainLook.second)
+                .font(BruutFont.text(13, .bold, typeSize))
+                .foregroundStyle(BruutColor.text)
                 .frame(width: 32, height: 32)
-                .background(Sprint.s2, in: .circle)
+                .background(Circle().fill(BruutColor.raised))
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
@@ -1751,15 +1898,12 @@ private struct LiftSection: View {
             withAnimation(still ? nil : Motion.settle) { session.addSet(to: lift.id) }
         } label: {
             Label("Add set", systemImage: "plus")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Sprint.s2, in: .rect(cornerRadius: 14))
         }
-        .pressFeel()
+        .buttonStyle(BruutKeyStyle(height: 44))
         .accessibilityLabel("Add a set to \(lift.name)")
         .accessibilityIdentifier(tagged("addSet", lift, current))
         .loggerFrame("add-\(lift.id)")
-        .padding(.horizontal, 16).padding(.top, 4)
+        .padding(.horizontal, LgrLook.gutter).padding(.top, 8)
     }
 }
 
@@ -1767,14 +1911,16 @@ enum LoggerStyle {
     static func rgb(_ hex: Int) -> Color {
         Color(red: Double(hex >> 16) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
     }
-    static let secondary = rgb(0x9A9AA1)
-    static let card = rgb(0x101012)
-    static let raised = rgb(0x121214)
-    static let raisedLine = rgb(0x3A3A40)
-    static let line = rgb(0x2E2E32)
-    static let field = rgb(0x232327)
-    static let tick = rgb(0x4A4A52)
-    static let track = rgb(0x2E3238)
+    // The Bruut palette (BruutTokens), under the names the logger's pages
+    // already use.
+    static let secondary = BruutColor.grey2
+    static let card = BruutColor.surface
+    static let raised = BruutColor.raised
+    static let raisedLine = BruutColor.rim2
+    static let line = BruutColor.hair
+    static let field = BruutColor.key
+    static let tick = BruutColor.text.opacity(0.62)
+    static let track = BruutColor.track
     static let number = Font.custom(AheadFont.bold, size: 20, relativeTo: .title3)
     static let caps = Font.caption2.weight(.bold)
 
@@ -1798,54 +1944,47 @@ enum LoggerStyle {
         return lift.equipment.hasWeight ? "\(weight) × \(reps)" : "\(reps) reps"
     }
 
+    /// A logged row is solid emerald, a record's too (app-v1, set tick B:
+    /// the medal tells a record, not the fill).
     static func fill(record: Bool, inCard: Bool, bright: Bool) -> Color {
-        if record {
-            return rgb(inCard ? (bright ? 0x5A4724 : 0x48391F) : (bright ? 0x584521 : 0x45371C))
-        }
-        return rgb(inCard ? (bright ? 0x194B32 : 0x163827) : (bright ? 0x16492E : 0x133423))
+        BruutColor.green
     }
 }
 
+/// A logged row's fill (motion spec S1, set tick B): solid emerald, edge
+/// to edge, growing from the left on the fill spring. A record's row is the
+/// same row; the medal in its set column tells it. Reduce Motion fades it.
 private struct LoggedBand: View {
     let done: Bool
-    let record: Bool
-    let inCard: Bool
-    let still: Bool
-    @State private var bright = false
-    @State private var lastRecord = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let still = reduceMotion || Motion.uiTesting
         Rectangle()
-            .fill(LoggerStyle.fill(record: done ? record : lastRecord, inCard: inCard, bright: bright))
-            .scaleEffect(x: done ? 1 : 0, anchor: .leading)
-            .animation(still ? nil : .easeOut(duration: done ? 0.25 : 0.2), value: done)
-            .onChange(of: done) { _, now in
-                if now { lastRecord = record }
-                bright = now && !still
-            }
-            .task(id: done) {
-                guard done, !still else { return }
-                try? await Task.sleep(for: .milliseconds(850))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.6)) { bright = false }
-            }
+            .fill(BruutColor.green)
+            .scaleEffect(x: done || still ? 1 : 0, anchor: .leading)
+            .opacity(done ? 1 : 0)
+            .padding(.vertical, 1)
+            .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: done)
+            .allowsHitTesting(false)
     }
 }
 
+/// The set table's columns (lg-view.js COLS).
 private enum SetGrid {
-    static let badge: CGFloat = 25
-    static let check: CGFloat = 52
+    static let badge: CGFloat = 28
+    static let check: CGFloat = 46
     /// The weight box.
-    static let box: CGFloat = 84
+    static let box: CGFloat = 78
     /// The reps box.
-    static let reps: CGFloat = 64
+    static let reps: CGFloat = 60
     static let sideWeight: CGFloat = 60
     static let side: CGFloat = 52
-    static let height: CGFloat = 52
-    static let rowHeight: CGFloat = 60
-    static let inset: CGFloat = 16
+    static let height: CGFloat = LgrLook.box
+    static let rowHeight: CGFloat = LgrLook.row
+    static let inset: CGFloat = LgrLook.gutter
 
-    static func gap(_ oneSide: Bool) -> CGFloat { oneSide ? 4 : 8 }
+    static func gap(_ oneSide: Bool) -> CGFloat { oneSide ? 4 : 6 }
 }
 
 /// SET · PREVIOUS · LB · REPS · ✓ in small grey caps, with the unit said
@@ -1872,15 +2011,15 @@ private struct SetHeader: View {
                 } else {
                     Text("REPS").frame(width: SetGrid.reps)
                 }
-                Image(systemName: "checkmark").frame(width: SetGrid.check)
+                BruutGlyphView(glyph: .check, size: 12, color: BruutColor.grey2).frame(width: SetGrid.check)
             }
-            .font(LoggerStyle.caps)
-            .tracking(0.8)
-            .foregroundStyle(LoggerStyle.secondary)
+            .font(BruutFont.text(11, .bold, typeSize))
+            .tracking(BruutFont.capsTracking)
+            .foregroundStyle(BruutColor.grey2)
             .lineLimit(2)
             .minimumScaleFactor(0.85)
             .padding(.horizontal, SetGrid.inset)
-            .frame(minHeight: 22)
+            .frame(minHeight: 20)
             .accessibilityHidden(true)
         }
     }
@@ -1915,6 +2054,7 @@ private struct SetRow: View {
     let editNote: () -> Void
     /// Press and hold the weight to see it as a percent of your max.
     @State private var percentShown = false
+    @Environment(\.lgrBreathe) private var breathe
 
     /// What a dragged set carries: its id, marked so nothing else dropped
     /// on a row (a lift from the strip) is taken for a set.
@@ -1980,7 +2120,7 @@ private struct SetRow: View {
         .padding(.horizontal, SetGrid.inset)
         .frame(minHeight: SetGrid.rowHeight)
         .background {
-            LoggedBand(done: set.done, record: set.isRecord && !session.recoveryConflict, inCard: inCard, still: still)
+            LoggedBand(done: set.done)
                 .ignoresSafeArea(edges: inCard ? [] : .horizontal)
         }
         // The set below is over this one: a dashed outline where it lands.
@@ -2011,11 +2151,20 @@ private struct SetRow: View {
     /// The set number in a rounded square; white with dark ink on the set
     /// the dock logs next.
     private var badge: some View {
-        Text("\(index + 1)")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(active || set.done ? Color.white : current ? Sprint.muted : LoggerStyle.secondary)
+        Group {
+            if set.done, set.isRecord, !session.recoveryConflict {
+                // The record's medal hangs in the set column (motion spec S5).
+                BruutHangingMedal(size: 16, id: "logger-\(set.id.uuidString)", drop: 18)
+            } else {
+                Text("\(index + 1)")
+                    .font(BruutFont.text(15, .semibold, typeSize)).monospacedDigit()
+                    .foregroundStyle(set.done ? BruutColor.onGreen : active ? BruutColor.text : BruutColor.grey1)
+            }
+        }
             .frame(width: SetGrid.badge, height: SetGrid.height)
-            .accessibilityLabel(active ? "Set \(index + 1), next up" : "Set \(index + 1)")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(set.done && set.isRecord && !session.recoveryConflict ? "Set \(index + 1), new record"
+                                : active ? "Set \(index + 1), next up" : "Set \(index + 1)")
             .accessibilityActions {
                 if canDrop {
                     Button("Make a drop set of set \(index)") { makeDrop() }
@@ -2033,11 +2182,12 @@ private struct SetRow: View {
         return Group {
             if !set.hasLast || (oneSide && set.prevRight == nil) {
                 if index == 0, !set.hasLast, !session.started(lift.id) {
-                    Text("first time").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    Text("first time").font(BruutFont.text(13, .semibold, typeSize))
+                        .foregroundStyle(set.done ? LgrLook.onGreenQuiet : BruutColor.grey2)
                 } else {
                     Text("–")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(LoggerStyle.secondary)
+                        .font(BruutFont.text(15, .medium, typeSize))
+                        .foregroundStyle(set.done ? LgrLook.onGreenQuiet : BruutColor.grey3)
                         .accessibilityLabel("No previous")
                 }
             } else {
@@ -2047,8 +2197,8 @@ private struct SetRow: View {
                     session.fillFromLast(index)
                 } label: {
                     Text(prefix + previousText)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(set.done ? Sprint.muted : LoggerStyle.secondary)
+                        .font(BruutFont.text(15, .medium, typeSize).monospacedDigit())
+                        .foregroundStyle(set.done ? LgrLook.onGreenQuiet : BruutColor.grey2)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: SetGrid.height, alignment: align)
@@ -2109,10 +2259,7 @@ private struct SetRow: View {
     }
 
     private var check: some View {
-        let record = set.isRecord && !session.recoveryConflict
-        let color = record ? Sprint.gold : Sprint.green
-        let ink = set.done ? LoggerStyle.rgb(record ? 0x2A1C00 : 0x05230F) : active ? Color.white : LoggerStyle.secondary
-        return Button {
+        Button {
             guard session.canLog(lift.id), let live = session.sets[lift.id]?[safe: index],
                   live.id == set.id, live.done == set.done else { return }
             let shouldLog = active || set.done
@@ -2126,15 +2273,8 @@ private struct SetRow: View {
                 Feel.selection()
             }
         } label: {
-            CheckGlyph()
-                .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                .frame(width: 24, height: 24)
+            LgrTick(done: set.done, next: active, breathe: breathe)
                 .frame(width: SetGrid.check, height: SetGrid.height)
-                .background(set.done ? color : active ? LoggerStyle.field : .clear, in: .rect(cornerRadius: 14))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(set.done ? .clear : active ? LoggerStyle.tick : LoggerStyle.line)
-                }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -2148,9 +2288,11 @@ private struct SetRow: View {
     /// accessibility sizes the box fills half the row and says what it is.
     private func cell(_ text: String, field: WorkoutSession.Field, width: CGFloat, wide: Bool, label: String) -> some View {
         let focused = editing && active && session.field == field
-        let rest: Color = contrast == .increased ? Sprint.dim : active ? Color.clear : LoggerStyle.line
-        let outline: Color = focused ? Color.white : set.done ? Color.clear : rest
-        let fill: Color = active ? LoggerStyle.field : .clear
+        let rest: Color = contrast == .increased ? BruutColor.grey3 : Color.clear
+        let outline: Color = focused ? BruutColor.text : set.done ? Color.clear : rest
+        // Open boxes sit on the raised grey, the next set's on the key grey;
+        // a logged set's numbers stand on the emerald with no box.
+        let fill: Color = set.done ? .clear : active ? BruutColor.key : BruutColor.raised
         let name = field == .weight ? "weight" : field == .repsRight ? "repsRight" : "reps"
         // A logged set keeps its numbers: untick it to change them.
         return Button {
@@ -2162,22 +2304,25 @@ private struct SetRow: View {
             HStack(spacing: 6) {
                 if wide, !label.isEmpty {
                     Text(label)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
+                        .font(BruutFont.text(11, .bold, typeSize))
+                        .foregroundStyle(set.done ? LgrLook.onGreenQuiet : BruutColor.grey2)
                 }
                 Text(text)
-                    .font(LoggerStyle.number).tracking(-0.8).offset(y: 2.5)
-                    .foregroundStyle(set.done || active ? Color.white : current ? Sprint.muted : LoggerStyle.secondary)
+                    .font(BruutFont.wide(LgrLook.number, typeSize)).tracking(-0.6)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(set.done ? BruutColor.onGreen : active ? BruutColor.text : BruutColor.grey1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .frame(minWidth: wide ? 0 : width, maxWidth: wide ? .infinity : width,
                    minHeight: wide ? 52 : SetGrid.height, maxHeight: wide ? nil : SetGrid.height)
-            .background(fill, in: .rect(cornerRadius: 14, style: .continuous))
+            .background(fill, in: .rect(cornerRadius: LgrLook.corner, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: LgrLook.corner, style: .continuous)
                     .strokeBorder(outline, lineWidth: focused ? 2 : 1)
             }
+            .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: set.done)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -2525,8 +2670,8 @@ private struct EffortRow: View {
                 effort("Hard", rpe: 9)
             }
         }
-        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-        .padding(.horizontal, 16).padding(.bottom, 8)
+        .font(.subheadline.weight(.semibold)).foregroundStyle(BruutColor.text)
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("effortRow")
     }
@@ -2535,11 +2680,12 @@ private struct EffortRow: View {
         Button { session.rate(rpe) } label: {
             VStack(spacing: 2) {
                 Text(title)
-                Text("RPE \(SmartSets.rpeText(rpe))").font(.caption).foregroundStyle(Sprint.muted)
+                Text("RPE \(SmartSets.rpeText(rpe))").font(.caption).foregroundStyle(BruutColor.grey2)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(LoggerStyle.field, in: .rect(cornerRadius: 14))
+            .background(BruutColor.key, in: .rect(cornerRadius: 16, style: .continuous))
         }
+        .buttonStyle(LgrPress())
     }
 }
 
@@ -2577,65 +2723,89 @@ private struct SupersetSwitch: View {
     }
 }
 
+/// The rest panel (lg-view.js RESTDOCK, motion spec S2): REST and the
+/// countdown, the largest thing on it; −15 and +15; Skip, the one light
+/// key; the line draining; then the Next line with undo, on the same line
+/// the Next bar has, so the panel grows out of the bar and folds back into
+/// it. The last three seconds roll faster. No count-up past zero.
 private struct LoggerRestBand: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let end: Date
     let next: String?
-    let over: Bool
-    let close: () -> Void
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let seconds = end.timeIntervalSince(context.date)
             let remaining = max(0, Int(ceil(seconds)))
             let fraction = max(0, min(1, seconds / Double(max(1, session.restTotal))))
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Label(over ? "REST OVER" : "REST", systemImage: "timer")
-                            .font(LoggerStyle.caps).foregroundStyle(over ? Color.white : Sprint.steelInk)
-                        Text(over ? "+\(max(0, -seconds).clock)" : TimeInterval(remaining).clock)
-                            .font(.custom(AheadFont.bold, size: 34, relativeTo: .largeTitle))
-                            .tracking(-1.36).monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                        HStack(spacing: 5) {
+                            Image(systemName: "timer")
+                                .font(BruutFont.text(11, .bold, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .accessibilityHidden(true)
+                            BruutEyebrow(text: "Rest")
+                        }
+                        Text(TimeInterval(remaining).clock)
+                            .font(BruutFont.wide(34, type)).tracking(-1.2)
+                            .monospacedDigit()
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(remaining <= 3 ? BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion) : nil,
+                                       value: remaining)
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                            .accessibilityLabel("\(remaining) seconds of rest left")
                     }
                     Spacer(minLength: 0)
-                    if over {
-                        key("Close", width: 96, action: close).accessibilityIdentifier("closeRest")
-                    } else {
-                        key("−15") { session.adjustRest(-15) }.accessibilityLabel("15 seconds less")
-                        key("+15") { session.adjustRest(15) }.accessibilityLabel("15 seconds more")
-                        key("Skip") { session.skipRest() }.accessibilityIdentifier("skipRest")
-                    }
+                    key("−15", width: 52) { session.adjustRest(-15) }.accessibilityLabel("15 seconds less")
+                    key("+15", width: 52) { session.adjustRest(15) }.accessibilityLabel("15 seconds more")
+                    key("Skip", width: 66, light: true) { session.skipRest() }
+                        .accessibilityLabel("Skip rest")
+                        .accessibilityIdentifier("skipRest")
                 }
-                Capsule().fill(LoggerStyle.track).frame(height: 3)
+                .frame(minHeight: 52)
+                Capsule().fill(Color.white.opacity(0.10)).frame(height: 4)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(Sprint.steelInk).scaleEffect(x: CGFloat(fraction), anchor: .leading)
+                        Capsule().fill(BruutColor.text).scaleEffect(x: CGFloat(fraction), anchor: .leading)
+                            .animation(reduceMotion || Motion.uiTesting ? nil : .linear(duration: 0.25), value: fraction)
                     }
+                    .padding(.top, 12)
+                    .accessibilityHidden(true)
                 HStack(spacing: 8) {
                     if let next {
-                        Text(next).font(.caption.weight(.semibold)).foregroundStyle(over ? Color.white : Sprint.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        LgrNextLine(label: .next, text: next)
+                    } else {
+                        Spacer(minLength: 0).frame(minHeight: 44)
                     }
-                    if let undo = session.undoable {
-                        Spacer(minLength: 0)
-                        Button { session.undoLast(targetID: undo.id) } label: {
-                            Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44)
-                        }.accessibilityLabel("Undo last set").accessibilityIdentifier("undoSet")
+                    LgrUndoKey(enabled: session.undoable != nil) {
+                        if let offer = session.undoable { session.undoLast(targetID: offer.id) }
                     }
+                    .padding(.trailing, -8)
                 }
+                .padding(.top, 4)
             }
         }
-        .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+        .lgrDock()
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .foregroundStyle(Color.white)
+        .foregroundStyle(BruutColor.text)
         .accessibilityElement(children: .contain).accessibilityIdentifier("restStrip")
     }
 
-    private func key(_ title: String, width: CGFloat = 60, action: @escaping () -> Void) -> some View {
+    private func key(_ title: String, width: CGFloat, light: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.semibold)).frame(width: width, height: 52)
-                .background(LoggerStyle.field, in: .rect(cornerRadius: 14))
+            Text(title)
+                .font(BruutFont.text(15, .semibold, type)).monospacedDigit()
+                .foregroundStyle(light ? BruutColor.ink : BruutColor.text)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: width, height: 44)
+                .background(Capsule().fill(light ? BruutColor.text : BruutColor.key))
+                .contentShape(.capsule)
         }
+        .buttonStyle(LgrPress())
     }
 }
 
@@ -2689,7 +2859,7 @@ private struct UpOnLastTime: View {
             if tone == .over || tone == .under {
                 Image(systemName: tone == .over ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(tone == .over ? Sprint.done : Sprint.muted)
+                    .foregroundStyle(tone == .over ? BruutColor.green : BruutColor.grey1)
                     .accessibilityHidden(true)
             }
             line
@@ -2706,27 +2876,23 @@ private struct UpOnLastTime: View {
                     .minimumScaleFactor(0.8)
             }
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, minHeight: 36)
-        // Solid, like the rest band under it: the list never shows through
-        // this row (build 17 drew it over the next lift's name).
-        .background(LoggerStyle.raised)
-        .overlay(alignment: .bottom) { BoardRule() }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 40)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(live == nil ? "upOnLastTime" : "lastTimeLine")
     }
 
     /// The sentence, its state word green when it's over.
     private var line: Text {
-        guard let live else { return Text(text).foregroundStyle(Color.white) }
+        guard let live else { return Text(text).foregroundStyle(BruutColor.text) }
         switch live.tone {
         case .over:
-            let word = Text(live.word).foregroundStyle(Sprint.done)
-            return Text("\(live.lead) \(word) \(live.tail)").foregroundStyle(Color.white)
+            let word = Text(live.word).foregroundStyle(BruutColor.green)
+            return Text("\(live.lead) \(word) \(live.tail)").foregroundStyle(BruutColor.text)
         case .under:
-            return Text(live.text).foregroundStyle(Color.white)
+            return Text(live.text).foregroundStyle(BruutColor.text)
         case .same, .first:
-            return Text(live.text).foregroundStyle(Sprint.muted)
+            return Text(live.text).foregroundStyle(BruutColor.grey1)
         }
     }
 }

@@ -468,40 +468,34 @@ private struct DropWords: View {
 
 // MARK: - The banner
 
-/// The record in the dock, above rest: NEW RECORD in gold at 24 pt, one
-/// line of what it beat in white, the gold plate in the mark slot and a
-/// chevron, over a hairline. No fill: the state is the word. The big award
-/// falls over the screen at the same moment (`RecordDropLayer`); this row
-/// is what stays to tap. It sits in its own row, so it never covers Log set
-/// or the rest controls, and the session takes it away after about 5
-/// seconds. Tap it for the full record.
+/// The record in the dock, above rest (app-v1): the gold medal, NEW RECORD
+/// in gold caps and one line of what it beat, on the dock's grey. Gold is
+/// for the medal and the word only; nothing glows. It sits in its own row,
+/// so it never covers the rest controls, and the session takes it away
+/// after about 5 seconds. Tap it for the full record.
 struct RecordBanner: View {
     let moment: RecordMoment
     let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button(action: onOpen) {
-            HStack(spacing: Space.g3) {
-                GoldPlateView(compact: true)
-                    .frame(width: 34, height: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("New record")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Sprint.gold)
+            HStack(spacing: 12) {
+                BruutMedal(size: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    BruutEyebrow(text: "New record", color: BruutColor.gold)
                     Text(moment.bannerLine)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.8))
+                        .font(BruutFont.text(14, .semibold, type))
+                        .monospacedDigit()
+                        .foregroundStyle(BruutColor.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                Spacer(minLength: Space.g2)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Sprint.muted)
+                Spacer(minLength: 8)
+                BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(minHeight: 56)
-            .overlay(alignment: .bottom) { TileRule() }
             .contentShape(.rect)
         }
         .pressFeel()

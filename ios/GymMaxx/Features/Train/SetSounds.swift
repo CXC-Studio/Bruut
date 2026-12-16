@@ -8,7 +8,7 @@ import UIKit
 /// climbing. The exercise's last set resolves up to the octave. A new
 /// exercise starts from the bottom again.
 ///
-/// Wraps `Feel` rather than changing it: the same success tap, the same
+/// Wraps `Feel` rather than changing it: the same Set haptic, the same
 /// Sounds and Haptics settings, the same ambient audio session (so the
 /// Silent switch mutes it and music keeps playing). Everything is
 /// synthesised in memory from the tock's own two notes; there are no audio
@@ -31,15 +31,12 @@ enum SetSounds {
     private static var lastVariant = -1
     private static var quietUntil: Date = .distantPast
     private static var releaseTask: Task<Void, Never>?
-    private static let notify = UINotificationFeedbackGenerator()
 
     /// A working set logged: the success tap, then the tock for the
     /// exercise's set `step` (0 for its first), resolving on its last set.
     static func setDone(step: Int, lastOfLift: Bool) {
-        if Feel.hapticsOn, !Motion.uiTesting {
-            notify.notificationOccurred(.success)
-            notify.prepare()
-        }
+        // Set (motion spec S1): one firm transient, lifted in gym mode.
+        Feel.lgrSet(record: false)
         // A set logged from the Lock Screen makes no sound: the app isn't in front.
         guard Feel.soundsOn, !Motion.uiTesting, Date.now >= quietUntil,
               UIApplication.shared.applicationState == .active else { return }
