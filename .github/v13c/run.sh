@@ -8,7 +8,7 @@ out="$RUNNER_TEMP/apple-results"
 mkdir -p "$out"
 exec > >(tee "$out/session.log") 2>&1
 test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
-test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD:ios)" = a34ed9c40fa2faaed3acede61a417d644c8ce786
+test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD:ios)" = 0e770321b73f0d5fabf3e5d87c51a8652c194bb7
 echo "$GITHUB_SHA" > "$out/verification-commit"
 python3 "$kit/stage.py" "$GITHUB_WORKSPACE" "$out"
 cd "$out/ios"
