@@ -475,25 +475,27 @@ struct HealthTitleBlock: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HomeCapsLabel(text: eyebrow)
+        // ui.js UI.TITLE: the caps label, then the name in Unbounded.
+        VStack(alignment: .leading, spacing: 4) {
+            BruutEyebrow(text: eyebrow)
             Text(title)
-                .font(HomeType.wide(34))
-                .tracking(-0.04 * 34)
-                .foregroundStyle(Color.white)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+                .font(BruutFont.wide(30, type))
+                .tracking(-0.04 * 30)
+                .foregroundStyle(BruutColor.text)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .progressLine()
             if let facts, !facts.isEmpty {
                 Text(facts)
-                    .font(HomeType.font(15, .medium, type))
-                    .foregroundStyle(HomeOpen.grey)
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
                     .progressLine()
+                    .padding(.top, 2)
             }
         }
-        .padding(.top, 16)
+        .padding(.top, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

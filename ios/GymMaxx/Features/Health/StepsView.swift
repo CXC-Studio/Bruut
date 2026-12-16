@@ -37,7 +37,7 @@ struct StepsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Steps", date: Day.header(HomeDemo.now))
+                PrgBackRow()
                     .padding(.bottom, 8)
                 if !canConnect || !access.healthAvailable || (!Motion.uiTesting && access.needsAccess)
                     || (store.loaded && !store.hasSteps && history.days.isEmpty) {

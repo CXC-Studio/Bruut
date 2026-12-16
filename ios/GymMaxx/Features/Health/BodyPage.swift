@@ -52,8 +52,8 @@ struct BodyPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Body", date: Day.header(HomeDemo.now)) {
-                    HeaderCircle(systemName: "questionmark", label: "What trend weight means") { sheet = .trendInfo }
+                PrgBackRow {
+                    PrgRoundKey(systemName: "questionmark", label: "What trend weight means") { sheet = .trendInfo }
                         .accessibilityIdentifier("trendInfo")
                 }
                 if store.healthRetryNeeded {

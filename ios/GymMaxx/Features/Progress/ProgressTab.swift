@@ -292,8 +292,7 @@ struct ProgressTab: View {
         HStack(spacing: 0) {
             BruutMedal(size: 16)
                 .frame(width: m.textColumn, alignment: .leading)
-            (Text(ProgressInk.name(p.lift) + " ").foregroundStyle(BruutColor.text)
-                + Text(p.setText).foregroundStyle(BruutColor.gold))
+            Text("\(Text(ProgressInk.name(p.lift) + " ").foregroundStyle(BruutColor.text))\(Text(p.setText).foregroundStyle(BruutColor.gold))")
                 .font(BruutFont.text(15, .semibold, type))
                 .monospacedDigit()
                 .lineLimit(1)

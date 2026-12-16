@@ -1,57 +1,61 @@
 import SwiftUI
 
-/// Health, from round 06's layout without the modules the product no longer
-/// has (readiness, sleep, labs and supplement advice): Home's header, the
-/// body-weight trend card, the daily protein range, Home's steps and water
-/// rows, and a MORE card. Opening this tab never starts a connection or
-/// changes a goal.
+/// Health (mockups/app-v1 src/t-health.js): Home's header; Steps, Water and
+/// Body weight as cards; your numbers (Maintenance and Protein as rough
+/// ranges, BMI); then Supplements, Apple Health and Measurements. Opening
+/// this tab never starts a connection or changes a goal: Connect and the
+/// add keys are the only things that ask.
 struct HealthTab: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
     @State private var bodyStore = BodyStore.shared
     @State private var numbers = BodyNumbers.shared
+    @State private var steps = StepsStore.shared
+    @State private var water = WaterStore.shared
+    @State private var moments = WaterMoments.shared
     @State private var supplements = SupplementStore.shared
+    @State private var access = HealthAccess.shared
     @State private var adding = false
     @State private var toast: String?
-    /// Where the page rests when it appears (shared rules §7): chosen once.
-    @State private var rest: CGFloat?
+    @State private var m = BruutMetrics.phone
+    @AppStorage("userName") private var name = ""
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
         let now = HomeDemo.now
-        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
-        let history = TrainingCalendar(visits: logs.map(\.date), now: now, calendar: TrainingLog.calendar)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BruutTabHeader(title: headline(now), date: now, streak: history.streak,
-                               trained: history.trainedThisWeek)
-                weightCard
-                    .padding(.top, 16)
-                proteinCard
-                    .padding(.top, 16)
-                VStack(spacing: 0) {
-                    HomeRule()
-                    HomeStepsRow(open: { path.append(Route.steps) }, identifier: "healthSteps")
-                        .zoomSource(ZoomID.steps, in: zoom, cornerRadius: HomeOpen.cardRadius)
-                    HomeRule()
-                    HomeWaterRow(open: { path.append(Route.water) }, added: { toast = $0 }, identifier: "healthWater")
-                        .zoomSource(ZoomID.water, in: zoom, cornerRadius: HomeOpen.cardRadius)
-                    HomeRule()
-                }
-                .padding(.top, 24)
-                moreCard
-                    .padding(.top, 24)
+                PrgTabHeader(title: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
+                             sub: headerLine(now), m: m, identifier: "healthHero")
+                stepsCard
+                    .padding(.top, m.small ? 12 : 16)
+                waterCard
+                    .padding(.top, m.gap)
+                bodyCard
+                    .padding(.top, m.gap)
+                PrgSection(title: "Your numbers")
+                    .padding(.top, m.prgSectionTop)
+                yourNumbers
+                    .padding(.top, 4)
+                PrgSection(title: "More")
+                    .padding(.top, m.prgSectionTop)
+                more
+                    .padding(.top, 4)
             }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, rest ?? 0)
+            .padding(.horizontal, m.gutter)
+            .padding(.top, 4)
             .padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
         .tabTop(.health)
-        .progressRest($rest, gap: 20)
-        .statusFade()
-        .bruutBackground(HomeOpen.page)
+        .bruutRefresh {
+            await BodyStore.shared.refresh()
+            await steps.refresh()
+        }
+        .prgMetrics($m)
+        .statusFade(BruutColor.page)
+        .bruutBackground(BruutColor.page)
         .sheet(isPresented: $adding) { WeightEntrySheet(store: bodyStore, mode: .new) }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -67,253 +71,344 @@ struct HealthTab: View {
                 }
             }
         }
-        .task { await numbers.refresh() }
+        .task {
+            // Reads only: the tab never asks for Health access.
+            await numbers.refresh()
+            if !steps.hasTodayReading { await steps.refresh() }
+        }
         .accessibilityIdentifier("healthTab")
     }
 
-    /// "Thu, Dec 10 · Push Day today", as Home's date line on a training day.
-    private func headline(_ now: Date) -> String {
-        let date = HomeDate.line(now)
-        guard !session.isActive, !DayKind.isRest else { return date }
-        let name = session.today.title.trimmingCharacters(in: .whitespaces)
-        return name.isEmpty ? date : "\(date) · \(name) today"
+    /// "Push Pull Legs · week 3" on a program, else Home's greeting.
+    private func headerLine(_ now: Date) -> String {
+        let w = session.today
+        if let program = w.program, !program.isEmpty {
+            return [program, w.weekText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
+        }
+        return HomeView.greeting(now, name: name)
+    }
+
+    // MARK: Steps
+
+    private var stepsCard: some View {
+        let goal = steps.goal.goal
+        let has = steps.hasTodayReading
+        let count = has ? steps.count : 0
+        let met = has && steps.kind != .save && goal > 0 && count >= goal
+        let connect = !has && access.needsAccess
+        let week = HltSteps.week(history: steps.history, today: has ? count : nil, now: HomeDemo.now)
+        return Button { path.append(Route.steps) } label: {
+            PrgCard(m: m, bottom: m.pad - 1) {
+                PrgCardLabel(label: "Steps", note: has ? "Health" : nil, chevron: !connect)
+                    .padding(.trailing, connect ? 84 : 0)
+                PrgNumberRow(value: has ? count.formatted() : "–", unit: has && goal > 0 ? "/ \(HltSteps.short(goal))" : nil,
+                             color: has ? BruutColor.text : BruutColor.grey2, size: m.tileNumber)
+                PrgCaption(stepsCaption(has: has, count: count, goal: goal, met: met, connect: connect),
+                           color: met ? BruutColor.green : BruutColor.grey1)
+                BruutMeter(fraction: goal > 0 ? min(1, Double(count) / Double(goal)) : 0,
+                           color: met ? BruutColor.green : BruutColor.text)
+                    .padding(.top, 10)
+                if week.contains(where: { $0.steps > 0 }) {
+                    VStack(spacing: 4) {
+                        PrgBars(values: week.map { Double($0.steps) }, current: week.count - 1,
+                                target: goal > 0 ? Double(goal) : nil,
+                                top: Double(max(goal, week.map(\.steps).max() ?? 0)) * 1.15)
+                            .frame(height: m.small ? 28 : 32)
+                        HStack(spacing: 0) {
+                            ForEach(week.indices, id: \.self) { i in
+                                Text(week[i].letter)
+                                    .font(BruutFont.text(11, .medium, type))
+                                    .foregroundStyle(i == week.count - 1 ? BruutColor.text : BruutColor.grey2)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .padding(.top, 14)
+                }
+            }
+            .contentShape(.rect)
+            .zoomSource(ZoomID.steps, in: zoom, cornerRadius: BruutRadius.card)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Steps")
+        .accessibilityValue(has ? "\(count.formatted()) steps" + (goal > 0 ? ", goal \(goal.formatted())" : "")
+                            : (connect ? "Needs Apple Health" : "No reading today"))
+        .accessibilityHint("Opens steps")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("healthSteps")
+        .overlay(alignment: .topTrailing) {
+            if connect {
+                Button("Connect") {
+                    Feel.play(.tick)
+                    Task { await steps.connect() }
+                }
+                .buttonStyle(BruutPillStyle(ink: BruutColor.text, fill: BruutColor.raised, outline: BruutColor.rim3))
+                .padding(.top, 6)
+                .padding(.trailing, 6)
+                .accessibilityIdentifier("healthConnect")
+            }
+        }
+    }
+
+    private func stepsCaption(has: Bool, count: Int, goal: Int, met: Bool, connect: Bool) -> String {
+        guard has else { return connect ? "Needs Apple Health" : "No reading today" }
+        if steps.kind == .save { return "Day saved" }
+        guard goal > 0 else { return "Goal paused" }
+        return met ? "Goal met" : "\((goal - count).formatted()) to go"
+    }
+
+    // MARK: Water
+
+    private var waterCard: some View {
+        let amount = Int(water.unit.rounded(water.todayMilliliters))
+        let goal = Int(water.unit.rounded(water.goalMilliliters))
+        let unit = water.unit.label
+        let segments = 8
+        let filled = water.hasGoal ? min(segments, Int((water.progress * Double(segments)).rounded(.down))) : 0
+        let caption = !water.hasGoal ? "No goal set" : (water.reachedGoal ? "Goal met" : "\(water.remainingText) to go")
+        return Button { path.append(Route.water) } label: {
+            PrgCard(m: m) {
+                PrgCardLabel(label: "Water")
+                    .padding(.trailing, 84)
+                PrgNumberRow(value: amount.formatted(), unit: goal > 0 ? "/ \(goal) \(unit)" : unit, size: m.tileNumber)
+                PrgCaption(caption, color: water.reachedGoal ? BruutColor.green : BruutColor.grey1)
+                BruutSegments(count: segments, filled: filled, color: water.reachedGoal ? BruutColor.green : BruutColor.blue)
+                    .padding(.top, 10)
+            }
+            .contentShape(.rect)
+            .zoomSource(ZoomID.water, in: zoom, cornerRadius: BruutRadius.card)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Water")
+        .accessibilityValue(water.accessibilitySummary)
+        .accessibilityHint("Opens water")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("healthWater")
+        .overlay(alignment: .topTrailing) {
+            Button {
+                let entry: WaterEntry? = moments.perform { water.addQuick() }
+                if let entry { toast = "Added " + water.unit.drinkLabel(entry.milliliters) }
+            } label: {
+                Text(water.quickAddText)
+                    .minimumScaleFactor(0.7)
+            }
+            .buttonStyle(BruutPillStyle(ink: BruutColor.blueText, fill: BruutColor.waterChip, outline: nil))
+            .padding(.top, 6)
+            .padding(.trailing, 6)
+            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
+            .accessibilityIdentifier("healthAddWater")
+        }
     }
 
     // MARK: Body weight
 
-    private var weightCard: some View {
+    private var bodyCard: some View {
         let units = bodyStore.units
-        let trend = bodyStore.trend
-        let first = bodyStore.readings.first
-        let last = bodyStore.latest
-        return VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HomeCapsLabel(text: trend == nil ? "Body weight" : "Body weight · trend")
-                        if let trend {
-                            HomeNumberLine(number: BodyFormat.one(units.mass(trend)), unit: units.massSymbol, size: 34)
-                                .progressLine()
-                            Text(rateLine(units))
-                                .font(HomeType.font(15, .semibold, type))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .progressLine()
-                        } else {
-                            Text("No weigh-ins yet")
-                                .font(HomeType.font(16, .semibold, type))
-                                .foregroundStyle(Color.white)
-                                .progressLine()
-                            Text("Log one to start your trend. Everything else works without it.")
-                                .font(HomeType.font(13, .medium, type))
-                                .foregroundStyle(HomeOpen.grey)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .progressLine()
+        let days = Array(bodyStore.trendDays.suffix(91))
+        return Button { path.append(Route.body) } label: {
+            PrgCard(m: m, bottom: bodyStore.trend == nil ? m.pad : m.pad - 1) {
+                PrgCardLabel(label: "Body weight")
+                    .padding(.trailing, 110)
+                if let trend = bodyStore.trend {
+                    PrgNumberRow(value: BodyFormat.one(units.mass(trend)), unit: "\(units.massSymbol) avg", size: m.tileNumber)
+                    PrgCaption(rateLine(units))
+                    if days.count >= 2 {
+                        VStack(spacing: 4) {
+                            HltTrend(points: days.map { units.mass($0.trend) }, goal: bodyStore.goal.map { units.mass($0) })
+                                .frame(height: m.small ? 36 : 40)
+                            BruutAxis(leading: days.first.map { $0.day.formatted(.dateTime.month(.abbreviated).day()) } ?? "",
+                                      trailing: "Now")
                         }
+                        .padding(.top, 12)
                     }
-                    Spacer(minLength: 0)
-                    Button { adding = true } label: {
-                        Label("Add weight", systemImage: "plus")
-                            .font(HomeType.font(15, .semibold, type))
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .background(HealthLookKeys.key, in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("healthAddWeight")
-                }
-                if bodyStore.trendDays.count >= 2 {
-                    HealthTrendSpark(days: bodyStore.trendDays.suffix(120).map { $0 },
-                                     readings: bodyStore.readings.suffix(120).map { $0 })
-                        .frame(height: 64)
-                        .padding(.top, 16)
-                    HStack {
-                        if let first {
-                            Text("\(HomeDate.line(first.date)) · \(BodyFormat.one(units.mass(first.value))) \(units.massSymbol)")
-                        }
-                        Spacer(minLength: 8)
-                        if let last {
-                            Text("Last weigh-in \(BodyFormat.one(units.mass(last.value))) \(units.massSymbol)")
-                        }
-                    }
-                    .font(HomeType.font(12, .semibold, type))
-                    .foregroundStyle(HomeOpen.grey)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .padding(.top, 10)
-                    .progressLine()
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .homeOpenSurface()
-            .contentShape(.rect)
-            // The card opens Body; Add weight inside it is its own button.
-            .onTapGesture { path.append(Route.body) }
-            .accessibilityElement(children: .contain)
-            .accessibilityAction(named: "Open body weight") { path.append(Route.body) }
-            .accessibilityIdentifier("healthBody")
-    }
-
-    private func rateLine(_ units: BodyUnits) -> String {
-        guard let rate = bodyStore.weeklyRate else { return "The trend settles over two weeks" }
-        let shown = units.mass(abs(rate))
-        if shown < 0.05 { return "Steady this month" }
-        return "\(rate > 0 ? "Up" : "Down") \(BodyFormat.one(shown)) \(units.massSymbol) a week"
-    }
-
-    // MARK: Protein
-
-    /// The calculator's daily range on your trend weight and Health's height.
-    private var proteinRange: ClosedRange<Int>? {
-        guard let kg = bodyStore.trend, let cm = numbers.stats.heightCm else { return nil }
-        return ProteinEstimate(height: String(format: "%.1f", cm), weight: String(format: "%.2f", kg), imperial: false)?.range
-    }
-
-    private var proteinCard: some View {
-        NavigationLink { YourNumbersView() } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    HomeCapsLabel(text: "Protein · your range")
-                    Spacer()
-                    Image(systemName: "chevron.right").font(HomeType.font(13, .bold, type))
-                        .foregroundStyle(HomeOpen.grey).accessibilityHidden(true)
-                }
-                if let range = proteinRange {
-                    HomeNumberLine(number: "\(range.lowerBound)–\(range.upperBound)", unit: "g a day", size: 30)
-                        .progressLine()
-                    Text("1.4–1.8 g per kg of your trend weight.")
-                        .font(HomeType.font(15, .semibold, type)).foregroundStyle(Color.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .progressLine()
-                    Text("Moves with your trend. Nothing to log.")
-                        .font(HomeType.font(13, .medium, type)).foregroundStyle(HomeOpen.grey)
-                        .progressLine()
                 } else {
-                    Text("Your daily range")
-                        .font(HomeType.font(16, .semibold, type)).foregroundStyle(Color.white)
-                        .progressLine()
-                    Text("Enter your height and weight in the calculator. Nothing to log.")
-                        .font(HomeType.font(13, .medium, type)).foregroundStyle(HomeOpen.grey)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .progressLine()
+                    Text("No weigh-ins yet")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .padding(.top, 8)
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .homeOpenSurface()
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("healthProtein")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Body weight")
+        .accessibilityValue(bodyStore.trend.map { "\(BodyFormat.one(units.mass($0))) \(units.massSymbol) average, \(rateLine(units))" }
+                            ?? "No weigh-ins yet")
+        .accessibilityHint("Opens body weight")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("healthBody")
+        .overlay(alignment: .topTrailing) {
+            Button("Add weight") { adding = true }
+                .buttonStyle(BruutPillStyle(ink: BruutColor.text, fill: BruutColor.raised, outline: BruutColor.rim3))
+                .padding(.top, 6)
+                .padding(.trailing, 6)
+                .accessibilityIdentifier("healthAddWeight")
+        }
+    }
+
+    /// "−0.5 lb a week · goal 175", "Steady", "Settles over two weeks".
+    private func rateLine(_ units: BodyUnits) -> String {
+        var parts: [String] = []
+        if let rate = bodyStore.weeklyRate {
+            let shown = units.mass(abs(rate))
+            parts.append(shown < 0.05 ? "Steady" : "\(rate > 0 ? "+" : "−")\(BodyFormat.one(shown)) \(units.massSymbol) a week")
+        } else {
+            parts.append("Settles over two weeks")
+        }
+        if let goal = bodyStore.goal { parts.append("goal \(BodyFormat.trimmed(units.mass(goal)))") }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Your numbers
+
+    private var yourNumbers: some View {
+        let facts = HltFacts(trendKg: bodyStore.trend, heightCm: numbers.stats.heightCm, bodyFat: numbers.stats.bodyFat)
+        return VStack(spacing: 0) {
+            NavigationLink { HltEnergyPage() } label: {
+                PrgRow(glyph: .flame, title: "Maintenance", m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("healthMaintenance")
+            NavigationLink { HltNumbersPage() } label: {
+                PrgRow(glyph: .egg, title: "Protein", value: facts.protein.map { "\($0.lowerBound)–\($0.upperBound) g" } ?? "—", m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("healthProtein")
+            NavigationLink { HltNumbersPage() } label: {
+                PrgRow(glyph: .ruler, title: "BMI", value: facts.bmi.map { String(format: "%.1f", $0) } ?? "—", last: true, m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("healthBMI")
+        }
     }
 
     // MARK: More
 
-    private var moreCard: some View {
+    private var more: some View {
         let count = supplements.items.count
-        let sites = bodyStore.siteReadings.keys.filter { $0 != .bodyFat }.count
-        return VStack(alignment: .leading, spacing: 0) {
-            HomeCapsLabel(text: "More").padding(.bottom, 4)
-            NavigationLink { YourNumbersView() } label: {
-                HealthMoreRow(symbol: "function", title: "Calculators", detail: "Maintenance, protein, body fat",
-                              value: nil)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("healthCalculators")
-            HomeRule()
-            Button { path.append(Route.body) } label: {
-                HealthMoreRow(symbol: "ruler", title: "Measurements",
-                              detail: sites == 0 ? "Waist, chest, arms and more" : "\(sites) \(sites == 1 ? "site" : "sites") logged",
-                              value: nil)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("healthMeasurements")
-            HomeRule()
+        let taken = supplements.takenToday
+        let on = access.asked
+        return VStack(spacing: 0) {
             Button { path.append(Route.supplements) } label: {
-                HealthMoreRow(symbol: "pills", title: "Supplements", detail: "A plain list of what you take",
-                              value: count == 0 ? nil : "\(count)")
+                PrgRow(glyph: .pill, title: "Supplements", value: count == 0 ? "Add" : "\(taken) of \(count)",
+                       valueColor: count > 0 && taken == count ? BruutColor.green : BruutColor.grey1, m: m)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("healthSupplements")
+            NavigationLink { SettingsView(section: .access) } label: {
+                PrgRow(glyph: .heart, glyphColor: on ? BruutColor.red : BruutColor.grey1, title: "Apple Health",
+                       value: on ? "On" : "Off", m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("healthAccess")
+            Button { path.append(Route.body) } label: {
+                PrgRow(glyph: .tape, title: "Measurements", last: true, m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("healthMeasurements")
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .homeOpenSurface()
     }
 }
 
 enum HealthLookKeys {
-    /// The grey key fill, #1D1D20 (shared rules §2).
-    static let key = Color(red: 29 / 255, green: 29 / 255, blue: 32 / 255)
+    /// The grey key fill: the raised surface.
+    static var key: Color { BruutColor.raised }
 }
 
-/// A MORE row: a 40 pt bordered tile, the title over a grey line, a value
-/// and a chevron on the row's centre line.
-private struct HealthMoreRow: View {
-    let symbol: String
-    let title: String
-    let detail: String
-    let value: String?
-    @Environment(\.dynamicTypeSize) private var type
+// MARK: - The tab's numbers
 
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(HomeType.font(16, .semibold, type))
-                .foregroundStyle(Color.white)
-                .frame(width: 40, height: 40)
-                .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(LiftTile.edge) }
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(HomeType.font(16, .semibold, type)).foregroundStyle(Color.white).progressLine()
-                Text(detail).font(HomeType.font(13, .medium, type)).foregroundStyle(HomeOpen.grey)
-                    .lineLimit(1).minimumScaleFactor(0.8).progressLine()
-            }
-            Spacer(minLength: 8)
-            if let value {
-                Text(value).font(HomeType.font(15, .semibold, type)).foregroundStyle(Color.white)
-            }
-            Image(systemName: "chevron.right").font(HomeType.font(13, .bold, type))
-                .foregroundStyle(HomeOpen.grey).accessibilityHidden(true)
+/// Steps for the card's seven bars: the last six days and today.
+enum HltSteps {
+    struct Day: Hashable {
+        let date: Date
+        let steps: Int
+        /// "M", "T"…
+        let letter: String
+    }
+
+    static func week(history: [StepDay], today: Int?, now: Date, calendar: Calendar = .current) -> [Day] {
+        let start = calendar.startOfDay(for: now)
+        let byDay = Dictionary(history.map { (calendar.startOfDay(for: $0.date), $0.steps) }, uniquingKeysWith: { Swift.max($0, $1) })
+        return (0..<7).reversed().map { back in
+            let day = calendar.date(byAdding: .day, value: -back, to: start) ?? start
+            let steps = back == 0 ? (today ?? byDay[day] ?? 0) : (byDay[day] ?? 0)
+            let letter = String(day.formatted(.dateTime.weekday(.narrow)))
+            return Day(date: day, steps: steps, letter: letter)
         }
-        .frame(minHeight: 64)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+    }
+
+    /// "10k", "7,500".
+    static func short(_ n: Int) -> String {
+        n >= 1_000 && n % 1_000 == 0 ? "\(n / 1_000)k" : n.formatted()
     }
 }
 
-/// The trend card's chart: weigh-ins as small grey dots, the trend as a
-/// white line ending in a dot, scaled to the weights shown.
-private struct HealthTrendSpark: View {
-    let days: [TrendDay]
-    let readings: [BodyReading]
+/// The protein range and BMI from trend weight and Health's height, and
+/// FFMI once a body-fat reading exists. Nothing here is saved.
+struct HltFacts {
+    let trendKg: Double?
+    let heightCm: Double?
+    let bodyFat: Double?
+
+    /// Grams a day: 1.4–1.8 g per kg (the calculator's rule).
+    var protein: ClosedRange<Int>? {
+        guard let kg = trendKg, let cm = heightCm else { return nil }
+        return ProteinEstimate(height: String(format: "%.1f", cm), weight: String(format: "%.2f", kg), imperial: false)?.range
+    }
+
+    var bmi: Double? {
+        guard let kg = trendKg, let cm = heightCm, cm > 0 else { return nil }
+        return BodyMath.bmi(kg: kg, m: cm / 100)
+    }
+
+    var ffmi: Double? {
+        guard let kg = trendKg, let cm = heightCm, cm > 0, let fat = bodyFat, fat > 0, fat < 70 else { return nil }
+        return BodyMath.ffmi(kg: kg, bodyFat: fat, m: cm / 100)
+    }
+}
+
+// MARK: - The trend chart
+
+/// Body weight's trend: the smooth line ending on a white dot, a dashed
+/// line at the goal when it sits near the trend.
+struct HltTrend: View {
+    let points: [Double]
+    var goal: Double? = nil
 
     var body: some View {
-        Canvas { context, size in
-            guard let start = days.first?.day, let end = days.last?.day else { return }
-            let values = days.map(\.trend) + readings.filter { $0.date >= start }.map(\.value)
-            guard let lo = values.min(), let hi = values.max() else { return }
+        let points = points
+        let goal = goal
+        let hair = BruutColor.hair
+        let ink = BruutColor.text
+        Canvas { c, size in
+            var floor = Path()
+            floor.move(to: CGPoint(x: 0, y: size.height - 0.5))
+            floor.addLine(to: CGPoint(x: size.width, y: size.height - 0.5))
+            c.stroke(floor, with: .color(hair), lineWidth: 1)
+            guard points.count >= 2, var lo = points.min(), var hi = points.max() else { return }
+            // Show the goal only when it is within reach of the line's scale.
+            let span0 = max(hi - lo, 0.5)
+            let shownGoal = goal.flatMap { g in (lo - span0 * 1.5...hi + span0 * 1.5).contains(g) ? g : nil }
+            if let g = shownGoal { lo = min(lo, g); hi = max(hi, g) }
             let span = max(hi - lo, 0.5)
-            let time = max(end.timeIntervalSince(start), 1)
-            func point(_ date: Date, _ value: Double) -> CGPoint {
-                CGPoint(x: 4 + (size.width - 8) * CGFloat(date.timeIntervalSince(start) / time),
-                        y: 4 + (size.height - 8) * CGFloat(1 - (value - lo) / span))
+            let x0: CGFloat = 1, x1 = size.width - 4
+            let y0: CGFloat = 4, y1 = size.height - 4
+            func y(_ v: Double) -> CGFloat { y0 + (y1 - y0) * CGFloat(1 - (v - lo) / span) }
+            if let g = shownGoal {
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y(g)))
+                line.addLine(to: CGPoint(x: size.width, y: y(g)))
+                c.stroke(line, with: .color(ink.opacity(0.42)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
             }
-            for r in readings where r.date >= start {
-                let p = point(r.date, r.value)
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 1.6, y: p.y - 1.6, width: 3.2, height: 3.2)),
-                             with: .color(Color.white.opacity(0.35)))
+            let pts = points.enumerated().map { i, v in
+                CGPoint(x: x0 + (x1 - x0) * CGFloat(i) / CGFloat(points.count - 1), y: y(v))
             }
-            var line = Path()
-            for (i, d) in days.enumerated() {
-                let p = point(d.day, d.trend)
-                if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
-            }
-            context.stroke(line, with: .color(.white), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-            if let lastDay = days.last {
-                let p = point(lastDay.day, lastDay.trend)
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(.white))
+            c.stroke(BruutTrend.smooth(pts), with: .color(ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            if let last = pts.last {
+                c.fill(Path(ellipseIn: CGRect(x: last.x - 3, y: last.y - 3, width: 6, height: 6)), with: .color(ink))
             }
         }
         .accessibilityHidden(true)

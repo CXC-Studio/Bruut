@@ -1,103 +1,164 @@
 import SwiftUI
 
-// The Plate Wall: every record you've set as an engraved gold plate hung
-// on a steel bar, one bar a lift, the newest plate first. A hero board
-// leads with the count in gold and the newest plate; each lift's rack sits
-// under its board header. Flick along a bar and the plates snap into place
-// one at a time with a selection tick, swinging a little on their pegs
-// with the flick and settling when it stops (still under Reduce Motion).
-// Tap a plate for the set, what it beat and a share card. Plates come only
-// from saved sets (PlateWallModel).
+// Records: every record you've set, newest first by month or by lift, the
+// set in gold. A row opens its lift; holding one opens the record's set,
+// what it beat and a share card (PlateDetailSheet). The engraved plate
+// pieces below draw that sheet and the share card. Plates come only from
+// saved sets (PlateWallModel).
 
 // MARK: - The screen
 
 struct PlateWallView: View {
+    /// The plate whose set, story and share card are open.
     @State private var selected: RecordPlate?
-    /// A plate grows into its record.
-    @Namespace private var zoom
+    @State private var order: PrgRecordOrder = .recent
+    @State private var m = BruutMetrics.phone
+    @Environment(\.dynamicTypeSize) private var type
 
     private let plates: [RecordPlate]
     private let racks: [PlateRack]
 
     init(plates: [RecordPlate]? = nil) {
         let now = HomeDemo.now
-        let list = plates ?? PlateWall.current(now: now).filter { $0.date <= now }
+        let list = (plates ?? PlateWall.current(now: now).filter { $0.date <= now }).sorted { $0.date > $1.date }
         self.plates = list
         self.racks = PlateWall.racks(list)
     }
 
-    @State private var expanded: String?
-    @State private var showAll = false
-
     var body: some View {
+        // Records (mockups/app-v1 src/t-records.js): the count since the
+        // first, then by lift or newest first. A row opens its lift; hold
+        // one to share the record.
         let first = plates.map(\.date).min()
-        let since = first.map { "Since " + ProgressInk.day($0) } ?? "Progress"
-        let facts = "\(countLabel(plates.count, "record")) on \(countLabel(racks.count, "lift"))"
-        ProgressDetailPage(title: "Records", eyebrow: since, facts: facts) {
-            if let lead = RecordPlate.lead(plates, calendar: TrainingLog.calendar) {
-                let count = plates.filter { TrainingLog.calendar.isDate($0.date, inSameDayAs: lead.date) }.count
-                Button { selected = lead } label: {
-                    VStack(spacing: 12) {
-                        ProgressHeading(text: "Newest day · " + ProgressInk.day(lead.date))
-                        HStack(spacing: 16) {
-                            HomeGoldPlate(size: 88)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(ProgressInk.name(lead.lift)).font(.headline)
-                                Text(lead.fullText).font(ProgressLook.rise).foregroundStyle(ProgressInk.gold)
-                                Text(lead.kindTitle + (count > 1 ? " · \(count - 1) more that day" : "")).progressCaption()
-                            }
-                            Spacer(minLength: 0)
-                            TileChevron()
-                        }
-                    }.progressCard()
-                }.accessibilityIdentifier("plateWallHero")
-                VStack(spacing: 0) {
-                    ProgressHeading(text: "By lift · \(racks.count)", detail: "Latest").padding(.top, 8)
-                    ForEach(showAll ? racks : Array(racks.prefix(6))) { rack in
-                        if rack.id != racks.first?.id { TileRule() }
-                        if let latest = rack.newest {
-                            Button {
-                                expanded = expanded == rack.id ? nil : rack.id
-                            } label: {
-                                HStack(spacing: 10) {
-                                    ProgressFigure(lift: rack.lift)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(ProgressInk.name(rack.lift)).font(ProgressLook.sentence)
-                                        Text("\(countLabel(rack.plates.count, "record")) · \(ProgressInk.day(latest.date))").progressCaption()
-                                    }
-                                    Spacer(minLength: 0)
-                                    Text(latest.fullText).font(ProgressLook.rise).foregroundStyle(ProgressInk.gold)
-                                    Image(systemName: expanded == rack.id ? "chevron.up" : "chevron.down").font(.caption.bold())
-                                }.frame(minHeight: 62).contentShape(.rect)
-                            }
-                            .accessibilityValue(expanded == rack.id ? "Expanded" : "Collapsed")
-                            if expanded == rack.id {
-                                PlateRackBoard(rack: rack, zoom: zoom) { selected = $0 }
-                            }
-                        }
-                    }
-                    if racks.count > 6 {
-                        TileRule()
-                        Button(showAll ? "Show fewer" : "\(racks.count - 6) more lifts") { showAll.toggle() }
-                            .font(.subheadline.bold()).frame(minHeight: 44)
-                    }
-                }.progressCard(vertical: 8)
+        let label = first.map { "\(countLabel(plates.count, "record")) since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
+            ?? "No records yet"
+        PrgPage(title: "Records", identifier: "plateWallView") {
+            PrgTitleBlock(label: label, title: "Records", m: m)
+                .padding(.horizontal, m.gutter)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("plateWallHero")
+            if plates.isEmpty {
+                PrgNote(text: "Your first workout with a lift sets a baseline. Beat it for a record.", size: 15)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, 16)
+                    .accessibilityIdentifier("plateWallEmpty")
             } else {
-                BarePegBoard()
+                PrgSegment(options: [(PrgRecordOrder.lift, "By lift"), (PrgRecordOrder.recent, "Recent")], selected: $order,
+                           identifier: { "records-\($0.rawValue)" }, label: "Order")
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 12 : 16)
+                switch order {
+                case .recent: recent
+                case .lift: byLift
+                }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                ProgressHeading(text: "What counts")
-                Text("Your first workout with a lift sets a baseline. Beat the weight or do more reps than you’ve done at that weight or heavier. One record per lift per workout.").progressCaption()
-            }.progressCard()
+            whatCounts
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.prgSectionTop)
         }
+        .prgMetrics($m)
         .sheet(item: $selected) { plate in
             PlateDetailSheet(plate: plate)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("plateWallView")
+    }
+
+    // MARK: Newest first, by month
+
+    private var recent: some View {
+        let cal = TrainingLog.calendar
+        let months = Dictionary(grouping: plates, by: { cal.dateInterval(of: .month, for: $0.date)?.start ?? $0.date })
+        let keys = months.keys.sorted(by: >)
+        let thisYear = cal.component(.year, from: HomeDemo.now)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(keys, id: \.self) { month in
+                let list = (months[month] ?? []).sorted { $0.date > $1.date }
+                BruutEyebrow(text: cal.component(.year, from: month) == thisYear
+                             ? month.formatted(.dateTime.month(.wide))
+                             : month.formatted(.dateTime.month(.wide).year()))
+                    .padding(.top, m.prgSectionTop - 6)
+                    .padding(.bottom, 2)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(list.indices, id: \.self) { i in
+                    recordRow(list[i], last: i == list.count - 1)
+                }
+            }
+        }
+        .padding(.horizontal, m.gutter)
+    }
+
+    private func recordRow(_ p: RecordPlate, last: Bool) -> some View {
+        let sub = "\(p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(p.kindTitle)"
+        return NavigationLink { LiftPage(name: p.lift) } label: {
+            PrgRow(title: ProgressInk.name(p.lift), sub: sub, value: p.setText, valueColor: BruutColor.gold, last: last, m: m) {
+                BruutMedal(size: 18)
+            }
+        }
+        .buttonStyle(PrgRowButtonStyle())
+        .contextMenu {
+            Button { selected = p } label: { Label("Share record", systemImage: "square.and.arrow.up") }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PlateWall.spoken(p))
+        .accessibilityHint("Opens the lift")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Share record") { selected = p }
+        .accessibilityIdentifier("plate-\(p.id)")
+    }
+
+    // MARK: By lift
+
+    private var byLift: some View {
+        let fresh = TrainingLog.calendar.date(byAdding: .day, value: -30, to: HomeDemo.now) ?? HomeDemo.now
+        return VStack(spacing: 0) {
+            ForEach(racks.indices, id: \.self) { i in
+                if let latest = racks[i].newest {
+                    liftRow(racks[i], latest: latest, fresh: latest.date >= fresh, last: i == racks.count - 1)
+                }
+            }
+        }
+        .padding(.horizontal, m.gutter)
+        .padding(.top, 8)
+    }
+
+    private func liftRow(_ rack: PlateRack, latest: RecordPlate, fresh: Bool, last: Bool) -> some View {
+        let sub = "\(countLabel(rack.plates.count, "record")) · \(latest.date.formatted(.dateTime.month(.abbreviated).day()))"
+        return NavigationLink { LiftPage(name: rack.lift) } label: {
+            PrgRow(title: ProgressInk.name(rack.lift), sub: sub, value: latest.setText,
+                   valueColor: fresh ? BruutColor.gold : BruutColor.grey1, last: last, m: m) {
+                BruutLiftIcon(key: BruutIcons.key(lift: rack.lift), size: 22, color: BruutColor.grey1)
+                    .overlay(alignment: .topTrailing) {
+                        if fresh { BruutMedal(size: 10).offset(x: 5, y: -5) }
+                    }
+            }
+        }
+        .buttonStyle(PrgRowButtonStyle())
+        .contextMenu {
+            Button { selected = latest } label: { Label("Share newest record", systemImage: "square.and.arrow.up") }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ProgressInk.name(rack.lift))
+        .accessibilityValue("\(countLabel(rack.plates.count, "record")), newest \(latest.fullText)")
+        .accessibilityHint("Opens the lift")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("plateRack-\(rack.id)")
+    }
+
+    // MARK: What counts
+
+    private var whatCounts: some View {
+        PrgCard(m: m) {
+            PrgCardLabel(label: "What counts")
+            PrgNote(text: "Your first workout with a lift sets a baseline. Beat the weight, or do more reps at that weight or heavier. One record per lift per workout.",
+                    color: BruutColor.grey1)
+                .padding(.top, 6)
+        }
     }
 }
 
+/// The Records page's order.
+enum PrgRecordOrder: String, Hashable {
+    case lift, recent
+}
 
 private struct PlateRackBoard: View {
     let rack: PlateRack

@@ -33,7 +33,7 @@ struct WaterTrackerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Water", date: Day.header(HomeDemo.now))
+                PrgBackRow()
                 // Health round 06's pattern: the title block, then one card.
                 HealthTitleBlock(eyebrow: "Today", title: "Water",
                                  facts: water.hasGoal ? "Goal \(water.goalText) · \(water.unit.drinkLabel(water.quickAddMilliliters)) a tap" : "No goal set")

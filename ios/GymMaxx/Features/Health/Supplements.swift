@@ -210,11 +210,15 @@ final class SupplementStore {
 
 // MARK: - The pane
 
-/// Personal journal. The summary reports logged entries without timing prompts.
+/// Supplements (mockups/app-v1 src/t-health.js h-supps): today's count,
+/// this week as seven day squares, today's list with a tick each, and Add.
+/// A plain list of what you take; nothing is suggested.
 struct SupplementsPage: View {
     @State private var store = SupplementStore.shared
     @State private var editor: SupplementEntry?
+    @State private var m = BruutMetrics.phone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
 
     /// Your list in the day's order: morning, before training, night, any time.
     private var ordered: [SupplementEntry] {
@@ -222,71 +226,53 @@ struct SupplementsPage: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Supplements", date: Day.header(HomeDemo.now)) {
-                    HeaderCircle(systemName: "plus", label: "Add supplement") { addNew() }
-                        .accessibilityIdentifier("addSupplementTop")
-                }
-                .padding(.bottom, 8)
-                if store.items.isEmpty {
-                    empty
-                } else {
-                    hero
-                    week
-                        .padding(.top, 18)
-                    stack
-                        .padding(.top, 18)
-                }
-                HealthFootnote(text: "A plain list of what you take. It stays on this phone.")
-                    .padding(.top, 14)
+        let taken = store.takenToday
+        let total = store.items.count
+        let all = total > 0 && taken == total
+        PrgPage(title: "Supplements", identifier: "supplementsPage") {
+            if total > 0 {
+                PrgRoundKey(systemName: "plus", label: "Add supplement") { addNew() }
+                    .accessibilityIdentifier("addSupplementTop")
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 3)
+        } content: {
+            PrgTitleBlock(label: total == 0 ? "Today" : "Today · \(taken) of \(total)",
+                          labelColor: all ? BruutColor.green : BruutColor.grey2, title: "Supplements", m: m)
+                .padding(.horizontal, m.gutter)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("stackHero")
+            if store.items.isEmpty {
+                empty
+            } else {
+                week
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 12 : 16)
+                PrgSection(title: "Today")
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.prgSectionTop)
+                stack
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, 4)
+            }
+            PrgNote(text: "Stays on this phone")
+                .padding(.horizontal, m.gutter)
+                .padding(.top, 16)
         }
-        .scrollIndicators(.hidden)
-        .aheadPage()
+        .prgMetrics($m)
         .onAppear { store.reload() }
         .sheet(item: $editor) { entry in
             SupplementEditor(draft: entry, isNew: !store.contains(entry.id))
         }
-        .accessibilityIdentifier("supplementsPage")
     }
 
     private func addNew() {
         editor = SupplementEntry(name: "", dose: "", slot: .morning)
     }
 
-    // MARK: Hero
-
-    private var hero: some View {
-        let taken = store.takenToday
-        let total = store.items.count
-        let head = HealthPageWords.supplementsHeadline(taken: taken, total: total)
-        return HealthHero(headline: HealthHeadline(text: head.text, color: Color.white),
-                          sentence: HealthSentence(HealthPageWords.supplementStatus, color: Color.white)) {
-            VStack(alignment: .trailing, spacing: 9) {
-                Text("Today")
-                    .font(HealthLook.pageCaps)
-                    .tracking(0.95)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Sprint.faint)
-                SupplementDots(taken: ordered.prefix(8).map { store.isTaken($0) }, size: 10)
-            }
-            .padding(.top, 2)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(taken) of \(total) logged today.")
-        .accessibilityIdentifier("stackHero")
-    }
-
     // MARK: This week
 
-    /// This week, Monday first: a square a day, 34 tall, green with a tick
-    /// when every supplement was taken, filled from the floor in green 32%
-    /// by the share taken, today ringed white, days to come faint; "32 of
-    /// 35 / this week" at the right.
+    /// This week, Monday first: a square a day, green with a tick when
+    /// everything was taken, filled from the floor by the share taken,
+    /// today ringed.
     private var week: some View {
         let cal = Calendar.current
         let days = store.lastSevenDaysByDay
@@ -305,71 +291,48 @@ struct SupplementsPage: View {
         let taken = cells.reduce(0) { $0 + $1.taken }
         let possible = cells.reduce(0) { $0 + $1.possible }
         let todayIndex = monday.firstIndex { cal.isDate($0, inSameDayAs: today) }
-        return HStack(alignment: .center, spacing: 6) {
-            ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
-                StackDayCell(taken: c.taken, possible: c.possible, letter: c.letter,
-                             future: c.future, isToday: i == todayIndex)
-                    .frame(maxWidth: 34)
-                    .frame(height: 34)
+        return PrgCard(m: m) {
+            PrgCardLabel(label: "This week", note: "\(taken) of \(possible)")
+            HStack(spacing: 0) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
+                    StackDayCell(taken: c.taken, possible: c.possible, letter: c.letter,
+                                 future: c.future, isToday: i == todayIndex)
+                        .frame(width: m.small ? 32 : 36, height: m.small ? 32 : 36)
+                    if i < cells.count - 1 { Spacer(minLength: 2) }
+                }
             }
-            Spacer(minLength: 6)
-            // One line each, as the mockup sets them: the squares give way
-            // (they narrow from 34) before "this week" ever wraps.
-            VStack(alignment: .trailing, spacing: 5) {
-                Text("\(taken) of \(possible)").wide(.cell).foregroundStyle(Color.white).lineLimit(1).fixedSize()
-                Text("this week").font(HealthLook.change).foregroundStyle(Sprint.faint).lineLimit(1).fixedSize()
-            }
-            .fixedSize()
-            .layoutPriority(1)
+            .padding(.top, 12)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week: \(taken) of \(possible) taken")
     }
 
-    // MARK: Today's stack
+    // MARK: Today
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HealthQuietHero(caps: HealthPageWords.supplementsQuiet.caps, title: HealthPageWords.supplementsQuiet.title,
-                            why: HealthPageWords.supplementsQuiet.why) {
-                Button { addNew() } label: { HealthPill(title: "Add supplement", icon: "plus") }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("addSupplement")
-            }
-            .padding(.top, 10)
-            .padding(.bottom, 12)
+        VStack(alignment: .leading, spacing: 12) {
+            PrgNote(text: "Nothing added yet", size: 15, color: BruutColor.grey1)
+            Button("Add supplement") { addNew() }
+                .buttonStyle(BruutPillStyle())
+                .accessibilityIdentifier("addSupplement")
         }
+        .padding(.horizontal, m.gutter)
+        .padding(.top, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("stackEmpty")
     }
 
     private var stack: some View {
-        return VStack(alignment: .leading, spacing: 0) {
-            HealthTileHead(title: "Today's stack", trailing: Text("Tap a row to edit"))
-                .padding(.bottom, 4)
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(ordered) { item in
                 row(item)
-                    .overlay(alignment: .bottom) { TileRule() }
             }
             Button { addNew() } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus")
-                        .font(HealthLook.rowName)
-                        .frame(width: 34)
-                    Text("Add supplement").font(HealthLook.rowName)
-                    Spacer()
-                }
-                .foregroundStyle(Color.white)
-                .frame(minHeight: 48)
-                .contentShape(.rect)
+                PrgRow(glyph: .plus, title: "Add supplement", chevron: false, last: true, m: m)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("addSupplement")
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        .padding(.bottom, 4)
-        .aheadTile()
     }
 
     /// Only show the slot and description saved by the user.
@@ -379,27 +342,27 @@ struct SupplementsPage: View {
 
     private func row(_ item: SupplementEntry) -> some View {
         let on = store.isTaken(item)
-        return HStack(spacing: Space.g2) {
+        let sub = detail(item)
+        return HStack(spacing: 4) {
             Button { editor = item } label: {
-                HealthRow(icon: "pill.fill", title: item.name, sub: detail(item).isEmpty ? nil : detail(item),
-                          subColor: Sprint.faint,
-                          iconColor: on ? BruutColor.grey1 : HealthLook.footInk, chevron: false) {
-                    EmptyView()
-                }
+                PrgRow(glyph: .pill, glyphColor: on ? BruutColor.grey2 : BruutColor.grey1, title: item.name,
+                       sub: sub.isEmpty ? nil : sub, chevron: false, m: m)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrgRowButtonStyle())
             .accessibilityHint("Edit or delete")
             Button {
                 Feel.warmupDone()
                 Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
             } label: {
-                Image(systemName: "checkmark")
-                    .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(on ? BoardPalette.greenInk : HealthLook.footInk)
+                BruutGlyphView(glyph: .check, size: 14, color: on ? BruutColor.onGreen : BruutColor.grey2)
                     .frame(width: 36, height: 36)
-                    .background(on ? BruutColor.green : Color.white.opacity(0.08),
-                                in: .rect(cornerRadius: 11, style: .continuous))
-                    .frame(width: Space.minHit, height: Space.minHit)
+                    .background(on ? BruutColor.green : BruutColor.raised, in: .rect(cornerRadius: 11, style: .continuous))
+                    .overlay {
+                        if !on {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -414,26 +377,25 @@ struct SupplementsPage: View {
             }
         }
     }
-
 }
 
-/// One day of the week: green with a dark tick when everything was taken,
-/// `#232327` filled from the floor in green 32% by the share taken, white
-/// 5% with a faint letter before anything was on your list or to come;
-/// today ringed white.
+/// One day of the week: green with a tick when everything was taken, the
+/// raised fill filled from the floor in green by the share taken, quiet
+/// before anything was on your list or still to come; today ringed.
 private struct StackDayCell: View {
     let taken: Int
     let possible: Int
     let letter: String
     let future: Bool
     let isToday: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         let share = possible > 0 ? min(1, Double(taken) / Double(possible)) : 0
         let full = possible > 0 && share >= 1
         ZStack {
-            shape.fill(full ? BruutColor.green : (future || possible == 0 ? Color.white.opacity(0.05) : HealthLook.tag))
+            shape.fill(full ? BruutColor.green : (future || possible == 0 ? BruutColor.surface : BruutColor.raised))
             if !full, share > 0 {
                 GeometryReader { g in
                     Rectangle()
@@ -444,16 +406,16 @@ private struct StackDayCell: View {
                 .clipShape(shape)
             }
             if full {
-                Image(systemName: "checkmark")
-                    .font(.caption.weight(.heavy))
-                    .foregroundStyle(BoardPalette.greenInk)
+                BruutGlyphView(glyph: .check, size: 12, color: BruutColor.onGreen)
             } else {
                 Text(letter)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(future || possible == 0 ? Color.white.opacity(0.35) : Color.white)
+                    .font(BruutFont.text(11, .semibold, type))
+                    .foregroundStyle(future || possible == 0 ? BruutColor.grey3 : BruutColor.text)
             }
             if isToday {
-                shape.strokeBorder(Color.white, lineWidth: 2)
+                shape.strokeBorder(BruutColor.text, lineWidth: 1.5)
+            } else if !full {
+                shape.strokeBorder(BruutColor.rim, lineWidth: 1)
             }
         }
     }

@@ -832,3 +832,27 @@ extension View {
         modifier(PrgScreenReader(metrics: metrics))
     }
 }
+
+/// A page's top row where the page keeps its own scroll view: the round
+/// back key on the left and anything on the right.
+struct PrgBackRow<Trailing: View>: View {
+    @ViewBuilder var trailing: Trailing
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack(spacing: 8) {
+            PrgBackKey { dismiss() }
+                .padding(.leading, -2)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: 44)
+        .padding(.top, 4)
+    }
+}
+
+extension PrgBackRow where Trailing == EmptyView {
+    init() {
+        self.init { EmptyView() }
+    }
+}
