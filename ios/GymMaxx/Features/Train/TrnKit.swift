@@ -830,3 +830,32 @@ enum TrnWords {
         return "build to \(setup.high), then \(step)"
     }
 }
+
+// MARK: - Quiet words in a card, and the page margin
+
+/// Quiet words inside a card or a row: 13 grey, wrapping, no page margin
+/// (`TrnNote` is the page's own, with the margin).
+struct TrnSub: View {
+    let text: String
+    var color: Color = BruutColor.grey2
+    var weight: Font.Weight = .medium
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        Text(text)
+            .font(BruutFont.text(13, weight, type))
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct TrnGutterModifier: ViewModifier {
+    @Environment(\.trnMetrics) private var k
+    func body(content: Content) -> some View { content.padding(.horizontal, k.gutter) }
+}
+
+extension View {
+    /// The page's side margin for this phone (smaller on the small iPhone).
+    func trnGutter() -> some View { modifier(TrnGutterModifier()) }
+}
