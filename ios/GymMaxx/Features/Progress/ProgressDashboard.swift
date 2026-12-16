@@ -135,30 +135,43 @@ struct TrainingWeeksPage: View {
             }
             LazyVStack(spacing: m.gap) {
                 ForEach(board.weeks) { week in
-                    PrgCard(m: m, bottom: 4) {
-                        PrgCardLabel(label: week.range, note: String(board.log.calendar.component(.year, from: week.id)))
-                        PrgNumberRow(value: week.duration, size: m.tileNumber)
-                        VStack(spacing: 0) {
-                            ForEach(Array(week.workouts.enumerated()), id: \.element.id) { i, workout in
-                                NavigationLink {
-                                    WorkoutDetailView(workout: workout)
-                                } label: {
-                                    PrgRow(title: workout.title, sub: ProgressInk.day(workout.start),
-                                           value: workout.durationText ?? "—", last: i == week.workouts.count - 1, m: m) {
-                                        BruutLiftIcon(key: BruutIcons.key(workout: workout.name), size: 20, color: BruutColor.grey1, centred: true)
-                                    }
-                                }
-                                .buttonStyle(PrgRowButtonStyle())
-                            }
-                        }
-                        .padding(.top, 4)
-                    }
+                    weekCard(week)
                 }
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, m.small ? 10 : 14)
         }
         .prgMetrics($m)
+    }
+
+    /// One week: its dates, its time and each workout as a row.
+    private func weekCard(_ week: Dashboard.Week) -> some View {
+        let year = String(board.log.calendar.component(.year, from: week.id))
+        let rows = Array(week.workouts.enumerated())
+        return PrgCard(m: m, bottom: 4) {
+            PrgCardLabel(label: week.range, note: year)
+            PrgNumberRow(value: week.duration, size: m.tileNumber)
+            VStack(spacing: 0) {
+                ForEach(rows, id: \.element.id) { i, workout in
+                    weekRow(workout, last: i == rows.count - 1)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func weekRow(_ workout: CalendarWorkout, last: Bool) -> some View {
+        let title: String = workout.title
+        let icon: String = BruutIcons.key(workout: title)
+        return NavigationLink {
+            WorkoutDetailView(workout: workout)
+        } label: {
+            PrgRow(title: title, sub: ProgressInk.day(workout.start),
+                   value: workout.durationText ?? "—", last: last, m: m) {
+                BruutLiftIcon(key: icon, size: 20, color: BruutColor.grey1, centred: true)
+            }
+        }
+        .buttonStyle(PrgRowButtonStyle())
     }
 }
 
