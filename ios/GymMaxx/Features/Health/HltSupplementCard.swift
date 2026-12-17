@@ -1,78 +1,128 @@
 import SwiftUI
 
-/// Supplements on Health: today's count in large type, and each one with a
-/// target big enough to tick without aiming. The header opens the page.
+// Supplements on Health, by time of day (build 27, round 3 variant B):
+// the day's count large, then each time of day as a header line with its
+// count, and its supplements under it with the dose and a tick. A time of
+// day folds into its header once all of it is taken, and at most four rows
+// are open, in order, so the card stays short.
+
+// MARK: - The fold rules
+
+/// Which times of day are open, worked out from the list alone so tests can
+/// hand it any day.
+nonisolated enum SupplementFold {
+    /// At most this many rows are open on their own.
+    static let openRows = 4
+
+    struct Group: Equatable, Sendable {
+        let slot: SupplementSlot
+        let total: Int
+        let taken: Int
+        /// Its rows show.
+        let open: Bool
+        var done: Bool { total > 0 && taken == total }
+    }
+
+    /// - items: each supplement's time of day and whether it is taken today.
+    /// - opened: headers tapped open; they stay open whatever the rules say.
+    /// - holding: times of day just finished: their rows stay until they fold.
+    ///
+    /// A finished time of day folds. The others open in order while the open
+    /// rows stay within four; the first one that would go past waits as its
+    /// header line, and so does every one after it, so the list never skips
+    /// ahead. The first unfinished time of day always opens, however long.
+    static func groups(_ items: [(slot: SupplementSlot, taken: Bool)], opened: Set<SupplementSlot> = [],
+                       holding: Set<SupplementSlot> = []) -> [Group] {
+        var rows = 0
+        var waiting = false
+        var out: [Group] = []
+        for slot in SupplementSlot.allCases {
+            let mine = items.filter { $0.slot == slot }
+            guard !mine.isEmpty else { continue }
+            let taken = mine.filter(\.taken).count
+            let finished = taken == mine.count && !holding.contains(slot)
+            let open: Bool
+            if opened.contains(slot) {
+                open = true
+            } else if finished || waiting {
+                open = false
+            } else if rows == 0 || rows + mine.count <= openRows {
+                open = true
+            } else {
+                open = false
+                waiting = true
+            }
+            if open { rows += mine.count }
+            out.append(Group(slot: slot, total: mine.count, taken: taken, open: open))
+        }
+        return out
+    }
+}
+
+// MARK: - The card
+
+/// Supplements on Health: today's count, the times of day with their
+/// supplements, and a tick each. The card's label opens the page.
 struct HltSupplementCard: View {
     let m: BruutMetrics
     let open: () -> Void
     @State private var store = SupplementStore.shared
     @State private var adding: SupplementEntry?
+    /// Headers tapped open (or shut, for one open by the rules).
+    @State private var opened: Set<SupplementSlot> = []
+    @State private var shut: Set<SupplementSlot> = []
+    /// Just finished: the rows stay for 0.7 s, then fold.
+    @State private var holding: Set<SupplementSlot> = []
+    /// Just finished: the header keeps its count for 0.3 s, then says Done.
+    @State private var lagging: Set<SupplementSlot> = []
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let most = 8
-
-    /// Your list in the day's order, as on the page.
-    private var ordered: [SupplementEntry] {
-        SupplementSlot.allCases.flatMap { slot in store.items.filter { $0.slot == slot } }
-    }
-
     var body: some View {
-        let items = ordered
-        PrgCard(m: m) {
+        let items = store.items
+        let groups = SupplementFold.groups(items.map { (slot: $0.slot, taken: store.isTaken($0)) }, opened: opened, holding: holding)
+        PrgCard(m: m, bottom: items.isEmpty ? m.pad : m.pad - 6) {
             header(items)
-            if !items.isEmpty {
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(Array(items.prefix(Self.most))) { item in
-                        cell(item)
-                    }
-                }
-                .padding(.top, 12)
-                if items.count > Self.most {
-                    Button(action: open) {
-                        Text("+\(items.count - Self.most) more")
-                            .font(BruutFont.text(13, .semibold, type))
-                            .foregroundStyle(BruutColor.grey1)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(PrgRowButtonStyle())
-                    .accessibilityIdentifier("healthMoreSupplements")
-                }
-            }
-        }
-        .overlay(alignment: .topTrailing) {
             if items.isEmpty {
-                Button("Add") { adding = SupplementEntry(name: "", dose: "", slot: .morning) }
-                    .buttonStyle(BruutPillStyle(ink: BruutColor.text, fill: BruutColor.raised, outline: BruutColor.rim3))
-                    .padding(.top, 6)
-                    .padding(.trailing, 6)
-                    .accessibilityLabel("Add supplement")
-                    .accessibilityIdentifier("healthAddSupplement")
+                empty
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(groups, id: \.slot) { group in
+                        let showsRows = group.open && !shut.contains(group.slot)
+                        slotHeader(group, open: showsRows)
+                        if showsRows {
+                            ForEach(items.filter { $0.slot == group.slot }) { item in
+                                row(item)
+                            }
+                            .transition(.opacity)
+                        }
+                    }
+                }
+                .padding(.top, 6)
+                .clipped()
             }
         }
         .onAppear { store.reload() }
         .sheet(item: $adding) { entry in SupplementEditor(draft: entry, isNew: true) }
     }
 
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: type.isAccessibilitySize ? 1 : 2)
-    }
+    // MARK: Header
 
     private func header(_ items: [SupplementEntry]) -> some View {
         let taken = store.takenToday
         let all = !items.isEmpty && taken == items.count
         return Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
-                PrgCardLabel(label: "Supplements", chevron: !items.isEmpty)
-                if items.isEmpty {
-                    Text("Nothing added")
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.grey1)
-                        .padding(.top, 8)
-                } else {
-                    PrgNumberRow(value: "\(taken)", unit: "of \(items.count) taken",
-                                 color: all ? BruutColor.green : BruutColor.text, size: m.tileNumber)
+                PrgCardLabel(label: "Supplements", chevron: true)
+                if !items.isEmpty {
+                    HStack(alignment: .center, spacing: 8) {
+                        BruutNumber(value: "\(taken)", unit: "of \(items.count) taken", size: m.tileNumber, unitSize: 13)
+                            .contentTransition(.numericText())
+                        if all { BruutDoneDisc(size: 20) }
+                        Spacer(minLength: 4)
+                    }
+                    .frame(minHeight: 32)
+                    .padding(.top, 4)
                 }
             }
             .contentShape(.rect)
@@ -80,43 +130,243 @@ struct HltSupplementCard: View {
         .buttonStyle(PrgRowButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Supplements")
-        .accessibilityValue(items.isEmpty ? "Nothing added" : "\(taken) of \(items.count) taken")
+        .accessibilityValue(items.isEmpty ? "Nothing added yet" : "\(taken) of \(items.count) taken")
         .accessibilityHint("Opens supplements")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthSupplements")
     }
 
-    /// The whole cell ticks it: a solid green disc once taken.
-    private func cell(_ item: SupplementEntry) -> some View {
-        let on = store.isTaken(item)
-        return Button {
-            Feel.warmupDone()
-            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
-        } label: {
-            HStack(spacing: 10) {
-                if on {
-                    BruutDoneDisc(size: 24)
-                } else {
-                    Circle().strokeBorder(BruutColor.grey3, lineWidth: 1.5)
-                        .frame(width: 24, height: 24)
-                }
-                Text(item.name)
-                    .font(BruutFont.text(13, .semibold, type))
+    // MARK: Empty
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                PrgGlyphView(glyph: .pill, size: 18, color: BruutColor.grey1)
+                    .frame(width: 36, height: 36)
+                    .background(BruutColor.raised, in: .rect(cornerRadius: 11, style: .continuous))
+                Text("Nothing added yet")
+                    .font(BruutFont.text(15, .semibold, type))
                     .foregroundStyle(BruutColor.text)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(BruutColor.raised, in: .rect(cornerRadius: 14, style: .continuous))
+            Button {
+                adding = SupplementEntry(name: "", dose: "", slot: .morning)
+            } label: {
+                Label("Add supplement", systemImage: "plus.circle.fill")
+            }
+            .buttonStyle(BruutPillStyle(ink: BruutColor.text, fill: BruutColor.raised, outline: BruutColor.rim3))
+            .accessibilityIdentifier("healthAddSupplement")
+        }
+        .padding(.top, 10)
+    }
+
+    // MARK: A time of day
+
+    private func slotHeader(_ group: SupplementFold.Group, open: Bool) -> some View {
+        let done = group.done && !lagging.contains(group.slot)
+        return Button {
+            Feel.selection()
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { toggle(group, open: open) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(group.slot.title)
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.grey1)
+                Spacer(minLength: 8)
+                if done {
+                    SuppDoneMark(size: 14)
+                    Text("Done")
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.green)
+                } else {
+                    Text("\(group.taken) of \(group.total)")
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                }
+                if !open {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: m.small ? 40 : 44)
             .contentShape(.rect)
         }
         .buttonStyle(PrgRowButtonStyle())
         .accessibilityElement(children: .ignore)
+        .accessibilityLabel(group.slot.title)
+        .accessibilityValue(done ? "Done" : "\(group.taken) of \(group.total) taken")
+        .accessibilityHint(open ? "Folds it" : "Opens it")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("healthSlot-\(group.slot.rawValue)")
+    }
+
+    private func toggle(_ group: SupplementFold.Group, open: Bool) {
+        if open {
+            opened.remove(group.slot)
+            if group.open { shut.insert(group.slot) }
+        } else {
+            shut.remove(group.slot)
+            opened.insert(group.slot)
+        }
+    }
+
+    // MARK: A supplement
+
+    /// The whole row ticks it. The dose sits on the right, or under the name
+    /// when it won't fit beside it; names never truncate.
+    private func row(_ item: SupplementEntry) -> some View {
+        let on = store.isTaken(item)
+        return Button { tick(item, on: on) } label: {
+            HStack(spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        name(item)
+                            .fixedSize()
+                        Spacer(minLength: 8)
+                        if !item.dose.isEmpty {
+                            Text(item.dose)
+                                .font(BruutFont.text(15, .medium, type))
+                                .foregroundStyle(BruutColor.grey1)
+                                .fixedSize()
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        name(item)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !item.dose.isEmpty {
+                            Text(item.dose)
+                                .font(BruutFont.text(13, .medium, type))
+                                .foregroundStyle(BruutColor.grey1)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .opacity(on ? 0.45 : 1)
+                SuppTick(on: on)
+            }
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, minHeight: m.small ? 44 : 48, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SuppPressStyle())
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Taken today: \(item.name)")
+        .accessibilityValue(item.dose)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("healthTake-\(item.name)")
+    }
+
+    private func name(_ item: SupplementEntry) -> some View {
+        Text(item.name)
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .multilineTextAlignment(.leading)
+    }
+
+    /// Tick: emerald, the check strokes in, impact.light. The last one in a
+    /// time of day turns its header to Done 0.3 s later and folds its rows
+    /// 0.4 s after that. Untick: the selection haptic, nothing folds.
+    private func tick(_ item: SupplementEntry, on: Bool) {
+        if on {
+            Feel.selection()
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
+            return
+        }
+        Feel.supplementTaken()
+        let slot = item.slot
+        // Hold the rows before the tick lands, so they never fold at once.
+        holding.insert(slot)
+        lagging.insert(slot)
+        Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
+        let finished = store.items.filter { $0.slot == slot }.allSatisfy { store.isTaken($0) }
+        guard finished else {
+            holding.remove(slot)
+            lagging.remove(slot)
+            return
+        }
+        let calm = reduceMotion
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.3))
+            withAnimation(calm ? nil : .easeOut(duration: 0.2)) { _ = lagging.remove(slot) }
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation(calm ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.34)) {
+                _ = holding.remove(slot)
+                _ = opened.remove(slot)
+                _ = shut.remove(slot)
+            }
+        }
+    }
+}
+
+// MARK: - The tick
+
+/// Passes a row's press to its tick, which sinks to 86%.
+private struct SuppPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .environment(\.suppPressed, configuration.isPressed)
+    }
+}
+
+extension EnvironmentValues {
+    /// A supplement row is held down (`SuppPressStyle`).
+    @Entry var suppPressed = false
+}
+
+/// A 36 pt square, radius 11: raised with a rim and a grey check, or solid
+/// emerald with the dark check stroked in over 0.24 s.
+struct SuppTick: View {
+    let on: Bool
+    @Environment(\.suppPressed) private var pressed
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        ZStack {
+            shape.fill(on ? BruutColor.green : BruutColor.raised)
+            if !on { shape.strokeBorder(BruutColor.rim3, lineWidth: 1) }
+            SuppCheck()
+                .stroke(BruutColor.grey2, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .opacity(on ? 0 : 1)
+            SuppCheck()
+                .trim(from: 0, to: on ? 1 : 0)
+                .stroke(BruutColor.onGreen, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 36, height: 36)
+        .scaleEffect(pressed && !reduceMotion ? 0.86 : 1)
+        .animation(reduceMotion ? nil : .spring(response: 0.18, dampingFraction: 0.8), value: pressed)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: on)
+        .frame(width: 44, height: 44)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The check, in a 36 pt box.
+struct SuppCheck: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + r.width * 0.33, y: r.minY + r.height * 0.52))
+        p.addLine(to: CGPoint(x: r.minX + r.width * 0.45, y: r.minY + r.height * 0.64))
+        p.addLine(to: CGPoint(x: r.minX + r.width * 0.68, y: r.minY + r.height * 0.38))
+        return p
+    }
+}
+
+/// The small solid emerald tick by "Done".
+struct SuppDoneMark: View {
+    var size: CGFloat = 14
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(BruutColor.green)
+            .frame(width: size, height: size)
+            .overlay {
+                SuppCheck()
+                    .stroke(BruutColor.onGreen, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round, lineJoin: .round))
+                    .padding(-size * 0.1)
+            }
+            .accessibilityHidden(true)
     }
 }

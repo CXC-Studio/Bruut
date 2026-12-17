@@ -6,7 +6,8 @@ import Foundation
 
 // MARK: - Macros
 
-/// A day's calories split into grams: protein from `ProteinEstimate`, fat a
+/// A day's calories split into grams: protein is `ProteinEstimate`'s big
+/// number for the matching goal, fat a
 /// quarter of the energy, carbs the rest, at 4, 9 and 4 kcal a gram. To the
 /// nearest 5 g. An estimate to read; nothing follows it.
 nonisolated struct MacroSplit: Equatable, Sendable {
@@ -23,7 +24,7 @@ nonisolated struct MacroSplit: Equatable, Sendable {
     init?(kcal: Int, protein estimate: ProteinEstimate) {
         guard kcal > 0 else { return nil }
         let energy = Double(kcal)
-        let protein = Self.toFive(min(Double(estimate.middle), energy * Self.topProteinShare / Self.proteinKcal))
+        let protein = Self.toFive(min(Double(estimate.grams), energy * Self.topProteinShare / Self.proteinKcal))
         let fat = Self.toFive(energy * Self.fatShare / Self.fatKcal)
         let left = energy - Double(protein) * Self.proteinKcal - Double(fat) * Self.fatKcal
         self.kcal = kcal

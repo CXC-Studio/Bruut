@@ -45,35 +45,90 @@ struct EnergyCalcPage: View {
 
 // MARK: - Protein
 
-/// Protein a day as a range, and a meal's share of it.
+/// Protein a day from lean mass (`ProteinEstimate`): one big number, the
+/// range under it and a line on what it means. Lean bulk shows the top of
+/// the range; Maintain and Cut the middle figure.
 struct ProteinCalcPage: View {
     @State private var input = CalcInput.known()
     @State private var editing: CalcField?
-    @State private var losing = false
+    @State private var goal: ProteinEstimate.Goal = ProteinCalcPage.startGoal
     @State private var m = BruutMetrics.phone
 
-    private static let fields: [CalcField] = [.weight, .height]
+    private static let fields: [CalcField] = [.weight, .height, .bodyFat, .age]
+
+    /// The screenshot walk opens it on Cut with -proteinGoal cut.
+    private static var startGoal: ProteinEstimate.Goal {
+        guard Motion.uiTesting, let raw = UserDefaults.standard.string(forKey: "proteinGoal") else { return .leanBulk }
+        return raw == "cut" ? .cut : raw == "maintain" ? .maintain : .leanBulk
+    }
 
     var body: some View {
-        let protein = input.protein(losing: losing)
+        let protein = input.protein(goal)
         CalcPage(kind: .protein, fields: Self.fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(note: "a day", value: protein.map { "\($0.range.lowerBound)–\($0.range.upperBound)" }, unit: "g",
-                       caption: protein.map { "\(ProteinEstimate.meals) meals of \($0.perMeal.lowerBound)–\($0.perMeal.upperBound) g" }
-                           ?? input.missing([.weight]) ?? "Check your numbers",
+            CalcResult(note: "a day", value: protein.map { "\($0.grams)" }, unit: "g",
+                       caption: protein.map { "Range \($0.range.lowerBound)–\($0.range.upperBound) g" }
+                           ?? input.missing([.weight, .height]) ?? "Check your numbers",
                        identifier: "proteinRange",
-                       spoken: protein.map { "\($0.range.lowerBound) to \($0.range.upperBound) grams" }, m: m)
-            CalcChoice(label: "Goal", options: [(false, "Build or keep"), (true, "Lose fat")], selected: $losing,
-                       identifier: { $0 ? "proteinGoal-lose" : "proteinGoal-build" }, m: m)
+                       spoken: protein.map { "\($0.grams) grams" }, m: m) {
+                if let protein, let weight = input.weightKg {
+                    PrgNote(text: line(protein, weightLb: weight / ProteinEstimate.kgPerLb), size: 15, color: BruutColor.grey1)
+                        .padding(.top, 10)
+                        .accessibilityIdentifier("proteinLine")
+                }
+            }
+            CalcChoice(label: "Goal", options: ProteinEstimate.Goal.allCases.map { ($0, $0.rawValue) }, selected: $goal,
+                       identifier: { "proteinGoal-\(Self.key($0))" }, m: m)
+            if let protein {
+                VStack(alignment: .leading, spacing: 8) {
+                    if protein.asksForBodyFat {
+                        PrgNote(text: "Muscular? Add your body fat to count your full weight.", color: BruutColor.text)
+                            .accessibilityIdentifier("proteinBodyFat")
+                    }
+                    if let age = input.age, age >= ProteinEstimate.olderAge {
+                        PrgNote(text: "4 meals of at least 35–40 g.", color: BruutColor.grey1)
+                            .accessibilityIdentifier("proteinMeals")
+                    } else {
+                        PrgNote(text: "\(ProteinEstimate.meals) meals of about \(protein.perMeal) g.", color: BruutColor.grey1)
+                            .accessibilityIdentifier("proteinMeals")
+                    }
+                }
+                .padding(.top, 14)
+            }
             PrgSection(title: "About you")
                 .padding(.top, m.prgSectionTop)
-            CalcFields(fields: Self.fields, input: $input, editing: $editing, optional: [.height], m: m)
+            CalcFields(fields: Self.fields, input: $input, editing: $editing, optional: [.bodyFat, .age], m: m)
                 .padding(.top, 4)
-            if let protein, protein.capped {
-                PrgNote(text: "Counts \(BodyFormat.trimmed(input.units.mass(protein.countedKg))) \(input.units.massSymbol) at your height", color: BruutColor.grey1)
-                    .padding(.top, 12)
-                    .accessibilityIdentifier("proteinCapped")
+            CalcSexChoice(input: $input, m: m)
+            if input.sex == .skip {
+                PrgNote(text: "No sex picked: uses the men’s numbers.")
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("proteinSexAssumed")
             }
-            CalcHow(text: losing ? "1.8–2.7 g per kg of body weight" : "1.6–2.2 g per kg of body weight")
+            CalcHow(text: "From lean mass, capped at a very muscular build for your height. Range 0.8–1.1 × the middle. Age only changes the meal note.")
+            PrgNote(text: "Kidney disease? Ask your doctor first.")
+                .padding(.top, 8)
+                .accessibilityIdentifier("proteinKidney")
+            CalcRemember(input: input, m: m)
+        }
+    }
+
+    private static func key(_ goal: ProteinEstimate.Goal) -> String {
+        switch goal {
+        case .leanBulk: "bulk"
+        case .maintain: "maintain"
+        case .cut: "cut"
+        }
+    }
+
+    /// "About 1 g per lb. Most of the gain comes by 0.7–0.9." In g per kg
+    /// for kilogram users.
+    private func line(_ protein: ProteinEstimate, weightLb: Double) -> String {
+        let kg = input.units == .metric
+        let about = "About \(protein.perBodyWeight(weightLb: weightLb, kilograms: kg)) g per \(kg ? "kg" : "lb")."
+        switch protein.goal {
+        case .leanBulk: return about + " Most of the gain comes by \(kg ? "1.6–2.0" : "0.7–0.9")."
+        case .maintain: return about + " Enough to keep your muscle."
+        case .cut: return about + " The extra holds muscle while you lose fat."
         }
     }
 }

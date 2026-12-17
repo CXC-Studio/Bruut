@@ -15,7 +15,8 @@ struct NutritionLimitsTests {
         #expect(gives(30, 120, 80) && !gives(30, 119.999, 80))
         #expect(gives(30, 230, 80) && !gives(30, 230.001, 80))
         #expect(gives(30, 180, 35) && !gives(30, 180, 34.999))
-        #expect(gives(30, 180, 250) && !gives(30, 180, 250.001))
+        // Up to 300 kg (661 lb) since build 27.
+        #expect(gives(30, 180, 300) && !gives(30, 180, 300.001))
     }
 
     @Test func extrapolationLeavesEnergyAndAgeRulesIntact() throws {
@@ -34,8 +35,9 @@ struct NutritionLimitsTests {
     }
 
     @Test func proteinAndEnergyRemainIndependent() {
-        // Protein needs no age; energy does.
-        #expect(ProteinEstimate(weightKg: 62.49, heightCm: 175)?.range == 100...135)
+        // Protein needs no age; energy does. (Age only adds protein's 65+ meal note.)
+        #expect(ProteinEstimate(weightKg: 62.49, heightCm: 175, sex: .female, goal: .maintain)?.grams == 110)
+        #expect(ProteinEstimate(weightKg: 62.49, heightCm: 175, sex: .female, goal: .maintain)?.range == 85...120)
         #expect(TDEE(age: 17, sex: .female, activity: .moderate, heightCm: 175, weightKg: 62.49) == nil)
         #expect(TDEE(age: nil, sex: .female, activity: .moderate, heightCm: 175, weightKg: 62.49) == nil)
     }

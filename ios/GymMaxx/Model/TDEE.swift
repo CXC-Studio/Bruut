@@ -6,7 +6,9 @@ import Foundation
 /// what anyone eats.
 ///
 /// - BMR is Mifflin–St Jeor; with body fat known it is Katch–McArdle,
-///   which works from lean mass.
+///   which works from lean mass. At BMI 30 or more with body fat known, the
+///   higher of the two, so body fat can't cut a heavy person's figure.
+/// - Weights to 300 kg (661 lb).
 /// - Sex left out uses the middle of Mifflin's two constants.
 nonisolated struct TDEE: Equatable, Sendable {
     nonisolated enum Sex: String, CaseIterable, Sendable { case female = "Female", male = "Male" }
@@ -82,8 +84,10 @@ nonisolated struct TDEE: Equatable, Sendable {
     /// the wrong unit, not a person.
     static let ages: ClosedRange<Int> = 18...100
     static let heights: ClosedRange<Double> = 120...230
-    static let weights: ClosedRange<Double> = 35...250
+    static let weights: ClosedRange<Double> = 35...300
     static let bodyFats: ClosedRange<Double> = 2...70
+    /// From this BMI with body fat entered, the higher of the two formulas.
+    static let heavyBMI = 30.0
 
     /// Calories at rest, and in a typical day.
     let bmr: Double
@@ -95,8 +99,18 @@ nonisolated struct TDEE: Equatable, Sendable {
               let heightCm, Self.heights.contains(heightCm),
               let weightKg, Self.weights.contains(weightKg) else { return nil }
         if let bodyFat, Self.bodyFats.contains(bodyFat) {
-            bmr = Self.katchMcArdle(leanKg: weightKg * (1 - bodyFat / 100))
-            formula = .katch
+            let katch = Self.katchMcArdle(leanKg: weightKg * (1 - bodyFat / 100))
+            let mifflin = Self.mifflinStJeor(sex: sex, age: age, heightCm: heightCm, weightKg: weightKg)
+            // At BMI 30 and over, Katch–McArdle can fall hundreds of kcal
+            // under what a heavy person burns: entering body fat must never
+            // drop maintenance that way, so the higher of the two counts.
+            if weightKg / pow(heightCm / 100, 2) >= Self.heavyBMI, mifflin > katch {
+                bmr = mifflin
+                formula = .mifflin
+            } else {
+                bmr = katch
+                formula = .katch
+            }
         } else {
             bmr = Self.mifflinStJeor(sex: sex, age: age, heightCm: heightCm, weightKg: weightKg)
             formula = .mifflin

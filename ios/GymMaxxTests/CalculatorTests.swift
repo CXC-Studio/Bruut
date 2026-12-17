@@ -14,19 +14,20 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.001) -> Boo
 @Suite("Calculator formulas")
 struct CalcMathTests {
     @Test func macrosSplitTheDay() throws {
-        // 2,500 kcal at 80 kg: protein 150 g, a quarter of the energy as
-        // fat (69 g, so 70), and the rest as carbs (1,270 kcal, 318 g).
-        let protein = try #require(ProteinEstimate(weightKg: 80, heightCm: 180))
+        // 2,500 kcal for an 80 kg, 180 cm man maintaining: protein is the
+        // calculator's big number, 155 g; a quarter of the energy as fat
+        // (69 g, so 70), and the rest as carbs (1,250 kcal, 312.5 g, so 315).
+        let protein = try #require(ProteinEstimate(weightKg: 80, heightCm: 180, sex: .male, goal: .maintain))
         let split = try #require(MacroSplit(kcal: 2500, protein: protein))
-        #expect(split.protein == 150)
+        #expect(split.protein == 155)
         #expect(split.fat == 70)
-        #expect(split.carbs == 320)
+        #expect(split.carbs == 315)
         #expect(near(split.shares.reduce(0, +), 1, 0.000_001))
         #expect(MacroSplit(kcal: 0, protein: protein) == nil)
     }
 
     @Test func proteinNeverPushesCarbsUnderZero() throws {
-        let protein = try #require(ProteinEstimate(weightKg: 200, heightCm: nil, losing: true))
+        let protein = try #require(ProteinEstimate(weightKg: 200, heightCm: 200, sex: .male, goal: .cut))
         let split = try #require(MacroSplit(kcal: 1000, protein: protein))
         #expect(split.protein == 100)
         #expect(split.fat == 30)
@@ -99,7 +100,12 @@ struct CalcInputTests {
 
     @Test func resultsFollowWhatIsOnScreen() {
         #expect(input().energy?.kcal(.maintain) == 2820)
-        #expect(input(.metric).protein(losing: false)?.range == 130...175)
+        // 80 kg, 180 cm man: 155 g to maintain, the top of 125–175 to lean bulk.
+        #expect(input(.metric).protein(.maintain)?.grams == 155)
+        #expect(input(.metric).protein(.leanBulk)?.grams == 175)
+        #expect(input(.metric).protein(.leanBulk)?.range == 125...175)
+        // Macros counts the big number for its own goal.
+        #expect(input(.metric).macros(.gain)?.protein == 175)
         // 80 ÷ 1.8².
         #expect(near(input(.metric).bmi, 24.691))
         var lean = input(.metric)
@@ -110,12 +116,14 @@ struct CalcInputTests {
 
     @Test func missingInputsAreNamed() {
         var i = CalcInput(units: .imperial)
-        #expect(i.energy == nil && i.bmi == nil && i.protein(losing: false) == nil && i.macros(.maintain) == nil)
+        #expect(i.energy == nil && i.bmi == nil && i.protein(.maintain) == nil && i.macros(.maintain) == nil)
         #expect(i.missing([.weight, .height]) == "Add your weight")
         i.values[.weight] = 180
         #expect(i.missing([.weight, .height]) == "Add your height")
-        // Protein only needs weight.
-        #expect(i.protein(losing: false) != nil)
+        // Protein needs a height now (build 27): its lean-mass cap is by height.
+        #expect(i.protein(.maintain) == nil)
+        i.values[.height] = 70
+        #expect(i.protein(.maintain) != nil)
         #expect(i.energy == nil)
     }
 

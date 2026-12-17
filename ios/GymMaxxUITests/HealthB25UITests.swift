@@ -72,13 +72,29 @@ final class HealthB25UITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "avg")).firstMatch.exists)
     }
 
+    /// Build 27: by time of day. Morning is all taken, so it is folded to
+    /// "Done"; ticking Caffeine finishes Before training, which says Done
+    /// and folds; tapping its header opens it again to untick.
     @MainActor func testSupplementsTickOnHealth() {
         let app = launch()
+        XCTAssertEqual(find("healthSlot-morning", app).value as? String, "Done")
+        XCTAssertFalse(find("healthTake-Creatine", app).exists)
         tap("healthTake-Caffeine", app)
-        XCTAssertTrue(find("healthTake-Caffeine", app).isSelected)
         XCTAssertEqual(find("healthSupplements", app).value as? String, "4 of 5 taken")
-        find("healthTake-Caffeine", app).tap()
+        let training = find("healthSlot-training", app)
+        expectation(for: NSPredicate(format: "value == %@", "Done"), evaluatedWith: training)
+        waitForExpectations(timeout: 5)
+        let caffeine = find("healthTake-Caffeine", app)
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: caffeine)
+        waitForExpectations(timeout: 5)
+        tap("healthSlot-training", app)
+        XCTAssertTrue(caffeine.waitForExistence(timeout: 5))
+        XCTAssertTrue(caffeine.isSelected)
+        caffeine.tap()
         XCTAssertEqual(find("healthSupplements", app).value as? String, "3 of 5 taken")
+        XCTAssertEqual(training.value as? String, "0 of 1 taken")
+        // Unticking never folds.
+        XCTAssertTrue(caffeine.exists)
     }
 
     @MainActor func testMeasuringFillsOneList() {

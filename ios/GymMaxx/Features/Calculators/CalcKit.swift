@@ -24,9 +24,6 @@ nonisolated enum CalcKind: String, CaseIterable, Hashable, Sendable {
 
     /// The tile's caps label, short enough for half a small screen.
     var short: String { self == .score ? "Strength" : title }
-
-    /// The four on Health, the ones used most.
-    static let onHealth: [CalcKind] = [.maintenance, .protein, .macros, .max]
 }
 
 extension CalcKind {

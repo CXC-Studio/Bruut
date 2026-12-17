@@ -59,6 +59,8 @@ enum Feel {
     }
     /// A warm-up ticked: soft, so success stays for real sets.
     static func warmupDone() { impact(.soft, 0.5) }
+    /// A supplement ticked on Health: impact.light.
+    static func supplementTaken() { impact(.light, 1) }
     /// Skipping rest: a soft tap, so it doesn't sound like the bell.
     static func skip() { impact(.soft, 0.5) }
 

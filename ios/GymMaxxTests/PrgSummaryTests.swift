@@ -157,11 +157,11 @@ struct HltEstimateTests {
         var i = CalcInput(units: .metric)
         i.values[.height] = 180
         #expect(i.bmi == nil)
-        #expect(i.protein(losing: false) == nil)
+        #expect(i.protein(.maintain) == nil)
         i.values[.weight] = 81
         let bmi = try #require(i.bmi)
         #expect(abs(bmi - 25) < 0.001)
-        #expect(i.protein(losing: false) != nil)
+        #expect(i.protein(.maintain) != nil)
         #expect(i.lean == nil)
         i.values[.bodyFat] = 15
         #expect(i.lean != nil)

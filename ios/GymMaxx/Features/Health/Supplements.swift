@@ -180,20 +180,48 @@ final class SupplementStore {
         UserDefaults.standard.set(data, forKey: Self.key)
     }
 
-    /// The mockup's stack (health.html, Supplements), for the screenshot
-    /// walk only: five, three ticked today, every dose the days before but
-    /// magnesium two days back. No doses: the screenshots never show a
-    /// dose figure.
+    /// The mockup's stack, for the screenshot walk only: five, the morning
+    /// three ticked today, every dose the days before but magnesium two
+    /// days back. `-supplementsDemo` picks the board's other cards (build
+    /// 27): eight (nothing yet), eightMorning (the morning taken), long
+    /// (long names and doses), all (all taken) and partway (two of the
+    /// morning's three).
     private static var demo: [SupplementEntry] {
         let cal = Calendar.current
         let added = cal.date(byAdding: .day, value: -30, to: HomeDemo.now) ?? HomeDemo.now
-        let stack: [(name: String, dose: String, slot: SupplementSlot, today: Bool)] = [
-            ("Creatine", "", .morning, true),
-            ("Vitamin D3", "", .morning, true),
-            ("Omega-3", "", .morning, true),
-            ("Caffeine", "", .training, false),
-            ("Magnesium glycinate", "", .night, false),
+        let args = ProcessInfo.processInfo.arguments
+        let pick = args.firstIndex(of: "-supplementsDemo").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? ""
+        typealias Item = (name: String, dose: String, slot: SupplementSlot, today: Bool)
+        let five: [Item] = [
+            ("Creatine", "5 g", .morning, true),
+            ("Vitamin D3", "2,000 IU", .morning, true),
+            ("Omega-3", "2 capsules", .morning, true),
+            ("Caffeine", "200 mg", .training, false),
+            ("Magnesium glycinate", "400 mg", .night, false),
         ]
+        func eight(morning: Bool) -> [Item] {
+            [("Creatine", "5 g", .morning, morning),
+             ("Vitamin D3", "2,000 IU", .morning, morning),
+             ("Omega-3", "2 capsules", .morning, morning),
+             ("Caffeine", "200 mg", .training, false),
+             ("Beta-alanine", "3.2 g", .training, false),
+             ("Magnesium glycinate", "400 mg", .night, false),
+             ("Zinc", "15 mg", .night, false),
+             ("Electrolytes", "1 scoop", .anytime, false)]
+        }
+        let stack: [Item]
+        switch pick {
+        case "eight": stack = eight(morning: false)
+        case "eightMorning": stack = eight(morning: true)
+        case "long":
+            stack = [("Vitamin B complex with folate", "1 tablet", .morning, true),
+                     ("Fish oil", "2 capsules (1,000 mg EPA + DHA)", .morning, false),
+                     ("Magnesium glycinate", "2 capsules (400 mg)", .night, false),
+                     ("Ashwagandha KSM-66", "600 mg", .night, false)]
+        case "all": stack = five.map { ($0.name, $0.dose, $0.slot, true) }
+        case "partway": stack = five.enumerated().map { i, x in (x.name, x.dose, x.slot, i < 2) }
+        default: stack = five
+        }
         return stack.map { item in
             var days: [String] = []
             for back in 0..<30 {

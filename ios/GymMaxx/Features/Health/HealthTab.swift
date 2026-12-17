@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Health (mockups/app-v1 src/t-health.js): Home's header; Steps and Water;
-/// the calculators as tiles with your own numbers; then Body weight,
-/// Supplements and Measurements as cards, and Apple Health. Opening this
-/// tab never starts a connection or changes a goal: Connect and the add
-/// keys are the only things that ask.
+/// Health (build 27 order, round 3): Home's header; Steps and Water side
+/// by side; Supplements by time of day; Body weight; Measurements; then one
+/// Calculators row at the foot (the calculator tiles live on its page and
+/// the profile's). Opening this tab never starts a connection or changes a
+/// goal: Connect and the add keys are the only things that ask.
 struct HealthTab: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
@@ -27,19 +27,15 @@ struct HealthTab: View {
             VStack(alignment: .leading, spacing: 0) {
                 PrgTabHeader(title: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
                              sub: headerLine(now), m: m, identifier: "healthHero")
-                stepsCard
+                tilePair
                     .padding(.top, m.small ? 12 : 16)
-                waterCard
-                    .padding(.top, m.gap)
-                CalcSection(m: m) { path.append(Route.calculators) }
-                    .padding(.top, m.small ? 16 : 20)
-                bodyCard
-                    .padding(.top, m.small ? 16 : 20)
                 HltSupplementCard(m: m) { path.append(Route.supplements) }
+                    .padding(.top, m.gap)
+                bodyCard
                     .padding(.top, m.gap)
                 MsrHealthCard(m: m, open: { path.append(Route.measurements) }, measure: { path.append(Route.measure(nil)) })
                     .padding(.top, m.gap)
-                appleHealth
+                calculatorsRow
                     .padding(.top, 8)
             }
             .padding(.horizontal, m.gutter)
@@ -97,11 +93,10 @@ struct HealthTab: View {
         let count = has ? steps.count : 0
         let met = has && steps.kind != .save && goal > 0 && count >= goal
         let connect = !has && access.needsAccess
-        let week = HltSteps.week(history: steps.history, today: has ? count : nil, now: HomeDemo.now)
         return Button { path.append(Route.steps) } label: {
-            PrgCard(m: m, bottom: m.pad - 1) {
-                PrgCardLabel(label: "Steps", note: has ? "Health" : nil, chevron: !connect)
-                    .padding(.trailing, connect ? 84 : 0)
+            PrgCard(m: m) {
+                PrgCardLabel(label: "Steps", chevron: !connect)
+                    .padding(.trailing, connect ? 78 : 0)
                 PrgNumberRow(value: has ? count.formatted() : "–", unit: has && goal > 0 ? "/ \(HltSteps.short(goal))" : nil,
                              color: has ? BruutColor.text : BruutColor.grey2, size: m.tileNumber)
                 PrgCaption(stepsCaption(has: has, count: count, goal: goal, met: met, connect: connect),
@@ -109,23 +104,6 @@ struct HealthTab: View {
                 BruutMeter(fraction: goal > 0 ? min(1, Double(count) / Double(goal)) : 0,
                            color: met ? BruutColor.green : BruutColor.text)
                     .padding(.top, 10)
-                if week.contains(where: { $0.steps > 0 }) {
-                    VStack(spacing: 4) {
-                        PrgBars(values: week.map { Double($0.steps) }, current: week.count - 1,
-                                target: goal > 0 ? Double(goal) : nil,
-                                top: Double(max(goal, week.map(\.steps).max() ?? 0)) * 1.15)
-                            .frame(height: m.small ? 28 : 32)
-                        HStack(spacing: 0) {
-                            ForEach(week.indices, id: \.self) { i in
-                                Text(week[i].letter)
-                                    .font(BruutFont.text(11, .medium, type))
-                                    .foregroundStyle(i == week.count - 1 ? BruutColor.text : BruutColor.grey2)
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                    }
-                    .padding(.top, 14)
-                }
             }
             .contentShape(.rect)
             .zoomSource(ZoomID.steps, in: zoom, cornerRadius: BruutRadius.card)
@@ -171,7 +149,7 @@ struct HealthTab: View {
         return Button { path.append(Route.water) } label: {
             PrgCard(m: m) {
                 PrgCardLabel(label: "Water")
-                    .padding(.trailing, 84)
+                    .padding(.trailing, 70)
                 PrgNumberRow(value: amount.formatted(), unit: goal > 0 ? "/ \(goal) \(unit)" : unit, size: m.tileNumber)
                 PrgCaption(caption, color: water.reachedGoal ? BruutColor.green : BruutColor.grey1)
                 BruutSegments(count: segments, filled: filled, color: water.reachedGoal ? BruutColor.green : BruutColor.blue)
@@ -255,16 +233,34 @@ struct HealthTab: View {
         }
     }
 
-    // MARK: Apple Health
+    // MARK: Steps and Water
 
-    private var appleHealth: some View {
-        let on = access.asked
-        return NavigationLink { SettingsView(section: .access) } label: {
-            PrgRow(glyph: .heart, glyphColor: on ? BruutColor.red : BruutColor.grey1, title: "Apple Health",
-                   value: on ? "On" : "Off", last: true, m: m)
+    /// Side by side, as on Home; one above the other at the largest sizes.
+    @ViewBuilder
+    private var tilePair: some View {
+        if type.isAccessibilitySize {
+            VStack(spacing: m.gap) {
+                stepsCard
+                waterCard
+            }
+        } else {
+            HStack(alignment: .top, spacing: m.gap) {
+                stepsCard
+                waterCard
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Calculators
+
+    /// The one row at the foot: every calculator is on its page.
+    private var calculatorsRow: some View {
+        Button { path.append(Route.calculators) } label: {
+            PrgRow(glyph: .calculator, title: "Calculators", last: true, m: m)
         }
         .buttonStyle(PrgRowButtonStyle())
-        .accessibilityIdentifier("healthAccess")
+        .accessibilityIdentifier("healthCalculators")
     }
 }
 

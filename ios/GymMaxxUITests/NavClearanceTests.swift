@@ -67,7 +67,8 @@ final class NavClearanceTests: XCTestCase {
         XCTAssertTrue(find("progressTime", app).waitForExistence(timeout: 10))
         checkEnd(find("yearInIron", app).exists ? "yearInIron" : "progressTime", on: "Progress", app)
         tab("Health", app)
-        checkEnd("healthAccess", on: "Health", app)
+        // Build 27: Health ends on its one Calculators row.
+        checkEnd("healthCalculators", on: "Health", app)
     }
 
     @MainActor func testAPushedPageScrollsClearOfTheNav() {

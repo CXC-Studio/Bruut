@@ -55,7 +55,9 @@ final class ScreenshotTests: XCTestCase {
     private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 
     /// A calculator opens on what the app knows. What you change there stays
-    /// on the page: opened again, it is back to your own numbers.
+    /// on the page: opened again, it is back to your own numbers. Build 27:
+    /// protein is the locked lean-mass formula, shown as one number (lean
+    /// bulk, the page's start, shows the top of the range).
     @MainActor
     func testProteinReferenceIsTransient() {
         app = XCUIApplication()
@@ -64,19 +66,23 @@ final class ScreenshotTests: XCTestCase {
         openProteinCalculator()
         pad("60", into: "calc-height")
         pad("500", into: "calc-weight")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 160 to 220 grams a day")
-        XCTAssertTrue(waitFor("proteinCapped"))
+        pad("", into: "calc-bodyFat")
+        reveal("calcSex-male")
+        tap("calcSex-male")
+        // 5′0″ and 500 lb: lean mass stops at the 128 lb cap for that height.
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 150 grams a day")
+        XCTAssertTrue(waitFor("proteinBodyFat"))
 
         relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg"])
         openYourNumbers()
         openProteinCalculator()
-        // The demo's latest weigh-in, 83.7 kg.
-        let own = "Rough estimate: 135 to 185 grams a day"
+        // The demo lifter: latest weigh-in 83.7 kg at 17.8%, 180.3 cm, a man.
+        let own = "Rough estimate: 175 grams a day"
         XCTAssertEqual(element("proteinRange").label, own)
         pad("180", into: "calc-height")
         pad("80", into: "calc-weight")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 130 to 175 grams a day")
-        XCTAssertFalse(element("proteinCapped").exists)
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 165 grams a day")
+        XCTAssertFalse(element("proteinBodyFat").exists)
         back()
         openProteinCalculator()
         XCTAssertEqual(element("proteinRange").label, own)
@@ -115,19 +121,29 @@ final class ScreenshotTests: XCTestCase {
         openYourNumbers()
         openProteinCalculator()
         pad("180", into: "calc-height")
-        pad("62.49", into: "calc-weight")
-        XCTAssertEqual(element("calc-weight").value as? String, "62.49 kilograms")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
-        pad("62.5", into: "calc-weight")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 140 grams a day")
+        pad("", into: "calc-bodyFat")
+        reveal("calcSex-male")
+        tap("calcSex-male")
+        // Lean bulk's top is 0.98175 g a lb here: 137.5 g, the half that
+        // rounds up, sits between 63.52 and 63.53 kg.
+        pad("63.52", into: "calc-weight")
+        XCTAssertEqual(element("calc-weight").value as? String, "63.52 kilograms")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 135 grams a day")
+        pad("63.53", into: "calc-weight")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 140 grams a day")
 
         relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb"])
         openYourNumbers()
         openProteinCalculator()
         pad("60", into: "calc-height")
-        pad("137.78", into: "calc-weight")
-        XCTAssertEqual(element("calc-weight").value as? String, "137.78 pounds")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
+        pad("", into: "calc-bodyFat")
+        reveal("calcSex-male")
+        tap("calcSex-male")
+        pad("140.05", into: "calc-weight")
+        XCTAssertEqual(element("calc-weight").value as? String, "140.05 pounds")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 135 grams a day")
+        pad("140.06", into: "calc-weight")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 140 grams a day")
     }
 
     @MainActor

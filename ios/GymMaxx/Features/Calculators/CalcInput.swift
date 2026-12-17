@@ -175,12 +175,12 @@ nonisolated struct CalcInput: Equatable {
         TDEE(age: age, sex: sex.sex, activity: activity, heightCm: heightCm, weightKg: weightKg, bodyFat: bodyFat)
     }
 
-    func protein(losing: Bool) -> ProteinEstimate? {
-        ProteinEstimate(weightKg: weightKg, heightCm: heightCm, losing: losing)
+    func protein(_ goal: ProteinEstimate.Goal) -> ProteinEstimate? {
+        ProteinEstimate(weightKg: weightKg, heightCm: heightCm, sex: sex.sex, goal: goal, bodyFatPercent: bodyFat)
     }
 
     func macros(_ goal: TDEE.Goal) -> MacroSplit? {
-        guard let energy, let protein = protein(losing: goal == .lose) else { return nil }
+        guard let energy, let protein = protein(ProteinEstimate.Goal(goal)) else { return nil }
         return MacroSplit(kcal: energy.kcal(goal), protein: protein)
     }
 

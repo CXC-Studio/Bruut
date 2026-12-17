@@ -18,6 +18,8 @@ enum PrgGlyph: Hashable {
     case calendar, muscle, scale, flame, egg, ruler, heart, tape, pill, plus, steps, clock, drop
     /// The calculators': macros, body fat, one-rep max, strength score.
     case pie, percent, bar, podium
+    /// Health's Calculators row (build 27).
+    case calculator
 
     /// The solid parts.
     nonisolated var solid: Path {
@@ -73,6 +75,8 @@ enum PrgGlyph: Hashable {
             for x in [6.4, 14.4] {
                 p.addRoundedRect(in: CGRect(x: x, y: 5.2, width: 3.2, height: 13.6), cornerSize: CGSize(width: 1.4, height: 1.4))
             }
+        case .calculator:
+            p.addRoundedRect(in: CGRect(x: 4.6, y: 2.4, width: 14.8, height: 19.2), cornerSize: CGSize(width: 3, height: 3))
         case .podium:
             p.addRoundedRect(in: CGRect(x: 3.2, y: 12.6, width: 5, height: 7.8), cornerSize: CGSize(width: 1.6, height: 1.6))
             p.addRoundedRect(in: CGRect(x: 9.5, y: 3.6, width: 5, height: 16.8), cornerSize: CGSize(width: 1.6, height: 1.6))
@@ -105,6 +109,13 @@ enum PrgGlyph: Hashable {
         case .percent:
             p.addEllipse(in: CGRect(x: 5.6, y: 5.6, width: 3.2, height: 3.2))
             p.addEllipse(in: CGRect(x: 15.2, y: 15.2, width: 3.2, height: 3.2))
+        case .calculator:
+            p.addRoundedRect(in: CGRect(x: 7.4, y: 5, width: 9.2, height: 4), cornerSize: CGSize(width: 1, height: 1))
+            for y in [11.8, 16.2] {
+                for x in [7.4, 11, 14.6] {
+                    p.addRoundedRect(in: CGRect(x: x, y: y, width: 2.2, height: 2.2), cornerSize: CGSize(width: 0.7, height: 0.7))
+                }
+            }
         case .muscle, .flame, .egg, .ruler, .heart, .steps, .drop, .pie, .bar, .podium:
             break
         }

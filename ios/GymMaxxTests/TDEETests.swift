@@ -54,6 +54,33 @@ struct TDEETests {
         }
     }
 
+    @Test func heavyBodyFatNeverLowersMaintenance() throws {
+        // A 30-year-old 180 cm man at 40% body fat. Under BMI 30 body fat
+        // still means Katch–McArdle: 96 kg is 370 + 21.6 × 57.6 = 1614.16.
+        let under = try #require(estimate(sex: .male, cm: 180, kg: 96, fat: 40))
+        #expect(under.formula == .katch)
+        #expect(abs(under.bmr - 1614.16) < 0.001)
+        // At 98 kg (BMI 30.2) Katch–McArdle would be 1640.08, Mifflin–St
+        // Jeor is 980 + 1125 − 150 + 5 = 1960: the higher one counts.
+        let heavy = try #require(estimate(sex: .male, cm: 180, kg: 98, fat: 40))
+        #expect(heavy.formula == .mifflin)
+        #expect(abs(heavy.bmr - 1960) < 0.001)
+        #expect(heavy == estimate(sex: .male, cm: 180, kg: 98, fat: nil))
+        // A heavy lean lifter keeps the higher Katch–McArdle figure:
+        // 140 kg at 8% is 370 + 21.6 × 128.8 = 3152.08, over Mifflin's 2380.
+        let lean = try #require(estimate(sex: .male, cm: 180, kg: 140, fat: 8))
+        #expect(lean.formula == .katch)
+        #expect(abs(lean.bmr - 3152.08) < 0.001)
+        // Entering body fat never drops a BMI 30+ figure under the one without it.
+        for kg in stride(from: 98.0, through: 300, by: 7) {
+            for fat in stride(from: 5.0, through: 65, by: 5) {
+                let with = try #require(estimate(sex: .female, cm: 180, kg: kg, fat: fat))
+                let without = try #require(estimate(sex: .female, cm: 180, kg: kg))
+                #expect(with.bmr >= without.bmr - 1e-9)
+            }
+        }
+    }
+
     @Test func outwardRoundingRespectsDecimalBoundaries() throws {
         // To the nearest 10 for every goal.
         let value = try #require(estimate(sex: .male, activity: .moderate))
@@ -79,7 +106,9 @@ struct TDEETests {
         for age in [nil, -1, 0, 17, 101, Int.max] { #expect(estimate(age: age) == nil) }
         #expect(estimate(age: 18) != nil)
         #expect(estimate(age: 100) != nil)
-        for kg: Double? in [nil, .nan, .infinity, 0, 34.99, 251] { #expect(estimate(kg: kg) == nil) }
+        // Weights to 300 kg (661 lb) since build 27.
+        for kg: Double? in [nil, .nan, .infinity, 0, 34.99, 300.01] { #expect(estimate(kg: kg) == nil) }
+        #expect(estimate(kg: 300) != nil)
         for cm: Double? in [nil, .nan, .infinity, 0, 119.99, 231] { #expect(estimate(cm: cm) == nil) }
     }
 

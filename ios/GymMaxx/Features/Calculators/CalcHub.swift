@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Every calculator as a tile with your own number on it: four on Health
-// (`CalcSection`), all of them on the hub (`YourNumbersView`).
+// Every calculator as a tile with your own number on it, on the hub
+// (`YourNumbersView`): Health's Calculators row and the profile open it.
 
 /// What a tile says.
 struct CalcFact: Equatable {
@@ -33,11 +33,11 @@ struct CalcFacts {
         } else {
             out[.maintenance] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
-        if let protein = input.protein(losing: false) {
-            out[.protein] = CalcFact(value: "\(protein.range.lowerBound)–\(protein.range.upperBound)", unit: "g", caption: "A day",
-                                     spoken: "\(protein.range.lowerBound) to \(protein.range.upperBound) grams")
+        if let protein = input.protein(.leanBulk) {
+            out[.protein] = CalcFact(value: "\(protein.grams)", unit: "g", caption: "A day · lean bulk",
+                                     spoken: "\(protein.grams) grams a day to lean bulk")
         } else {
-            out[.protein] = CalcFact(caption: input.missing([.weight]) ?? "Check your details")
+            out[.protein] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
         if let macros = input.macros(.maintain) {
             out[.macros] = CalcFact(value: "\(macros.protein)/\(macros.fat)/\(macros.carbs)", unit: "g", caption: "Protein/fat/carbs",
@@ -90,41 +90,9 @@ extension CalcInput {
     }
 }
 
-// MARK: - On Health
-
-/// Health's Calculators: the four used most, and the way to all of them.
-struct CalcSection: View {
-    let m: BruutMetrics
-    let showAll: () -> Void
-    @State private var store = BodyStore.shared
-    @State private var numbers = BodyNumbers.shared
-    @State private var details = CalcDetails.shared
-    @State private var lifts: [BodyNumbers.BestSet] = []
-
-    var body: some View {
-        // Read here so a new weigh-in, reading or remembered detail redraws the tiles.
-        let _ = (store.changeCount, numbers.stats, details.saved)
-        VStack(alignment: .leading, spacing: 0) {
-            PrgSection(title: "Calculators", link: "All", linkIdentifier: "healthCalculators", action: showAll)
-            CalcGrid(kinds: CalcKind.onHealth, facts: CalcFacts(input: .known(), lifts: lifts), m: m,
-                     identifier: { Self.identifier($0) })
-                .padding(.top, 4)
-        }
-        .onAppear {
-            details.reload()
-            lifts = CalcFacts.lifts()
-        }
-    }
-
-    /// "healthMaintenance", "healthProtein"...
-    static func identifier(_ kind: CalcKind) -> String {
-        "health" + kind.rawValue.prefix(1).uppercased() + kind.rawValue.dropFirst()
-    }
-}
-
 // MARK: - The hub
 
-/// Every calculator, from Health's "All", Body weight and the profile.
+/// Every calculator, from Health's Calculators row, Body weight and the profile.
 struct YourNumbersView: View {
     @State private var store = BodyStore.shared
     @State private var numbers = BodyNumbers.shared
