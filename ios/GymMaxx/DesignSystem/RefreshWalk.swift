@@ -1,11 +1,17 @@
 import CoreGraphics
 import Foundation
 
-/// Pull to refresh, W1 · Walker (design/bruut-ahead/pull-to-refresh.png,
-/// DESIGN.md "Pull to refresh"), as plain numbers: where the Steps tile's
-/// walker and his lane are, and how they look, for a pull or a moment of
-/// loading. `BruutRefresh` draws what this says, so the tests hold the
-/// curves and the screenshot walk can stage exact frames.
+/// Pull to refresh, the pulley (build 27, mockups/brainstorm-b27/round3b):
+/// a lat machine's top pulley seen from the seat, centred under the
+/// Dynamic Island, its cable straight down to a straight lat bar whose
+/// grips rest on the page's top edge: the page is the handle. As plain
+/// numbers, so the tests hold the curves and the screenshot walk can stage
+/// exact frames; `BruutRefresh` draws what this says.
+///
+/// The clock is the walker's, kept: ready at 100 pt of content travel with
+/// 8 pt of slack and one soft haptic, held at 76 pt while loading, 0.45 s
+/// of done, then a 0.38 s critically damped close; the art fades in over
+/// 36 to 48 pt of gap.
 ///
 /// Every length is in points from the top of the gap the pull opens (where
 /// the content rests) and from the screen's horizontal centre.
@@ -34,7 +40,7 @@ nonisolated enum RefreshWalk {
     }
     /// Shortest time from letting go to done, so a fast reload still reads.
     static let minimum: Double = 0.9
-    /// The done pose and green lane hold this long before the gap closes.
+    /// The done tick holds this long before the gap closes.
     static let confirm: Double = 0.45
     /// The release settles onto the hold with this spring (response, damping).
     static let settleResponse: Double = 0.32
@@ -44,53 +50,61 @@ nonisolated enum RefreshWalk {
     /// The rubber band iOS's scroll view applies (its constant).
     static let rubber: CGFloat = 0.55
 
-    // MARK: The drawing
+    // MARK: The art (round 3b's measures)
 
-    /// The indicator fades in over this much gap; from `fadeTo` all of it
-    /// fits inside the gap, so it never reaches the content under it.
+    /// The art fades in over this much gap.
     static let fadeFrom: CGFloat = 36
     static let fadeTo: CGFloat = 48
-    /// The lane: 112 pt wide, centred, 16 pt under the gap's middle.
-    static let laneHalf: CGFloat = 56
-    static let laneDrop: CGFloat = 16
-    static let laneWidth: CGFloat = 4
-    /// The lane thickens this much at the threshold.
-    static let flash: CGFloat = 1.5
-    /// The finish tick at the lane's right end: 2.6 × 15, r 1.3.
-    static let tickWidth: CGFloat = 2.6
-    static let tickHeight: CGFloat = 15
-    /// The treadmill's dashes while loading (with round caps).
-    static let dash: [CGFloat] = [8, 7]
-    /// The walker: 30 pt tall, feet 3 pt over the lane's line, walking
-    /// from 8 pt inside the lane's start to 8 pt inside its end.
-    static let walkerHeight: CGFloat = 30
-    static let feetOver: CGFloat = 3
-    static let walkInset: CGFloat = 8
-    /// Ground per radian of stride, so his feet stay planted on the lane.
-    static let strideGround: CGFloat = 3.8
-    /// Strides a second while he walks in place.
-    static let strideRate: Double = 1.4
-    /// Back to the lane's middle when loading starts.
-    static let backToCentre: Double = 0.32
-    /// The hop at the threshold, then he stands.
-    static let hop: CGFloat = 5
-    static let hopTime: Double = 0.3
-    static let standAfter: Double = 0.26
-    /// The cheer: he stands a moment, then a small springy hop.
-    static let cheerAfter: Double = 0.08
-    static let cheerHop: CGFloat = 3
-    /// The lane turns green over this long when done.
-    static let greenTime: Double = 0.2
+    /// The pulley: rendered at 0.3 pt per mm, its frame 76 × 222 mm with
+    /// the axle 150 mm under the top; the axle sits 22 pt into the gap.
+    static let axle: CGFloat = 22
+    static let pulleySize = CGSize(width: 22.8, height: 66.6)
+    static let pulleyTop: CGFloat = axle - 45
+    /// Where the cable runs on the wheel: (55 − 3.4) mm, so the wheel turns
+    /// by exactly the cable's travel.
+    static let wheelRadius: CGFloat = 51.6 * 0.3
+    /// The 12 rendered frames are 1° apart over one notch (12°).
+    static let wheelFrames = 12
+    /// The lat bar at 0.29 pt per mm: 1260 × 195 mm, hung 4 mm under its
+    /// top, the grips' lowest point 181 mm under that.
+    static let barSize = CGSize(width: 1260 * 0.29, height: 195 * 0.29)
+    static let barHang: CGFloat = 4 * 0.29
+    static let barDrop: CGFloat = 181 * 0.29
+    /// The braided cable: 2 pt wide, its texture repeating every 10.9 pt.
+    static let cableWidth: CGFloat = 2
+    static let cableTile: CGFloat = 36 / 6.6 * 2
+    /// The done tick over the hub.
+    static let tickRadius: CGFloat = 8.5
+    /// Nothing is drawn more than this under the page's edge.
+    static let overlap: CGFloat = 1
+
+    // MARK: The motion
+
+    /// Ready: the wheel clicks about half a notch (6°) with a small
+    /// overshoot, the bar jolts 1.8 pt, the cable brightens for 0.18 s.
+    static let click: Double = 0.105
+    static let jolt: CGFloat = 1.8
+    static let brighten: Double = 0.18
+    /// A rep while loading: 0.7 s down, a beat, 0.8 s up, 9 pt deep.
+    static let repDown: Double = 0.7
+    static let repBeat: Double = 0.25
+    static let repUp: Double = 0.8
+    static var repLength: Double { repDown + repBeat + repUp }
+    static let repDepth: CGFloat = 9
+    /// The bar swings as a damped pendulum (1.05 Hz, damping 0.085), kicked
+    /// at ready, at each turn of a rep and at done; never past 0.04 rad (2.3°).
+    static let swingHz: Double = 1.05
+    static let swingDamping: Double = 0.085
+    static let swingLimit: Double = 0.04
+    static let readyKick: Double = 0.24
+    static let repBottomKick: Double = 0.13
+    static let repTopKick: Double = -0.09
+    static let doneKick: Double = -0.1
     /// Reduce Motion's loading: an opacity pulse this long.
-    static let pulsePeriod: Double = 1.1
+    static let pulsePeriod: Double = 1.2
     /// On a phone with the Dynamic Island nothing is drawn above this (the
     /// island ends at 48).
     static let edge: CGFloat = 50
-
-    /// The grid point (WalkerFigure's 24 pt grid) put on the walker's
-    /// spot, between his feet, and the grid's height for his 30 pt.
-    static let gridFeet = CGPoint(x: 12.2, y: 23.6)
-    static let gridHeight: CGFloat = 22.6
 
     // MARK: Phases
 
@@ -99,33 +113,37 @@ nonisolated enum RefreshWalk {
         /// refresh). `armedFor`: seconds since the pull armed, nil when not armed.
         case pulling(gap: CGFloat, armedFor: Double?)
         /// Loading, `age` seconds after letting go; `armedFor` carries the
-        /// threshold's hop on if he let go mid-hop.
+        /// ready click's swing on.
         case loading(age: Double, armedFor: Double?)
-        /// Done, `age` seconds after the reload returned (and the minimum ran).
-        case done(age: Double)
+        /// Done, `age` seconds after the reload returned (and the minimum
+        /// ran), after `loaded` seconds of loading.
+        case done(age: Double, loaded: Double)
     }
 
-    /// One frame of the indicator.
+    /// One frame of the art.
     struct Frame: Equatable, Sendable {
         var opacity: Double
-        /// The lane's line, from the gap's top.
-        var laneY: CGFloat
-        /// Lane filled white from the start, 0 to 1.
-        var fill: CGFloat
-        var laneStroke: CGFloat
-        /// The treadmill's dash phase while loading; nil draws the fill.
-        var dashPhase: CGFloat?
-        /// White to emerald, 0 to 1, for the fill and the tick.
-        var green: Double
-        /// The finish tick in the lane's ink (else its grey).
-        var tickLit: Bool
-        /// The walker's spot, from the centre.
-        var walkerX: CGFloat
-        /// His feet, from the gap's top, any hop applied.
-        var feetY: CGFloat
-        /// WalkerFigure's stride phase.
-        var stride: Double
-        var pose: WalkerPose
+        /// The page's top edge, from the gap's top: the gap and the rep.
+        var page: CGFloat
+        /// The bar's hanging point, from the gap's top.
+        var hang: CGFloat
+        /// The bar's swing, radians.
+        var swing: Double
+        /// The wheel's turn, radians: the cable's travel plus the click.
+        var wheel: Double
+        /// The cable texture's travel.
+        var cable: CGFloat
+        /// The ready flash, 0 to 1.
+        var bright: Double
+        /// The done tick, 0 to 1 (its fade and growth).
+        var tick: Double
+
+        /// Which rendered frame of the wheel shows.
+        var wheelFrame: Int {
+            let degrees = wheel * 180 / .pi
+            let d = (degrees.truncatingRemainder(dividingBy: 12) + 12).truncatingRemainder(dividingBy: 12)
+            return min(RefreshWalk.wheelFrames - 1, max(0, Int(d.rounded(.down))))
+        }
     }
 
     // MARK: Rules
@@ -144,7 +162,7 @@ nonisolated enum RefreshWalk {
         return (1 - 1 / (f * rubber / dimension + 1)) * dimension
     }
 
-    /// The indicator's opacity for a gap.
+    /// The art's opacity for a gap.
     static func fade(_ gap: CGFloat) -> Double {
         Double(min(1, max(0, (gap - fadeFrom) / (fadeTo - fadeFrom))))
     }
@@ -155,78 +173,102 @@ nonisolated enum RefreshWalk {
         return hold * CGFloat(1 - spring(age - confirm, response: closeResponse, damping: 1))
     }
 
-    /// Where the walker's grid goes: feet on (`x`, `feet`), 30 pt tall,
-    /// facing right (the lane is straight: he always walks right).
-    static func walkerTransform(x: CGFloat, feet: CGFloat) -> CGAffineTransform {
-        let k = walkerHeight / gridHeight
-        return CGAffineTransform(translationX: x, y: feet)
-            .scaledBy(x: k, y: k)
-            .translatedBy(x: -gridFeet.x, y: -gridFeet.y)
+    /// One slow rep, 0 at the top to 1 at the bottom, `t` seconds in.
+    static func rep(_ t: Double) -> Double {
+        let u = (t.truncatingRemainder(dividingBy: repLength) + repLength).truncatingRemainder(dividingBy: repLength)
+        if u < repDown { return easeInOut(u / repDown) }
+        if u < repDown + repBeat { return 1 }
+        return 1 - easeInOut((u - repDown - repBeat) / repUp)
     }
 
-    /// His highest point over his feet: the head's top with its stroke (or
-    /// the hands up in the cheer), with a point to spare.
-    static var headroom: CGFloat { walkerHeight * (gridFeet.y - 0.4) / gridHeight + 1 }
+    /// How far the page sits under the gap's own edge: the ready jolt while
+    /// pulling, the reps while loading, the last rep easing out when done.
+    /// None with Reduce Motion.
+    static func bob(_ phase: Phase, reduceMotion rm: Bool) -> CGFloat {
+        guard !rm else { return 0 }
+        switch phase {
+        case .pulling(_, let armedFor):
+            guard let a = armedFor else { return 0 }
+            return jolt * CGFloat(max(0, clunk(a)))
+        case .loading(let age, _):
+            return repDepth * CGFloat(rep(age) * min(1, max(0, age / 0.2)))
+        case .done(let age, let loaded):
+            return repDepth * CGFloat(rep(loaded) * (1 - easeOut(min(1, max(0, age / 0.25)))))
+        }
+    }
 
-    /// The lowest point drawn under the lane's line: the finish tick.
-    static var footroom: CGFloat { tickHeight / 2 }
+    /// The bar's swing: each kick (rad/s) rings down as a damped pendulum.
+    static func swing(_ phase: Phase, reduceMotion rm: Bool) -> Double {
+        guard !rm else { return 0 }
+        var kicks: [(at: Double, by: Double)] = []
+        let now: Double
+        func reps(upTo t: Double) {
+            var n = 0.0
+            while n * repLength < t {
+                let start = n * repLength
+                if n > 0 { kicks.append((start, repTopKick)) }
+                if start + repDown < t { kicks.append((start + repDown, repBottomKick)) }
+                n += 1
+            }
+        }
+        switch phase {
+        case .pulling(_, let armedFor):
+            guard let a = armedFor else { return 0 }
+            now = a
+            kicks.append((0, readyKick))
+        case .loading(let age, let armedFor):
+            now = age
+            if let a = armedFor { kicks.append((age - a, readyKick)) }
+            reps(upTo: age)
+        case .done(let age, let loaded):
+            now = loaded + age
+            reps(upTo: loaded)
+            kicks.append((loaded, doneKick))
+        }
+        let w = 2 * Double.pi * swingHz
+        let wd = w * (1 - swingDamping * swingDamping).squareRoot()
+        var s = 0.0
+        for k in kicks where now >= k.at {
+            let t = now - k.at
+            s += k.by / wd * exp(-swingDamping * w * t) * sin(wd * t)
+        }
+        return min(swingLimit, max(-swingLimit, s))
+    }
 
     /// The frame for `phase` in a gap `gap` tall.
     static func frame(_ phase: Phase, gap rawGap: CGFloat, reduceMotion rm: Bool) -> Frame {
         let gap = max(0, rawGap)
-        let laneY = gap / 2 + laneDrop
-        let start = -laneHalf + walkInset
-        let end = laneHalf - walkInset
-        var f = Frame(opacity: fade(gap), laneY: laneY, fill: 0, laneStroke: laneWidth, dashPhase: nil, green: 0,
-                      tickLit: false, walkerX: start, feetY: laneY - feetOver, stride: 0, pose: .walk)
+        let page = gap + bob(phase, reduceMotion: rm)
+        var f = Frame(opacity: fade(gap), page: page, hang: page - barDrop + overlap, swing: swing(phase, reduceMotion: rm),
+                      wheel: Double(page / wheelRadius), cable: page, bright: 0, tick: 0)
         switch phase {
-        case .pulling(let pulled, let armedFor):
-            let p: CGFloat = armedFor != nil ? 1 : min(1, max(0, pulled / threshold))
-            f.fill = p
-            f.tickLit = p >= 1
-            f.walkerX = start + (end - start) * p
-            if rm {
-                f.pose = .stand
-            } else {
-                f.stride = Double((f.walkerX - start) / strideGround)
-                if let a = armedFor {
-                    let b = CGFloat(bump(a, hopTime))
-                    f.laneStroke += flash * b
-                    f.feetY -= hop * b
-                    if a > standAfter { f.pose = .stand }
-                }
+        case .pulling(_, let armedFor):
+            if let a = armedFor, !rm {
+                f.wheel += click * easeOut(min(1, a / 0.05)) + click / 3 * clunk(a)
+                f.bright = max(0, 1 - a / brighten)
+            } else if armedFor != nil {
+                f.wheel += click
             }
-        case .loading(let age, let armedFor):
-            f.fill = 1
-            f.tickLit = true
-            if rm {
-                f.pose = .stand
-                f.walkerX = 0
-                f.opacity *= pulse(age)
-            } else {
-                let u = easeInOut(min(1, max(0, age / backToCentre)))
-                f.walkerX = end * CGFloat(1 - u)
-                let omega = 2 * Double.pi * strideRate
-                f.stride = Double((end - start) / strideGround) + max(0, age) * omega
-                f.dashPhase = CGFloat(max(0, age) * omega) * strideGround
-                if let a = armedFor { f.feetY -= hop * CGFloat(bump(a, hopTime)) }
-            }
-        case .done(let age):
-            f.fill = 1
-            f.tickLit = true
-            f.walkerX = 0
-            f.green = easeOut(min(1, max(0, age / greenTime)))
-            if rm {
-                f.pose = .cheer
-            } else if age < cheerAfter {
-                f.pose = .stand
-            } else {
-                f.pose = .cheer
-                f.feetY -= cheerHop * CGFloat(max(0, clunk(age - cheerAfter)))
-            }
+        case .loading(let age, _):
+            // Armed and let go: the click stays in the wheel.
+            f.wheel += click
+            if rm { f.opacity *= pulse(age) }
+        case .done(let age, _):
+            f.wheel += click
+            f.tick = min(1, max(0, (age - (rm ? 0 : 0.1)) / 0.3))
         }
         return f
     }
+
+    /// The tick's size, 0.6 to 1 on a springy grow (Reduce Motion: full size,
+    /// fading in only).
+    static func tickScale(_ k: Double, reduceMotion rm: Bool) -> Double {
+        rm ? 1 : 0.6 + 0.4 * spring(k * 0.4, response: 0.3, damping: 0.62)
+    }
+
+    /// The lowest point drawn: the page's edge and the 1 pt overlap the
+    /// grips rest on.
+    static func bottom(_ f: Frame) -> CGFloat { f.hang + barDrop }
 
     /// The staged frames the screenshot walk captures (`-refreshStage`,
     /// UI tests only): the phase and the gap. `pull` and `age` override the
@@ -235,16 +277,16 @@ nonisolated enum RefreshWalk {
         switch name {
         case "rest": return (.pulling(gap: 0, armedFor: nil), 0)
         case "pull":
-            let g = pull ?? 50
+            let g = pull ?? 70
             return (.pulling(gap: g, armedFor: nil), g)
         case "threshold":
-            // The mockup strip's frame: 60 ms after arming, 107 pt down.
-            let g = pull ?? 107
-            return (.pulling(gap: g, armedFor: age ?? 0.06), g)
-        case "loading": return (.loading(age: age ?? 0.7, armedFor: nil), hold)
+            // The board's "Ready at 100" frame: 30 ms after arming, 104 pt down.
+            let g = pull ?? 104
+            return (.pulling(gap: g, armedFor: age ?? 0.03), g)
+        case "loading": return (.loading(age: age ?? 0.8, armedFor: nil), hold)
         case "done":
-            let a = age ?? 0.33
-            return (.done(age: a), doneGap(age: a))
+            let a = age ?? 0.42
+            return (.done(age: a, loaded: 3.5), doneGap(age: a))
         default: return nil
         }
     }
@@ -260,22 +302,19 @@ nonisolated enum RefreshWalk {
         return 1 - exp(-z * w * s) * (cos(wd * s) + z * w / wd * sin(wd * s))
     }
 
-    /// A one-shot kick: 0 at the start, peaks early, back to 0 by `length`.
-    static func bump(_ t: Double, _ length: Double) -> Double {
-        guard t >= 0, t <= length else { return 0 }
-        return sin(Double.pi * t / length) * pow(1 - t / length, 0.6)
-    }
-
-    /// A damped spring hop: 3.2 Hz, settling over 0.14 s.
+    /// The ready click's ring: 3.4 Hz, settling over 0.12 s.
     static func clunk(_ t: Double) -> Double {
         guard t >= 0 else { return 0 }
-        return exp(-t / 0.14) * sin(2 * Double.pi * 3.2 * t)
+        return exp(-t / 0.12) * sin(2 * Double.pi * 3.4 * t)
     }
 
     static func pulse(_ t: Double) -> Double {
-        0.58 + 0.42 * (0.5 + 0.5 * cos(t / pulsePeriod * 2 * Double.pi))
+        0.6 + 0.4 * (0.5 + 0.5 * cos(t / pulsePeriod * 2 * Double.pi))
     }
 
-    static func easeInOut(_ t: Double) -> Double { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
-    static func easeOut(_ t: Double) -> Double { 1 - pow(1 - t, 3) }
+    static func easeInOut(_ t: Double) -> Double {
+        let t = min(1, max(0, t))
+        return t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+    }
+    static func easeOut(_ t: Double) -> Double { 1 - pow(1 - min(1, max(0, t)), 3) }
 }

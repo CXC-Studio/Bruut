@@ -6,10 +6,10 @@ import Testing
 
 private func about(_ a: CGFloat, _ b: CGFloat, _ tolerance: CGFloat = 0.01) -> Bool { abs(a - b) <= tolerance }
 
-/// Pull to refresh, W1 · Walker (RefreshWalk): progress, the threshold and
-/// its slack, the loading stride, done, the gap, and that nothing is ever
-/// drawn outside the gap the pull opens.
-@Suite("Pull to refresh walker")
+/// Pull to refresh, the pulley (RefreshWalk, build 27): the threshold and
+/// its slack, the cable and wheel, the ready click, the slow reps, done,
+/// the gap, and that nothing is ever drawn outside the gap the pull opens.
+@Suite("Pull to refresh pulley")
 struct RefreshWalkTests {
     private typealias W = RefreshWalk
 
@@ -37,23 +37,29 @@ struct RefreshWalkTests {
         #expect(!W.armed(pull: 95, was: false))
     }
 
-    @Test func heWalksAtTheProgressTip() {
-        let none = W.frame(.pulling(gap: 0, armedFor: nil), gap: 0, reduceMotion: false)
-        let half = W.frame(.pulling(gap: 50, armedFor: nil), gap: 50, reduceMotion: false)
-        let full = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: false)
-        #expect(none.fill == 0)
-        #expect(about(half.fill, 0.5))
-        #expect(full.fill == 1)
-        // 8 pt inside the lane's start to 8 pt inside its end: 96 pt of walk.
-        #expect(about(none.walkerX, -48))
-        #expect(about(half.walkerX, 0))
-        #expect(about(full.walkerX, 48))
-        // Feet planted: one radian of stride per 3.8 pt of ground.
-        #expect(abs(half.stride - Double(48 / W.strideGround)) < 0.000_1)
-        #expect(half.pose == .walk)
-        // The tick lights only at the finish.
-        #expect(!half.tickLit)
-        #expect(full.tickLit)
+    /// Was `heWalksAtTheProgressTip`: the cable pays out with the pull and
+    /// the wheel's notches run with it, turning by exactly the cable's travel.
+    @Test func theWheelTurnsByExactlyTheCablesTravel() {
+        for gap: CGFloat in [0, 20, 50, 73.5, 100, 140] {
+            let f = W.frame(.pulling(gap: gap, armedFor: nil), gap: gap, reduceMotion: false)
+            #expect(about(f.page, gap))
+            #expect(about(f.cable, gap))
+            #expect(abs(f.wheel * Double(W.wheelRadius) - Double(f.cable)) < 0.000_1)
+            // The grips rest on the page's edge, 1 pt under it.
+            #expect(about(W.bottom(f), gap + W.overlap))
+            #expect(f.swing == 0)
+            #expect(f.tick == 0)
+        }
+        // Twelve rendered frames, one degree apart, over one notch.
+        let notch = W.frame(.pulling(gap: 0, armedFor: nil), gap: 0, reduceMotion: false)
+        #expect(notch.wheelFrame == 0)
+        var f = notch
+        f.wheel = 11.5 * .pi / 180
+        #expect(f.wheelFrame == 11)
+        f.wheel = 12.5 * .pi / 180
+        #expect(f.wheelFrame == 0)
+        f.wheel = -0.5 * .pi / 180
+        #expect(f.wheelFrame == 11)
     }
 
     @Test func progressNeverRunsBackwardsAsThePullGrows() {
@@ -61,8 +67,9 @@ struct RefreshWalkTests {
         var gap: CGFloat = 1
         while gap <= 140 {
             let f = W.frame(.pulling(gap: gap, armedFor: nil), gap: gap, reduceMotion: false)
-            #expect(f.fill >= last.fill)
-            #expect(f.walkerX >= last.walkerX)
+            #expect(f.cable >= last.cable)
+            #expect(f.wheel >= last.wheel)
+            #expect(f.hang >= last.hang)
             #expect(f.opacity >= last.opacity)
             last = f
             gap += 1
@@ -76,96 +83,112 @@ struct RefreshWalkTests {
         #expect(W.fade(50) == 1)
     }
 
-    @Test func atTheThresholdHeHopsFiveAndStands() {
+    /// Was `atTheThresholdHeHopsFiveAndStands`: at ready the wheel clicks
+    /// half a notch, the bar jolts under 2 pt and swings, the cable flashes.
+    @Test func atTheThresholdTheWheelClicksHalfANotchAndTheBarJolts() {
         let resting = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: false)
+        // Half of a 12° notch.
+        #expect(abs(W.click * 180 / .pi - 6) < 0.1)
         var highest: CGFloat = 0
+        var swing = 0.0
         var t = 0.0
-        while t <= W.hopTime {
+        while t <= 0.3 {
             let f = W.frame(.pulling(gap: 100, armedFor: t), gap: 100, reduceMotion: false)
-            highest = max(highest, resting.feetY - f.feetY)
+            highest = max(highest, f.page - resting.page)
+            swing = max(swing, abs(f.swing))
             t += 0.005
         }
-        // A 5 pt kick (the mockup's), which peaks at about 3.5 pt of air.
-        #expect(highest > 3)
-        #expect(highest <= W.hop)
-        let early = W.frame(.pulling(gap: 100, armedFor: 0.06), gap: 100, reduceMotion: false)
-        let later = W.frame(.pulling(gap: 100, armedFor: 0.4), gap: 100, reduceMotion: false)
-        // The lane thickens with the hop, and he stands once it's over.
-        #expect(early.laneStroke > W.laneWidth)
-        #expect(early.pose == .walk)
-        #expect(later.pose == .stand)
-        #expect(later.laneStroke == W.laneWidth)
-        #expect(about(later.feetY, resting.feetY))
-        // Armed, the lane is full even if the pull eases back a little.
-        let eased = W.frame(.pulling(gap: 94, armedFor: 1), gap: 94, reduceMotion: false)
-        #expect(eased.fill == 1)
-        #expect(eased.tickLit)
+        #expect(highest > 0.9)
+        #expect(highest <= W.jolt)
+        #expect(swing > 0.01)
+        let first = W.frame(.pulling(gap: 100, armedFor: 0), gap: 100, reduceMotion: false)
+        let later = W.frame(.pulling(gap: 100, armedFor: 1), gap: 100, reduceMotion: false)
+        #expect(first.bright == 1)
+        #expect(later.bright == 0)
+        // Once it settles the click stays in the wheel and the page is back.
+        #expect(abs(later.wheel - resting.wheel - W.click) < 0.001)
+        #expect(about(later.page, resting.page, 0.001))
+        // Armed, eased back a little, the click holds.
+        let eased = W.frame(.pulling(gap: 94, armedFor: 2), gap: 94, reduceMotion: false)
+        #expect(abs(eased.wheel - Double(94 / W.wheelRadius) - W.click) < 0.001)
     }
 
     // MARK: Loading
 
-    @Test func loadingWalksBackToTheMiddleThenInPlace() {
-        let start = W.frame(.loading(age: 0, armedFor: nil), gap: W.hold, reduceMotion: false)
-        let half = W.frame(.loading(age: W.backToCentre / 2, armedFor: nil), gap: W.hold, reduceMotion: false)
-        let there = W.frame(.loading(age: W.backToCentre, armedFor: nil), gap: W.hold, reduceMotion: false)
-        let later = W.frame(.loading(age: 2, armedFor: nil), gap: W.hold, reduceMotion: false)
-        #expect(about(start.walkerX, 48))
-        #expect(about(half.walkerX, 24))
-        #expect(about(there.walkerX, 0))
-        #expect(about(later.walkerX, 0))
-        #expect(later.pose == .walk)
-        // He starts loading in the stride he finished the pull in.
-        let finished = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: false)
-        #expect(abs(start.stride - finished.stride) < 0.000_1)
+    /// Was `loadingWalksBackToTheMiddleThenInPlace`: the page does slow reps
+    /// while loading, 0.7 s down, a beat, 0.8 s up, 9 pt deep.
+    @Test func loadingDoesSlowRepsSevenTenthsDownEightTenthsUp() {
+        #expect(W.repDown == 0.7)
+        #expect(W.repUp == 0.8)
+        #expect(W.bob(.loading(age: 0, armedFor: nil), reduceMotion: false) == 0)
+        #expect(about(W.bob(.loading(age: 0.7, armedFor: nil), reduceMotion: false), W.repDepth))
+        #expect(about(W.bob(.loading(age: 0.8, armedFor: nil), reduceMotion: false), W.repDepth))
+        #expect(about(W.bob(.loading(age: W.repLength, armedFor: nil), reduceMotion: false), 0))
+        #expect(abs(W.rep(0.35) - 0.5) < 0.000_1)
+        #expect(abs(W.rep(W.repDown + W.repBeat + 0.4) - 0.5) < 0.000_1)
+        // Down is the quicker half.
+        #expect(W.rep(0.2) > 1 - W.rep(W.repDown + W.repBeat + 0.2))
+        // The bar rides the page: the grips stay on its edge through the rep.
+        let deep = W.frame(.loading(age: 0.75, armedFor: nil), gap: W.hold, reduceMotion: false)
+        #expect(about(deep.page, W.hold + W.repDepth))
+        #expect(about(W.bottom(deep), deep.page + W.overlap))
+        #expect(about(deep.cable, deep.page))
+        // The ready click stays in the wheel.
+        #expect(abs(deep.wheel - Double(deep.page / W.wheelRadius) - W.click) < 0.000_1)
     }
 
-    @Test func heWalksAboutOneAndAHalfStridesASecondOnATreadmillAtHisSpeed() {
-        let a = W.frame(.loading(age: 1, armedFor: nil), gap: W.hold, reduceMotion: false)
-        let b = W.frame(.loading(age: 2, armedFor: nil), gap: W.hold, reduceMotion: false)
-        let strides = (b.stride - a.stride) / (2 * Double.pi)
-        #expect(abs(strides - 1.4) < 0.000_1)
-        // The dashes move exactly as far as his feet would walk.
-        let dashes = (b.dashPhase ?? 0) - (a.dashPhase ?? 0)
-        let ground = CGFloat(b.stride - a.stride) * W.strideGround
-        #expect(about(dashes, ground))
-        #expect(b.dashPhase != nil)
+    /// Was `heWalksAboutOneAndAHalfStridesASecondOnATreadmillAtHisSpeed`:
+    /// the bar's swing is a damped pendulum, never past 2.3°, that settles.
+    @Test func theBarSwingsUnderTwoAndAHalfDegreesAndSettles() {
+        #expect(W.swingLimit * 180 / .pi < 2.5)
+        var most = 0.0
+        var t = 0.0
+        while t < 6 {
+            for phase: RefreshWalk.Phase in [.pulling(gap: 100, armedFor: t), .loading(age: t, armedFor: t + 0.2),
+                                             .done(age: t, loaded: 3.5)] {
+                let s = W.swing(phase, reduceMotion: false)
+                #expect(abs(s) <= W.swingLimit)
+                most = max(most, abs(s))
+            }
+            t += 0.01
+        }
+        #expect(most > 0.02)
+        #expect(abs(W.swing(.pulling(gap: 100, armedFor: 5), reduceMotion: false)) < 0.003)
+        #expect(W.swing(.pulling(gap: 100, armedFor: nil), reduceMotion: false) == 0)
     }
 
-    @Test func twoStridePhasesWhileLoadingDiffer() {
-        guard let a = W.staged("loading", age: 0.7), let b = W.staged("loading", age: 1.06) else {
+    @Test func twoLoadingFramesDiffer() {
+        guard let a = W.staged("loading", age: 0.2), let b = W.staged("loading", age: 0.8) else {
             Issue.record("loading stages missing")
             return
         }
         let fa = W.frame(a.phase, gap: a.gap, reduceMotion: false)
         let fb = W.frame(b.phase, gap: b.gap, reduceMotion: false)
         #expect(a.gap == W.hold)
-        #expect(fa.stride != fb.stride)
-        #expect(about(fa.walkerX, fb.walkerX))
+        #expect(fa.page != fb.page)
+        #expect(fa.wheel != fb.wheel)
     }
 
     // MARK: Done
 
-    @Test func doneCheersAndTurnsGreen() {
-        let first = W.frame(.done(age: 0), gap: W.hold, reduceMotion: false)
-        let cheer = W.frame(.done(age: 0.33), gap: W.hold, reduceMotion: false)
-        #expect(first.pose == .stand)
-        #expect(first.green == 0)
-        #expect(cheer.pose == .cheer)
-        #expect(cheer.green == 1)
-        #expect(cheer.dashPhase == nil)
-        #expect(cheer.fill == 1)
-        #expect(about(cheer.walkerX, 0))
-        // A small hop, no more than 3 pt.
-        let still = W.frame(.loading(age: 5, armedFor: nil), gap: W.hold, reduceMotion: false)
-        var highest: CGFloat = 0
-        var t = 0.0
-        while t < 1 {
-            let f = W.frame(.done(age: t), gap: W.hold, reduceMotion: false)
-            highest = max(highest, still.feetY - f.feetY)
-            t += 0.005
-        }
-        #expect(highest > 1)
-        #expect(highest <= W.cheerHop)
+    /// Was `doneCheersAndTurnsGreen`: the emerald tick grows over the hub,
+    /// the last rep eases out, and the bar gives one small swing.
+    @Test func doneGrowsTheEmeraldTickOverTheHub() {
+        let first = W.frame(.done(age: 0, loaded: 3.5), gap: W.hold, reduceMotion: false)
+        let grown = W.frame(.done(age: 0.42, loaded: 3.5), gap: W.hold, reduceMotion: false)
+        #expect(first.tick == 0)
+        #expect(grown.tick == 1)
+        #expect(abs(W.tickScale(1, reduceMotion: false) - 1) < 0.02)
+        #expect(W.tickScale(0, reduceMotion: false) == 0.6)
+        // The tick sits on the hub, inside the gap.
+        #expect(W.axle - W.tickRadius >= 0)
+        #expect(W.axle + W.tickRadius <= W.fadeFrom)
+        // Mid-rep when it finished: the page eases back to the hold.
+        let mid = W.frame(.done(age: 0, loaded: 0.8), gap: W.hold, reduceMotion: false)
+        let settled = W.frame(.done(age: 0.3, loaded: 0.8), gap: W.hold, reduceMotion: false)
+        #expect(mid.page > W.hold + 1)
+        #expect(about(settled.page, W.hold))
+        #expect(abs(grown.wheel - Double(grown.page / W.wheelRadius) - W.click) < 0.000_1)
     }
 
     @Test func theGapHoldsForTheConfirmationThenClosesWithoutOvershoot() {
@@ -193,35 +216,39 @@ struct RefreshWalkTests {
 
     // MARK: Reduce Motion
 
-    @Test func reduceMotionStandsStillAndPulses() {
+    /// Was `reduceMotionStandsStillAndPulses`.
+    @Test func reduceMotionHoldsStillAndPulses() {
         let pull = W.frame(.pulling(gap: 50, armedFor: nil), gap: 50, reduceMotion: true)
-        #expect(pull.pose == .stand)
-        #expect(about(pull.fill, 0.5))
-        #expect(about(pull.walkerX, 0))
-        // No hop and no flash at the threshold.
-        let armed = W.frame(.pulling(gap: 100, armedFor: 0.1), gap: 100, reduceMotion: true)
+        #expect(pull.swing == 0)
+        #expect(about(pull.page, 50))
+        // No jolt, swing or flash at the threshold; the click is there, still.
+        let armed = W.frame(.pulling(gap: 100, armedFor: 0.05), gap: 100, reduceMotion: true)
         let rest = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: true)
-        #expect(armed.feetY == rest.feetY)
-        #expect(armed.laneStroke == W.laneWidth)
-        #expect(armed.tickLit)
-        // Loading: still in the middle, no treadmill, the opacity pulses.
+        #expect(armed.page == rest.page)
+        #expect(armed.swing == 0)
+        #expect(armed.bright == 0)
+        #expect(abs(armed.wheel - rest.wheel - W.click) < 0.000_1)
+        // Loading: no reps, the opacity pulses.
         let a = W.frame(.loading(age: 0, armedFor: nil), gap: W.hold, reduceMotion: true)
         let b = W.frame(.loading(age: W.pulsePeriod / 2, armedFor: nil), gap: W.hold, reduceMotion: true)
-        #expect(a.dashPhase == nil)
-        #expect(about(a.walkerX, 0))
+        let c = W.frame(.loading(age: 0.75, armedFor: nil), gap: W.hold, reduceMotion: true)
+        #expect(c.page == W.hold)
+        #expect(c.swing == 0)
         #expect(a.opacity > b.opacity)
         #expect(b.opacity > 0.5)
-        // Done: the cheer without the hop.
-        let done = W.frame(.done(age: 0.3), gap: W.hold, reduceMotion: true)
-        #expect(done.pose == .cheer)
-        #expect(done.feetY == a.feetY)
+        // Done: the tick fades in at full size, nothing moves.
+        let done = W.frame(.done(age: 0.3, loaded: 0.8), gap: W.hold, reduceMotion: true)
+        #expect(done.tick == 1)
+        #expect(W.tickScale(0.2, reduceMotion: true) == 1)
+        #expect(done.page == W.hold)
+        #expect(done.swing == 0)
     }
 
     // MARK: Where it draws
 
     @Test func everyVisibleFrameStaysInsideTheGap() {
         var phases: [(RefreshWalk.Phase, CGFloat)] = []
-        var gap = W.fadeTo
+        var gap = W.fadeFrom
         while gap <= 160 {
             phases.append((.pulling(gap: gap, armedFor: nil), gap))
             phases.append((.pulling(gap: gap, armedFor: gap >= 92 ? 0.07 : nil), gap))
@@ -230,48 +257,63 @@ struct RefreshWalkTests {
         var t = 0.0
         while t < 2 {
             phases.append((.loading(age: t, armedFor: t < 0.3 ? 0.2 : nil), W.hold))
-            phases.append((.done(age: t), W.hold))
+            phases.append((.done(age: t, loaded: 1.2), W.doneGap(age: t)))
             t += 0.02
         }
         for rm in [false, true] {
             for (phase, g) in phases {
                 let f = W.frame(phase, gap: g, reduceMotion: rm)
-                let top = f.feetY - W.headroom
-                let bottom = f.laneY + max(W.footroom, f.laneStroke / 2)
-                #expect(top >= 0, "\(phase) draws above the gap")
-                #expect(bottom <= g, "\(phase) draws below the gap")
+                guard f.opacity > 0.001 else { continue }
+                // The page only ever moves down from the gap's edge, by the
+                // jolt or a rep, and the bar's grips stay on it.
+                #expect(f.page >= g, "\(phase) lifts the page into the gap")
+                #expect(f.page <= g + max(W.jolt, W.repDepth) + 0.001, "\(phase) drops the page too far")
+                #expect(about(W.bottom(f), f.page + W.overlap), "\(phase) lifts the grips off the page")
+                // The hub and its tick are always inside the gap.
+                #expect(W.axle - W.tickRadius >= 0, "\(phase) draws the hub above the gap")
+                #expect(W.axle + W.tickRadius <= f.page, "\(phase) draws the hub below the page")
             }
         }
     }
 
     @Test func onAPhoneWithTheIslandNothingIsAboveFiftyPoints() {
         // The gap starts at the content's rest, under the status bar: 59 to
-        // 62 pt on a Pro. Every visible frame starts at or under the gap.
+        // 62 pt on a Pro. The wheel and its tick start under the island.
+        let wheelTop = W.axle - (55 * 0.3)
         for top: CGFloat in [54, 59, 62] {
-            let held = W.frame(.loading(age: 0.7, armedFor: nil), gap: W.hold, reduceMotion: false)
-            #expect(top + held.feetY - W.headroom >= W.edge)
+            #expect(top + wheelTop >= W.edge)
+            #expect(top + W.axle - W.tickRadius >= W.edge)
         }
         #expect(W.edge >= 48)
     }
 
-    @Test func theWalkerIsThirtyPointsTallFacingRight() {
-        let t = W.walkerTransform(x: 100, feet: 200)
-        let feet = W.gridFeet.applying(t)
-        #expect(about(feet.x, 100))
-        #expect(about(feet.y, 200))
-        #expect(t.a > 0)
-        #expect(about(t.d * W.gridHeight, W.walkerHeight))
+    /// Was `theWalkerIsThirtyPointsTallFacingRight`: the renders' measures.
+    @Test func thePulleyHangsOnItsAxleAndTheBarIsRound3bsSize() {
+        #expect(about(W.pulleySize.width, 22.8))
+        #expect(about(W.pulleySize.height, 66.6))
+        // The axle 150 mm under the frame's top at 0.3 pt per mm.
+        #expect(about(W.axle - W.pulleyTop, 150 * 0.3))
+        #expect(about(W.barSize.width, 365.4))
+        #expect(about(W.barSize.height, 56.55))
+        #expect(W.barHang + W.barDrop < W.barSize.height)
+        #expect(about(W.cableTile, 10.909, 0.001))
+        #expect(W.wheelFrames == 12)
     }
 
     @Test func theWalkStagesEveryPhase() {
         let rest = W.staged("rest")
         let pull = W.staged("pull")
         let threshold = W.staged("threshold")
+        let loading = W.staged("loading")
         let done = W.staged("done")
         #expect(rest?.gap == 0)
-        #expect(pull?.gap == 50)
-        #expect(threshold?.gap == 107)
+        #expect(pull?.gap == 70)
+        #expect(threshold?.gap == 104)
+        #expect(loading?.gap == W.hold)
         #expect(done?.gap == W.hold)
+        if let threshold {
+            #expect(W.armed(pull: threshold.gap, was: false))
+        }
         #expect(W.staged("pull", pull: 58)?.gap == 58)
         #expect(W.staged("nonsense") == nil)
     }

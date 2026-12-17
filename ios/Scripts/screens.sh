@@ -272,12 +272,13 @@ health_shots() {
   WAIT=14 shot s149-equipment          $HDATA -screen equipment
 }
 
-# Pull to refresh (W1 · Walker, DESIGN.md "Pull to refresh") staged at
-# exact frames, no finger (-refreshStage, RefreshWalk.staged, UI tests
-# only): resting, pulling 50 pt (and 58, the mockup strip's frame), 60 ms
-# past the threshold, loading at two stride phases (0.7 and 1.06 s after
-# letting go), done (0.33 s in) and closing (0.9 s), on Home's red wash and
-# the Steps page. Home's Start fades with the gap (RefreshWalk.slotOpacity).
+# Pull to refresh (build 27, the pulley; round 3b) staged at exact frames,
+# no finger (-refreshStage, RefreshWalk.staged, UI tests only): resting,
+# pulling 12 pt (Start half faded), 40 pt (the art fading in) and 70 pt,
+# ready (30 ms past the threshold: the click, jolt and flash), loading at
+# the top and the bottom of a rep (0.2 and 0.8 s after letting go), done
+# (the tick, 0.42 s in), closing (0.6 s) and settled (0.9 s), on Home's
+# wash and the Steps page. Start fades with the gap (RefreshWalk.slotOpacity).
 refresh_shots() {
   local P="$1"
   local HOMEP="$OWNER $PPL -programDone 1 $AM -screen home"
@@ -288,12 +289,12 @@ refresh_shots() {
     WAIT=9 shot "${P}ptr-$where-1-rest"      $args -refreshStage rest
     # Start's slot half faded 12 pt into the pull, gone from 24 pt.
     WAIT=9 shot "${P}ptr-$where-2a-pull12"   $args -refreshStage pull -refreshPull 12
-    WAIT=9 shot "${P}ptr-$where-2-pull50"    $args -refreshStage pull -refreshPull 50
-    WAIT=9 shot "${P}ptr-$where-3-pull58"    $args -refreshStage pull -refreshPull 58
+    WAIT=9 shot "${P}ptr-$where-2-pull40"    $args -refreshStage pull -refreshPull 40
+    WAIT=9 shot "${P}ptr-$where-3-pull70"    $args -refreshStage pull -refreshPull 70
     WAIT=9 shot "${P}ptr-$where-4-threshold" $args -refreshStage threshold
-    WAIT=9 shot "${P}ptr-$where-5-loading-a" $args -refreshStage loading -refreshAge 0.7
-    WAIT=9 shot "${P}ptr-$where-6-loading-b" $args -refreshStage loading -refreshAge 1.06
-    WAIT=9 shot "${P}ptr-$where-7-done"      $args -refreshStage done -refreshAge 0.33
+    WAIT=9 shot "${P}ptr-$where-5-loading-a" $args -refreshStage loading -refreshAge 0.2
+    WAIT=9 shot "${P}ptr-$where-6-loading-b" $args -refreshStage loading -refreshAge 0.8
+    WAIT=9 shot "${P}ptr-$where-7-done"      $args -refreshStage done -refreshAge 0.42
     # The gap closing (0.6 s after done, 22 pt left): Start's slot still
     # out; then settled (0.9 s): the content back up and Start back.
     WAIT=9 shot "${P}ptr-$where-8-closing"   $args -refreshStage done -refreshAge 0.6

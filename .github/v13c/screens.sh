@@ -97,6 +97,22 @@ shoot plates-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerPlates
 shoot ez-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerEZ
 shoot dumbbells-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerDumbbells
 shoot plates-large "^ready" "${fresh[@]}" "${large[@]}" -screen loggerPlates
+# Build 27: Health's Supplements card by time of day in each state (empty,
+# part way, all taken, eight, a full morning, long names and doses), the
+# protein calculator on lean bulk and on cut, and pull to refresh at ready
+# (staged, -refreshStage), with Reduce Motion too.
+shoot supp-empty "^root health" "${fresh[@]}" -supplementsNone -screen health
+shoot supp-partway "^root health" "${fresh[@]}" -supplementsDemo partway -screen health
+shoot supp-all "^root health" "${fresh[@]}" -supplementsDemo all -screen health
+shoot supp-eight "^root health" "${fresh[@]}" -supplementsDemo eight -screen health
+shoot supp-morning "^root health" "${fresh[@]}" -supplementsDemo eightMorning -screen health
+shoot supp-long "^root health" "${fresh[@]}" -supplementsDemo long -screen health
+shoot protein-bulk "^root calcProtein" "${fresh[@]}" -proteinGoal bulk -screen calcProtein
+shoot protein-cut "^root calcProtein" "${fresh[@]}" -proteinGoal cut -screen calcProtein
+shoot refresh-ready "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage threshold -screen home
+shoot refresh-loading "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage loading -refreshAge 0.8 -screen home
+shoot refresh-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage done -screen home
+shoot refresh-ready-rm "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -reduceMotion YES -refreshStage threshold -screen home
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null
