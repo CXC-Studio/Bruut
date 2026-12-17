@@ -1,0 +1,87 @@
+name: TestFlight status
+
+# Read-only: asks App Store Connect which builds it has for Bruut and what
+# state each is in. Prints build numbers and states, never the key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    if: github.repository == 'CXC-Studio/Bruut' && github.ref == 'refs/heads/review/bruut-testflight-25' && github.event_name == 'workflow_dispatch'
+    environment: bruut-internal-testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - name: Check internal availability for build 25
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/key.p8"
+          umask 077
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          fi
+          chmod 600 "$KEY"
+          export ASC_KEY_PATH="$KEY"
+          TOKEN=$(ruby -ropenssl -rbase64 -rjson -e '
+            key = OpenSSL::PKey.read(File.read(ENV["ASC_KEY_PATH"]))
+            b = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+            h = b.(JSON.generate({ alg: "ES256", kid: ENV["ASC_KEY_ID"], typ: "JWT" }))
+            now = Time.now.to_i
+            p = b.(JSON.generate({ iss: ENV["ASC_ISSUER_ID"], iat: now, exp: now + 600, aud: "appstoreconnect-v1" }))
+            der = key.sign(OpenSSL::Digest.new("SHA256"), "#{h}.#{p}")
+            r, s = OpenSSL::ASN1.decode(der).value.map { |i| i.value.to_s(2).rjust(32, 0.chr) }
+            puts "#{h}.#{p}.#{b.(r + s)}"
+          ')
+          echo "::add-mask::$TOKEN"
+          rm -f "$KEY"
+          APP=$(curl -sS -g -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId' | jq -r '.data[0].id')
+          [ -n "$APP" ] && [ "$APP" != "null" ] && echo "::add-mask::$APP"
+          [ -n "$APP" ] && [ "$APP" != "null" ] && echo "App record found." || echo "No app record found."
+          set -euo pipefail
+          [[ "$APP" =~ ^[0-9]+$ ]]
+          API=https://api.appstoreconnect.apple.com/v1
+          temp=$(mktemp -d "$RUNNER_TEMP/state.XXXXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          fetch() {
+            curl -gfSs -H "Authorization: Bearer $TOKEN" "$API/$1" -o "$temp/$2"
+          }
+          for number in 24 25; do
+            fetch "builds?filter[app]=$APP&filter[version]=$number&limit=5" build
+            jq -e --arg n "$number" '(.data|length)==1 and .data[0].attributes.version==$n' "$temp/build" >/dev/null
+            id=$(jq -er .data[0].id "$temp/build")
+            echo "::add-mask::$id"
+            echo "Build $number"
+            jq -r '.data[0].attributes | "Processing: \(.processingState) expired: \(.expired) encryption answered: \(.usesNonExemptEncryption!=null)"' "$temp/build"
+            fetch "builds/$id/buildBetaDetail" detail
+            jq -r '.data.attributes | "Internal: \(.internalBuildState) external: \(.externalBuildState)"' "$temp/detail"
+            printf '%s' "$id" >"$temp/id$number"
+          done
+          fetch "betaGroups?filter[app]=$APP&filter[isInternalGroup]=true&limit=200" groups
+          jq -e '(.data|type)=="array" and .links.next==null' "$temp/groups" >/dev/null
+          jq -r '"Internal groups on app: \([.data[]|select(.attributes.isInternalGroup==true)]|length)"' "$temp/groups"
+          n=0
+          for group in $(jq -r '.data[]|select(.attributes.isInternalGroup==true)|.id' "$temp/groups"); do
+            echo "::add-mask::$group"
+            n=$((n+1))
+            fetch "betaGroups/$group/builds?limit=200&fields[builds]=version" builds
+            jq -e '(.data|type)=="array" and .links.next==null' "$temp/builds" >/dev/null
+            for number in 24 25; do
+              id=$(cat "$temp/id$number")
+              found=$(jq -r --arg id "$id" 'any(.data[]; .id==$id)' "$temp/builds")
+              echo "Internal group $n has build $number: $found"
+            done
+          done
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/builds.json"

@@ -19,7 +19,7 @@ def settings(path):
   check(v['CONFIGURATION']=='Release' and v['PRODUCT_BUNDLE_IDENTIFIER']==k, name+' build settings')
   flags=v.get('SWIFT_ACTIVE_COMPILATION_CONDITIONS','').split()
   check(not {'BRUUT_LOG_ONLY','DEBUG','BRUUT_TEST_SPARSE'}.intersection(flags),name+' release flags')
-  check(v['CURRENT_PROJECT_VERSION']=='17' and v['MARKETING_VERSION']=='0.2.0',name+' version')
+  check(v['CURRENT_PROJECT_VERSION']=='25' and v['MARKETING_VERSION']=='0.2.0',name+' version')
   check(float(v['IPHONEOS_DEPLOYMENT_TARGET'])==26.0,name+' minimum OS')
   entitlements(load(Path(v['CODE_SIGN_ENTITLEMENTS'])),name=='GymMaxx')
   print('PASS Release settings and requested entitlements',name)
@@ -29,7 +29,7 @@ def archive(path):
  check(list((root/'PlugIns').glob('*.appex'))==[widget] and not (root/'Watch').exists(),'embedded targets')
  for name,p in [('GymMaxx',root),('GymMaxxWidgets',widget)]:
   i=load(p/'Info.plist')
-  check(i['CFBundleIdentifier']==ids[name] and i['CFBundleVersion']=='17' and i['CFBundleShortVersionString']=='0.2.0',name+' version or identity')
+  check(i['CFBundleIdentifier']==ids[name] and i['CFBundleVersion']=='25' and i['CFBundleShortVersionString']=='0.2.0',name+' version or identity')
   check(i['CFBundleSupportedPlatforms']==['iPhoneOS'] and float(i['MinimumOSVersion'])==26.0,'device platform')
   check(i.get('NSHealthShareUsageDescription') and 'Unbounded-Bold.ttf' in i['UIAppFonts'],'usage description or font')
   for f in (i['CFBundleExecutable'],'Assets.car','PrivacyInfo.xcprivacy','Unbounded-Bold.ttf'):
