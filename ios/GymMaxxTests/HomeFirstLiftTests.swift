@@ -50,13 +50,13 @@ struct HomeFirstLiftTests {
 
     @Test func eachLiftDrawsItsOwnKit() {
         let bar = LiftBars.usual(id: "")
-        #expect(HomeKit.of(equipment: .dumbbell, pounds: 65, bar: bar, icon: "db_bench") == .dumbbell(pounds: 65))
-        #expect(HomeKit.of(equipment: .barbell, pounds: 225, bar: bar, icon: "squat_back") == .barbell(pounds: 225, bar: bar))
-        #expect(HomeKit.of(equipment: .machine, pounds: 120, bar: bar, icon: "pulldown") == .machine)
-        #expect(HomeKit.of(equipment: .cable, pounds: 50, bar: bar, icon: "row_cable") == .machine)
+        #expect(HomeLiftKit.of(equipment: .dumbbell, pounds: 65, bar: bar, icon: "db_bench") == .dumbbell(pounds: 65))
+        #expect(HomeLiftKit.of(equipment: .barbell, pounds: 225, bar: bar, icon: "squat_back") == .barbell(pounds: 225, bar: bar))
+        #expect(HomeLiftKit.of(equipment: .machine, pounds: 120, bar: bar, icon: "pulldown") == .machine)
+        #expect(HomeLiftKit.of(equipment: .cable, pounds: 50, bar: bar, icon: "row_cable") == .machine)
         // Nothing to draw: the lift's own figure.
-        #expect(HomeKit.of(equipment: .bodyweight, pounds: 0, bar: bar, icon: "pullup") == .figure("pullup"))
-        #expect(HomeKit.of(equipment: .barbell, pounds: 0, bar: bar, icon: "deadlift") == .figure("deadlift"))
+        #expect(HomeLiftKit.of(equipment: .bodyweight, pounds: 0, bar: bar, icon: "pullup") == .figure("pullup"))
+        #expect(HomeLiftKit.of(equipment: .barbell, pounds: 0, bar: bar, icon: "deadlift") == .figure("deadlift"))
     }
 
     @Test func aBackSquatOf225IsTwo45sASide() {

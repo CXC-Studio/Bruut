@@ -371,7 +371,7 @@ enum HomeBuild {
     /// and the rows built from them.
     static func firstLift(_ w: TodayWorkout, rows: [HomeLiftLine], label: String) -> (HomeFirstLift?, [HomeThenLift]) {
         guard let item = w.items.first, let row = rows.first else { return (nil, []) }
-        let kit = HomeKit.of(equipment: item.lift.equipment, pounds: item.top, bar: LiftBars.bar(for: item.lift), icon: row.icon)
+        let kit = HomeLiftKit.of(equipment: item.lift.equipment, pounds: item.top, bar: LiftBars.bar(for: item.lift), icon: row.icon)
         let first = HomeFirstLift(label: label, note: row.up.map { HomeFirstLift.Note.up(HomeUpWords.line($0, unit: Units.current.symbol)) } ?? HomeFirstLift.Note.none,
                                   kit: kit, name: row.name, detail: row.detail,
                                   value: row.value == "–" ? "" : row.value, unit: row.value == "–" ? nil : row.unit)
@@ -445,7 +445,7 @@ enum HomeBuild {
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
             let each = lift.equipment == .dumbbell
             m.first = HomeFirstLift(label: "Now", note: entries.isEmpty ? .none : .plain("Set \(min(open + 1, entries.count)) of \(entries.count)"),
-                                    kit: HomeKit.of(equipment: lift.equipment, pounds: shownWeight, bar: LiftBars.bar(for: lift),
+                                    kit: HomeLiftKit.of(equipment: lift.equipment, pounds: shownWeight, bar: LiftBars.bar(for: lift),
                                                     icon: BruutIcons.key(lift: lift.name)),
                                     name: lift.name, detail: "\(reps) reps" + (each ? " · each hand" : ""),
                                     value: wt.value == "–" ? "" : wt.value, unit: wt.value == "–" ? nil : unit)
@@ -521,7 +521,7 @@ enum HomeBuild {
             let unit: String? = special ? nil : (best.weight > 0 ? Units.current.symbol : (best.reps == 1 ? "rep" : "reps"))
             let isRecord = best.record || best.name.lowercased() == recordLift
             m.first = HomeFirstLift(label: "Best set", note: isRecord ? .record : .none,
-                                    kit: HomeKit.of(equipment: kit, pounds: best.weight, bar: LiftBars.usual(id: ""),
+                                    kit: HomeLiftKit.of(equipment: kit, pounds: best.weight, bar: LiftBars.usual(id: ""),
                                                     icon: BruutIcons.key(lift: best.name)),
                                     name: best.name,
                                     detail: (best.weight > 0 ? "\(best.reps) \(best.reps == 1 ? "rep" : "reps")" : best.scheme)
@@ -597,7 +597,7 @@ enum HomeBuild {
                               key: .start(label: "Start Comeback", id: "startComeback"), titleID: "comebackCard")
         if let lift = c.back.first, let row = rows.first {
             m.first = HomeFirstLift(label: "First up", note: .plain("Temporary targets"),
-                                    kit: HomeKit.of(equipment: lift.equipment, pounds: lift.today, bar: LiftBars.bar(for: lift), icon: row.icon),
+                                    kit: HomeLiftKit.of(equipment: lift.equipment, pounds: lift.today, bar: LiftBars.bar(for: lift), icon: row.icon),
                                     name: row.name, detail: row.detail, value: row.value == "–" ? "" : row.value,
                                     unit: row.value == "–" ? nil : row.unit)
             m.then = rows.dropFirst().map { HomeThenLift(id: $0.id, name: $0.name, icon: $0.icon) }

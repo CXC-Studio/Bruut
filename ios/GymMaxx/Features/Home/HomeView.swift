@@ -249,7 +249,7 @@ struct HomeView: View {
                            sub: headerLine(workout, now: now), m: m)
                     .rise(0, $shown)
 
-                HomeWeekStrip(days: row, selected: shownDay, m: m) { i in
+                HomeWeekBars(days: row, selected: shownDay, m: m) { i in
                     select(i, today: thisWeek.today)
                 }
                 .padding(.top, 10)

@@ -11,7 +11,7 @@ import SwiftUI
 // MARK: - The model
 
 /// What the first lift's art shows: the kit it is done with.
-nonisolated enum HomeKit: Equatable, Sendable {
+nonisolated enum HomeLiftKit: Equatable, Sendable {
     /// A dumbbell of this many stored pounds (the hero render, light,
     /// medium or heavy by its head).
     case dumbbell(pounds: Int)
@@ -23,7 +23,7 @@ nonisolated enum HomeKit: Equatable, Sendable {
     case figure(String)
 
     /// The kit for a lift done with `equipment` at `pounds`.
-    static func of(equipment: Equipment, pounds: Int, bar: LiftBar, icon: String) -> HomeKit {
+    static func of(equipment: Equipment, pounds: Int, bar: LiftBar, icon: String) -> HomeLiftKit {
         switch equipment {
         case .dumbbell where pounds > 0: .dumbbell(pounds: pounds)
         case .barbell where pounds > 0: .barbell(pounds: pounds, bar: bar)
@@ -51,7 +51,7 @@ nonisolated struct HomeFirstLift: Equatable, Sendable {
 
     var label: String
     var note: Note = .none
-    var kit: HomeKit
+    var kit: HomeLiftKit
     var name: String
     var detail: String
     /// The weight; empty draws none (the first workout ever).
@@ -107,7 +107,7 @@ nonisolated enum HomeUpWords {
 
 /// This week, small: a letter over a 6 pt bar, done solid emerald, today
 /// white, planned grey, rest the track. A tap shows that day's card.
-struct HomeWeekStrip: View {
+struct HomeWeekBars: View {
     let days: [HomeRowDay]
     let selected: Int
     let m: BruutMetrics
@@ -251,7 +251,7 @@ struct HomeFirstLiftBlock: View {
 
 /// The kit, drawn with the app's own equipment art at `width`.
 struct HomeKitArt: View {
-    let kit: HomeKit
+    let kit: HomeLiftKit
     let width: CGFloat
 
     var body: some View {
