@@ -53,7 +53,8 @@ flags='SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited)'
 if [[ $variant == manual ]]; then flags+=' BRUUT_LOG_ONLY'; fi
 if [[ $config == Debug ]]; then flags+=' DEBUG'; fi
 echo "Building $SUITE"
-(
+prepare_simulator() (
+set -e
 xcrun simctl boot "$id"
 xcrun simctl bootstatus "$id" -b
 xcrun simctl spawn "$id" defaults write NSGlobalDomain AppleLanguages -array en-US
@@ -63,8 +64,11 @@ xcrun simctl spawn "$id" defaults write NSGlobalDomain AppleMetricUnits -bool fa
 xcrun simctl shutdown "$id"
 xcrun simctl boot "$id"
 xcrun simctl bootstatus "$id" -b
-) >"$out/simulator.log" 2>&1 &
-bootpid=$!
+) >"$out/simulator.log" 2>&1
+# The whole-module Release compile needs the runner's memory to itself, so
+# the simulator only starts alongside a Debug build.
+bootpid=
+if [[ $config == Debug ]]; then prepare_simulator & bootpid=$!; fi
 args=(-project GymMaxx.xcodeproj -scheme GymMaxx -configuration "$config" -derivedDataPath "$RUNNER_TEMP/derived"
       -destination "platform=iOS Simulator,id=$id" -parallel-testing-enabled NO
       "$flags"
@@ -77,8 +81,10 @@ if ! xcodebuild build-for-testing "${args[@]}" -resultBundlePath "$out/build.xcr
   exit 1
 fi
 tail -5 "$out/build.log"
+sysctl vm.swapusage || true
 echo 'build_ok=yes' >> "$GITHUB_OUTPUT"
 
+if [[ -z $bootpid ]]; then prepare_simulator & bootpid=$!; fi
 wait "$bootpid" || { tail -30 "$out/simulator.log"; exit 1; }
 case "$variant" in
     screens|compact)

@@ -23,8 +23,9 @@ jobs:
     name: ${{ matrix.suite }}
     runs-on: macos-26
     # Build 24's standard Debug job took 38 minutes, before build 25's five
-    # more UI tests; leave room on a slow runner.
-    timeout-minutes: 60
+    # more UI tests, and a Release compile has run past an hour on a slow
+    # runner; leave room.
+    timeout-minutes: 90
     env:
       SUITE: ${{ matrix.suite }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
