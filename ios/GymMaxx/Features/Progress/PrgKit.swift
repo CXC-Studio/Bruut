@@ -786,7 +786,8 @@ nonisolated struct PrgTitleGone: PreferenceKey {
 }
 
 /// A page's title block (ui.js UI.TITLE): the caps label and a quiet note,
-/// then the name in Unbounded, which wraps rather than shrinks.
+/// then the name in Unbounded, which wraps between words. One long word
+/// shrinks to its line instead of breaking in the middle.
 struct PrgTitleBlock<After: View>: View {
     let label: String
     var labelColor: Color = BruutColor.grey2
@@ -795,6 +796,8 @@ struct PrgTitleBlock<After: View>: View {
     let m: BruutMetrics
     @ViewBuilder var after: After
     @Environment(\.dynamicTypeSize) private var type
+
+    private var oneWord: Bool { !title.contains(where: \.isWhitespace) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -817,7 +820,9 @@ struct PrgTitleBlock<After: View>: View {
                     .font(BruutFont.wide(m.title, type))
                     .tracking(-0.04 * m.title)
                     .foregroundStyle(BruutColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(oneWord ? 1 : nil)
+                    .minimumScaleFactor(oneWord ? 0.6 : 1)
+                    .fixedSize(horizontal: false, vertical: !oneWord)
                     .accessibilityAddTraits(.isHeader)
                 after
             }

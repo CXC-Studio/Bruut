@@ -42,6 +42,20 @@ final class HealthB25UITests: XCTestCase {
         item.tap()
     }
 
+    /// Every tab that has been opened carries a profile button in the same
+    /// corner, and the query can settle on one behind. Taps the one on top,
+    /// or the spot itself; either way the profile has to open.
+    @MainActor private func openProfile(_ app: XCUIApplication) {
+        let all = app.buttons.matching(identifier: "profileButton")
+        XCTAssertTrue(all.firstMatch.waitForExistence(timeout: 5), "No profileButton")
+        if let top = all.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) {
+            top.tap()
+        } else {
+            all.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(find("profileClose", app).waitForExistence(timeout: 10), "The profile didn't open")
+    }
+
     @MainActor func testTheWeightShownIsTheWeightTyped() {
         let app = launch()
         tap("healthAddWeight", app)
@@ -125,10 +139,11 @@ final class HealthB25UITests: XCTestCase {
 
     @MainActor func testTheProfileLeadsToBoth() {
         let app = launch()
-        press("profileButton", app)
+        openProfile(app)
         tap("profileMeasurements", app)
         XCTAssertTrue(find("measurementsPage", app).waitForExistence(timeout: 5))
         press("back", app)
+        XCTAssertTrue(find("profileClose", app).waitForExistence(timeout: 5))
         tap("profileCalculators", app)
         XCTAssertTrue(find("calcTile-maintenance", app).waitForExistence(timeout: 5))
     }
