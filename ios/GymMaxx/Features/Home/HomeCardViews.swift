@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Home's header, week row and day card, drawn from `HomeBuild`'s models
+// Home's header and day card (the week strip is HomeFirstLift.swift's), drawn from `HomeBuild`'s models
 // (mockups/app-v1 home.js: HEADER, WEEKPANEL, K1CARD, COACHLINE, LIFTROWS,
 // STARTKEY, RECROW).
 
@@ -41,49 +41,6 @@ struct HomeHeader: View {
     }
 }
 
-/// This week as seven tiles: done in emerald, today in white, days to come
-/// on the card fill, rest days as a hairline; the selected day ringed.
-struct HomeWeekRow: View {
-    let days: [HomeRowDay]
-    let selected: Int
-    let m: BruutMetrics
-    let select: (Int) -> Void
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(days) { d in
-                Button { select(d.index) } label: {
-                    VStack(spacing: 6) {
-                        Text(HomeWeek.letters[d.index])
-                            .font(BruutFont.text(13, d.isToday ? .bold : .semibold, type))
-                            .foregroundStyle(d.isToday ? BruutColor.text : BruutColor.grey2)
-                        BruutWeekTile(look: d.look, iconKey: d.icon, record: d.record, selected: d.index == selected,
-                                      side: m.weekTile, iconSize: (m.weekTile * 0.53).rounded())
-                            .splashTarget { frame in SplashStage.shared.noteDay(d.index, frame) }
-                            .splashArrival(.day(d.index))
-                        Text("\(Calendar.current.component(.day, from: d.date))")
-                            .font(BruutFont.text(15, d.isToday ? .bold : .medium, type))
-                            .monospacedDigit()
-                            .foregroundStyle(d.isToday ? BruutColor.redText : BruutColor.grey2)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(d.spoken)
-                .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier("homeDayTile\(d.index)")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("This week")
-    }
-}
-
 /// What the card's controls do.
 struct HomeCardActions {
     var start: () -> Void = {}
@@ -93,6 +50,8 @@ struct HomeCardActions {
     var openRecords: () -> Void = {}
     var openNext: (Int) -> Void = { _ in }
     var why: () -> Void = {}
+    var pickProgram: () -> Void = {}
+    var openRoutines: () -> Void = {}
 }
 
 /// The day's card: the eyebrow and its meta, the name, the coach's line,
@@ -115,6 +74,39 @@ struct HomeDayCard: View {
             eyebrow(large: large)
             title
                 .padding(.top, 6)
+            if let first = model.first {
+                // Build 27: the first lift, big, and the rest as icons.
+                HomeFirstLiftBlock(first: first, m: m)
+                    .padding(.top, 12)
+                if !model.then.isEmpty {
+                    HomeThenRow(label: model.thenLabel, lifts: model.then, m: m)
+                        .padding(.top, 10)
+                }
+            } else if model.free {
+                HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count, m: m,
+                             pickProgram: actions.pickProgram, openRoutines: actions.openRoutines)
+                    .padding(.top, 12)
+            } else {
+                legacy
+            }
+            key
+        }
+        .padding(.horizontal, m.pad)
+        .padding(.top, m.pad + 2)
+        .padding(.bottom, m.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .splashArrival(.card)
+    }
+
+    /// The card's height for its key: 60 pt (round 3).
+    private var keyHeight: CGFloat { 60 }
+
+    /// A day with no lifts to show big (a day missed, a pause): the
+    /// coach's line, the rows, the next workout or the record.
+    @ViewBuilder
+    private var legacy: some View {
+        Group {
             if model.hasCoach {
                 coach
                     .padding(.top, 6)
@@ -132,14 +124,7 @@ struct HomeDayCard: View {
                 recordRow(record)
                     .padding(.top, 10)
             }
-            key
         }
-        .padding(.horizontal, m.pad)
-        .padding(.top, m.pad + 2)
-        .padding(.bottom, m.pad)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .bruutSurface()
-        .splashArrival(.card)
     }
 
     // MARK: Pieces
@@ -149,11 +134,24 @@ struct HomeDayCard: View {
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        let meta = model.homeMeta ?? model.meta
         layout {
-            BruutEyebrow(text: model.eyebrow, color: model.eyebrowColor)
+            HStack(spacing: 0) {
+                BruutEyebrow(text: model.homeEyebrow ?? model.eyebrow, color: model.eyebrowColor)
+                if let since = model.liveSince {
+                    // "LIVE · 32:14": the time since Start, counting.
+                    Text(" · ")
+                        .font(BruutFont.text(11, .bold, type))
+                        .foregroundStyle(model.eyebrowColor)
+                    Text(since, style: .timer)
+                        .font(BruutFont.text(11, .bold, type))
+                        .monospacedDigit()
+                        .foregroundStyle(model.eyebrowColor)
+                }
+            }
             if !large { Spacer(minLength: 4) }
-            if !model.meta.isEmpty {
-                Text(model.meta)
+            if !meta.isEmpty {
+                Text(meta)
                     .font(BruutFont.text(13, .medium, type))
                     .monospacedDigit()
                     .foregroundStyle(BruutColor.grey2)
@@ -165,10 +163,11 @@ struct HomeDayCard: View {
 
     @ViewBuilder
     private var title: some View {
+        let size: CGFloat = m.small ? 30 : 34
         let words = HStack(alignment: .center, spacing: 10) {
-            Text(model.title)
-                .font(BruutFont.wide(m.title, type))
-                .tracking(-0.04 * m.title)
+            Text(model.homeTitle ?? model.title)
+                .font(BruutFont.wide(size, type))
+                .tracking(-0.04 * size)
                 .foregroundStyle(BruutColor.text)
                 .lineLimit(2)
                 .minimumScaleFactor(0.55)
@@ -347,7 +346,7 @@ struct HomeDayCard: View {
                     Text("START")
                 }
             }
-            .buttonStyle(BruutRedKeyStyle(height: m.key))
+            .buttonStyle(BruutRedKeyStyle(height: keyHeight))
             .accessibilityLabel(label)
             // The workout grows out of the key (motion spec S3).
             .workoutZoomSource(zoom)
@@ -372,18 +371,46 @@ struct HomeDayCard: View {
                     }
                 }
             }
-            .buttonStyle(BruutRedKeyStyle(height: m.key))
+            .buttonStyle(BruutRedKeyStyle(height: keyHeight))
             .accessibilityLabel(rest == nil ? "Resume workout" : "Resume workout, resting")
             .workoutZoomSource(zoom)
             .accessibilityIdentifier("homeResume")
             .padding(.top, 14)
         case .anyway:
-            Button("Train anyway", action: actions.anyway)
-                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.grey1))
+            Button(action: actions.anyway) { greyWords("TRAIN ANYWAY") }
+                .buttonStyle(BruutKeyStyle(height: keyHeight, ink: BruutColor.text))
+                .accessibilityLabel("Train anyway")
                 .workoutZoomSource(zoom)
                 .accessibilityIdentifier("startWorkout")
                 .padding(.top, 14)
+        case .see:
+            Button(action: actions.openTitle) { greyWords("SEE WORKOUT") }
+                .buttonStyle(BruutKeyStyle(height: keyHeight, ink: BruutColor.text))
+                .accessibilityLabel("See workout")
+                .accessibilityIdentifier("homeSeeWorkout")
+                .padding(.top, 14)
+        case .empty:
+            Button(action: actions.start) {
+                HStack(spacing: 12) {
+                    BruutGlyphView(glyph: .play, size: 15, color: BruutColor.ink)
+                    Text("START EMPTY WORKOUT")
+                }
+            }
+            .buttonStyle(BruutRedKeyStyle(height: keyHeight))
+            .accessibilityLabel("Start empty workout")
+            .workoutZoomSource(zoom)
+            .accessibilityIdentifier("startWorkout")
+            .padding(.top, 14)
+            .refreshSlot()
+            .splashArrival(.slot)
         }
+    }
+
+    /// A grey key's words, as the red key sets its own.
+    private func greyWords(_ words: String) -> some View {
+        Text(words)
+            .font(BruutFont.text(17, .heavy, type))
+            .tracking(17 * 0.12)
     }
 }
 

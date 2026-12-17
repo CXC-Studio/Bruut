@@ -60,11 +60,13 @@ struct TrainView: View {
         let plans = SavedRoutines.shown
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                TrnTabHeader(date: model.ctx.now, sub: model.headerLine, m: m)
+                TrnTabHeader(date: model.ctx.now, sub: model.program == nil ? model.headerLine : model.weekLine, m: m,
+                             program: model.program, open: { openProgram(model) })
                     .padding(.horizontal, m.gutter)
                     .id("trainTop")
                 programCard(model, line: line, key: key, card: card, shown: shown, m: m)
                     .padding(.top, m.small ? 12 : 16)
+                comingUp(model, m: m)
                 if !quiet, let n = currentNotice() {
                     noticeRow(n, m: m)
                 }
@@ -145,36 +147,44 @@ struct TrainView: View {
 
     // MARK: The program card
 
+    private func openProgram(_ model: TrnTabModel) {
+        Feel.play(.tick)
+        if let name = model.program { path.append(Route.program(name)) } else { path.append(Route.programs) }
+    }
+
     private func programCard(_ model: TrnTabModel, line: TrnDayLine, key: TrnDayKey, card: HomeCardModel,
                              shown: Int, m: BruutMetrics) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                Feel.play(.tick)
-                if let name = model.program { path.append(Route.program(name)) } else { path.append(Route.programs) }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    TrnLabel(text: model.label.text, note: weekFill == 0 ? model.doneNote(back: 1) : model.label.note,
-                             chevron: true)
-                    if let name = model.program {
-                        Text(name)
-                            .font(BruutFont.wide(m.title, type))
-                            .tracking(-0.04 * m.title)
-                            .foregroundStyle(BruutColor.text)
-                            .lineLimit(type.isAccessibilitySize ? 3 : 1)
-                            .minimumScaleFactor(0.6)
-                            .frame(minHeight: m.small ? 30 : 32, alignment: .leading)
+            // With a program its name heads the tab (build 27); with none,
+            // the card says so and opens the programs.
+            if model.program == nil {
+                Button {
+                    openProgram(model)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        TrnLabel(text: model.label.text, note: weekFill == 0 ? model.doneNote(back: 1) : model.label.note,
+                                 chevron: true)
+                        if let name = model.program {
+                            Text(name)
+                                .font(BruutFont.wide(m.title, type))
+                                .tracking(-0.04 * m.title)
+                                .foregroundStyle(BruutColor.text)
+                                .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                                .minimumScaleFactor(0.6)
+                                .frame(minHeight: m.small ? 30 : 32, alignment: .leading)
+                        }
                     }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(model.program == nil ? "Choose a program" : "Open your program")
+                .accessibilityIdentifier("changeProgram")
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint(model.program == nil ? "Choose a program" : "Open your program")
-            .accessibilityIdentifier("changeProgram")
 
             TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
-                .padding(.top, m.small ? 12 : 14)
+                .padding(.top, model.program == nil ? (m.small ? 12 : 14) : 2)
 
             Group {
                 if card.rows.isEmpty {
@@ -424,6 +434,78 @@ struct TrainView: View {
             .padding(.horizontal, TrnMetrics.pick(height: screen.height).gutter)
             .padding(.top, 16)
         }
+    }
+
+    // MARK: Coming up
+
+    /// The next sessions the program has planned: when, the workout, its
+    /// top lift and how long; a tap shows that day (this week) or the
+    /// program (next week).
+    @ViewBuilder
+    private func comingUp(_ model: TrnTabModel, m: BruutMetrics) -> some View {
+        let next = model.comingUp()
+        if !next.isEmpty, !quiet {
+            VStack(alignment: .leading, spacing: 0) {
+                TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
+                           onLink: { openProgram(model) })
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
+                        if i > 0 {
+                            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 40).accessibilityHidden(true)
+                        }
+                        comingRow(c, model: model, m: m)
+                    }
+                }
+                .padding(.horizontal, m.gutter)
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    private func comingRow(_ c: TrnComing, model: TrnTabModel, m: BruutMetrics) -> some View {
+        Button {
+            if c.index < 7 { select(c.index, today: model.ctx.today) } else { openProgram(model) }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(spacing: 0) {
+                    Text(c.weekday)
+                        .font(BruutFont.text(11, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                    Text("\(c.day)")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .monospacedDigit()
+                }
+                .frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.name)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .lineLimit(1)
+                    if !c.top.isEmpty {
+                        Text(c.top)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let minutes = c.minutes {
+                    Text("\(minutes) min")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+            }
+            .frame(minHeight: 52)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("trainComing\(c.index)")
     }
 
     // MARK: Your routines

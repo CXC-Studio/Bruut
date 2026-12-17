@@ -98,6 +98,8 @@ final class NavClearanceTests: XCTestCase {
         XCTAssertTrue(homeStart.waitForExistence(timeout: 10))
         let homeGap = chromeTop(app) - homeStart.frame.maxY
         XCTAssertGreaterThan(homeGap, 0, "Home's Start sits under the nav at rest")
+        // Build 27: Home shows the first lift big and the rest as icons,
+        // each named for VoiceOver; Train lists them with their weights.
         let home = lifts(app)
         XCTAssertGreaterThan(home.count, 2)
 
@@ -107,7 +109,11 @@ final class NavClearanceTests: XCTestCase {
         let trainGap = chromeTop(app) - trainStart.frame.maxY
         XCTAssertGreaterThan(trainGap, 0, "Train's Start sits under the nav at rest")
         print("NAVCLEAR at rest, Home \(homeGap), Train \(trainGap)")
-        XCTAssertEqual(lifts(app), home, "Train's card lists another workout than Home's")
+        let train = lifts(app)
+        XCTAssertGreaterThan(train.count, 2)
+        for (i, row) in train.enumerated() where i < home.count {
+            XCTAssertTrue(row.hasPrefix(home[i]), "Train's card lists another workout than Home's: \(row) for \(home[i])")
+        }
         // What the card keeps: the program, the week and the way in.
         XCTAssertTrue(find("changeProgram", app).exists)
         XCTAssertTrue(find("trainDay0", app).exists)
@@ -117,7 +123,7 @@ final class NavClearanceTests: XCTestCase {
 
     /// The labels of the lift rows on the card in view.
     @MainActor private func lifts(_ app: XCUIApplication) -> [String] {
-        (0..<6).compactMap { i in
+        (0..<8).compactMap { i in
             let row = find("homeLift-\(i)", app)
             return row.exists ? row.label : nil
         }

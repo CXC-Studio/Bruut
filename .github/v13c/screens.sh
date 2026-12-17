@@ -97,7 +97,7 @@ shoot plates-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerPlates
 shoot ez-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerEZ
 shoot dumbbells-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerDumbbells
 shoot plates-large "^ready" "${fresh[@]}" "${large[@]}" -screen loggerPlates
-# Build 27: Health's Supplements card by time of day in each state (empty,
+# Build 27: Home's First lift card on dumbbells (and Train beside it); Health's Supplements card by time of day in each state (empty,
 # part way, all taken, eight, a full morning, long names and doses), the
 # protein calculator on lean bulk and on cut, and pull to refresh at ready
 # (staged, -refreshStage), with Reduce Motion too.
@@ -109,6 +109,8 @@ shoot supp-morning "^root health" "${fresh[@]}" -supplementsDemo eightMorning -s
 shoot supp-long "^root health" "${fresh[@]}" -supplementsDemo long -screen health
 shoot protein-bulk "^root calcProtein" "${fresh[@]}" -proteinGoal bulk -screen calcProtein
 shoot protein-cut "^root calcProtein" "${fresh[@]}" -proteinGoal cut -screen calcProtein
+shoot home-dumbbells "^root home" "${lifter[@]}" -program "Dumbbell Push Pull Legs" -programDone 1 -firstWorkoutDone YES -untrainedToday -screen home
+shoot train-dumbbells "^root train" "${lifter[@]}" -program "Dumbbell Push Pull Legs" -programDone 1 -firstWorkoutDone YES -untrainedToday -screen train
 shoot refresh-ready "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage threshold -screen home
 shoot refresh-loading "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage loading -refreshAge 0.8 -screen home
 shoot refresh-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage done -screen home

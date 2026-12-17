@@ -99,6 +99,34 @@ struct TrnTabModel {
         return program + (week.map { " · week \($0)" } ?? "")
     }
 
+    /// The header's line under the program's name: "Week 3 · 2 of 4 done".
+    var weekLine: String {
+        let week = self.week.map { "Week \(first ? 1 : $0)" }
+        let note = first ? "starts today" : label.note
+        return [week, note.isEmpty ? nil : note].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The next sessions the program has planned after the day Start opens,
+    /// as "Coming up" lists them: when, the workout, its top lift and its
+    /// length. At most `limit`.
+    func comingUp(limit: Int = 3) -> [TrnComing] {
+        var out: [TrnComing] = []
+        for d in ctx.trainDays {
+            guard out.count < limit else { break }
+            guard case .planned(let k) = d.kind, let w = ctx.workout(ahead: k) else { continue }
+            let date = ctx.date(d.index)
+            var top = ""
+            if let item = w.items.first {
+                let wt = TrainBoardState.weight(item.lift, top: item.top)
+                top = item.lift.name + (wt.value == "–" || wt.value == "BW" ? "" : " " + wt.value)
+            }
+            out.append(TrnComing(index: d.index, weekday: date.formatted(.dateTime.weekday(.abbreviated)),
+                                 day: ctx.cal.component(.day, from: date), name: HomeBuild.word(w), top: top,
+                                 minutes: TrainPace.estimate(w)))
+        }
+        return out
+    }
+
     /// The note a few workouts back, for the week's count to roll on from.
     func doneNote(back: Int) -> String { Self.doneWords(done: done - back, planned: planned) }
 
@@ -117,6 +145,19 @@ struct TrnTabModel {
         }
         return ("No program", done > 0 ? "\(done) this week" : "")
     }
+}
+
+/// One session in "Coming up".
+struct TrnComing: Identifiable, Equatable {
+    /// Days from this week's Monday (7 and on is next week).
+    let index: Int
+    let weekday: String
+    let day: Int
+    let name: String
+    /// "Front Squat 185".
+    let top: String
+    let minutes: Int?
+    var id: Int { index }
 }
 
 // MARK: - The chosen day's line and key
@@ -230,7 +271,8 @@ enum TrnTabRules {
             case .start: return .start(id: waves ? "waveStart" : "trainStart")
             case .resume: return .resume
             case .anyway: return .anyway
-            case .none: return card.done ? .view : .none
+            case .none, .see: return card.done ? .view : .none
+            case .empty: return .start(id: "trainStart")
             }
         }
         if card.done { return .view }
@@ -248,6 +290,10 @@ struct TrnTabHeader: View {
     let date: Date
     let sub: String
     let m: BruutMetrics
+    /// Build 27 ("Today and plan"): the program's name heads the tab, with
+    /// its week under it, and opens the program.
+    var program: String? = nil
+    var open: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -255,6 +301,43 @@ struct TrnTabHeader: View {
         HStack(alignment: .center, spacing: 10) {
             BruutLogoMark(width: m.small ? 28 : 33)
                 .accessibilityLabel("Bruut")
+            if let program {
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(program)
+                                .font(BruutFont.text(m.small ? 17 : 19, .semibold, type))
+                                .foregroundStyle(BruutColor.text)
+                                .lineLimit(large ? 2 : 1)
+                                .minimumScaleFactor(0.8)
+                            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                        }
+                        if !sub.isEmpty {
+                            Text(sub)
+                                .font(BruutFont.text(15, .medium, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .lineLimit(large ? 2 : 1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint("Open your program")
+                .accessibilityIdentifier("changeProgram")
+            } else {
+                dated(large: large)
+            }
+            Spacer(minLength: 8)
+            ProfileButton(size: m.avatar)
+        }
+        .frame(minHeight: m.header + 8)
+    }
+
+    private func dated(large: Bool) -> some View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(BruutFont.text(m.small ? 17 : 19, .semibold, type))
@@ -270,10 +353,6 @@ struct TrnTabHeader: View {
                         .minimumScaleFactor(0.8)
                 }
             }
-            Spacer(minLength: 8)
-            ProfileButton(size: m.avatar)
-        }
-        .frame(minHeight: m.header + 8)
     }
 }
 
@@ -367,6 +446,12 @@ struct TrnDayLifts: View {
     let m: BruutMetrics
     let action: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// "2 more lifts" opened in place.
+    @State private var expanded = false
+
+    /// Build 27: five lifts, then the rest behind "N more lifts".
+    static let shownRows = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -384,11 +469,37 @@ struct TrnDayLifts: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("trainDayLine")
             }
-            // A day that opens nothing shows every lift: there's no page
-            // for "+N more" to lead to.
-            HomeLiftList(rows: card.rows,
-                         limit: action == nil ? card.rows.count : HomeLiftList.limit(small: m.small, keyed: keyed),
-                         m: m, openMore: action ?? {})
+            // Every lift with its weight: the first five, then "N more
+            // lifts" opens the rest in place.
+            let hidden = expanded ? 0 : max(0, card.rows.count - Self.shownRows)
+            HomeLiftList(rows: card.rows, limit: card.rows.count - hidden, m: m, openMore: {})
+            if hidden > 0 {
+                Rectangle()
+                    .fill(BruutColor.hair)
+                    .frame(height: 1)
+                    .padding(.leading, m.textColumn)
+                    .accessibilityHidden(true)
+                Button {
+                    Feel.selection()
+                    withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { expanded = true }
+                } label: {
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: m.textColumn, height: 1)
+                        Text("\(hidden) more \(hidden == 1 ? "lift" : "lifts")")
+                            .font(BruutFont.text(13, .semibold, type))
+                            .foregroundStyle(BruutColor.grey1)
+                        Spacer(minLength: 4)
+                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                            .rotationEffect(.degrees(90))
+                    }
+                    .frame(minHeight: m.row)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(hidden) more \(hidden == 1 ? "lift" : "lifts")")
+                .accessibilityHint("Shows them here")
+                .accessibilityIdentifier("trainMoreLifts")
+            }
         }
     }
 

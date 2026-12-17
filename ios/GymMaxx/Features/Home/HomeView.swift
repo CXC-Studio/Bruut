@@ -242,17 +242,17 @@ struct HomeView: View {
         let row = HomeBuild.row(ctx, session: session)
         let shownDay = min(6, max(0, picked ?? thisWeek.today))
         let isToday = shownDay == thisWeek.today
-        let card = HomeBuild.day(shownDay, ctx, session: session)
+        let card = isToday && HomeBuild.isFreeDay(ctx) ? HomeBuild.freeCard() : HomeBuild.day(shownDay, ctx, session: session)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HomeHeader(title: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
                            sub: headerLine(workout, now: now), m: m)
                     .rise(0, $shown)
 
-                HomeWeekRow(days: row, selected: shownDay, m: m) { i in
+                HomeWeekStrip(days: row, selected: shownDay, m: m) { i in
                     select(i, today: thisWeek.today)
                 }
-                .padding(.top, 14)
+                .padding(.top, 10)
                 .rise(0, $shown)
 
                 HomeDayCard(model: card, m: m,
@@ -432,12 +432,29 @@ struct HomeView: View {
             session.start(workout)
         }
         a.openRecords = { path.wrappedValue.append(Route.records) }
+        a.pickProgram = {
+            Feel.play(.tick)
+            path.wrappedValue.append(Route.programs)
+        }
+        a.openRoutines = {
+            Feel.play(.tick)
+            path.wrappedValue.append(Route.plans)
+        }
         a.openNext = { i in select(i, today: HomeWeek.dayIndex(HomeDemo.now, calendar: TrainingLog.calendar)) }
         let lines = card.why
         a.why = {
             Feel.play(.tick)
             why = lines
             showsWhy = true
+        }
+        if card.free {
+            // No program: an empty workout.
+            a.start = {
+                startedHere = .now
+                Feel.play(.start)
+                session.startEmpty()
+            }
+            return a
         }
         switch today {
         case .dayOne:
@@ -493,6 +510,11 @@ struct HomeView: View {
                                  openWater: { path.append(Route.water) },
                                  added: note, splash: true)
                         .padding(.top, m.gap + 6)
+                    let others = daily.filter { $0 != .steps && $0 != .water }
+                    if !others.isEmpty {
+                        grid(others, ctx: ctx, row: row, numbers: numbers, m: m, large: large)
+                            .padding(.top, m.gap)
+                    }
                 } else {
                     grid(daily, ctx: ctx, row: row, numbers: numbers, m: m, large: large)
                         .padding(.top, m.gap + 6)
@@ -587,6 +609,12 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("homeBench")
+        case .supplements:
+            Button { path.append(Route.supplements) } label: {
+                HomeSupplementGlance(m: m)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("homeSupplements")
         case .bodyweight:
             Button { path.append(Route.body) } label: {
                 HomeBodyGlance(m: m)

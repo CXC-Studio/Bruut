@@ -77,6 +77,10 @@ struct HomeCardModel {
         case start(label: String, id: String)
         case resume(rest: Date?)
         case anyway
+        /// A day trained: "See workout" in grey, opening what the title opens.
+        case see
+        /// No program: "Start empty workout" in red.
+        case empty
     }
 
     var eyebrow: String
@@ -99,6 +103,24 @@ struct HomeCardModel {
     var opens: HomeCardOpen = .nothing
     /// The rows show a day trained: the values are what was lifted.
     var done = false
+
+    // Build 27, Home's "First lift" card (round 3). Train reads the rows.
+
+    /// The first lift, big; nil draws the coach's line and the rows.
+    var first: HomeFirstLift? = nil
+    /// The lifts after it, as icons.
+    var then: [HomeThenLift] = []
+    /// "Then", or "Next" while a workout runs.
+    var thenLabel = "Then"
+    /// No program: Pick a program and Your routines.
+    var free = false
+    /// A workout under way since: the eyebrow's clock.
+    var liveSince: Date? = nil
+    /// Home's own words where they differ from Train's line: "Rest day"
+    /// over "Rest".
+    var homeEyebrow: String? = nil
+    var homeTitle: String? = nil
+    var homeMeta: String? = nil
 
     var hasCoach: Bool { coachLead != nil }
 }
@@ -262,6 +284,15 @@ enum HomeBuild {
             var m = planCard(c.workout, c, eyebrow: "Today · Workout 1")
             m.key = .start(label: "Start \(word(c.workout))", id: "dayOneStart")
             m.titleID = "todayHero"
+            // No last time yet: start light, and how to pick the weight.
+            m.homeEyebrow = "Your first workout"
+            if var first = m.first {
+                first.note = .startLight
+                first.detail += " · pick a weight you could lift 15 times"
+                first.value = ""
+                first.unit = nil
+                m.first = first
+            }
             return m
         case .plan(let deload):
             var eyebrow: String
@@ -332,7 +363,19 @@ enum HomeBuild {
             m.coachLead = "Same weights as last time."
         }
         if w.items.isEmpty { m.coachLead = "No lifts planned. Add them as you go." }
+        (m.first, m.then) = firstLift(w, rows: rows, label: "First up")
         return m
+    }
+
+    /// The first lift's block and the "Then" icons from a workout's items
+    /// and the rows built from them.
+    static func firstLift(_ w: TodayWorkout, rows: [HomeLiftLine], label: String) -> (HomeFirstLift?, [HomeThenLift]) {
+        guard let item = w.items.first, let row = rows.first else { return (nil, []) }
+        let kit = HomeKit.of(equipment: item.lift.equipment, pounds: item.top, bar: LiftBars.bar(for: item.lift), icon: row.icon)
+        let first = HomeFirstLift(label: label, note: row.up.map { HomeFirstLift.Note.up(HomeUpWords.line($0, unit: Units.current.symbol)) } ?? HomeFirstLift.Note.none,
+                                  kit: kit, name: row.name, detail: row.detail,
+                                  value: row.value == "–" ? "" : row.value, unit: row.value == "–" ? nil : row.unit)
+        return (first, rows.dropFirst().map { HomeThenLift(id: $0.id, name: $0.name, icon: $0.icon) })
     }
 
     /// Each lift's heaviest set in the last workout before today, by name.
@@ -385,8 +428,35 @@ enum HomeBuild {
         }
         let title = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
         let end = session.restEndsAt.flatMap { $0 > c.now ? $0 : nil }
-        return HomeCardModel(eyebrow: eyebrow, eyebrowColor: BruutColor.redText, meta: meta, title: title,
-                             rows: rows, key: .resume(rest: end), titleID: "todayHero", opens: .logger)
+        var m = HomeCardModel(eyebrow: eyebrow, eyebrowColor: BruutColor.redText, meta: meta, title: title,
+                              rows: rows, key: .resume(rest: end), titleID: "todayHero", opens: .logger)
+        // Home: the lift you're on, big, then the lifts still to do.
+        m.liveSince = started
+        m.homeEyebrow = "Live"
+        m.homeMeta = "\(session.setsDone) of \(session.setsTotal) sets"
+        m.thenLabel = "Next"
+        if let at = session.lifts.firstIndex(where: { $0.id == current }) {
+            let lift = session.lifts[at]
+            let entries = session.sets[lift.id] ?? []
+            let open = entries.firstIndex { !$0.done } ?? max(0, entries.count - 1)
+            let reps = entries.indices.contains(open) ? entries[open].reps : lift.reps
+            let shownWeight = entries.indices.contains(open) ? entries[open].weight : lift.today
+            let wt = TrainBoardState.weight(lift, top: shownWeight)
+            let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
+            let each = lift.equipment == .dumbbell
+            m.first = HomeFirstLift(label: "Now", note: entries.isEmpty ? .none : .plain("Set \(min(open + 1, entries.count)) of \(entries.count)"),
+                                    kit: HomeKit.of(equipment: lift.equipment, pounds: shownWeight, bar: LiftBars.bar(for: lift),
+                                                    icon: BruutIcons.key(lift: lift.name)),
+                                    name: lift.name, detail: "\(reps) reps" + (each ? " · each hand" : ""),
+                                    value: wt.value == "–" ? "" : wt.value, unit: wt.value == "–" ? nil : unit)
+            m.then = rows.enumerated().compactMap { (i: Int, row: HomeLiftLine) -> HomeThenLift? in
+                guard i != at else { return nil }
+                let e = session.sets[session.lifts[i].id] ?? []
+                if !e.isEmpty, e.allSatisfy(\.done) { return nil }
+                return HomeThenLift(id: row.id, name: row.name, icon: row.icon)
+            }
+        }
+        return m
     }
 
     private static func doneCard(_ index: Int, _ c: HomeContext) -> HomeCardModel {
@@ -440,6 +510,24 @@ enum HomeBuild {
                               title: (t?.name).flatMap { $0.isEmpty ? nil : HomeName.short($0) } ?? "Workout",
                               check: true, rows: rows, record: record, titleID: isToday ? "trainedBand" : "homeDay\(index)",
                               opens: .visit(date), done: true)
+        m.key = .see
+        // Home: the best set, big; the gold medal only for a record.
+        let recordLift = record?.lift.lowercased()
+        if let best = lifts.first(where: { $0.name.lowercased() == recordLift }) ?? lifts.first(where: \.record)
+            ?? lifts.max(by: { $0.weight < $1.weight }) {
+            let kit = Equipment(kit: best.equipment ?? "")
+            let special = best.equipment == Equipment.assisted.rawValue || best.equipment == Equipment.weighted.rawValue
+            let value = special ? best.labeledValue() : best.value
+            let unit: String? = special ? nil : (best.weight > 0 ? Units.current.symbol : (best.reps == 1 ? "rep" : "reps"))
+            let isRecord = best.record || best.name.lowercased() == recordLift
+            m.first = HomeFirstLift(label: "Best set", note: isRecord ? .record : .none,
+                                    kit: HomeKit.of(equipment: kit, pounds: best.weight, bar: LiftBars.usual(id: ""),
+                                                    icon: BruutIcons.key(lift: best.name)),
+                                    name: best.name,
+                                    detail: (best.weight > 0 ? "\(best.reps) \(best.reps == 1 ? "rep" : "reps")" : best.scheme)
+                                        + (kit == .dumbbell ? " · each hand" : ""),
+                                    value: best.weight > 0 ? value : "", unit: best.weight > 0 ? unit : nil)
+        }
         if count == 1 { m.coachLead = "A record today." }
         if count > 1 { m.coachLead = "\(count) records today." }
         if !isToday, m.coachLead != nil { m.coachLead = count == 1 ? "A record this day." : "\(count) records this day." }
@@ -461,8 +549,38 @@ enum HomeBuild {
             nextWords = (word(w), TrainTileRules.when(dayIndex: d.index, today: c.today))
         }
         let line = TrainTileRules.restLine(done: c.week.done, target: c.week.target, next: nextWords).string
-        return HomeCardModel(eyebrow: c.dayText(c.today) + " · Rest", meta: "Today", title: "Rest day",
-                             coachLead: line, next: next, key: .anyway, titleID: "restDayCard", opens: .nothing)
+        var m = HomeCardModel(eyebrow: c.dayText(c.today) + " · Rest", meta: "Today", title: "Rest day",
+                              coachLead: line, next: next, key: .anyway, titleID: "restDayCard", opens: .nothing)
+        // Home: "Rest", and the next workout's first lift.
+        m.homeEyebrow = "Rest day"
+        m.homeTitle = "Rest"
+        m.homeMeta = c.week.target > 0 ? "\(c.week.done) of \(c.week.target) done" : ""
+        if let d = TrainDays.next(in: c.trainDays), let k = d.ahead, let w = c.workout(ahead: k) {
+            let plan = planCard(w, c, eyebrow: "")
+            if var first = plan.first {
+                let day = c.date(d.index).formatted(.dateTime.weekday(.wide))
+                first.label = d.index - c.today == 1 ? "Next up · Tomorrow" : "Next up · " + day
+                first.note = TrainPace.estimate(w).map { HomeFirstLift.Note.plain("\($0) min") } ?? HomeFirstLift.Note.none
+                first.detail = word(w) + " · " + first.detail
+                m.first = first
+            }
+        }
+        return m
+    }
+
+    /// Home's today with no program and no routine to suggest: a free day
+    /// (Train keeps your own plan's list).
+    static func isFreeDay(_ c: HomeContext) -> Bool {
+        guard !c.quiet, case .plan(let deload) = c.state, !deload else { return false }
+        return c.routine == nil && c.plan == nil && !c.workout.isProgramDay && c.workout.program == nil
+    }
+
+    /// No program picked: a free day, with the ways in and an empty workout.
+    static func freeCard() -> HomeCardModel {
+        var m = HomeCardModel(eyebrow: "Today", meta: "No program", title: "Free day", key: .empty,
+                              titleID: "todayHero", opens: .nothing)
+        m.free = true
+        return m
     }
 
     private static func comebackCard(_ c: HomeContext) -> HomeCardModel {
@@ -473,9 +591,17 @@ enum HomeBuild {
                                detail: lift.target + (wt.unit == "EACH" ? " · each hand" : ""), value: wt.value, unit: unit)
         }
         let days = TrainingLog.daysSinceLast(now: c.now)
-        return HomeCardModel(eyebrow: days.map { "Welcome back · \($0) days off" } ?? "Welcome back",
-                             meta: "\(c.back.count) \(c.back.count == 1 ? "lift" : "lifts")", title: "Comeback",
-                             coachLead: "Temporary targets. No progression today.", rows: rows,
-                             key: .start(label: "Start Comeback", id: "startComeback"), titleID: "comebackCard")
+        var m = HomeCardModel(eyebrow: days.map { "Welcome back · \($0) days off" } ?? "Welcome back",
+                              meta: "\(c.back.count) \(c.back.count == 1 ? "lift" : "lifts")", title: "Comeback",
+                              coachLead: "Temporary targets. No progression today.", rows: rows,
+                              key: .start(label: "Start Comeback", id: "startComeback"), titleID: "comebackCard")
+        if let lift = c.back.first, let row = rows.first {
+            m.first = HomeFirstLift(label: "First up", note: .plain("Temporary targets"),
+                                    kit: HomeKit.of(equipment: lift.equipment, pounds: lift.today, bar: LiftBars.bar(for: lift), icon: row.icon),
+                                    name: row.name, detail: row.detail, value: row.value == "–" ? "" : row.value,
+                                    unit: row.value == "–" ? nil : row.unit)
+            m.then = rows.dropFirst().map { HomeThenLift(id: $0.id, name: $0.name, icon: $0.icon) }
+        }
+        return m
     }
 }

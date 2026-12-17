@@ -22,7 +22,8 @@ struct HomeLayoutTests {
 
     @Test func aSavedLayoutReadsBack() throws {
         var layout = HomeLayout.standard
-        layout.move(from: IndexSet(integer: 6), to: 0)
+        // Last 5 weeks is the last of the eight tiles (build 27 adds Supplements).
+        layout.move(from: IndexSet(integer: 7), to: 0)
         layout.set(.bench, shown: false)
         let data = try #require(layout.encoded())
         let back = HomeLayout.decode(data)

@@ -9,7 +9,7 @@ import SwiftUI
 
 /// One of Home's tiles.
 nonisolated enum HomeTileKind: String, CaseIterable, Sendable, Identifiable {
-    case steps, water, volume, week, bench, bodyweight, last5
+    case steps, water, supplements, bodyweight, volume, week, bench, last5
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ nonisolated enum HomeTileKind: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .steps: "Steps"
         case .water: "Water"
+        case .supplements: "Supplements"
         case .volume: "Volume"
         case .week: "This week"
         case .bench: "Bench · est. max"
@@ -25,8 +26,9 @@ nonisolated enum HomeTileKind: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// Steps and Water sit under the day's card; the rest under This week.
-    var daily: Bool { self == .steps || self == .water }
+    /// Steps, Water, Supplements and Body weight sit under the day's card,
+    /// two by two (build 27); the rest under This week.
+    var daily: Bool { self == .steps || self == .water || self == .supplements || self == .bodyweight }
 }
 
 /// The tiles' order and which are hidden.

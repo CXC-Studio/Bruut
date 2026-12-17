@@ -344,7 +344,7 @@ struct SuppTick: View {
 }
 
 /// The check, in a 36 pt box.
-struct SuppCheck: Shape {
+nonisolated struct SuppCheck: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: r.minX + r.width * 0.33, y: r.minY + r.height * 0.52))
