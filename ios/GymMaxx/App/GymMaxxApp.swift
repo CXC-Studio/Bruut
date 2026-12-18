@@ -535,7 +535,10 @@ struct RootView: View {
         }
         // The logger and Done cover everything: Profile steps aside for them.
         .onChange(of: session.showsLogger) { _, shown in if shown { profile.close() } }
-        .onChange(of: session.showsDone) { _, shown in if shown { profile.close() } }
+        .onChange(of: session.showsDone) { _, shown in
+            if shown { profile.close() }
+            if ScreenStage.inline { ScreenStage.note("showsDone \(shown)") }
+        }
         .environment(\.workoutZoom, workoutZoom)
         // A screen an App Intent, a widget or a link asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
@@ -831,7 +834,7 @@ struct RootView: View {
                 if screen != "doneShort" { _ = session.log(2) }
                 ScreenStage.note("staged sets")
                 session.finish()
-                ScreenStage.note("staged finish")
+                ScreenStage.note("staged finish done \(session.showsDone) at \(session.finishedAt != nil) conflict \(session.recoveryConflict) failed \(session.historySaveFailed) active \(session.isActive)")
             }
             if screen == "loggerMid" {
                 // The stop is rest running with set 1's record in the tile;
