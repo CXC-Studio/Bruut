@@ -55,8 +55,10 @@ struct Build29Tests {
             TrainDoneLift(name: "Assisted Dip", sets: 3, weight: 40, reps: 8, record: false, even: true,
                           equipment: Equipment.assisted.rawValue),
         ])
-        #expect(done.map(\.mark) == [.record, .done, .done])
-        #expect(done.allSatisfy(\.isDone))
+        let marks = done.map { $0.mark }
+        let allDone = done.allSatisfy { $0.isDone }
+        #expect(marks == [.record, .done, .done])
+        #expect(allDone)
         #expect(done[1].value == "BW" && done[1].unit == nil)
         #expect(done[2].value == HomeLineupWords.minus + "40")
         #expect(done[0].spoken.hasSuffix("done, a new record"))
