@@ -96,7 +96,7 @@ jobs:
             || { echo "::error::candidate.sha256 is not the pinned file."; exit 1; }
           shasum -a 256 --check --status .github/v13c/candidate.sha256 \
             || { echo "::error::A file listed in candidate.sha256 does not match."; exit 1; }
-          [ "$(find ios -type f | wc -l | tr -d ' ')" = 651 ]
+          [ "$(find ios -type f | wc -l | tr -d ' ')" = 699 ]
           [ -z "$(find ios -type l -print -quit)" ]
           echo "Verified iOS source snapshot."
 
