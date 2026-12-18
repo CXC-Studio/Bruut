@@ -49,9 +49,11 @@ final class WorkoutEditUITests: XCTestCase {
         return field.value as? String ?? ""
     }
 
-    /// The confirmation's Delete workout key, not the page's own.
+    /// The confirmation's Delete workout key, not the page's own. The
+    /// dialog's button carries its identifier on itself and on its inner
+    /// element, so the query matches twice: take the first.
     @MainActor private func confirmDelete(_ app: XCUIApplication) {
-        let byID = app.buttons["editConfirmDelete"]
+        let byID = app.buttons.matching(identifier: "editConfirmDelete").firstMatch
         if byID.waitForExistence(timeout: 5) {
             byID.tap()
             return

@@ -48,9 +48,9 @@ final class RefreshUITests: XCTestCase {
     }
 
     /// The finger lands in the page's upper part and drags straight down.
-    @MainActor private func drag(_ app: XCUIApplication, to bottom: CGFloat, velocity: XCUIGestureVelocity,
-                                 hold: TimeInterval) {
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+    @MainActor private func drag(_ app: XCUIApplication, from top: CGFloat = 0.28, to bottom: CGFloat,
+                                 velocity: XCUIGestureVelocity, hold: TimeInterval) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: top))
         let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: bottom))
         from.press(forDuration: 0.1, thenDragTo: to, withVelocity: velocity, thenHoldForDuration: hold)
     }
@@ -86,10 +86,14 @@ final class RefreshUITests: XCTestCase {
     }
 
     /// A quick fling past the threshold, let go at once: it still arms,
-    /// never runs backwards, and refreshes with the gap held.
+    /// never runs backwards, and refreshes with the gap held. About 585 pt
+    /// of finger at 700 pt/s (six times the slow pull), released without a
+    /// pause. XCTest's `.fast` preset was tried first: in the simulator it
+    /// moved the scroll view by only about 80 pt of its 490 pt (7 readings,
+    /// a 42 pt pull), too few touch moves for any scroll view to follow.
     @MainActor func testFastFlingPastTheThresholdRefreshes() {
         let app = launch()
-        drag(app, to: 0.86, velocity: .fast, hold: 0)
+        drag(app, to: 0.95, velocity: XCUIGestureVelocity(700), hold: 0)
         let t = waitForRefresh(app)
         let line = probe(app).label
         XCTAssertGreaterThanOrEqual(t["peak"] ?? 0, 100, "The fling never reached the threshold: \(line)")
