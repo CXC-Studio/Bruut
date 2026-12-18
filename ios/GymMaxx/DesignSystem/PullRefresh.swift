@@ -138,6 +138,10 @@ struct BruutRefresh: ViewModifier {
     /// The window's top safe area (status bar, Dynamic Island), in global points.
     @State private var statusBottom: CGFloat = 0
     @State private var dragging = false
+    /// When the finger last let go. A quick pull's last readings can come
+    /// in just after the lift (a busy frame takes the last moves and the
+    /// lift together): a release past the threshold still counts.
+    @State private var releasedAt: Date?
     @State private var armed = false
     @State private var armedAt: Date?
     /// The gap is held open (a top content margin).
@@ -171,7 +175,10 @@ struct BruutRefresh: ViewModifier {
                     if Self.tracing { RefreshTrace.shared.began() }
                 }
                 let released: Bool = (old == .interacting) && (new != .interacting)
-                if released { letGo() }
+                if released {
+                    releasedAt = .now
+                    letGo()
+                }
             }
             // The walk's staged pull: the content moved down as a pull
             // moves it. A constant, and 0 outside the walk.
@@ -226,7 +233,8 @@ struct BruutRefresh: ViewModifier {
             // Where the content's top is from its rest, the held space
             // counted whether or not the scroll view reports it as inset.
             RefreshTrace.shared.measured(pull: m.pull, top: m.pull + (refreshing ? m.inset - restInset : 0),
-                                         dragging: dragging, holding: refreshing && doneSince == nil)
+                                         dragging: dragging, holding: refreshing && doneSince == nil,
+                                         released: justReleased)
         }
         pulled(m.pull)
     }
@@ -302,6 +310,17 @@ struct BruutRefresh: ViewModifier {
         if !dragging {
             // Back at rest without a refresh: ready for the next pull.
             if value < 1, armed { disarm() }
+            // Let go past the threshold, read as the finger lifted.
+            if justReleased, RefreshWalk.armed(pull: value, was: armed) {
+                releasedAt = nil
+                if !armed {
+                    armed = true
+                    armedAt = .now
+                    if Self.tracing { RefreshTrace.shared.armed += 1 }
+                    Feel.refreshArmed()
+                }
+                start()
+            }
             return
         }
         let next: Bool = RefreshWalk.armed(pull: value, was: armed)
@@ -314,6 +333,13 @@ struct BruutRefresh: ViewModifier {
         } else {
             disarm()
         }
+    }
+
+    /// The finger lifted within the last moment: readings now are where it
+    /// let go, before the bounce back has gone anywhere.
+    private var justReleased: Bool {
+        guard let at = releasedAt else { return false }
+        return Date.now.timeIntervalSince(at) < 0.15
     }
 
     private func disarm() {
@@ -383,6 +409,8 @@ final class RefreshTrace {
     var finished = 0
     /// Where the content's top sat while loading, when the reload was done.
     var held: CGFloat = 0
+    /// The most read just after the finger lifted (`justReleased`).
+    var late: CGFloat = 0
     @ObservationIgnored private var last: CGFloat?
     @ObservationIgnored private var holding: CGFloat = 0
 
@@ -392,12 +420,14 @@ final class RefreshTrace {
         back = 0
         samples = 0
         armed = 0
+        late = 0
         last = nil
     }
 
-    func measured(pull: CGFloat, top: CGFloat, dragging: Bool, holding loading: Bool) {
+    func measured(pull: CGFloat, top: CGFloat, dragging: Bool, holding loading: Bool, released: Bool) {
         if loading, !dragging { holding = top }
         guard dragging else {
+            if released, pull > late { late = pull }
             last = nil
             return
         }
@@ -414,7 +444,7 @@ final class RefreshTrace {
 
     var line: String {
         func n(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
-        return "peak \(n(peak)) back \(n(back)) samples \(samples) armed \(armed) started \(started) finished \(finished) held \(n(held))"
+        return "peak \(n(peak)) back \(n(back)) samples \(samples) armed \(armed) started \(started) finished \(finished) held \(n(held)) late \(n(late))"
     }
 }
 

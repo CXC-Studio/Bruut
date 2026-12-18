@@ -17,6 +17,8 @@ struct WorkoutDetailView: View {
     @State private var reloaded: CalendarWorkout?
     /// The edit page's workout and draft, while it's open.
     @State private var correcting: Correcting?
+    /// Deleted on the edit page: this page closes once that one has.
+    @State private var deleted = false
     @State private var revision = 0
     @State private var expanded: Set<String> = []
     @State private var record: RecordPlate?
@@ -97,9 +99,16 @@ struct WorkoutDetailView: View {
                     reloaded = Self.load(at: start) ?? reloaded
                     revision += 1
                 }, onDeleted: {
-                    correcting = nil
-                    dismiss()
+                    deleted = true
                 })
+            }
+        }
+        .onChange(of: correcting == nil) { _, closed in
+            guard closed, deleted else { return }
+            // One page at a time: the edit page's pop first, then this one.
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                dismiss()
             }
         }
         .sheet(isPresented: $editing) {

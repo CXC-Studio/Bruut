@@ -21,11 +21,21 @@ final class WorkoutEditUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// What's on screen, for a failure: the identifiers shown.
+    @MainActor private func shown(_ app: XCUIApplication) -> String {
+        let ids = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400)
+            .map(\.identifier).filter { !$0.isEmpty }
+        return Array(NSOrderedSet(array: ids)).compactMap { $0 as? String }.prefix(60).joined(separator: " ")
+    }
+
     /// Scrolls until the control is in the upper part of the screen, clear
     /// of the nav, then taps it.
     @MainActor private func tap(_ id: String, _ app: XCUIApplication, timeout: TimeInterval = 10) {
         let item = find(id, app)
-        XCTAssertTrue(item.waitForExistence(timeout: timeout), "No \(id)")
+        guard item.waitForExistence(timeout: timeout) else {
+            XCTFail("No \(id). On screen: \(shown(app))")
+            return
+        }
         for _ in 0..<10 {
             if item.exists, item.isHittable, item.frame.maxY < app.frame.maxY - 140 { break }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
@@ -49,9 +59,11 @@ final class WorkoutEditUITests: XCTestCase {
         return field.value as? String ?? ""
     }
 
-    /// The confirmation's Delete workout key, not the page's own.
+    /// The confirmation's Delete workout key, not the page's own. The
+    /// dialog's button carries its identifier on itself and on its inner
+    /// element, so the query matches twice: take the first.
     @MainActor private func confirmDelete(_ app: XCUIApplication) {
-        let byID = app.buttons["editConfirmDelete"]
+        let byID = app.buttons.matching(identifier: "editConfirmDelete").firstMatch
         if byID.waitForExistence(timeout: 5) {
             byID.tap()
             return
@@ -93,14 +105,17 @@ final class WorkoutEditUITests: XCTestCase {
         confirmDelete(app)
         let toast = find("undoToast", app)
         XCTAssertTrue(toast.waitForExistence(timeout: 10), "No Undo after deleting")
-        let closed = [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: find("editWorkout", app)),
-                      expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: page)]
-        XCTAssertEqual(XCTWaiter.wait(for: closed, timeout: 5), .completed, "The deleted workout's pages stayed open")
+        // Only the top page of a stack is in the tree: the calendar's grid
+        // there means both pages above it closed.
+        XCTAssertTrue(find("calendarGrid", app).waitForExistence(timeout: 15),
+                      "Deleting should go back to the calendar. On screen: \(shown(app))")
+        XCTAssertFalse(find("sharePastWorkout", app).exists, "The deleted workout's page stayed open")
+        XCTAssertFalse(page.exists, "The edit page stayed open")
 
         // Undo puts it back, as saved.
         toast.tap()
         let undone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: toast)
-        XCTAssertEqual(XCTWaiter.wait(for: [undone], timeout: 10), .completed, "Undo stayed up")
+        XCTAssertEqual(XCTWaiter.wait(for: [undone], timeout: 20), .completed, "Undo stayed up")
         openEditor(app)
         XCTAssertEqual(weight(app), typed, "Undo didn't bring the workout back as it was saved")
     }

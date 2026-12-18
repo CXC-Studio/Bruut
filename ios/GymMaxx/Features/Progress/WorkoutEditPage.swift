@@ -10,7 +10,7 @@ struct WorkoutEditPage: View {
     let original: WorkoutLog
     /// Saved: the workout's start now.
     let onSaved: (Date) -> Void
-    /// Deleted: the finished workout's page closes too.
+    /// Deleted: the finished workout's page closes too, after this one.
     let onDeleted: () -> Void
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -90,11 +90,15 @@ struct WorkoutEditPage: View {
                 .foregroundStyle(BruutColor.text)
                 .tint(BruutColor.text)
                 .accessibilityIdentifier("editStart")
-            HStack {
+            // At accessibility sizes the stepper takes its own line, so
+            // the minutes never shrink to dots.
+            let stack = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout())
+            stack {
                 Text("Time")
                     .font(BruutFont.text(15, .semibold, type))
                     .foregroundStyle(BruutColor.text)
-                Spacer(minLength: 8)
+                if !type.isAccessibilitySize { Spacer(minLength: 8) }
                 TrnStepper(value: draft.minutes.map(String.init) ?? "—", unit: draft.minutes == nil ? "" : "min",
                            canDown: (draft.minutes ?? 2) > 1, canUp: (draft.minutes ?? 0) < 360,
                            label: "Time", id: "editMinutes",
@@ -139,6 +143,9 @@ struct WorkoutEditPage: View {
             .font(BruutFont.text(11, .bold, type))
             .tracking(0.9)
             .foregroundStyle(BruutColor.grey2)
+            // One line each at every size: "DONE", never "DO / NE".
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
             .frame(minHeight: 22)
             .padding(.top, 6)
             .accessibilityHidden(true)
@@ -305,6 +312,8 @@ struct WorkoutEditPage: View {
         case .success(let undo):
             session.workoutDeleted(undo)
             onDeleted()
+            // This page closes first; the workout's page follows once it has.
+            dismiss()
         }
     }
 }
