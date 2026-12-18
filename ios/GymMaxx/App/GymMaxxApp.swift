@@ -832,7 +832,7 @@ struct RootView: View {
                 // Three sets in, so it reads Trained, not a short session;
                 // "doneShort" stops at two.
                 if screen != "doneShort" { _ = session.log(2) }
-                ScreenStage.note("staged sets")
+                ScreenStage.note("staged sets active \(session.isActive) done \(session.setsDone) of \(session.setsTotal) logged \(session.hasLoggedWork) stopped \(session.hasStoppedWork) safety \(session.pausedForSafety) lifts \(session.lifts.count)")
                 session.finish()
                 ScreenStage.note("staged finish done \(session.showsDone) at \(session.finishedAt != nil) conflict \(session.recoveryConflict) failed \(session.historySaveFailed) active \(session.isActive)")
             }
