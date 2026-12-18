@@ -92,7 +92,9 @@ struct HltSupplementCard: View {
                         slotHeader(group, open: showsRows)
                         if showsRows {
                             ForEach(items.filter { $0.slot == group.slot }) { item in
-                                row(item)
+                                // Taken rows dim only in a time of day that is
+                                // done and tapped open again.
+                                row(item, dims: group.done && !lagging.contains(group.slot))
                             }
                             .transition(.opacity)
                         }
@@ -144,9 +146,14 @@ struct HltSupplementCard: View {
                 PrgGlyphView(glyph: .pill, size: 18, color: BruutColor.grey1)
                     .frame(width: 36, height: 36)
                     .background(BruutColor.raised, in: .rect(cornerRadius: 11, style: .continuous))
-                Text("Nothing added yet")
-                    .font(BruutFont.text(15, .semibold, type))
-                    .foregroundStyle(BruutColor.text)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nothing added yet")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Text("Add what you take and when.")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                }
             }
             Button {
                 adding = SupplementEntry(name: "", dose: "", slot: .morning)
@@ -215,7 +222,7 @@ struct HltSupplementCard: View {
 
     /// The whole row ticks it. The dose sits on the right, or under the name
     /// when it won't fit beside it; names never truncate.
-    private func row(_ item: SupplementEntry) -> some View {
+    private func row(_ item: SupplementEntry, dims: Bool) -> some View {
         let on = store.isTaken(item)
         return Button { tick(item, on: on) } label: {
             HStack(spacing: 10) {
@@ -243,7 +250,7 @@ struct HltSupplementCard: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .opacity(on ? 0.45 : 1)
+                .opacity(on && dims ? 0.45 : 1)
                 SuppTick(on: on)
             }
             .padding(.vertical, 2)
