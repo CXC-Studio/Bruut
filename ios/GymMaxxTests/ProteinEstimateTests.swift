@@ -191,7 +191,9 @@ struct ProteinEstimateTests {
         // one is capped, blending smoothly in between.
         let lean = try #require(p(260, 74, .male, .leanBulk, 0.10))
         #expect(abs(lean.leanLb - 234) < 1e-9)
-        let fat = try #require(p(260, 74, .male, .leanBulk, 0.35))
+        // 300 lb at 32%: 204 lb lean, over the cap, and fat enough to be
+        // fully capped.
+        let fat = try #require(p(300, 74, .male, .leanBulk, 0.32))
         #expect(abs(fat.leanLb - 0.03556 * 74 * 74) < 1e-9)
     }
 

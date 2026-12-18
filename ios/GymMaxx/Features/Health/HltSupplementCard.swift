@@ -184,9 +184,9 @@ struct HltSupplementCard: View {
                         .monospacedDigit()
                 }
                 if !open {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(BruutColor.grey2)
+                    BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+                        .rotationEffect(.degrees(90))
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: m.small ? 40 : 44)

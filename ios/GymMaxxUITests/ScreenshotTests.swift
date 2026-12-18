@@ -69,8 +69,9 @@ final class ScreenshotTests: XCTestCase {
         pad("", into: "calc-bodyFat")
         reveal("calcSex-male")
         tap("calcSex-male")
-        // 5′0″ and 500 lb: lean mass stops at the 128 lb cap for that height.
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 150 grams a day")
+        // The pad reads 60 as 6′0″ (as the energy test's 5,060 kcal does):
+        // at 500 lb, lean mass stops at the 184.3 lb cap for that height.
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 215 grams a day")
         XCTAssertTrue(waitFor("proteinBodyFat"))
 
         relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg"])

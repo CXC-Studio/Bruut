@@ -122,9 +122,10 @@ struct CalcInputTests {
         #expect(i.missing([.weight, .height]) == "Add your height")
         // Protein needs a height now (build 27): its lean-mass cap is by height.
         #expect(i.protein(.maintain) == nil)
+        // Energy needs a height too.
+        #expect(i.energy == nil)
         i.values[.height] = 70
         #expect(i.protein(.maintain) != nil)
-        #expect(i.energy == nil)
     }
 
     @Test func stepsStayOnTheGridAndInRange() {

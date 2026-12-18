@@ -136,35 +136,46 @@ struct BruutRefresh: ViewModifier {
     @State private var doneSince: Date?
     /// The page's Start slot, faded with the gap (`refreshSlot()`).
     @State private var slot = RefreshSlot()
+    /// The page's rep offset while something moves (`RefreshWalk.bob`).
+    @State private var rep: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     private var reduceMotion: Bool { systemReduceMotion || Self.forcedReduceMotion }
 
     func body(content: Content) -> some View {
-        // The reps move the page itself; the timeline only runs while
-        // something moves on its own, and the content's own body is never
-        // re-read for it.
-        TimelineView(.animation(minimumInterval: nil, paused: !moving)) { timeline in
-            content
-                .environment(slot)
-                .contentMargins(.top, heldMargin, for: .scrollContent)
-                .onScrollGeometryChange(for: RefreshMeasure.self) { (geo: ScrollGeometry) -> RefreshMeasure in
-                    RefreshMeasure(pull: max(0, -(geo.contentOffset.y + geo.contentInsets.top)),
-                                   inset: geo.contentInsets.top,
-                                   container: geo.containerSize.height)
-                } action: { (_: RefreshMeasure, value: RefreshMeasure) in
-                    measured(value)
+        content
+            .environment(slot)
+            .contentMargins(.top, heldMargin, for: .scrollContent)
+            .onScrollGeometryChange(for: RefreshMeasure.self) { (geo: ScrollGeometry) -> RefreshMeasure in
+                RefreshMeasure(pull: max(0, -(geo.contentOffset.y + geo.contentInsets.top)),
+                               inset: geo.contentInsets.top,
+                               container: geo.containerSize.height)
+            } action: { (_: RefreshMeasure, value: RefreshMeasure) in
+                measured(value)
+            }
+            .onScrollPhaseChange { (old: ScrollPhase, new: ScrollPhase) in
+                dragging = (new == .interacting)
+                if new == .interacting { statusBottom = Self.windowTopInset() }
+                let released: Bool = (old == .interacting) && (new != .interacting)
+                if released { letGo() }
+            }
+            // The walk's staged pull: the content moved down as a pull
+            // moves it; and the rep, ready jolt or last rep.
+            .offset(y: Self.stagedOffset + (moving ? rep : RefreshWalk.bob(look(at: .now).phase, reduceMotion: reduceMotion)))
+            // The reps move the page by an offset only: the page stays out
+            // of the timeline, which runs only while something moves on its
+            // own and writes the one number.
+            .background {
+                if moving {
+                    TimelineView(.animation(minimumInterval: nil, paused: false)) { timeline in
+                        Color.clear
+                            .onChange(of: timeline.date, initial: true) { (_: Date, date: Date) in
+                                rep = RefreshWalk.bob(look(at: date).phase, reduceMotion: reduceMotion)
+                            }
+                    }
+                    .accessibilityHidden(true)
                 }
-                .onScrollPhaseChange { (old: ScrollPhase, new: ScrollPhase) in
-                    dragging = (new == .interacting)
-                    if new == .interacting { statusBottom = Self.windowTopInset() }
-                    let released: Bool = (old == .interacting) && (new != .interacting)
-                    if released { letGo() }
-                }
-                // The walk's staged pull: the content moved down as a pull
-                // moves it; and the rep, ready jolt or last rep.
-                .offset(y: Self.stagedOffset + RefreshWalk.bob(look(at: timeline.date).phase, reduceMotion: reduceMotion))
-        }
+            }
         .overlay(alignment: .top) { indicator }
         .onAppear {
             statusBottom = Self.windowTopInset()

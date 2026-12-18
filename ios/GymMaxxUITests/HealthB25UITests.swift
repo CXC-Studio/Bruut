@@ -121,8 +121,9 @@ final class HealthB25UITests: XCTestCase {
         // The weigh-in is the headline, as typed.
         let card = find("healthBody", app)
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "value BEGINSWITH %@", "183.8 pounds"), evaluatedWith: card)
-        waitForExpectations(timeout: 5)
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", "183.8 pounds"), object: card)
+        XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 5), .completed,
+                       "healthBody reads \(String(describing: card.value))")
         tap("healthMeasurements", app)
         XCTAssertTrue(find("bodyPart-waist", app).waitForExistence(timeout: 5))
         XCTAssertTrue((find("bodyPart-waist", app).value as? String ?? "").hasPrefix("33.2 inches"))
