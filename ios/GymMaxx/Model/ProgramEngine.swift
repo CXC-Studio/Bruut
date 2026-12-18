@@ -1189,7 +1189,7 @@ enum ProgramEngine {
                 let proposed = made.sets.map { Progression.Numbers(weight: $0.weight, reps: $0.reps,
                                                                  repsRight: e.unilateral ? $0.reps : nil) }
                 if let held = LiftHistory.stationHold(for: context, proposed: proposed,
-                                                      kit: Progression.kit(for: e.equipment), now: inputs.now) {
+                                                      kit: Progression.kit(for: e.equipment, liftID: e.id), now: inputs.now) {
                     // Keep the original score intact while the user reviews
                     // this station. A reduced prefill is temporary work.
                     made.asked.weights = held.sets.map(\.weight)

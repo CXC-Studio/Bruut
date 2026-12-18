@@ -12,9 +12,11 @@ struct WorkoutCalendarView: View {
     @State private var revision = 0
     @State private var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(WorkoutSession.self) private var session
 
     var body: some View {
         let _ = revision
+        let _ = session.historyRevision
         let board = Dashboard(now: HomeDemo.now)
         let log = board.log
         let start = log.month(month ?? min(focus ?? log.today, log.today))

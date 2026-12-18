@@ -208,6 +208,7 @@ struct HomeView: View {
 
     var body: some View {
         let _ = reloads
+        let _ = session.historyRevision
         let _ = routines
         let _ = program
         let now = HomeDemo.now

@@ -24,9 +24,35 @@ struct LiftPage: View {
                                today: base.today, rest: base.restSeconds, keepsRecords: false)
     }
 
+    @Environment(WorkoutSession.self) private var session
+
     init(name: String) {
         self.name = name
         let now = HomeDemo.now
+        let (lift, series) = Self.read(name, now: now)
+        let metric = series.heroMetric
+        let span: LiftSeries.Span = .all
+        _lift = State(initialValue: lift)
+        _series = State(initialValue: series)
+        _metric = State(initialValue: metric)
+        _span = State(initialValue: span)
+        let pts = series.plot(metric, in: span, now: now).points
+        _points = State(initialValue: pts)
+        _held = State(initialValue: Self.scrubDemo(pts))
+    }
+
+    /// Build 28: a workout edited or deleted under this page. Read the lift
+    /// again so the chart, bests and sessions match the log.
+    private func reread() {
+        let now = HomeDemo.now
+        let (fresh, next) = Self.read(name, now: now)
+        lift = fresh
+        series = next
+        points = next.plot(metric, in: span, now: now).points
+        held = nil
+    }
+
+    private static func read(_ name: String, now: Date) -> (Lift, LiftSeries) {
         let base = Self.loggedLift(named: name)
         let lift = LiftHistory.apply(base)
         var series = LiftSeries.forSheet(lift)
@@ -42,15 +68,7 @@ struct LiftPage: View {
                 .mapValues { LiftHistory.dropLines($0) }
                 .filter { !$0.value.isEmpty }
         }
-        let metric = series.heroMetric
-        let span: LiftSeries.Span = .all
-        _lift = State(initialValue: lift)
-        _series = State(initialValue: series)
-        _metric = State(initialValue: metric)
-        _span = State(initialValue: span)
-        let pts = series.plot(metric, in: span, now: now).points
-        _points = State(initialValue: pts)
-        _held = State(initialValue: Self.scrubDemo(pts))
+        return (lift, series)
     }
 
     /// The screenshot walk holds a record session a little back from the end.
@@ -127,6 +145,7 @@ struct LiftPage: View {
                 .padding(.top, m.gap)
         }
         .prgMetrics($m)
+        .onChange(of: session.historyRevision) { reread() }
     }
 
     /// "Sep 2".

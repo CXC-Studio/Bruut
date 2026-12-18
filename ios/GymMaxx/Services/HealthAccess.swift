@@ -123,8 +123,13 @@ final class HealthAccess {
 
 nonisolated struct WorkoutSyncKey: Equatable, Sendable {
     let identifier: String
-    let version = 1
-    init(_ id: UUID) { identifier = "bruut.workout." + id.uuidString }
+    let version: Int
+    /// A corrected workout (build 28) is saved again under the same ID with
+    /// a higher version, so Health keeps one copy.
+    init(_ id: UUID, version: Int = 1) {
+        identifier = "bruut.workout." + id.uuidString
+        self.version = version
+    }
 }
 
 /// One phone writer. Retrying a session uses the same HealthKit sync ID,
@@ -147,6 +152,63 @@ enum WorkoutSaver {
         pending[id] = task
         defer { pending[id] = nil }
         return await task.value
+    }
+
+    /// Build 28: a workout corrected in Bruut. Bruut's own copy in Health
+    /// (found by its sync ID, saved by this app) is deleted and, when there
+    /// was one and the workout is kept, saved again with the new times and
+    /// numbers. Nothing another app saved is touched. Nothing happens when
+    /// Bruut never wrote the workout.
+    static func replace(id: UUID, start: Date?, end: Date?, export: WorkoutHealthExport?) async -> Status {
+        guard TrainingMode.featuresOn, !Task.isCancelled else { return .localOnly }
+        if Motion.uiTesting { return .saved }
+        guard HealthAccess.shared.workoutsAsked, HealthAccess.shared.canWriteWorkout else { return .localOnly }
+        if let existing = pending[id] { _ = await existing.value }
+        let ticket = HealthAccess.shared.epoch
+        let task = Task { @MainActor () -> Status in
+            let removed = await removeOwn(key: WorkoutSyncKey(id))
+            guard let removed else { return .failed }
+            guard removed > 0, let start, let end, end > start else { return removed > 0 ? .saved : .localOnly }
+            // A version above any earlier save of this ID.
+            let version = max(2, Int(Date.now.timeIntervalSince1970))
+            return await write(key: WorkoutSyncKey(id, version: version), start: start, end: end, export: export,
+                               ticket: ticket)
+        }
+        pending[id] = task
+        defer { pending[id] = nil }
+        return await task.value
+    }
+
+    /// Build 28: a deleted workout brought back with Undo, after its copy
+    /// in Health was deleted: saved again under its ID at a new version.
+    static func saveAgain(id: UUID, start: Date, end: Date, export: WorkoutHealthExport?) async -> Status {
+        guard TrainingMode.featuresOn, !Task.isCancelled else { return .localOnly }
+        if Motion.uiTesting { return .saved }
+        guard HealthAccess.shared.workoutsAsked, HealthAccess.shared.canWriteWorkout, end > start else { return .localOnly }
+        if let existing = pending[id] { _ = await existing.value }
+        let ticket = HealthAccess.shared.epoch
+        let version = max(2, Int(Date.now.timeIntervalSince1970))
+        let task = Task { @MainActor () -> Status in
+            await write(key: WorkoutSyncKey(id, version: version), start: start, end: end, export: export, ticket: ticket)
+        }
+        pending[id] = task
+        defer { pending[id] = nil }
+        return await task.value
+    }
+
+    /// Deletes Bruut's own workouts with this sync ID. The count deleted,
+    /// or nil when Health refused.
+    private static func removeOwn(key: WorkoutSyncKey) async -> Int? {
+        let own = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [key.identifier]),
+            HKQuery.predicateForObjects(from: HKSource.default()),
+        ])
+        return await withCheckedContinuation { (done: CheckedContinuation<Int?, Never>) in
+            // Sendable: HealthKit answers on a queue of its own.
+            HKHealthStore().deleteObjects(of: HKObjectType.workoutType(), predicate: own) { @Sendable ok, count, _ in
+                done.resume(returning: ok ? count : nil)
+            }
+        }
     }
 
     private static func write(key: WorkoutSyncKey, start: Date, end: Date,

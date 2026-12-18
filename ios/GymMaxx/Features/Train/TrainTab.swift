@@ -46,6 +46,7 @@ struct TrainView: View {
 
     var body: some View {
         let _ = reloads
+        let _ = session.historyRevision
         let _ = routinesData
         let _ = program
         let m = BruutMetrics.pick(height: screen.height)
@@ -310,7 +311,7 @@ struct TrainView: View {
                 visit = model.ctx.date(shown)
             } label: {
                 HStack(spacing: 6) {
-                    Text("View workout")
+                    Text("See workout")
                     BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey1)
                 }
             }

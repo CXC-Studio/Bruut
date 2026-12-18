@@ -200,7 +200,7 @@ enum TrnDayKey: Equatable {
     case anyway
     /// Grey TRAIN NOW on the next program day once today is settled.
     case trainNow
-    /// Grey View workout on a day trained.
+    /// Grey See workout on a day trained.
     case view
     /// Grey View program on a later program day.
     case program

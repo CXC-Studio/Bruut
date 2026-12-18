@@ -185,7 +185,7 @@ extension LiftHistory {
             return .hold("Check the weight unit before increasing.")
         }
         let date = dateLabel(log.date)
-        if request.rackVerified == false || request.barMark.map({ $0 != Loading.bar }) == true ||
+        if request.rackVerified == false || request.barMark.map({ $0 != LiftBars.bar(for: lift).weight }) == true ||
             request.pinStep.map({ $0 != Loading.stepValue(lift.equipment) }) == true {
             return .hold("Your equipment changed since \(date). Check the load before increasing.")
         }
@@ -229,7 +229,7 @@ extension LiftHistory {
             let value = proposed[index].weight
             let mark = row.enteredLoad ?? EnteredLoad(Units.number(row.weight, unit), unit: unit)
             if reviewLoad(value, unit: Units.current, last: mark, assisted: lift.equipment == .assisted),
-               !firstStepAllowed(from: row.weight, to: value, kit: Progression.kit(for: lift.equipment)) {
+               !firstStepAllowed(from: row.weight, to: value, kit: Progression.kit(for: lift)) {
                 let place = scoped ? " here" : ""
                 return .hold("You logged \(lift.weightText(row.weight, unit: unit))\(place) on \(date). Check \(lift.weightText(value)) before using it.\(earlier)")
             }

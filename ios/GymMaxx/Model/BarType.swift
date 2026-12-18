@@ -109,6 +109,14 @@ enum LiftBars {
         return bar(id: ExerciseLibrary.named(name)?.id ?? name.lowercased(), unit) == LiftBar.home(Loading.bar(unit), unit)
     }
 
+    /// The lift's bar in stored pounds, for working out its weights.
+    static func barPounds(for lift: Lift) -> Int { barPounds(id: liftID(lift)) }
+
+    static func barPounds(id: String) -> Int {
+        let unit = Loading.unit
+        return Units.pounds(bar(id: id, unit).weight, unit)
+    }
+
     /// The library's id, the same whichever routine the lift is in.
     static func liftID(_ lift: Lift) -> String {
         lift.exerciseID ?? ExerciseLibrary.named(lift.name)?.id ?? lift.name.lowercased()

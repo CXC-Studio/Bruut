@@ -791,7 +791,7 @@ final class WorkoutSession {
     private func prefilled(_ lift: Lift, using staged: (sets: [SetEntry], plan: Progression.Plan?)? = nil) -> [SetEntry] {
         let made = staged ?? Self.planned(lift, readiness: nil)
         let unsupported = made.plan.map {
-            Progression.startIfUnavailable($0.sets, kit: Progression.kit(for: lift.equipment)) != nil
+            Progression.startIfUnavailable($0.sets, kit: Progression.kit(for: lift)) != nil
         } ?? false
         let temporary = !Progression.supportsRoutine(lift) || unsupported
         if let plan = made.plan, Set(plan.sets).count > 1 { rampedLifts.insert(lift.id) }
@@ -815,7 +815,7 @@ final class WorkoutSession {
         guard Progression.supportsRoutine(lift) else {
             return (list, .init(sets: original, reason: "Check your setup. Swap or skip this lift. No automatic increase.", choice: nil))
         }
-        let kit = Progression.kit(for: lift.equipment)
+        let kit = Progression.kit(for: lift)
         let baseline = LiftHistory.routineBaseline(for: lift)
         let prior = baseline?.prescription?.targets.map(\.numbers)
         let now: Date = .now
@@ -895,7 +895,7 @@ final class WorkoutSession {
                                          exactSetCount: true, now: now)?.qualified == true else { return nil }
         let prior = request.targets.map(\.numbers)
         guard let old = prior.first, Set(prior).count == 1, old.weight > 0,
-              let plan = Progression.plan(kit: Progression.kit(for: lift.equipment), targetReps: lift.reps,
+              let plan = Progression.plan(kit: Progression.kit(for: lift), targetReps: lift.reps,
                                            count: prior.count, last: prior, readiness: nil, qualified: true),
               plan.choice == .progress, plan.sets.count == prior.count,
               plan.sets.allSatisfy({ $0.weight > old.weight && $0.reps == old.reps }),
@@ -923,7 +923,7 @@ final class WorkoutSession {
               let feedback = LiftHistory.routineFeedback(for: lift, baseline: baseline, now: now),
               !feedback.practiceSets.isEmpty else { return nil }
         var numbers = request.targets.map(\.numbers)
-        guard Progression.startIfUnavailable(numbers, kit: Progression.kit(for: lift.equipment)) == nil else { return nil }
+        guard Progression.startIfUnavailable(numbers, kit: Progression.kit(for: lift)) == nil else { return nil }
         for i in feedback.practiceSets {
             numbers[i].reps -= 1
             if let right = numbers[i].repsRight { numbers[i].repsRight = right - 1 }
@@ -1064,7 +1064,7 @@ final class WorkoutSession {
         }
         if request.program { return currentProgramSetup(lift) }
         return Progression.supportsRoutine(lift) &&
-            Progression.startIfUnavailable(request.targets.map(\.numbers), kit: Progression.kit(for: lift.equipment)) == nil
+            Progression.startIfUnavailable(request.targets.map(\.numbers), kit: Progression.kit(for: lift)) == nil
     }
 
     private func invalidateUnmatchedRecords() {
@@ -1081,7 +1081,7 @@ final class WorkoutSession {
                 if !Progression.supportsRoutine(lift) {
                     targetNotes[lift.id] = "Check your setup. Swap or skip this lift. No automatic increase."
                 } else if request.hasCurrentStation,
-                          Progression.startIfUnavailable(request.targets.map(\.numbers), kit: Progression.kit(for: lift.equipment)) != nil {
+                          Progression.startIfUnavailable(request.targets.map(\.numbers), kit: Progression.kit(for: lift)) != nil {
                     targetNotes[lift.id] = "Check your equipment. These targets may not fit. Edit the weight or skip this lift."
                 } else if request.stationID == nil, StationBook.requires(lift.kit),
                           request.gymKind == LiftPrescription.currentGym(for: lift.kit),
@@ -1420,7 +1420,7 @@ final class WorkoutSession {
     /// A new warm-up row: the last warm-up's weight, else the empty bar
     /// on a barbell and nothing on other kit; five reps.
     static func blankWarmup(for lift: Lift, after rows: [WarmupEntry]) -> WarmupEntry {
-        let weight = rows.last?.weight ?? (lift.equipment == .barbell ? Loading.barPounds : 0)
+        let weight = rows.last?.weight ?? (lift.equipment == .barbell ? LiftBars.barPounds(for: lift) : 0)
         return WarmupEntry(weight: weight, reps: rows.last?.reps ?? 5)
     }
 
@@ -2040,7 +2040,7 @@ final class WorkoutSession {
     func targetOptions(for lift: Lift) -> [Progression.Option] {
         guard canSetTargets(lift), let request = prescriptions[lift.id], let list = sets[lift.id] else { return [] }
         let past = Self.pastSets(for: lift, demoFallback: true)
-        let kit = Progression.kit(for: lift.equipment)
+        let kit = Progression.kit(for: lift)
         guard Progression.startIfUnavailable(past, kit: kit) == nil,
               LiftHistory.stationHold(for: lift, proposed: past, kit: kit, now: .now) == nil else { return [] }
         if lift.repStyle != nil {
@@ -2372,7 +2372,7 @@ final class WorkoutSession {
                 continue
             }
             let original = request.targets.map(\.numbers)
-            let kit = Progression.kit(for: lift.equipment)
+            let kit = Progression.kit(for: lift)
             let adjustment = Progression.startIfUnavailable(original, kit: kit)
             let plan = adjustment ?? Progression.Plan(sets: original, reason: "Repeating the original targets. Check each set.", choice: nil)
             Self.apply(plan, to: &rows, lift: lift)
@@ -2592,6 +2592,89 @@ final class WorkoutSession {
         doneSummary = DoneSummary.make(session: self)
         showsLogger = false
         showsDone = true
+    }
+
+    // MARK: Edited history (build 28)
+
+    /// Bumped when a finished workout is edited or deleted, so Home, Train
+    /// and Progress read the log again.
+    var historyRevision = 0
+
+    /// The workout under way, which the edit page never opens.
+    var runningSessionID: UUID? { isActive && finishedAt == nil ? sessionID : nil }
+
+    /// After a finished workout was edited or deleted: today's plan and
+    /// its suggested weights worked out again from the log, the widgets'
+    /// snapshots rewritten, the leg-day step goal and the comeback nudge
+    /// moved to the log as it is now.
+    func historyChanged() {
+        historyRevision += 1
+        if !isActive { usePlan(Self.todaysPlan()) }
+        WidgetSync.historyEdited(self)
+        guard Self.persists, !Motion.uiTesting else { return }
+        StepsStore.shared.updateLegGoal()
+        let last = TrainingLog.lastVisit()
+        Task {
+            if let last { await NotificationPlanner.scheduleComeback(lastWorkout: last) }
+            await NotificationPlanner.refreshRecurring()
+        }
+    }
+
+    /// A finished workout just deleted, while its Undo shows (about six
+    /// seconds, at the foot of every page).
+    var deletedWorkout: DeletedWorkout?
+    /// A delete undone before Health finished removing its copy.
+    @ObservationIgnored private var restoredEarly: UUID?
+
+    struct DeletedWorkout: Identifiable {
+        let id = UUID()
+        let undo: WorkoutEdit.Undo
+        /// Bruut's own copy in Health was deleted with it.
+        var healthRemoved = false
+    }
+
+    /// After a delete: the history moves on, Bruut's own copy in Health
+    /// goes, and Undo shows for a few seconds.
+    func workoutDeleted(_ undo: WorkoutEdit.Undo) {
+        let shown = DeletedWorkout(undo: undo)
+        deletedWorkout = shown
+        historyChanged()
+        let removed = undo.removed
+        Task {
+            if let id = removed.sessionID {
+                let status = await WorkoutSaver.replace(id: id, start: nil, end: nil, export: nil)
+                if status == .saved {
+                    if deletedWorkout?.id == shown.id {
+                        deletedWorkout?.healthRemoved = true
+                    } else if restoredEarly == shown.id, let end = removed.finished {
+                        // Undo came before Health had answered: save it again now.
+                        restoredEarly = nil
+                        _ = await WorkoutSaver.saveAgain(id: id, start: removed.date, end: end,
+                                                         export: WorkoutEdit.export(at: removed.date))
+                    }
+                }
+            }
+            try? await Task.sleep(for: .seconds(Motion.uiTesting ? 8 : 6))
+            if deletedWorkout?.id == shown.id { deletedWorkout = nil }
+        }
+    }
+
+    /// Undo on the toast: the workout and its rows back as they were, and
+    /// its copy in Health saved again if it was deleted.
+    func undoDelete() {
+        guard let shown = deletedWorkout else { return }
+        deletedWorkout = nil
+        guard WorkoutEdit.undo(shown.undo) else { return }
+        historyChanged()
+        let log = shown.undo.removed
+        guard shown.healthRemoved else {
+            // Health may still be removing it: the delete's task saves it again.
+            restoredEarly = shown.id
+            return
+        }
+        guard let id = log.sessionID, let end = log.finished else { return }
+        let export = WorkoutEdit.export(at: log.date)
+        Task { _ = await WorkoutSaver.saveAgain(id: id, start: log.date, end: end, export: export) }
     }
 
     func saveToHealth() {

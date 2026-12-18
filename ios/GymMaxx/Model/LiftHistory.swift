@@ -90,7 +90,8 @@ nonisolated struct LiftPrescription: Codable, Hashable, Sendable {
         prescribedRest = lift.restSeconds
         restContext = Plateau.Context(intent: UserDefaults.standard.object(forKey: "goal") as? Int)
         switch lift.equipment {
-        case .barbell: barMark = Loading.bar
+        // The bar this lift is loaded on (build 28: an EZ or trap bar too).
+        case .barbell: barMark = LiftBars.bar(for: lift).weight
         case .machine, .cable: pinStep = Loading.stepValue(lift.equipment)
         case .dumbbell: rackVerified = Loading.hasValidRack(Units.current)
         default: break

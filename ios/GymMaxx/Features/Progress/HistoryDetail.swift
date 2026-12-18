@@ -4,20 +4,38 @@ import SwiftUI
 /// summary card (lifts done, time, sets and volume against the last one of
 /// its kind, the record line), one row per lift that opens its sets, then
 /// repeat, the note and share. Reads the workout log and the saved sets
-/// only; nothing here changes a plan.
+/// only; nothing here changes a plan. Build 28: Edit (top right) opens the
+/// workout on a full page to correct or delete it.
 struct WorkoutDetailView: View {
-    let workout: CalendarWorkout
+    private let opened: CalendarWorkout
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.dismiss) private var dismiss
     @State private var sharing = false
     @State private var editing = false
+    /// The workout as saved after an edit on this page.
+    @State private var reloaded: CalendarWorkout?
+    /// The edit page's workout and draft, while it's open.
+    @State private var correcting: Correcting?
     @State private var revision = 0
     @State private var expanded: Set<String> = []
     @State private var record: RecordPlate?
     @State private var m = BruutMetrics.phone
 
+    init(workout: CalendarWorkout) {
+        opened = workout
+    }
+
+    private var workout: CalendarWorkout { reloaded ?? opened }
+
+    private struct Correcting {
+        let receipt: WorkoutLog
+        let draft: WorkoutDraft
+    }
+
     var body: some View {
         let _ = revision
+        let _ = session.historyRevision
         let date = workout.start
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: HomeDemo.now).filter { $0.date <= date }
         let receipt = logs.first { $0.date == date }
@@ -27,8 +45,20 @@ struct WorkoutDetailView: View {
         let records = PlateWall.current(now: HomeDemo.now).filter { $0.date == date }
         let log = TrainingCalendar(visits: logs.map(\.date), now: date, calendar: TrainingLog.calendar)
         PrgPage(title: workout.title, identifier: "workoutDetail", action: {
-            PrgRoundKey(systemName: "square.and.arrow.up", label: "Share workout", action: { sharing = true })
-                .accessibilityIdentifier("sharePastWorkout")
+            HStack(spacing: 4) {
+                if canEdit(receipt) {
+                    Button("Edit") { openEditor(at: date) }
+                        .font(BruutFont.text(17, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Correct or delete this workout")
+                        .accessibilityIdentifier("editWorkout")
+                }
+                PrgRoundKey(systemName: "square.and.arrow.up", label: "Share workout", action: { sharing = true })
+                    .accessibilityIdentifier("sharePastWorkout")
+            }
         }, content: {
             PrgTitleBlock(label: eyebrow(number: logs.count), title: workout.title, m: m)
                 .padding(.horizontal, m.gutter)
@@ -60,6 +90,17 @@ struct WorkoutDetailView: View {
         .sheet(item: $record) { plate in
             PlateDetailSheet(plate: plate)
         }
+        .navigationDestination(isPresented: Binding(get: { correcting != nil }, set: { if !$0 { correcting = nil } })) {
+            if let correcting {
+                WorkoutEditPage(original: correcting.receipt, draft: correcting.draft, onSaved: { start in
+                    reloaded = Self.load(at: start) ?? reloaded
+                    revision += 1
+                }, onDeleted: {
+                    correcting = nil
+                    dismiss()
+                })
+            }
+        }
         .sheet(isPresented: $editing) {
             NoteSheet(title: "Workout note", detail: workout.title, initial: receipt?.note) { note in
                 guard let receipt, TrainingLog.setNote(note, forWorkoutAt: date, sessionID: receipt.sessionID, previousNote: receipt.note) else { return false }
@@ -67,6 +108,27 @@ struct WorkoutDetailView: View {
                 return true
             }
         }
+    }
+
+    // MARK: Edit
+
+    /// A finished workout Bruut saved, not the one under way.
+    private func canEdit(_ receipt: WorkoutLog?) -> Bool {
+        guard let receipt else { return false }
+        if let running = session.runningSessionID, receipt.sessionID == running { return false }
+        return true
+    }
+
+    private func openEditor(at date: Date) {
+        guard let lists = WorkoutEdit.current(), let receipt = WorkoutEdit.receipt(at: date) else { return }
+        Feel.play(.tick)
+        correcting = Correcting(receipt: receipt, draft: WorkoutEdit.draft(receipt, sets: lists.sets, drops: lists.drops))
+    }
+
+    /// The workout at `start` as it's saved now.
+    private static func load(at start: Date) -> CalendarWorkout? {
+        guard let log = TrainingLog.logs.first(where: { $0.date == start }) else { return nil }
+        return CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == start })
     }
 
     // MARK: Title

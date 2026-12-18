@@ -219,6 +219,12 @@ enum PlateWall {
     /// outside UI test runs.
     static func demoSets(now: Date) -> [LoggedSet] {
         guard Motion.uiTesting else { return [] }
+        if let edited = WorkoutEdit.demoLists {
+            // Build 28: the demo as edited in this test, and the sets of
+            // anything finished since.
+            let base = DemoLog.build(dates: TrainingLog.demoBaseLogs.map(\.date)).sets
+            return (edited.sets + base.filter { !WorkoutEdit.demoSeen.contains($0.date) }).filter { $0.date <= now }
+        }
         return demo(dates: TrainingLog.logs.map(\.date).filter { $0 <= now })
     }
 
@@ -226,6 +232,10 @@ enum PlateWall {
     /// keeps them. Empty outside UI test runs.
     static func demoDrops(now: Date = .now) -> [LoggedSet] {
         guard Motion.uiTesting else { return [] }
+        if let edited = WorkoutEdit.demoLists {
+            let base = DemoLog.build(dates: TrainingLog.demoBaseLogs.map(\.date)).drops
+            return (edited.drops + base.filter { !WorkoutEdit.demoSeen.contains($0.date) }).filter { $0.date <= now }
+        }
         return DemoLog.build(dates: TrainingLog.logs.map(\.date).filter { $0 <= now }).drops
     }
 

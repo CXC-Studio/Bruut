@@ -14,9 +14,12 @@ struct PrgVolumePage: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(WorkoutSession.self) private var session
+
     init() {}
 
     var body: some View {
+        let _ = session.historyRevision
         let now = HomeDemo.now
         let model = PrgVolumeModel.current(now: now)
         let weeks = all ? model.all : model.recent

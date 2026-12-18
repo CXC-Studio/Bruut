@@ -24,6 +24,14 @@ enum WidgetSync {
         HomeWidgets.publishTraining(session)
     }
 
+    /// Build 28: a finished workout was edited or deleted. Every snapshot
+    /// the widgets and the Lock Screen read is rewritten from the log, then
+    /// every timeline reloads.
+    static func historyEdited(_ session: WorkoutSession) {
+        HomeWidgets.publishTraining(session)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// Revoke all actionable previews together, even if publication only partly
     /// completed. Independent facts such as step history stay in their own store.
     static func clearTrainingSummary() {

@@ -113,7 +113,7 @@ struct ProgressionControls: View {
 extension ProgressionSetup {
     /// What "Next step" adds for this lift now: "+5 lb", "+2.5 kg".
     @MainActor static func stepWords(for lift: Lift) -> String {
-        let kit = Progression.kit(for: lift.equipment)
+        let kit = Progression.kit(for: lift)
         guard let next = Progression.firstStep(from: lift.today, kit: kit) else {
             return lift.equipment == .dumbbell ? "next pair" : "one step"
         }
@@ -125,7 +125,7 @@ extension ProgressionSetup {
     /// → 12", then "Then 105 lb × 10". Read-only; nothing is scored.
     @MainActor func preview(for lift: Lift, weight: Int) -> [String] {
         guard isValid, (1...100).contains(lift.sets) else { return [] }
-        let kit = Progression.kit(for: lift.equipment)
+        let kit = Progression.kit(for: lift)
         let side = lift.unilateral
         let row = Progression.Numbers(weight: weight, reps: low, repsRight: side ? low : nil)
         var requested = Array(repeating: row, count: lift.sets)
@@ -271,7 +271,7 @@ enum TrnLadder {
 
     static func steps(_ setup: ProgressionSetup, paused: Bool, lift: Lift, weight: Int, count: Int = 4) -> [Step] {
         guard setup.isValid, (1...100).contains(lift.sets), count > 0 else { return [] }
-        let kit = Progression.kit(for: lift.equipment)
+        let kit = Progression.kit(for: lift)
         let row = Progression.Numbers(weight: weight, reps: setup.low, repsRight: lift.unilateral ? setup.low : nil)
         var requested = Array(repeating: row, count: lift.sets)
         var out = [Step(weight: weight, reps: setup.low)]
@@ -404,7 +404,7 @@ struct TrnLadderCard: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let kit = Progression.kit(for: lift.equipment)
+        let kit = Progression.kit(for: lift)
         let weighted = lift.equipment.hasWeight && lift.equipment != .bodyweight
         VStack(alignment: .leading, spacing: 8) {
             TrnLabel(text: "If every set lands", note: weighted ? kit.unit.symbol + (lift.isPair ? " each" : "") : "")

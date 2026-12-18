@@ -218,7 +218,7 @@ struct CompletionReport {
                    let key = request.rangeKey, let score = run.memory[key], !score.hit,
                    score.source?.session == facts.today.session, score.retry == original.map(\.reps),
                    Set(original.map(\.weight)).count == 1, !lift.unilateral,
-                   Progression.startIfUnavailable(original, kit: kit?(lift.equipment) ?? Progression.kit(for: lift.equipment)) == nil {
+                   Progression.startIfUnavailable(original, kit: kit?(lift.equipment) ?? Progression.kit(for: lift)) == nil {
                     scheme = target
                     text += " For the same target, retry \(target) at \(lift.weightText(first.numbers.weight))."
                 }
@@ -252,7 +252,7 @@ struct CompletionReport {
                               saved.shortfalls == current.shortfalls else { continue }
                     }
                 }
-                let k = kit?(lift.equipment) ?? Progression.kit(for: lift.equipment)
+                let k = kit?(lift.equipment) ?? Progression.kit(for: lift)
                 if let n = nextPlan(done: done, planned: planned, lift: lift, kit: k, request: request, baseline: checked, scoredMiss: facts?.missed == true) {
                     var text = n.text
                     if let facts, facts.missed, n.repeatsRequest, !facts.today.review.complete || request?.repStyle == nil {

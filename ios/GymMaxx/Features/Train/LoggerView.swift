@@ -435,7 +435,10 @@ struct LoggerView: View {
     /// FINISH; under it DURATION, VOLUME, SETS and the bar filling as you
     /// train, then a hairline.
     private var topBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Build 28: at the largest text sizes the name gets its own line and
+        // wraps, and the numbers take two rows, so nothing is cut off.
+        let large = typeSize >= .xxxLarge
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Button { session.showsLogger = false } label: {
                     BruutGlyphView(glyph: .chevron, size: 14, color: BruutColor.text)
@@ -448,22 +451,11 @@ struct LoggerView: View {
                 }
                 .accessibilityLabel("Minimise workout")
                 .accessibilityIdentifier("minimiseWorkout")
-                Button { showsLive = true } label: {
-                    HStack(spacing: 8) {
-                        if session.isPaused {
-                            Image(systemName: "pause.fill").font(BruutFont.text(15, .bold, typeSize))
-                        } else {
-                            LgrDumbbell().fill(BruutColor.text).frame(width: 22, height: 20)
-                        }
-                        Text(session.title)
-                            .font(BruutFont.wide(20, typeSize)).tracking(-0.7)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                if large {
+                    Spacer(minLength: 0)
+                } else {
+                    titleButton(large: false)
                 }
-                .accessibilityLabel("Whole workout, \(session.title)")
-                .accessibilityIdentifier("openLive")
                 if !network.online { offlineIcon }
                 if !session.isEmptyWorkout {
                     StopControl(liftID: padVisible ? session.lift.id : session.stopCandidate)
@@ -484,26 +476,31 @@ struct LoggerView: View {
                 .accessibilityLabel("Finish")
                 .accessibilityIdentifier("finishWorkout")
             }
-            HStack(alignment: .top, spacing: 16) {
-                headerStat("Duration") { WorkoutClock() }
-                headerStat("Volume", unit: Units.current.symbol) {
-                    Text(Units.total(session.volume)).contentTransition(.numericText())
-                }
-                headerStat("Sets", spoken: "Sets, \(session.setsDone) of \(session.setsTotal)") {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(session.setsDone)").contentTransition(.numericText())
-                        Text("of").font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
-                        Text("\(session.setsTotal)")
+            if large { titleButton(large: true) }
+            if large {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 16) {
+                        durationStat
+                        volumeStat
+                        Spacer(minLength: 0)
+                    }
+                    HStack(alignment: .top, spacing: 16) {
+                        setsStat
+                        Spacer(minLength: 0)
+                        setsFill
                     }
                 }
-                .accessibilityIdentifier("loggedSetCount")
-                Spacer(minLength: 0)
-                if session.setsTotal > 0 {
-                    LgrBarFill(done: session.setsDone, total: session.setsTotal)
-                        .padding(.top, 10)
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: session.setsDone)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    durationStat
+                    volumeStat
+                    setsStat
+                    Spacer(minLength: 0)
+                    setsFill
                 }
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: session.setsDone)
             }
-            .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: session.setsDone)
             if let stationLine {
                 Text(stationLine).font(BruutFont.text(13, .medium, typeSize)).foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("loggerStation")
@@ -517,6 +514,56 @@ struct LoggerView: View {
         .padding(.bottom, 12)
         .overlay(alignment: .bottom) {
             BruutColor.hair.frame(height: 1).padding(.horizontal, LgrLook.gutter)
+        }
+    }
+
+    /// The workout's name, which opens the whole workout. Large text: its
+    /// own line, wrapping to two.
+    private func titleButton(large: Bool) -> some View {
+        Button { showsLive = true } label: {
+            HStack(spacing: 8) {
+                if session.isPaused {
+                    Image(systemName: "pause.fill").font(BruutFont.text(15, .bold, typeSize))
+                } else {
+                    LgrDumbbell().fill(BruutColor.text).frame(width: 22, height: 20)
+                }
+                Text(session.title)
+                    .font(BruutFont.wide(20, typeSize)).tracking(-0.7)
+                    .lineLimit(large ? 2 : 1).minimumScaleFactor(large ? 0.8 : 0.6)
+                    .fixedSize(horizontal: false, vertical: large)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Whole workout, \(session.title)")
+        .accessibilityIdentifier("openLive")
+    }
+
+    private var durationStat: some View {
+        headerStat("Duration") { WorkoutClock() }
+    }
+
+    private var volumeStat: some View {
+        headerStat("Volume", unit: Units.current.symbol) {
+            Text(Units.total(session.volume)).contentTransition(.numericText())
+        }
+    }
+
+    private var setsStat: some View {
+        headerStat("Sets", spoken: "Sets, \(session.setsDone) of \(session.setsTotal)") {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(session.setsDone)").contentTransition(.numericText())
+                Text("of").font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
+                Text("\(session.setsTotal)")
+            }
+        }
+        .accessibilityIdentifier("loggedSetCount")
+    }
+
+    @ViewBuilder private var setsFill: some View {
+        if session.setsTotal > 0 {
+            LgrBarFill(done: session.setsDone, total: session.setsTotal)
+                .padding(.top, 10)
         }
     }
 

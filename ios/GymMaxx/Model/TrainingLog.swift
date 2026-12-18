@@ -99,6 +99,23 @@ enum TrainingLog {
     }
 
     static func readLogs(snapshot data: Data?) -> [WorkoutLog] {
+        overlaid(rawLogs(snapshot: data))
+    }
+
+    /// UI tests only: the demo's workouts before any edit made in the test
+    /// (`WorkoutEdit.demoLists`), which the demo sets are built from.
+    static var demoBaseLogs: [WorkoutLog] {
+        rawLogs(snapshot: defaults.data(forKey: logKey))
+    }
+
+    /// Build 28: in UI tests an edited or deleted demo workout reads as
+    /// edited, with anything finished in the test since added on top.
+    private static func overlaid(_ list: [WorkoutLog]) -> [WorkoutLog] {
+        guard Motion.uiTesting, let edited = WorkoutEdit.demoLists else { return list }
+        return edited.logs + list.filter { !WorkoutEdit.demoSeen.contains($0.date) }
+    }
+
+    private static func rawLogs(snapshot data: Data?) -> [WorkoutLog] {
         // Home, Train and Profile read this many times a redraw, so the
         // decoded list is kept until the saved bytes, the first-workout
         // flag or the day change.

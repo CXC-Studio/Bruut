@@ -20,6 +20,7 @@ struct ProgressTab: View {
 
     var body: some View {
         let _ = reloads
+        let _ = session.historyRevision
         let now = HomeDemo.now
         let summary = PrgSummary.current(range: range, now: now)
         ScrollView {

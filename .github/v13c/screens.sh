@@ -14,7 +14,8 @@ for screen in setup home train library plans programs preview logger loggerPad l
   program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements weighIns \
   calculators calcMaintenance calcPad calcProtein calcMacros calcBmi calcBodyFat calcFfmi calcMax calcScore \
   measurements measureLog measurePad measureFilled bodyPart \
-  equipment iconPicker prfBody prfHealth prfNotifications prfFeel prfPrivacy prfTerms prfEdit prfData prfExport prfErase prfVoice prfLessons; do
+  equipment iconPicker prfBody prfHealth prfNotifications prfFeel prfPrivacy prfTerms prfEdit prfData prfExport prfErase prfVoice prfLessons \
+  workoutEdit; do
   # The body-weight and drink samples are relative to the simulator clock.
   # Match those headers to that clock, not to Sunday's training fixture.
   stamp=2026-12-06T07:42
@@ -97,6 +98,9 @@ shoot plates-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerPlates
 shoot ez-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerEZ
 shoot dumbbells-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerDumbbells
 shoot plates-large "^ready" "${fresh[@]}" "${large[@]}" -screen loggerPlates
+# Build 28: the logger's header and the edit page at a large text size.
+shoot logger-large "^ready" "${fresh[@]}" "${large[@]}" -screen logger
+shoot workout-edit-large "^root workoutEdit" "${fresh[@]}" "${large[@]}" -screen workoutEdit
 # Build 27: Home's First lift card on dumbbells (and Train beside it); Health's Supplements card by time of day in each state (empty,
 # part way, all taken, eight, a full morning, long names and doses), the
 # protein calculator on lean bulk and on cut, and pull to refresh at ready

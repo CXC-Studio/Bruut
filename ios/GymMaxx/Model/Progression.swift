@@ -118,6 +118,20 @@ enum Progression {
         return KitFit.kit.allows(exercise)
     }
 
+    /// Build 28: the kit for one lift. On a barbell it's the bar the lift
+    /// is loaded on (`LiftBars`, build 26): an EZ curl or a trap bar
+    /// deadlift starts from, steps on and rounds to its own bar.
+    static func kit(for lift: Lift) -> Kit {
+        kit(for: lift.equipment, liftID: LiftBars.liftID(lift))
+    }
+
+    /// The kit for a library lift's id.
+    static func kit(for equipment: Equipment, liftID: String) -> Kit {
+        var k = kit(for: equipment)
+        if equipment == .barbell { k.barPounds = LiftBars.barPounds(id: liftID) }
+        return k
+    }
+
     /// The kit as Settings has it now.
     static func kit(for equipment: Equipment) -> Kit {
         let key = Loading.unit == .kg ? Loading.platesKgKey : Loading.platesKey
@@ -992,7 +1006,7 @@ enum SetupSuggestion {
         let from = weight ?? lift.today
         // A belt's step is a share of the added weight only, not of the lift.
         if equipment.hasWeight, equipment != .assisted, equipment != .weighted, (1...100_000).contains(from) {
-            let kit = Progression.kit(for: equipment)
+            let kit = Progression.kit(for: lift)
             let next = Progression.up(Progression.Numbers(weight: from, reps: 1), kit: kit).weight
             let before = Units.value(from, kit.unit)
             if next > from, before > 0 {
@@ -1326,7 +1340,7 @@ extension Lift {
               Units.pounds(Units.value(weight, unit), unit) == weight,
               equipment == .bodyweight ? weight == 0 : weight > 0 || equipment == .weighted || equipment == .assisted,
               Progression.startIfUnavailable([.init(weight: weight, reps: proposed.low)],
-                                            kit: Progression.kit(for: equipment)) == nil else { return nil }
+                                            kit: Progression.kit(for: self)) == nil else { return nil }
         let changed = proposed.shared != repStyle?.shared || weight != today
         proposed.revision = changed ? revision : repStyle?.revision ?? revision
         proposed.previousReps = repStyle?.previousReps ?? reps

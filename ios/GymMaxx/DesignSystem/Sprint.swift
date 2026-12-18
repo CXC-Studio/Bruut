@@ -564,6 +564,9 @@ enum Route: Hashable {
     /// them.
     case volume
     case weighIns
+    /// The screenshot walk's look at the edit page (build 28): the demo's
+    /// latest workout, opened for editing (`-screen workoutEdit`).
+    case workoutEdit
     /// Health › Calculators, and one of them.
     case calculators
     case calculator(CalcKind)

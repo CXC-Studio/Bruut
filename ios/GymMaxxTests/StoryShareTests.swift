@@ -128,7 +128,7 @@ struct StoryShareTests {
         let feature = try #require(s.feature)
         #expect(feature.lift == bench.name)
         #expect(feature.set == "230 lb × 6")
-        guard case let .barbell(perSide, bar) = feature.gear else {
+        guard case let .barbell(perSide, bar, _) = feature.gear else {
             Issue.record("Expected the bar")
             return
         }

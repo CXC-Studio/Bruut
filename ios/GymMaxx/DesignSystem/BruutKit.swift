@@ -583,7 +583,7 @@ private struct BruutRedKeyFace<Label: View>: View {
     }
 }
 
-/// A neutral key (View workout, Train anyway, Edit Home): words on the
+/// A neutral key (See workout, Train anyway, Edit Home): words on the
 /// raised fill with an outline, a pill.
 struct BruutKeyStyle: ButtonStyle {
     var height: CGFloat = 48

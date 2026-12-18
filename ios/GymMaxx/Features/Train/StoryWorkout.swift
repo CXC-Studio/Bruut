@@ -45,8 +45,9 @@ struct StoryWorkout: Equatable {
 
     /// The equipment drawn in 3D, loaded with a real top set.
     enum Gear: Equatable {
-        /// Plates on one side, heaviest first, and the bar.
-        case barbell(perSide: [Double], bar: Int)
+        /// Plates on one side, heaviest first, the bar's weight, and which
+        /// bar it was (build 28: an EZ curl is drawn on the EZ bar).
+        case barbell(perSide: [Double], bar: Int, type: BarType = .standard)
         /// The weight of one dumbbell, and whether it's a pair.
         case dumbbells(weight: Int, pair: Bool)
     }
@@ -247,30 +248,41 @@ extension StoryWorkout {
     /// or dumbbells, else the heaviest barbell lift, else the heaviest
     /// dumbbells. A barbell is drawn only when the plates you have make its
     /// weight exactly, so the picture never shows a load you didn't lift. A
-    /// lift on a bar of its own (an EZ curl) isn't drawn on the usual one.
+    /// lift on a bar of its own (an EZ curl, a trap bar deadlift) is drawn
+    /// on that bar, loaded from its weight (build 28).
     static func feature(_ picks: [GearPick], prefer: String?, bar: Double, plates: [Double]) -> Feature? {
         let usable = picks.filter { p in
-            p.weight > 0 && (p.equipment == .dumbbell || (p.equipment == .barbell && LiftBars.usesHomeBar(p.lift)))
+            p.weight > 0 && (p.equipment == .dumbbell || p.equipment == .barbell)
         }
         let preferred = usable.filter { $0.lift == prefer }
         let barbells = usable.filter { $0.equipment == .barbell }.sorted { $0.weight > $1.weight }
         let dumbbells = usable.filter { $0.equipment == .dumbbell }.sorted { $0.weight > $1.weight }
         for p in preferred + barbells + dumbbells {
-            if let g = gear(p, bar: bar, plates: plates) {
+            let used = Self.bar(for: p.lift, home: bar)
+            if let g = gear(p, bar: used.weight, plates: plates, type: used.type) {
                 return Feature(gear: g, lift: p.lift, set: p.set)
             }
         }
         return nil
     }
 
-    static func gear(_ p: GearPick, bar: Double, plates: [Double]) -> Gear? {
+    /// The bar a lift was loaded on: its own when it has one, else `home`
+    /// (the bar in Settings), in the unit you lift in.
+    static func bar(for lift: String, home: Double) -> (weight: Double, type: BarType) {
+        let unit = Loading.unit
+        if LiftBars.usesHomeBar(lift) { return (home, LiftBar.home(home, unit).type ?? .standard) }
+        let own = LiftBars.bar(id: ExerciseLibrary.named(lift)?.id ?? lift.lowercased(), unit)
+        return (own.weight, own.type ?? .standard)
+    }
+
+    static func gear(_ p: GearPick, bar: Double, plates: [Double], type: BarType = .standard) -> Gear? {
         switch p.equipment {
         case .barbell:
             let total = Units.value(p.weight)
             guard (bar > 0), (total > bar) else { return nil }
             let load = Plates.perSide(total, bar: bar, plates: plates)
             guard load.left == 0, (1...PlateStack.maxPerSide).contains(load.list.count) else { return nil }
-            return .barbell(perSide: load.list, bar: Int(bar))
+            return .barbell(perSide: load.list, bar: Int(bar), type: type)
         case .dumbbell:
             return .dumbbells(weight: p.weight, pair: p.pair)
         default:

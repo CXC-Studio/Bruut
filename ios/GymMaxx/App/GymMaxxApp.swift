@@ -447,6 +447,12 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardUp {
                 VStack(spacing: BottomNav.accessoryGap) {
+                    // Build 28: a finished workout just deleted, with Undo.
+                    if let gone = session.deletedWorkout {
+                        UndoToast(message: "Workout deleted") { session.undoDelete() }
+                            .id(gone.id)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                     if showsWorkoutBar(tab) {
                         // In the nav's glass (nav-31): the two never
                         // overlap, so no container joins them.
@@ -635,6 +641,9 @@ struct RootView: View {
         case "volume":
             tab = .progress
             progressPath.append(Route.volume)
+        case "workoutEdit":
+            tab = .progress
+            progressPath.append(Route.workoutEdit)
         case "supplements":
             tab = .health
             healthPath.append(Route.supplements)
@@ -990,6 +999,7 @@ private struct RouteScreen: View {
             }
         case .lift(let name): LiftPage(name: name)
         case .allLifts: AllLiftsPage()
+        case .workoutEdit: WorkoutEditStage()
         case .records: PlateWallView()
         case .badges: BadgesView()
         case .body: BodyPage()
