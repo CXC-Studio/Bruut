@@ -153,7 +153,6 @@ struct BodyPage: View {
             .foregroundStyle(BruutColor.text)
             .frame(maxWidth: .infinity, minHeight: m.small ? 44 : 48)
             .background(Capsule().fill(BruutColor.raised))
-            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
             .contentShape(.capsule)
         }
         .buttonStyle(PrgRowButtonStyle())
@@ -318,10 +317,14 @@ struct WeighInRow: View {
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.text)
                         .lineLimit(1)
-                    Text(reading.isLogged ? "Logged in BRUUT" : "\(reading.sourceName) · Apple Health")
-                        .font(BruutFont.text(13, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .lineLimit(1)
+                    // Build 29: a weigh-in you logged says nothing more; one
+                    // from another app says where it came from.
+                    if !reading.isLogged {
+                        Text("\(reading.sourceName) · Apple Health")
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .lineLimit(1)
+                    }
                 }
                 .padding(.vertical, m.small ? 7 : 9)
                 Spacer(minLength: 8)
@@ -678,7 +681,7 @@ struct BodyHealthToggle: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(BruutColor.green)
+        .tint(BruutToggleStyle.on)
         .disabled(store.healthStatus == .unavailable || enabling)
         .padding(.vertical, 12)
         .onAppear { store.refreshHealthStatus() }

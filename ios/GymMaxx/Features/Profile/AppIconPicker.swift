@@ -41,7 +41,7 @@ struct AppIconPicker: View {
         let progress = counted ?? IconProgress(workouts: 0, records: 0)
         let shown = focus ?? store.current
         PrfPage(title: "Appearance", id: "appearancePage") {
-            PrfTitle(label: "Dark, always", title: "Appearance")
+            PrfTitle(label: "", title: "Appearance")
             PrfSection(title: "App icon", top: 18)
             VStack(alignment: .leading, spacing: 0) {
                 IconHero(choice: shown, progress: progress, current: store.current == shown)

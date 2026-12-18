@@ -460,9 +460,11 @@ final class ScreenshotTests: XCTestCase {
         back()
         reveal("exportCSV")
         tap("exportCSV")
+        // Build 29: Export is the Your data page, with Back, not a sheet.
         snap("21e-data-from-profile", expect: "exportShare")
+        XCTAssertTrue(element("dataPage").exists)
         XCTAssertFalse(element("paywallBuy").exists)
-        tap("exportCancel")
+        back()
         // Profile is a page on Home; close it to reach the workout.
         closeProfile()
 

@@ -72,7 +72,7 @@ struct EquipmentSettingsView: View {
 
     var body: some View {
         PrfPage(title: "Equipment", id: "equipmentPage") {
-            PrfTitle(label: "Your kit", title: "Equipment")
+            PrfTitle(label: "", title: "Equipment")
             barBoard
             platesBoard
             dumbbellSection

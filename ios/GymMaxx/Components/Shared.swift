@@ -98,6 +98,9 @@ struct NumberPad: View {
         }
         // The keys keep their height, so the text stops growing before it clips.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Build 29: the floating nav steps aside while a pad is up.
+        .onAppear { PadPresence.shared.shown() }
+        .onDisappear { PadPresence.shared.hidden() }
     }
 
     @ViewBuilder
@@ -193,12 +196,20 @@ struct Elapsed: View {
 struct Countdown: View {
     let start: Date
     let end: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Group {
             if Motion.uiTesting {
                 Text(max(0, end.timeIntervalSinceNow).clock)
             } else {
-                Text(timerInterval: start...max(start, end), countsDown: true)
+                // Build 29: once a second, only the digits that change roll
+                // down (numericText, countsDown); no haptic, it isn't a tap.
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
+                    Text(TimeInterval(left).clock)
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(reduceMotion ? nil : BruutSpring.rollFast, value: left)
+                }
             }
         }
         .monospacedDigit()

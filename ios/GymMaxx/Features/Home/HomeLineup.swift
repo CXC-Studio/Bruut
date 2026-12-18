@@ -1,0 +1,532 @@
+import SwiftUI
+
+// Home's workout card, direction F "Lineup" (build 29,
+// mockups/home-firstlift/refined/notes.md): the day's lifts as bare glyphs
+// with their weights under them, a circle only when a lift has a state
+// (a white ring for the next, solid emerald when done, filled white while
+// previewed, the medal for a record); up to six as equal columns, from
+// seven a row that scrolls sideways with a peek and never a "+N". Under a
+// hairline, the focus line: the lift in focus, its sets and plate maths,
+// and its weight big. A tap on a glyph previews that lift; Start always
+// starts at the next.
+
+// MARK: - The model
+
+/// One lift in the lineup.
+nonisolated struct HomeLineupLift: Identifiable, Equatable, Sendable {
+    enum Mark: Equatable, Sendable {
+        /// No state: the bare glyph.
+        case plain
+        /// Where Start begins, or the lift under way: the white ring.
+        case next
+        /// Every set done: solid emerald.
+        case done
+        /// Done with a record in it: emerald and the medal.
+        case record
+    }
+
+    let id: Int
+    let name: String
+    let icon: String
+    /// Under the glyph: "285", "BW", "−40", "40s", "142.5"; empty for none.
+    var value: String
+    /// The focus line's big number: "285", "BW", "−40", "40".
+    var big: String
+    /// After the big number: "lb", "kg", "s"; nil for none.
+    var unit: String?
+    /// The focus line's small line: "1 × 5 · 45 + 45 + 25 + 5 a side".
+    var detail: String
+    var mark: Mark = .plain
+    /// The lift under way: its sets, done or not, drawn as dots in place
+    /// of its weight. Empty otherwise.
+    var dots: [Bool] = []
+    /// Neighbours with the same number are a superset: a short bar joins them.
+    var pair: Int? = nil
+
+    var isDone: Bool { mark == .done || mark == .record }
+
+    /// What VoiceOver reads for the glyph.
+    var spoken: String {
+        var parts = [name]
+        if !value.isEmpty { parts.append(value + (unit.map { $0 == "s" ? " seconds" : " " + $0 } ?? "")) }
+        switch mark {
+        case .plain: break
+        case .next: parts.append(dots.isEmpty ? "next" : "under way")
+        case .done: parts.append("done")
+        case .record: parts.append("done, a new record")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The lineup's geometry: equal columns up to six, a scrolling row from
+/// seven (notes §2 and §8).
+nonisolated enum HomeLineupFit {
+    /// The most lifts that fit as equal columns.
+    static let columns = 6
+    /// The state circle: 56 pt, 50 at six lifts or on the small iPhone.
+    static func circle(count: Int, small: Bool) -> CGFloat { small || count >= columns ? 50 : 56 }
+    /// The glyph inside it: 30 pt, 28 on the small iPhone.
+    static func glyph(small: Bool) -> CGFloat { small ? 28 : 30 }
+    /// From seven lifts the row scrolls.
+    static func scrolls(_ count: Int) -> Bool { count > columns }
+    /// A scrolling column: 64 pt (61 on the small iPhone), never wider
+    /// than leaves half a sixth column showing at the edge, so there is
+    /// obviously more.
+    static func column(width: CGFloat, small: Bool) -> CGFloat {
+        let most: CGFloat = small ? 61 : 64
+        guard width > 0 else { return most }
+        return max(48, min(most, (width - 10) / 5.5))
+    }
+}
+
+/// The lineup's words, worked out once (pure, so the rules can be tested).
+enum HomeLineupWords {
+    /// U+2212, the app's minus, as it logs help.
+    static let minus = "\u{2212}"
+
+    /// "Single-Arm DB Row": per arm; other pairs per hand.
+    static func each(_ name: String) -> String {
+        name.lowercased().hasPrefix("single") ? "each arm" : "each hand"
+    }
+
+    /// The plates on each side, joined: "45 + 45 + 25 + 5 a side", or
+    /// "just the bar".
+    static func plates(_ perSide: [Double]) -> String {
+        perSide.isEmpty ? "just the bar" : perSide.map { Units.trim($0) }.joined(separator: " + ") + " a side"
+    }
+
+    /// The scheme for a timed hold: "3 × 40 s".
+    static func holdScheme(sets: Int, seconds: Int) -> String { "\(sets) × \(seconds) s" }
+
+    /// "Pull tomorrow · 29 min", "Push Thursday · 33 min".
+    static func restMeta(name: String, when: String, minutes: Int?) -> String {
+        "\(name) \(when)" + (minutes.map { " · \($0) min" } ?? "")
+    }
+
+    /// "5 lifts · 29 min".
+    static func planMeta(lifts: Int, minutes: Int?) -> String {
+        guard lifts > 0 else { return "" }
+        return "\(lifts) \(lifts == 1 ? "lift" : "lifts")" + (minutes.map { " · \($0) min" } ?? "")
+    }
+}
+
+/// Builds the lineup from a workout's items, a workout under way or a day
+/// done.
+enum HomeLineupBuild {
+    /// One planned lift: its weight under the glyph and its focus line.
+    static func lift(_ id: Int, lift: Lift, sets: Int, reps: Int, top: Int, scheme: String) -> HomeLineupLift {
+        let icon = BruutIcons.key(lift: lift.name)
+        let timed = FullBodyRules.timedLifts.contains(lift.name)
+        if timed {
+            let seconds = max(reps, 1)
+            return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "\(seconds)s", big: "\(seconds)", unit: "s",
+                                  detail: HomeLineupWords.holdScheme(sets: sets, seconds: seconds) + " · hold")
+        }
+        let unit = Units.current.symbol
+        switch lift.equipment {
+        case .bodyweight:
+            return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "BW", big: "BW", unit: nil,
+                                  detail: scheme + " · bodyweight")
+        case .band:
+            // A band is a level, never a weight: "Band" under the glyph.
+            return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "Band", big: "", unit: nil,
+                                  detail: scheme + " · " + BandLevel.text(top))
+        case .assisted:
+            guard top > 0 else {
+                return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "BW", big: "BW", unit: nil,
+                                      detail: scheme + " · bodyweight")
+            }
+            let n = Units.number(top)
+            return HomeLineupLift(id: id, name: lift.name, icon: icon, value: HomeLineupWords.minus + n,
+                                  big: HomeLineupWords.minus + n, unit: unit, detail: "\(scheme) · \(n) \(unit) of help")
+        case .weighted:
+            guard top > 0 else {
+                return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "BW", big: "BW", unit: nil,
+                                      detail: scheme + " · bodyweight")
+            }
+            let n = Units.number(top)
+            return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "+" + n, big: "+" + n, unit: unit,
+                                  detail: scheme + " · added weight")
+        default:
+            guard top > 0 else {
+                return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "–", big: "–", unit: nil, detail: scheme)
+            }
+            let n = Units.number(top)
+            var detail = scheme
+            if lift.equipment == .barbell {
+                let bar = LiftBars.bar(for: lift)
+                let load = PlateLoad(target: Units.value(top), bar: bar.weight, plates: Loading.plates)
+                detail += " · " + HomeLineupWords.plates(load.perSide)
+            } else if lift.equipment == .dumbbell || lift.equipment == .kettlebell {
+                detail += " · " + HomeLineupWords.each(lift.name)
+            }
+            return HomeLineupLift(id: id, name: lift.name, icon: icon, value: n, big: n, unit: unit, detail: detail)
+        }
+    }
+
+    /// A workout to do: the first lift ringed (`next`), or none ringed for
+    /// a day that isn't today.
+    static func plan(_ w: TodayWorkout, ringFirst: Bool) -> [HomeLineupLift] {
+        var out = w.items.enumerated().map { i, item in
+            let reps = item.topRow?.reps ?? item.lift.reps
+            return lift(i, lift: item.lift, sets: item.sets.count, reps: reps, top: item.top, scheme: item.scheme)
+        }
+        markPairs(&out, ids: w.items.map(\.lift.id), pairs: w.pairs)
+        if ringFirst, !out.isEmpty { out[0].mark = .next }
+        return out
+    }
+
+    /// Supersets: each pair's two lifts share a number when they sit side
+    /// by side.
+    static func markPairs(_ lifts: inout [HomeLineupLift], ids: [String], pairs: [String: String]) {
+        guard !pairs.isEmpty, ids.count == lifts.count else { return }
+        var group = 0
+        for (i, id) in ids.enumerated() where i + 1 < ids.count {
+            if pairs[id] == ids[i + 1] {
+                group += 1
+                lifts[i].pair = group
+                lifts[i + 1].pair = group
+            }
+        }
+    }
+
+    /// The workout under way: done lifts emerald, the current one ringed
+    /// with its set dots and "Set 2 of 3 · 8 reps".
+    static func live(_ session: WorkoutSession) -> (lifts: [HomeLineupLift], focus: Int?) {
+        let current = session.lift.id
+        var focus: Int?
+        var out: [HomeLineupLift] = session.lifts.enumerated().map { i, lift in
+            let entries = session.sets[lift.id] ?? []
+            let done = !entries.isEmpty && entries.allSatisfy(\.done)
+            let open = entries.firstIndex { !$0.done } ?? max(0, entries.count - 1)
+            let reps = entries.indices.contains(open) ? entries[open].reps : lift.reps
+            let weight = entries.indices.contains(open) ? entries[open].weight : (entries.map(\.weight).max() ?? lift.today)
+            var l = Self.lift(i, lift: lift, sets: max(entries.count, lift.sets), reps: reps, top: weight,
+                              scheme: "\(max(entries.count, lift.sets)) × \(reps)")
+            if done { l.mark = .done }
+            if lift.id == current, !done {
+                l.mark = .next
+                l.dots = entries.map(\.done)
+                if !entries.isEmpty {
+                    let timed = FullBodyRules.timedLifts.contains(lift.name)
+                    l.detail = "Set \(min(open + 1, entries.count)) of \(entries.count) · \(reps) \(timed ? "s" : (reps == 1 ? "rep" : "reps"))"
+                }
+                focus = i
+            }
+            return l
+        }
+        markPairs(&out, ids: session.lifts.map(\.id), pairs: session.pairs)
+        if focus == nil { focus = out.firstIndex { !$0.isDone } ?? (out.isEmpty ? nil : out.count - 1) }
+        return (out, focus)
+    }
+
+    /// A day done: every lift emerald, the medal on a record.
+    static func done(_ lifts: [TrainDoneLift]) -> [HomeLineupLift] {
+        lifts.enumerated().map { i, l in
+            let special = l.equipment == Equipment.assisted.rawValue || l.equipment == Equipment.weighted.rawValue
+            let assisted = l.equipment == Equipment.assisted.rawValue
+            let n = Units.number(l.weight)
+            let value: String
+            let unit: String?
+            if l.weight > 0 {
+                value = assisted ? HomeLineupWords.minus + n : (special ? "+" + n : n)
+                unit = Units.current.symbol
+            } else {
+                value = "BW"
+                unit = nil
+            }
+            let reps = l.reps == 1 ? "1 rep" : "\(l.reps) reps"
+            return HomeLineupLift(id: i, name: l.name, icon: BruutIcons.key(lift: l.name), value: value, big: value,
+                                  unit: unit, detail: l.weight > 0 ? l.scheme : "\(l.scheme) · \(reps)",
+                                  mark: l.record ? .record : .done)
+        }
+    }
+}
+
+// MARK: - The lineup
+
+/// The row of glyphs.
+struct HomeLineup: View {
+    let lifts: [HomeLineupLift]
+    /// The lift being read in the focus line by a tap, if any.
+    let preview: Int?
+    let small: Bool
+    var tap: (Int) -> Void = { _ in }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        let scrolls = HomeLineupFit.scrolls(lifts.count)
+        Group {
+            if scrolls {
+                let column = HomeLineupFit.column(width: width, small: small)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(lifts) { lift in
+                                cell(lift, column: column)
+                                    .frame(width: column)
+                                    .id(lift.id)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.viewAligned)
+                    .contentMargins(.leading, 10, for: .scrollContent)
+                    .onAppear { follow(proxy, animated: false) }
+                    .onChange(of: activeIndex) { _, _ in follow(proxy, animated: true) }
+                    .onChange(of: preview) { _, new in
+                        guard let new else { return }
+                        // A cut-off glyph scrolls fully in before it fills.
+                        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+                            proxy.scrollTo(new)
+                        }
+                    }
+                }
+            } else {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(lifts) { lift in
+                        cell(lift, column: width / CGFloat(max(1, lifts.count)))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("homeLineup")
+    }
+
+    /// The lift under way, or the next one.
+    private var activeIndex: Int? { lifts.firstIndex { $0.mark == .next } }
+
+    /// Long days keep the active lift in view, about a third in.
+    private func follow(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let i = activeIndex, i > 0 else { return }
+        let move = { proxy.scrollTo(lifts[i].id, anchor: UnitPoint(x: 0.3, y: 0.5)) }
+        if animated, let a = BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion) {
+            withAnimation(a, move)
+        } else {
+            move()
+        }
+    }
+
+    private func cell(_ lift: HomeLineupLift, column: CGFloat) -> some View {
+        let circle = HomeLineupFit.circle(count: lifts.count, small: small)
+        let next = lifts.firstIndex(where: { $0.id == lift.id }).map { $0 + 1 < lifts.count ? lifts[$0 + 1] : nil } ?? nil
+        let joins = lift.pair != nil && next?.pair == lift.pair
+        return Button { tap(lift.id) } label: {
+            VStack(spacing: 8) {
+                HomeLineupGlyph(lift: lift, previewed: preview == lift.id, circle: circle,
+                                glyph: HomeLineupFit.glyph(small: small))
+                    .frame(width: circle, height: circle)
+                    // A superset: a short grey bar to its partner.
+                    .overlay(alignment: .trailing) {
+                        if joins {
+                            let gap = max(10, column - circle)
+                            Capsule().fill(BruutColor.grey3)
+                                .frame(width: gap * 0.6, height: 3)
+                                .offset(x: gap * 0.3 + gap * 0.6 / 2)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                under(lift)
+                    .frame(height: 18)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lift.spoken)
+        .accessibilityHint(preview == lift.id ? "Shows the next lift again" : "Shows this lift")
+        .accessibilityAddTraits(preview == lift.id ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("homeLift-\(lift.id)")
+    }
+
+    /// The weight under the glyph, or the set dots for the lift under way.
+    @ViewBuilder
+    private func under(_ lift: HomeLineupLift) -> some View {
+        if !lift.dots.isEmpty {
+            let current = lift.dots.firstIndex(of: false)
+            HStack(spacing: 4) {
+                ForEach(lift.dots.indices, id: \.self) { i in
+                    Circle()
+                        .fill(lift.dots[i] ? BruutColor.green : (i == current ? BruutColor.text : BruutColor.grey3))
+                        .frame(width: 6, height: 6)
+                }
+            }
+            .accessibilityHidden(true)
+        } else {
+            Text(lift.value)
+                .font(BruutFont.wide(15, type))
+                .tracking(-0.03 * 15)
+                .foregroundStyle(lift.mark == .plain ? BruutColor.grey1 : BruutColor.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: lift.value)
+        }
+    }
+}
+
+/// One glyph and its circle. The circle shows only for a state: the ring
+/// draws in for the next, emerald fills with a beat when the lift is done,
+/// white fills while it's previewed, and the medal sits on a record.
+struct HomeLineupGlyph: View {
+    let lift: HomeLineupLift
+    let previewed: Bool
+    let circle: CGFloat
+    let glyph: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The 0.88 → 1 beat as the emerald lands.
+    @State private var beat: CGFloat = 1
+
+    private var fill: Color {
+        if previewed { return BruutColor.text }
+        return lift.isDone ? BruutColor.green : .clear
+    }
+
+    private var ink: Color {
+        if previewed { return BruutColor.ink }
+        if lift.isDone { return BruutColor.onGreen }
+        return lift.mark == .next ? BruutColor.text : BruutColor.grey1
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(fill)
+                .scaleEffect(beat)
+                .animation(BruutSpring.pick(BruutSpring.confirm, reduceMotion: reduceMotion), value: lift.isDone)
+                .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: previewed)
+            // The next lift's ring draws in from the top.
+            Circle()
+                .trim(from: 0, to: lift.mark == .next ? 1 : 0)
+                .stroke(BruutColor.text, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .padding(1)
+                .animation(BruutSpring.pick(BruutSpring.settle.delay(0.12), reduceMotion: reduceMotion),
+                           value: lift.mark == .next)
+            BruutLiftIcon(key: lift.icon, size: glyph, color: ink, centred: true)
+                .frame(width: glyph, height: glyph)
+                .animation(BruutSpring.pick(BruutSpring.confirm, reduceMotion: reduceMotion), value: ink)
+        }
+        .overlay(alignment: .topTrailing) {
+            if lift.mark == .record {
+                BruutHangingMedal(size: 18, id: "lineup-\(lift.id)")
+                    .offset(x: 2, y: -6)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: lift.isDone) { _, done in
+            guard done, !reduceMotion, !Motion.uiTesting else { return }
+            beat = 0.88
+            withAnimation(BruutSpring.confirm) { beat = 1 }
+        }
+    }
+}
+
+// MARK: - The focus line
+
+/// The lift in focus under the hairline: its name (two lines at most), its
+/// sets and plate maths, and its weight big, rolling to a new number. A
+/// superset reads both lifts. At the accessibility sizes the weight takes
+/// its own line.
+struct HomeFocusLine: View {
+    let lift: HomeLineupLift
+    /// A superset partner, read with it.
+    var partner: HomeLineupLift? = nil
+    /// The medal and "New record" under the name (a day done).
+    var record = false
+    /// The done card's name reads "Deadlift × 5".
+    var title: String? = nil
+    let small: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var name: String {
+        if let title { return title }
+        if let partner { return "\(lift.name) + \(partner.name)" }
+        return lift.name
+    }
+
+    private var detail: String {
+        guard let partner else { return lift.detail }
+        let first = lift.detail.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? lift.detail
+        let reps = partner.detail.split(separator: "×").dropFirst().first?
+            .split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) }
+        return "Superset · " + first + (reps.map { " + " + $0 } ?? "")
+    }
+
+    private var big: String {
+        guard let partner else { return lift.big }
+        return "\(lift.big) + \(partner.big)"
+    }
+
+    private var unit: String? { lift.unit ?? partner?.unit }
+
+    var body: some View {
+        let large = type.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name)
+                    .font(BruutFont.text(17, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(large ? 3 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                if record {
+                    HStack(spacing: 5) {
+                        BruutMedal(size: 13)
+                        Text("New record")
+                    }
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.gold)
+                    .lineLimit(1)
+                } else if !detail.isEmpty {
+                    Text(detail)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .lineLimit(large ? 4 : 2)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                }
+            }
+            .layoutPriority(1)
+            .frame(maxWidth: large ? .infinity : nil, alignment: .leading)
+            if !large { Spacer(minLength: 4) }
+            if !big.isEmpty, big != "–" {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(big)
+                        .font(BruutFont.wide(small ? 38 : 44, type))
+                        .tracking(-0.04 * (small ? 38 : 44))
+                        .foregroundStyle(record ? BruutColor.gold : BruutColor.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(.numericText(value: Double(lift.big.filter { $0.isNumber || $0 == "." }) ?? 0))
+                    if let unit {
+                        Text(unit)
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.grey2)
+                    }
+                }
+                .fixedSize()
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: big)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue([record ? "New record" : detail, big.isEmpty || big == "–" ? "" : big + (unit.map { " " + $0 } ?? "")]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityIdentifier("homeFocus")
+    }
+}

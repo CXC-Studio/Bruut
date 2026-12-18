@@ -13,6 +13,8 @@ struct ProgressTab: View {
     @State private var reloads = 0
     @State private var bodyStore = BodyStore.shared
     @State private var book: YearInIronLink?
+    /// Build 29: last week's recap, moved here from Home.
+    @State private var showsRecap = false
     @State private var m = BruutMetrics.phone
     @AppStorage("userName") private var name = ""
     @Environment(\.dynamicTypeSize) private var type
@@ -49,6 +51,9 @@ struct ProgressTab: View {
         .bruutBackground(BruutColor.page)
         .fullScreenCover(item: $book) { link in
             YearInIronPage(year: link.year).environment(session)
+        }
+        .fullScreenCover(isPresented: $showsRecap) {
+            RecapView(recap: TrainingLog.recap(now: now))
         }
         .task {
             guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "yearInIron",
@@ -258,6 +263,7 @@ struct ProgressTab: View {
 
     private func recordsCard(_ s: PrgSummary) -> some View {
         let shown = Array(s.records.prefix(3))
+        let beaten = PlateWall.beaten(s.records)
         return Button { path.append(Route.records) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 PrgCardLabel(label: "Newest", note: "\(s.records.count) since \(s.fromText)", chevron: true)
@@ -267,7 +273,7 @@ struct ProgressTab: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(shown.indices, id: \.self) { i in
-                            recordRow(shown[i], last: i == shown.count - 1)
+                            recordRow(shown[i], beaten: beaten[shown[i].id], last: i == shown.count - 1)
                         }
                     }
                     .padding(.top, 2)
@@ -289,17 +295,24 @@ struct ProgressTab: View {
         .accessibilityIdentifier("plateWall")
     }
 
-    private func recordRow(_ p: RecordPlate, last: Bool) -> some View {
+    /// Gold only while the record stands (build 29); a beaten one is white.
+    private func recordRow(_ p: RecordPlate, beaten: Date?, last: Bool) -> some View {
         HStack(spacing: 0) {
-            BruutMedal(size: 16)
-                .frame(width: m.textColumn, alignment: .leading)
-            Text("\(Text(ProgressInk.name(p.lift) + " ").foregroundStyle(BruutColor.text))\(Text(p.setText).foregroundStyle(BruutColor.gold))")
+            Group {
+                if beaten == nil {
+                    BruutMedal(size: 16)
+                } else {
+                    BruutLiftIcon(key: BruutIcons.key(lift: p.lift), size: 16, color: BruutColor.grey2)
+                }
+            }
+            .frame(width: m.textColumn, alignment: .leading)
+            Text("\(Text(ProgressInk.name(p.lift) + " ").foregroundStyle(BruutColor.text))\(Text(p.setText).foregroundStyle(beaten == nil ? BruutColor.gold : BruutColor.text))")
                 .font(BruutFont.text(15, .semibold, type))
                 .monospacedDigit()
                 .lineLimit(1)
                 .layoutPriority(1)
             Spacer(minLength: 8)
-            Text(p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+            Text(beaten.map { RecordStanding.beatenText($0) } ?? p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                 .font(BruutFont.text(13, .medium, type))
                 .foregroundStyle(BruutColor.grey2)
                 .monospacedDigit()
@@ -317,6 +330,7 @@ struct ProgressTab: View {
         let year = YearInIron.currentStatus(now: now)
         var ready: Int?
         if case .ready(let y) = year { ready = y }
+        let recap = TrainingLog.recap(now: now)
         return VStack(spacing: 0) {
             Button { path.append(CalendarLink()) } label: {
                 PrgRow(glyph: .calendar, title: "History", value: "\(s.allWorkouts)", m: m)
@@ -335,10 +349,22 @@ struct ProgressTab: View {
             .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("progressBody")
             NavigationLink { TrainingWeeksPage(board: Dashboard(now: now), time: true) } label: {
-                PrgRow(glyph: .clock, title: "Time training", last: ready == nil, m: m)
+                PrgRow(glyph: .clock, title: "Time training", last: ready == nil && recap.sessions == 0, m: m)
             }
             .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("progressTime")
+            // Build 29: Home's weekly recap card lives here now.
+            if recap.sessions > 0 {
+                Button {
+                    Feel.play(.tick)
+                    showsRecap = true
+                } label: {
+                    PrgRow(glyph: .calendar, title: "Last week", value: "\(recap.sessions) of \(recap.target)",
+                           last: ready == nil, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("progressRecap")
+            }
             if let ready {
                 Button { book = YearInIronLink(year: ready) } label: {
                     PrgRow(glyph: .calendar, title: "Year in Iron", value: String(ready), last: true, m: m)

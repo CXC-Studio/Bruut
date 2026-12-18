@@ -26,6 +26,8 @@ extension HealthLook {
     static var headTrailing: Font { .system(size: 12.5, weight: .medium) }
     /// Caps over a block on a Health page: Inter Bold 10.5.
     static var pageCaps: Font { .system(size: 10.5, weight: .bold) }
+    /// Build 29: a page label in sentence case, 13 medium.
+    static var pageLabel: Font { .system(size: 13, weight: .medium) }
 
     /// Footnotes and chart labels need contrast on dark tiles.
     static let footInk = Sprint.muted
@@ -94,9 +96,7 @@ struct HealthFigure: View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 5) {
                 Text(caps)
-                    .font(HealthLook.pageCaps)
-                    .tracking(0.95)
-                    .textCase(.uppercase)
+                    .font(HealthLook.pageLabel)
                     .foregroundStyle(Sprint.faint)
                 if chevron {
                     Image(systemName: "chevron.right")
@@ -115,8 +115,6 @@ struct HealthFigure: View {
                 if let unit {
                     Text(unit)
                         .font(HealthLook.figureUnit)
-                        .tracking(0.7)
-                        .textCase(.uppercase)
                         .foregroundStyle(Sprint.faint)
                 }
             }
@@ -230,9 +228,7 @@ struct HealthQuietHero<Pills: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(caps)
-                .font(HealthLook.pageCaps)
-                .tracking(0.95)
-                .textCase(.uppercase)
+                .font(HealthLook.pageLabel)
                 .foregroundStyle(Sprint.faint)
                 .lineLimit(1)
                 .padding(.bottom, 12)
@@ -344,8 +340,6 @@ struct HealthValue: View {
             if let unit {
                 Text(unit)
                     .font(HealthLook.figureUnit)
-                    .tracking(0.7)
-                    .textCase(.uppercase)
                     .foregroundStyle(Sprint.faint)
             }
         }
@@ -406,9 +400,7 @@ struct HealthTileHead<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: Space.g2) {
             Text(title)
-                .font(HealthLook.pageCaps)
-                .tracking(0.95)
-                .textCase(.uppercase)
+                .font(HealthLook.pageLabel)
                 .foregroundStyle(Sprint.faint)
                 .lineLimit(1)
             Spacer(minLength: Space.g2)

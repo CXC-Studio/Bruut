@@ -122,6 +122,18 @@ struct HomeCardModel {
     var homeTitle: String? = nil
     var homeMeta: String? = nil
 
+    // Build 29, Home's card F "Lineup" (mockups/home-firstlift/refined).
+
+    /// The day's lifts as glyphs; empty draws the older layout.
+    var lineup: [HomeLineupLift] = []
+    /// The lift the focus line reads before any tap.
+    var focus: Int? = nil
+    /// The focus line's lift is a record (a day done): the medal and
+    /// "New record" under its name.
+    var focusRecord = false
+    /// The focus line's own name ("Deadlift × 5" on a day done).
+    var focusTitle: String? = nil
+
     var hasCoach: Bool { coachLead != nil }
 }
 
@@ -258,6 +270,9 @@ enum HomeBuild {
             m.titleID = "homeDay\(index)"
             m.key = .none
             m.opens = .nothing
+            // A day to come: nothing on it is next today.
+            m.lineup = m.lineup.map { var l = $0; l.mark = .plain; return l }
+            m.homeMeta = c.dayText(index) + (m.meta.isEmpty ? "" : " · " + m.meta.replacingOccurrences(of: "about ", with: ""))
             return m
         }
         return HomeCardModel(eyebrow: c.dayText(index) + (c.plan == nil ? "" : " · Rest"),
@@ -293,6 +308,13 @@ enum HomeBuild {
                 first.unit = nil
                 m.first = first
             }
+            // No weights yet: start light.
+            m.lineup = m.lineup.map { l in
+                var l = l
+                if l.value != "BW" { l.value = ""; l.big = ""; l.unit = nil }
+                return l
+            }
+            if !m.lineup.isEmpty { m.lineup[0].detail = "Start light · pick a weight you could lift 15 times" }
             return m
         case .plan(let deload):
             var eyebrow: String
@@ -303,6 +325,7 @@ enum HomeBuild {
             }
             if deload { eyebrow = "Today · Lighter week" }
             var m = planCard(c.workout, c, eyebrow: eyebrow)
+            if deload, let meta = m.homeMeta { m.homeMeta = "Lighter week · " + meta }
             m.key = .start(label: "Start \(word(c.workout))", id: "startWorkout")
             m.titleID = deload ? "homeDeload" : "todayHero"
             return m
@@ -364,6 +387,10 @@ enum HomeBuild {
         }
         if w.items.isEmpty { m.coachLead = "No lifts planned. Add them as you go." }
         (m.first, m.then) = firstLift(w, rows: rows, label: "First up")
+        // Card F: the lifts as a lineup, the first ringed (where Start begins).
+        m.lineup = HomeLineupBuild.plan(w, ringFirst: true)
+        m.focus = m.lineup.isEmpty ? nil : 0
+        m.homeMeta = HomeLineupWords.planMeta(lifts: w.items.count, minutes: TrainPace.estimate(w))
         return m
     }
 
@@ -456,6 +483,10 @@ enum HomeBuild {
                 return HomeThenLift(id: row.id, name: row.name, icon: row.icon)
             }
         }
+        // Card F: done lifts emerald, the one under way ringed with its dots.
+        let lineup = HomeLineupBuild.live(session)
+        m.lineup = lineup.lifts
+        m.focus = lineup.focus
         return m
     }
 
@@ -528,6 +559,18 @@ enum HomeBuild {
                                         + (kit == .dumbbell ? " · each hand" : ""),
                                     value: best.weight > 0 ? value : "", unit: best.weight > 0 ? unit : nil)
         }
+        // Card F: every lift emerald, the medal on a record; the focus line
+        // reads the best set ("Deadlift × 5", New record, 285 lb).
+        m.lineup = HomeLineupBuild.done(lifts)
+        if let best = lifts.firstIndex(where: { $0.name.lowercased() == recordLift }) ?? lifts.firstIndex(where: \.record)
+            ?? lifts.indices.max(by: { lifts[$0].weight < lifts[$1].weight }) {
+            m.focus = best
+            m.focusRecord = lifts[best].record || lifts[best].name.lowercased() == recordLift
+            if m.focusRecord, best < m.lineup.count { m.lineup[best].mark = .record }
+            let reps = lifts[best].reps
+            m.focusTitle = lifts[best].weight > 0 ? "\(lifts[best].name) × \(reps)" : lifts[best].name
+        }
+        m.homeMeta = (t?.minutes).flatMap { $0 > 0 ? "\($0) min" : nil } ?? (isToday ? "" : c.dayText(index))
         if count == 1 { m.coachLead = "A record today." }
         if count > 1 { m.coachLead = "\(count) records today." }
         if !isToday, m.coachLead != nil { m.coachLead = count == 1 ? "A record this day." : "\(count) records this day." }
@@ -557,6 +600,11 @@ enum HomeBuild {
         m.homeMeta = c.week.target > 0 ? "\(c.week.done) of \(c.week.target) done" : ""
         if let d = TrainDays.next(in: c.trainDays), let k = d.ahead, let w = c.workout(ahead: k) {
             let plan = planCard(w, c, eyebrow: "")
+            // Card F: tomorrow's lifts, none ringed (nothing is next today).
+            m.lineup = plan.lineup.map { var l = $0; l.mark = .plain; return l }
+            m.focus = m.lineup.isEmpty ? nil : 0
+            let when = d.index - c.today == 1 ? "tomorrow" : c.date(d.index).formatted(.dateTime.weekday(.wide))
+            m.homeMeta = HomeLineupWords.restMeta(name: word(w), when: when, minutes: TrainPace.estimate(w))
             if var first = plan.first {
                 let day = c.date(d.index).formatted(.dateTime.weekday(.wide))
                 first.label = d.index - c.today == 1 ? "Next up · Tomorrow" : "Next up · " + day
@@ -602,6 +650,15 @@ enum HomeBuild {
                                     unit: row.value == "–" ? nil : row.unit)
             m.then = rows.dropFirst().map { HomeThenLift(id: $0.id, name: $0.name, icon: $0.icon) }
         }
+        // Card F: the comeback's lifts on their temporary targets.
+        m.lineup = c.back.enumerated().map { i, lift in
+            HomeLineupBuild.lift(i, lift: lift, sets: lift.sets, reps: lift.reps, top: lift.today, scheme: lift.target)
+        }
+        if !m.lineup.isEmpty {
+            m.lineup[0].mark = .next
+            m.focus = 0
+        }
+        m.homeMeta = days.map { "\($0) days off" } ?? "Temporary targets"
         return m
     }
 }

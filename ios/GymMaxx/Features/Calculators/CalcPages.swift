@@ -20,7 +20,7 @@ struct EnergyCalcPage: View {
         let energy = input.energy
         CalcPage(kind: .maintenance, fields: Self.fields, input: $input, editing: $editing, m: $m) {
             CalcResult(note: "a day", value: energy.map { $0.kcal(.maintain).formatted() }, unit: "kcal",
-                       caption: energy.map { "\($0.restingKcal.formatted()) at rest · \($0.formula.rawValue)" }
+                       caption: energy.map { "\($0.restingKcal.formatted()) at rest · \($0.formula.plain)" }
                            ?? input.missing(Self.fields.filter { $0 != .bodyFat }) ?? "Check your numbers",
                        identifier: "energyResult", m: m) {
                 if let energy {
@@ -37,7 +37,7 @@ struct EnergyCalcPage: View {
                 .padding(.top, 4)
             CalcSexChoice(input: $input, m: m)
             CalcActivityChoice(input: $input, m: m)
-            CalcHow(text: "Resting calories × \(Units.trim(input.activity.factor)). With body fat it uses Katch–McArdle, without it Mifflin–St Jeor. Lose is 500 under, gain 300 over.")
+            CalcHow(text: "Resting calories × \(Units.trim(input.activity.factor)). With body fat it counts your lean mass, without it your height, weight and age. Lose is 500 under, gain 300 over.")
             CalcRemember(input: input, m: m)
         }
     }

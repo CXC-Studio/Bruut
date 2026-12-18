@@ -33,7 +33,13 @@ final class RetainedRoutesV9Tests: XCTestCase {
 
     @MainActor func testMeasuredZeroIsVisibleAndTappableOnHome() {
         let app = launch(["-stepsToday", "0"])
-        open("homeSteps", app)
+        // Build 29: Home's quiet line (steps · water · supplements) opens
+        // Health, where Steps has its card.
+        let line = find("homeQuietLine", app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertTrue(line.value.map { "\($0)" }?.contains("0 steps") ?? false, "Home's quiet line hides a measured zero")
+        open("homeQuietLine", app)
+        open("healthSteps", app)
         let dial = find("stepDial", app)
         XCTAssertTrue(dial.waitForExistence(timeout: 10))
         XCTAssertTrue(dial.label.contains("Today, 0 steps"))
@@ -60,8 +66,10 @@ final class RetainedRoutesV9Tests: XCTestCase {
     @MainActor func testProfileGoalAndOptionalAdjustment() {
         let app = launch(["-stepsToday", "7412", "-stepDay", "legDay"])
         // The profile's Goals page is gone (build 23); the step goal is
-        // set on Steps, which Home's steps tile opens.
-        open("homeSteps", app)
+        // set on Steps. Build 29: Home's quiet line opens Health, and
+        // Health's Steps card opens Steps.
+        open("homeQuietLine", app)
+        open("healthSteps", app)
         open("stepGoal", app)
         let goal = find("stepCurrentGoal", app)
         XCTAssertTrue(goal.waitForExistence(timeout: 5))

@@ -61,7 +61,7 @@ struct CalcPage<Content: View>: View {
     var body: some View {
         ScrollViewReader { proxy in
             PrgPage(title: kind.title, identifier: "calcPage-\(kind.rawValue)") {
-                PrgTitleBlock(label: "Calculator", title: kind.title, m: m)
+                PrgTitleBlock(label: "", title: kind.title, m: m)
                     .id("calcTop")
                     .padding(.horizontal, m.gutter)
                 VStack(alignment: .leading, spacing: 0) { content }
@@ -506,7 +506,7 @@ struct CalcPad: View {
                         .accessibilityIdentifier("calcPadNext")
                 }
                 Button("Done") { leave(to: nil) }
-                    .buttonStyle(BruutPillStyle(ink: BruutColor.ink, fill: BruutColor.text, outline: nil))
+                    .buttonStyle(.bruutChip)
                     .accessibilityIdentifier("calcPadDone")
             }
             .frame(minHeight: 44)

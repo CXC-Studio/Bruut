@@ -181,7 +181,8 @@ struct CustomExerciseSheet: View {
                     onDeleted?(draft.id)
                     if leaves { dismiss() }
                 } label: { Text("Delete this lift") }
-                    .buttonStyle(BruutRedKeyStyle(height: 48))
+                    // A delete in the system's red, never the brand's.
+                    .buttonStyle(BruutSecondaryStyle(ink: Color(uiColor: .systemRed)))
                     .accessibilityIdentifier("customDelete")
                 TrnNote(text: "Tap again · logged sets stay in your history")
                 Button("Keep it") { confirmDelete = false }

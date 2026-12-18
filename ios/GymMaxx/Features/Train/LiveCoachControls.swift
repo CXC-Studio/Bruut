@@ -100,7 +100,6 @@ struct StoppedWorkoutView: View {
                                     .foregroundStyle(BruutColor.text)
                                     .frame(maxWidth: .infinity, minHeight: 48)
                                     .background(Capsule().fill(BruutColor.raised))
-                                    .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                             }
                         }
                     }

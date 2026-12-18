@@ -20,7 +20,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
   # Match those headers to that clock, not to Sunday's training fixture.
   stamp=2026-12-06T07:42
   case "$screen" in health|body|water|weighIns|supplements|calc*|measure*|bodyPart) stamp=$(date '+%Y-%m-%dT%H:%M');; esac
-  args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek x-x-x-p -demoAtHomeNow -screen "$screen")
+  args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek xoxox-p -demoAtHomeNow -screen "$screen")
   case "$screen" in
     setup) args=(-uiTesting -testAccess -chooseMode -onboarded NO -firstWorkoutDone NO -healthOff YES);;
     home|train|plans|preview|library|health|editor|howto|customExercise) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
@@ -63,7 +63,7 @@ shoot() {
   test -s "$dir/$name.png"
   echo "Captured $name"
 }
-lifter=(-uiTesting -onboarded YES -waterOz 58 -userName Sam -stepsToday 7412 -homeNow 2026-12-06T07:42 -homeWeek x-x-x-p -demoAtHomeNow)
+lifter=(-uiTesting -onboarded YES -waterOz 58 -userName Sam -stepsToday 7412 -homeNow 2026-12-06T07:42 -homeWeek xoxox-p -demoAtHomeNow)
 ppl=(-program "6-Day Push Pull Legs" -programDone 1)
 shoot home-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen home
 shoot home-rest "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -restDay YES -screen home

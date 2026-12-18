@@ -35,6 +35,9 @@ targets:
         # Unbounded Bold (SIL Open Font License, Resources/Fonts), the
         # titles and big numbers of the Bruut AHEAD design.
         UIAppFonts: [Unbounded-Bold.ttf]
+        # Build 29: ProMotion. Without this key an iPhone app's own Core
+        # Animation work is held to 60 Hz; the springs and number rolls want 120.
+        CADisableMinimumFrameDurationOnPhone: true
         # The splash's first frame (DESIGN.md "Splash"): the icon's mark,
         # plates on, 26 pt over the middle, on the app's black
         # (Resources/Launch.xcassets, Scripts/launch-mark.py), so the launch

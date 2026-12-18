@@ -282,9 +282,7 @@ struct Caps: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.bold))
-            .tracking(0.6)
-            .textCase(.uppercase)
+            .font(.footnote.weight(.medium))
             .foregroundStyle(color)
             .lineLimit(1)
     }
@@ -389,9 +387,10 @@ extension View {
 
 // MARK: - Buttons
 
-/// Three heights (56, 44, 32), one shape family. The primary is the one
-/// white button on a screen (#F4F4F5, black label, 56 tall, fully
-/// rounded); red stays the brand and the tab selector, never a button.
+/// The older Sprint buttons, kept as a door into the one button system
+/// (BruutButtons.swift). Build 29: no white primary (red is Start, Resume
+/// and Finish alone): the large and medium sizes are the secondary, the
+/// small size is the chip.
 struct SprintButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
     enum Size { case large, medium, small }
@@ -399,43 +398,13 @@ struct SprintButtonStyle: ButtonStyle {
     var kind: Kind = .primary
     var size: Size = .large
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        let height: CGFloat = size == .large ? 56 : size == .medium ? 44 : 32
-        configuration.label
-            .font(size == .large ? .system(.body, weight: .bold) : .subheadline.weight(.semibold))
-            .lineLimit(1)
-            .padding(.horizontal, size == .small ? Space.g3 : Space.g4)
-            .frame(minHeight: height)
-            .frame(maxWidth: size == .large ? .infinity : nil)
-            .foregroundStyle(foreground)
-            .background(background, in: shape)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.snap, value: configuration.isPressed)
-            // Taps land in at least 44×44 around the button, so the 32 pt
-            // small size is still easy to hit. Layout and drawing don't change.
-            .contentShape(MinHitShape())
-    }
-
-    /// Fully rounded for the primary and the quiet kind, the rounded
-    /// rectangle for the rest.
-    private var shape: AnyShape {
-        if kind == .quiet || kind == .primary { return AnyShape(Capsule()) }
-        return AnyShape(RoundedRectangle(cornerRadius: size == .small ? Radius.small : Radius.control, style: .continuous))
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary: Sprint.onPrimary
-        case .secondary: .white
-        case .quiet: .white
-        }
-    }
-
-    private var background: Color {
-        switch kind {
-        case .primary: Sprint.primary
-        case .secondary: Sprint.s2
-        case .quiet: Color.white.opacity(0.08)
+        if size == .small {
+            BruutChipFace(label: configuration.label, pressed: configuration.isPressed)
+        } else {
+            BruutSecondaryFace(label: configuration.label, pressed: configuration.isPressed,
+                               height: size == .large ? BruutButton.secondaryHeight : 44, ink: BruutColor.text)
         }
     }
 }

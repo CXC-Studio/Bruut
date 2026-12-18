@@ -420,6 +420,12 @@ struct RootView: View {
     @State private var tops = TabTops()
     /// The nav steps aside while the keyboard is up.
     @State private var keyboardUp = false
+    /// Build 29: and while a number pad is up.
+    @State private var pads = PadPresence.shared
+    @State private var trainResume = TrainResumeShown.shared
+
+    /// The keyboard or a number pad is up: no nav, no workout bar.
+    private var navAside: Bool { keyboardUp || pads.up }
     /// Staged paywall for the debug screenshot walk.
     @State private var proShown = false
     /// Home's workout card zooms open into the live workout.
@@ -437,6 +443,7 @@ struct RootView: View {
             ForEach(AppTab.allCases) { t in
                 if opened.contains(t) {
                     page(t)
+                        .environment(\.tabShown, tab == t)
                         .opacity(tab == t ? 1 : 0)
                         .allowsHitTesting(tab == t)
                         .accessibilityHidden(tab != t)
@@ -445,7 +452,7 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !keyboardUp {
+            if !navAside {
                 VStack(spacing: BottomNav.accessoryGap) {
                     // Build 28: a finished workout just deleted, with Undo.
                     if let gone = session.deletedWorkout {
@@ -477,6 +484,13 @@ struct RootView: View {
                     })
                 }
                 .padding(.bottom, BottomNav.lift)
+                // Build 29: the page fades into the black under the pill,
+                // edge to edge and down past the home indicator.
+                .frame(maxWidth: .infinity)
+                .background(alignment: .bottom) {
+                    NavEdgeFade()
+                        .padding(.bottom, -NavEdgeFade.below)
+                }
                 .splashArrival(.nav)
             }
         }
@@ -595,7 +609,12 @@ struct RootView: View {
     /// the workout in its card with Resume, so the bar steps aside there
     /// (app-v1).
     private func showsWorkoutBar(_ t: AppTab) -> Bool {
-        session.isActive && !(t == .home && homePath.isEmpty)
+        guard session.isActive else { return false }
+        if t == .home && homePath.isEmpty { return false }
+        // Build 29: Train's today card shows Resume with the rest time;
+        // the bar comes back once that key scrolls off.
+        if t == .train && trainPath.isEmpty && trainResume.visible { return false }
+        return true
     }
 
     /// Design-review renders (Scripts/screens.sh): `-screen train` and the
@@ -804,6 +823,8 @@ struct RootView: View {
             if screen == "settings" { path.append(Route.settings) }
             if screen == "equipment" { path.append(Route.equipment) }
             if let page = PrfRoute(screen: screen) { path.append(page) }
+            // Build 29: Export is the Your data page, not a sheet.
+            if screen == "prfExport" { path.append(PrfRoute.data) }
             profile.path = path
             profile.staged = true
         case "homeActive", "trainActive":
@@ -845,7 +866,7 @@ struct RootView: View {
         }
         .environment(\.zoomNamespace, zoom)
         // The nav steps aside while the keyboard is up.
-        .environment(\.navRoom, keyboardUp ? 0 : BottomNav.room(workout: showsWorkoutBar(tab)))
+        .environment(\.navRoom, navAside ? 0 : BottomNav.room(workout: showsWorkoutBar(tab)))
     }
 }
 

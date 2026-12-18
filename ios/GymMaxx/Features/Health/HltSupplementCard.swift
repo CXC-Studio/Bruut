@@ -115,17 +115,32 @@ struct HltSupplementCard: View {
         let all = !items.isEmpty && taken == items.count
         return Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
-                PrgCardLabel(label: "Supplements", chevron: true)
-                if !items.isEmpty {
-                    HStack(alignment: .center, spacing: 8) {
-                        BruutNumber(value: "\(taken)", unit: "of \(items.count) taken", size: m.tileNumber, unitSize: 13)
-                            .contentTransition(.numericText())
+                // Build 29: no caps label; the number says what it counts.
+                HStack(alignment: .center, spacing: 8) {
+                    if items.isEmpty {
+                        Text("Supplements")
+                            .font(BruutFont.text(17, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(taken)")
+                                .font(BruutFont.wide(m.tileNumber, type))
+                                .tracking(-0.03 * m.tileNumber)
+                                .foregroundStyle(BruutColor.text)
+                                .contentTransition(.numericText(value: Double(taken)))
+                                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: taken)
+                            Text("of \(items.count) supplements taken")
+                                .font(BruutFont.text(14, .medium, type))
+                                .foregroundStyle(BruutColor.grey1)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
                         if all { BruutDoneDisc(size: 20) }
-                        Spacer(minLength: 4)
                     }
-                    .frame(minHeight: 32)
-                    .padding(.top, 4)
+                    Spacer(minLength: 4)
+                    BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
                 }
+                .frame(minHeight: 32)
             }
             .contentShape(.rect)
         }

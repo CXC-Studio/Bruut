@@ -7,12 +7,17 @@ import SwiftUI
 
 // MARK: - Surface
 
-/// A card's or tile's surface: the fill, a 1 pt outline and a 1 pt light
-/// along the top edge. No glow, no tint, no gradient.
+/// The three surfaces (build 29, polish point 6): the page (#09090A), a
+/// card (L1, #121213, radius 20, nothing around it) and the one hero on a
+/// screen (L2, #1C1C1F, radius 28, a 1 pt top light at 7.5% white and a
+/// 1 pt edge at 7%). No glow, no tint, no gradient, no shadow, and never a
+/// card inside a card: groups inside one are rows with hairlines.
 struct BruutSurface: ViewModifier {
     var radius: CGFloat = BruutRadius.card
     var fill: Color = BruutColor.surface
-    var outline: Color = BruutColor.rim
+    /// Only the hero has an edge and a top light.
+    var outline: Color = .clear
+    var topLight = false
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -23,17 +28,25 @@ struct BruutSurface: ViewModifier {
                     .allowsHitTesting(false)
             }
             .overlay(alignment: .top) {
-                shape.strokeBorder(BruutColor.top, lineWidth: 1)
-                    .mask(alignment: .top) { Rectangle().frame(height: 1) }
-                    .allowsHitTesting(false)
+                if topLight {
+                    shape.strokeBorder(BruutColor.top, lineWidth: 1)
+                        .mask(alignment: .top) { Rectangle().frame(height: 1) }
+                        .allowsHitTesting(false)
+                }
             }
     }
 }
 
 extension View {
+    /// A card (L1): the fill and nothing around it.
     func bruutSurface(radius: CGFloat = BruutRadius.card, fill: Color = BruutColor.surface,
-                      outline: Color = BruutColor.rim) -> some View {
+                      outline: Color = .clear) -> some View {
         modifier(BruutSurface(radius: radius, fill: fill, outline: outline))
+    }
+
+    /// The screen's one hero (L2).
+    func bruutHero() -> some View {
+        modifier(BruutSurface(radius: BruutRadius.hero, fill: BruutColor.hero, outline: BruutColor.heroEdge, topLight: true))
     }
 }
 
@@ -45,10 +58,11 @@ struct BruutEyebrow: View {
     var color: Color = BruutColor.grey2
     @Environment(\.dynamicTypeSize) private var type
 
+    // Build 29 (polish point 1): labels are sentence case, 13 medium; a
+    // number carries its own unit, so fewer labels are needed at all.
     var body: some View {
-        Text(text.uppercased())
-            .font(BruutFont.text(11, .bold, type))
-            .tracking(BruutFont.capsTracking)
+        Text(text)
+            .font(BruutFont.text(13, .medium, type))
             .foregroundStyle(color)
             .lineLimit(1)
     }
@@ -545,114 +559,45 @@ struct BruutChip: View {
 
 // MARK: - Keys
 
-/// The red primary key (Start, Resume): ink caps on the brand red, a pill.
-/// One per screen.
+// The older key names, kept as doors into the one button system
+// (BruutButtons.swift): nothing here draws a look of its own.
+
+/// The red primary (Start, Resume, Finish): `BruutPrimaryStyle`.
 struct BruutRedKeyStyle: ButtonStyle {
     var height: CGFloat = 48
 
     func makeBody(configuration: Configuration) -> some View {
-        BruutRedKeyFace(label: configuration.label, pressed: configuration.isPressed, height: height)
+        BruutPrimaryFace(label: configuration.label, pressed: configuration.isPressed, height: height)
     }
 }
 
-private struct BruutRedKeyFace<Label: View>: View {
-    let label: Label
-    let pressed: Bool
-    let height: CGFloat
-    @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        label
-            .font(BruutFont.text(17, .heavy, type))
-            .tracking(17 * 0.12)
-            .foregroundStyle(BruutColor.ink)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .background(Capsule().fill(BruutColor.red))
-            .overlay(alignment: .top) {
-                Capsule().strokeBorder(Color.white.opacity(0.26), lineWidth: 1)
-                    .mask(alignment: .top) { Rectangle().frame(height: 1) }
-                    .allowsHitTesting(false)
-            }
-            .contentShape(.capsule)
-            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
-            .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
-    }
-}
-
-/// A neutral key (See workout, Train anyway, Edit Home): words on the
-/// raised fill with an outline, a pill.
+/// A full-width key that isn't Start: the secondary (`BruutSecondaryStyle`).
+/// Build 29: no outline and no white or clear fills; `fill` is ignored.
 struct BruutKeyStyle: ButtonStyle {
     var height: CGFloat = 48
     var ink: Color = BruutColor.text
-    var fill: Color = BruutColor.raised
+    var fill: Color = BruutColor.chip
 
     func makeBody(configuration: Configuration) -> some View {
-        BruutKeyFace(label: configuration.label, pressed: configuration.isPressed, height: height, ink: ink, fill: fill)
+        // Dark words were for a white key: on the quiet fill they're white.
+        let words = ink == BruutColor.ink ? BruutColor.text : ink
+        BruutSecondaryFace(label: configuration.label, pressed: configuration.isPressed, height: height, ink: words)
     }
 }
 
-private struct BruutKeyFace<Label: View>: View {
-    let label: Label
-    let pressed: Bool
-    let height: CGFloat
-    let ink: Color
-    let fill: Color
-    @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        label
-            .font(BruutFont.text(15, .semibold, type))
-            .foregroundStyle(ink)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .background(Capsule().fill(fill))
-            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1).allowsHitTesting(false) }
-            .contentShape(.capsule)
-            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
-            .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
-    }
-}
-
-/// A 32 pt pill for a tile's corner or the header (Today, Connect, +12 oz).
+/// A small pill: the chip (`BruutChipStyle`). Water's blue and a picked
+/// choice's white fill carry over; outlines are gone.
 struct BruutPillStyle: ButtonStyle {
     var ink: Color = BruutColor.text
-    var fill: Color = BruutColor.raised
-    var outline: Color? = BruutColor.rim3
+    var fill: Color = BruutColor.chip
+    var outline: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        BruutPillFace(label: configuration.label, pressed: configuration.isPressed, ink: ink, fill: fill, outline: outline)
-    }
-}
-
-private struct BruutPillFace<Label: View>: View {
-    let label: Label
-    let pressed: Bool
-    let ink: Color
-    let fill: Color
-    let outline: Color?
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        label
-            .font(BruutFont.text(13, .bold, type))
-            .foregroundStyle(ink)
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
-            .background(Capsule().fill(fill))
-            .overlay {
-                if let outline { Capsule().strokeBorder(outline, lineWidth: 1).allowsHitTesting(false) }
-            }
-            .opacity(pressed ? 0.75 : 1)
-            .contentShape(.capsule)
-            .hitSlop44()
+        let tone: BruutChipStyle.Tone = fill == BruutColor.waterChip ? .water
+            : fill == BruutColor.blue ? .waterPicked
+            : fill == BruutColor.text ? .picked : .plain
+        BruutChipFace(label: configuration.label, pressed: configuration.isPressed, tone: tone,
+                      ink: ink == BruutColor.text ? nil : ink)
     }
 }
 

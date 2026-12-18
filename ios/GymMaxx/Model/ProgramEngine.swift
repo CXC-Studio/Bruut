@@ -2369,6 +2369,18 @@ enum ProgramRun {
         return week(for: program)
     }
 
+    /// Build 29: the days a week the program you're on really trains (six
+    /// on a six-day program run six days), the denominator of "3 of 6
+    /// done". Nil with no program, or one your kit doesn't fit.
+    static func trainingDays(_ name: String) -> Int? {
+        activeWeek(name).map { Self.trainingDays(in: $0) }
+    }
+
+    /// The training days in a week's letters ("-" is rest).
+    nonisolated static func trainingDays(in week: [Character]) -> Int {
+        week.filter { $0 != "-" }.count
+    }
+
     /// Your run of this program: the current or shelved one, or day 1 for a
     /// program picked before runs were kept.
     static func run(for program: TrainingProgram) -> ProgramProgress {

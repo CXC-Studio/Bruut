@@ -48,7 +48,7 @@ struct PrfWorkoutPage: View {
 
     var body: some View {
         PrfPage(title: "Workout", id: "workoutSettings") {
-            PrfTitle(label: "Settings", title: "Workout")
+            PrfTitle(label: "", title: "Workout")
             rest
             logging
             coach
@@ -184,7 +184,7 @@ struct FeelSettingsView: View {
 
     var body: some View {
         PrfPage(title: "Sounds and haptics", id: "feelSettings") {
-            PrfTitle(label: "Follows the Silent switch", title: "Sounds and haptics")
+            PrfTitle(label: "", title: "Sounds and haptics")
             VStack(spacing: 0) {
                 PrfSwitchRow(title: "Sounds", isOn: $sounds, id: "feelSounds")
                 PrfSwitchRow(title: "Haptics", isOn: $haptics, id: "feelHaptics")
@@ -249,44 +249,13 @@ struct FeelSettingsView: View {
 
 // MARK: - Your data
 
-/// Export workouts as a short confirmation (p-export): what the file holds,
-/// then the share sheet. Older private data and read-only workout drafts,
-/// when there are any, come under it.
-struct PrfExportSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    Text("Export workouts")
-                        .font(BruutFont.text(17, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    PrfTextAction(title: "Cancel") { dismiss() }
-                        .accessibilityIdentifier("exportCancel")
-                }
-                .padding(.top, 18)
-                .padding(.horizontal, 20)
-                PrfExportContent()
-            }
-            .padding(.bottom, 24)
-        }
-        .scrollIndicators(.hidden)
-        .environment(\.prfMetrics, PrfMetrics(small: false))
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(BruutColor.surface)
-    }
-}
-
-/// The same as a page, where a route asks for Your data.
+/// Your data (build 29: Export opens it as a full page with Back): what
+/// the file holds, then the share sheet. Older private data and read-only
+/// workout drafts, when there are any, come under it.
 struct PrfDataPage: View {
     var body: some View {
         PrfPage(title: "Your data", id: "dataPage") {
-            PrfTitle(label: "On this phone", title: "Your data")
+            PrfTitle(label: "", title: "Your data")
             PrfExportContent()
         }
     }
@@ -318,9 +287,9 @@ private struct PrfExportContent: View {
                         .accessibilityIdentifier("exportShare")
                 } else {
                     ShareLink(item: WorkoutCSV(), preview: SharePreview("Bruut workouts.csv")) {
-                        Text("EXPORT").frame(maxWidth: .infinity)
+                        Text("Export").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(BruutRedKeyStyle(height: m.key))
+                    .buttonStyle(BruutSecondaryStyle(height: m.key))
                     .accessibilityIdentifier("exportShare")
                 }
             }
@@ -363,8 +332,8 @@ struct PrfGreyKeyFace: ViewModifier {
             .foregroundStyle(BruutColor.grey2)
             .lineLimit(1)
             .frame(minHeight: height)
-            .background(Capsule().fill(BruutColor.raised))
-            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+            // Build 29: the secondary's quiet fill, no outline.
+            .background(Capsule().fill(BruutColor.chip))
     }
 }
 

@@ -27,7 +27,7 @@ struct LegacyHealthControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Step goals and earlier health data").font(.headline)
-            Text("The JSON export includes saved step goals, earlier rest credits and any sleep values saved with workouts. Earlier lab files are included as Base64 data. Choose a private location. Files may sync outside this phone.")
+            Text("The JSON export includes saved step goals, earlier rest credits and any sleep values saved with workouts. Older health files are included too. Choose a private location. Files may sync outside this phone.")
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Export private archive") {
                 do {
@@ -40,7 +40,7 @@ struct LegacyHealthControls: View {
             }
             .accessibilityIdentifier("archiveHealthExport")
             .frame(minHeight: 44)
-            Button("Erase earlier lab files", role: .destructive) { confirm = true }
+            Button("Erase older health files", role: .destructive) { confirm = true }
                 .accessibilityIdentifier("archiveHealthErase")
                 .frame(minHeight: 44)
             Text("Use Erase all data to remove workout history and step goals too. Manage Apple Health separately.")
@@ -58,11 +58,11 @@ struct LegacyHealthControls: View {
             }
         }
         .onChange(of: exporting) { _, active in if !active { document = nil } }
-        .confirmationDialog("Permanently erase earlier lab files on this phone?", isPresented: $confirm,
+        .confirmationDialog("Permanently erase older health files on this phone?", isPresented: $confirm,
                             titleVisibility: .visible) {
             Button("Erase files", role: .destructive) {
                 guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
-                status = LegacyHealthArchive().eraseAll() ? "No local lab files remain." : "Erase incomplete. Unlock your phone and try again."
+                status = LegacyHealthArchive().eraseAll() ? "No older health files remain." : "Erase incomplete. Unlock your phone and try again."
             }
         } message: {
             Text("This cannot be undone. Earlier exports and backups may remain.")

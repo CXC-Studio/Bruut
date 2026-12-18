@@ -29,7 +29,8 @@ enum NavEdge {
 enum ProgressInk {
     static var page: Color { BruutColor.page }
     static var card: Color { BruutColor.surface }
-    static var edge: Color { BruutColor.rim }
+    /// Build 29: cards have no outline (L1).
+    static var edge: Color { .clear }
     /// Records only.
     static var gold: Color { BruutColor.gold }
 

@@ -900,7 +900,6 @@ struct ProgramDetailView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
                     .background(Capsule().fill(BruutColor.raised))
-                    .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                     .frame(minHeight: 44)
                     .contentShape(.rect)
             }
@@ -964,7 +963,6 @@ struct ProgramDetailView: View {
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, minHeight: 56)
         .background(Capsule().fill(BruutColor.surface))
-        .overlay { Capsule().strokeBorder(BruutColor.rim, lineWidth: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("programOnIt")
     }

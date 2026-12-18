@@ -8,7 +8,7 @@ import XCTest
 final class NavClearanceTests: XCTestCase {
     private static let demo = ["-uiTesting", "-testAccess", "-onboarded", "YES", "-firstWorkoutDone", "YES",
                                "-program", "6-Day Push Pull Legs", "-programDone", "1", "-untrainedToday",
-                               "-homeNow", "2026-12-06T07:42", "-homeWeek", "x-x-x-p", "-demoAtHomeNow",
+                               "-homeNow", "2026-12-06T07:42", "-homeWeek", "xoxox-p", "-demoAtHomeNow",
                                "-stepsToday", "7412", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
 
     @MainActor private func launch(_ args: [String] = []) -> XCUIApplication {
@@ -60,7 +60,8 @@ final class NavClearanceTests: XCTestCase {
 
     @MainActor func testEveryTabScrollsClearOfTheNav() {
         let app = launch()
-        checkEnd("homeEdit", on: "Home", app)
+        // Build 29: Home ends on This week's one row (Edit Home is gone).
+        checkEnd("homeWeekRow", on: "Home", app)
         tab("Train", app)
         checkEnd("quickLog", on: "Train", app)
         tab("Progress", app)
@@ -86,7 +87,16 @@ final class NavClearanceTests: XCTestCase {
         let app = launch(["-seedProgramRun", "-screen", "homeActive"])
         XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 15), "No workout under way")
         tab("Train", app)
-        XCTAssertTrue(find("workoutAccessory", app).waitForExistence(timeout: 10))
+        // Build 29: the bar steps aside while today's card and its Resume
+        // key are on screen, and comes back once the key scrolls off.
+        XCTAssertTrue(find("trainResume", app).waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(find("workoutAccessory", app).exists, "Two timers: the bar shows with Resume on screen")
+        for _ in 0..<3 where !find("workoutAccessory", app).exists {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(find("workoutAccessory", app).waitForExistence(timeout: 10), "The bar didn't come back once Resume scrolled off")
         // Empty workout and Quick log step aside while one is under way.
         XCTAssertFalse(find("quickLog", app).exists)
         checkEnd("exerciseLibrary", on: "Train, workout under way", app)
@@ -112,13 +122,58 @@ final class NavClearanceTests: XCTestCase {
         let train = lifts(app)
         XCTAssertGreaterThan(train.count, 2)
         for (i, row) in train.enumerated() where i < home.count {
-            XCTAssertTrue(row.hasPrefix(home[i]), "Train's card lists another workout than Home's: \(row) for \(home[i])")
+            // Build 29: Home's lineup reads "Barbell Row, 135 lb, next";
+            // the lift's name leads both.
+            let name = home[i].components(separatedBy: ",").first ?? home[i]
+            XCTAssertTrue(row.hasPrefix(name), "Train's card lists another workout than Home's: \(row) for \(name)")
         }
         // What the card keeps: the program, the week and the way in.
         XCTAssertTrue(find("changeProgram", app).exists)
         XCTAssertTrue(find("trainDay0", app).exists)
         find("trainPlan", app).tap()
         XCTAssertTrue(find("previewStart", app).waitForExistence(timeout: 15), "The workout's page didn't open")
+    }
+
+    /// Build 29: while a number pad is up the nav pill steps aside, and it
+    /// comes back when the pad goes.
+    @MainActor func testTheNavStepsAsideForANumberPad() {
+        let app = launch()
+        tab("Health", app)
+        let calculators = find("healthCalculators", app)
+        XCTAssertTrue(calculators.waitForExistence(timeout: 10))
+        for _ in 0..<6 where !calculators.isHittable { app.swipeUp() }
+        calculators.tap()
+        let tile = find("calcTile-maintenance", app)
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        tile.tap()
+        XCTAssertTrue(find("bottomNav", app).waitForExistence(timeout: 5), "No nav on the calculator")
+        let weight = find("calc-weight", app)
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !weight.isHittable { app.swipeUp() }
+        weight.tap()
+        XCTAssertTrue(find("calcPad", app).waitForExistence(timeout: 5), "The number pad didn't open")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(find("bottomNav", app).exists, "The nav pill shows over the number pad")
+        find("calcPadDone", app).tap()
+        XCTAssertTrue(find("bottomNav", app).waitForExistence(timeout: 5), "The nav didn't come back after the pad")
+    }
+
+    /// Build 29: at rest no line of text on a tab is cut by the nav's top
+    /// edge (or the workout bar's): a line ends 4 pt above it or starts
+    /// wholly below it, behind the glass.
+    @MainActor func testNothingIsCutByTheNavAtRest() {
+        let app = launch()
+        for name in ["Home", "Train", "Health", "Progress"] {
+            tab(name, app)
+            Thread.sleep(forTimeInterval: 1)
+            let edge = chromeTop(app)
+            let cut = app.staticTexts.allElementsBoundByIndex.filter { t in
+                let f = t.frame
+                return !f.isEmpty && f.minY < edge && f.maxY > edge - 4
+            }
+            for t in cut { print("NAVCUT \(name) \(t.label) \(t.frame) edge \(edge)") }
+            XCTAssertTrue(cut.isEmpty, "\(name): \(cut.map(\.label)) cut by the nav at rest")
+        }
     }
 
     /// The labels of the lift rows on the card in view.

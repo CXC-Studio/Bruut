@@ -220,7 +220,6 @@ struct ExerciseLibraryView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: 32)
                         .background(Capsule().fill(BruutColor.raised))
-                        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                     }

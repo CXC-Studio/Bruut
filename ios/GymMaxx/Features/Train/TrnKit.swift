@@ -615,7 +615,6 @@ struct TrnChip: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 32)
                 .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
-                .overlay { if !on { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) } }
                 .fixedSize()
                 .frame(minHeight: 44)
                 .contentShape(.rect)

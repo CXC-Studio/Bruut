@@ -498,17 +498,49 @@ struct LgrPenNumber: View {
 
 // MARK: - Keys and words for the logger's other pages
 
-/// The logger's keys in the Bruut look: the one white key a page has, the
-/// neutral raised key, and the small pill.
+/// The logger's keys. Build 29 leaves the logger's own look for its
+/// redesign (mockups/logger-b29): the main action keeps its white key
+/// until then; the neutral key is the secondary.
 enum LgrKey {
-    /// The page's main action: white, dark words.
-    static func primary(_ height: CGFloat = 56) -> BruutKeyStyle {
-        BruutKeyStyle(height: height, ink: BruutColor.ink, fill: BruutColor.text)
+    /// The page's main action: white, dark words (the logger only).
+    static func primary(_ height: CGFloat = 56) -> LgrWhiteKeyStyle {
+        LgrWhiteKeyStyle(height: height)
     }
 
-    /// A neutral key on the raised grey.
+    /// A neutral key: the secondary.
     static func plain(_ height: CGFloat = 48) -> BruutKeyStyle {
         BruutKeyStyle(height: height)
+    }
+}
+
+/// The logger's white key, kept as it was until the logger's redesign.
+struct LgrWhiteKeyStyle: ButtonStyle {
+    var height: CGFloat = 56
+
+    func makeBody(configuration: Configuration) -> some View {
+        LgrWhiteKeyFace(label: configuration.label, pressed: configuration.isPressed, height: height)
+    }
+}
+
+private struct LgrWhiteKeyFace<Label: View>: View {
+    let label: Label
+    let pressed: Bool
+    let height: CGFloat
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        label
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(Capsule().fill(BruutColor.text))
+            .contentShape(.capsule)
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
     }
 }
 

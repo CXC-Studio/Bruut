@@ -121,7 +121,7 @@ struct HomeEditSheet: View {
                                 Feel.play(.tick)
                                 store.update { $0.set(kind, shown: on) }
                             }))
-                        .tint(BruutColor.green)
+                        .tint(BruutToggleStyle.on)
                         .accessibilityIdentifier("homeEdit.\(kind.rawValue)")
                     }
                     .onMove { from, to in

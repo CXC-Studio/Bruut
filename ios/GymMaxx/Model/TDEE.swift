@@ -63,6 +63,14 @@ nonisolated struct TDEE: Equatable, Sendable {
 
     nonisolated enum Formula: String, Sendable {
         case mifflin = "Mifflin–St Jeor", katch = "Katch–McArdle"
+
+        /// Build 29: the words a reader sees, no formula names.
+        var plain: String {
+            switch self {
+            case .mifflin: "from height, weight and age"
+            case .katch: "from lean mass"
+            }
+        }
     }
 
     /// What the daily figure is for.

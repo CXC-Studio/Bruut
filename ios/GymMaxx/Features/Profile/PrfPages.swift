@@ -71,7 +71,7 @@ struct PrfBodyPage: View {
     var body: some View {
         let unit = WeightUnit(rawValue: unitRaw) ?? .lb
         PrfPage(title: "Body", id: "bodySettings") {
-            PrfTitle(label: "Profile", title: "Body")
+            PrfTitle(label: "", title: "Body")
             VStack(spacing: 0) {
                 if connected {
                     PrfLinkRow(title: "Weight", value: PrfBodyText.weightLb(numbers).map { PrfBodyText.weight($0, unit: unit) } ?? "Add",
@@ -175,7 +175,6 @@ struct PrfGreyKeyLabel: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Capsule().fill(BruutColor.raised))
-            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
             .contentShape(.capsule)
     }
 }
@@ -299,8 +298,8 @@ struct PrfEditProfilePage: View {
             PrfNote(text: "Photo and name stay on this phone", top: 12)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button("SAVE") { save() }
-                .buttonStyle(BruutRedKeyStyle(height: small ? 48 : 54))
+            Button("Save") { save() }
+                .buttonStyle(BruutSecondaryStyle(height: small ? 48 : 54))
                 .disabled(loading)
                 .padding(.horizontal, small ? 16 : 20)
                 .padding(.top, 8)

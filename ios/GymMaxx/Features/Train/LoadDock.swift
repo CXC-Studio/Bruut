@@ -176,7 +176,6 @@ struct LoadDock: View {
                 .padding(.horizontal, 10)
                 .frame(height: 34)
                 .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
-                .overlay { Capsule().strokeBorder(on ? Color.clear : BruutColor.rim2, lineWidth: 1) }
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }

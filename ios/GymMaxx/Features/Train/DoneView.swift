@@ -289,7 +289,6 @@ struct DoneView: View {
                         .padding(.horizontal, 14)
                         .frame(height: 34)
                         .background(Capsule().fill(BruutColor.raised))
-                        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                 }
@@ -896,13 +895,10 @@ struct DoneView: View {
     // MARK: Actions
 
     private var actions: some View {
-        Button { session.close() } label: {
-            HStack(spacing: 8) {
-                BruutGlyphView(glyph: .check, size: 18, color: BruutColor.ink)
-                Text("DONE")
-            }
-        }
-        .buttonStyle(BruutRedKeyStyle(height: 56))
+        // Build 29: red is only Start, Resume and Finish; Done is the
+        // secondary.
+        Button { session.close() } label: { Text("Done") }
+        .buttonStyle(BruutSecondaryStyle(height: 56))
         .accessibilityLabel("Done").accessibilityIdentifier("saveWorkout")
     }
 

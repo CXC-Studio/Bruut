@@ -27,21 +27,30 @@ struct CalcFacts {
     init(input: CalcInput, lifts: [BodyNumbers.BestSet], scoreGoal: String = "") {
         var out: [CalcKind: CalcFact] = [:]
         let basis = "Age \(input.age ?? CalcInput.startAge) · \(input.activity.title.lowercased())"
+        // Build 29 (owner rule): calories, protein and macros are rough
+        // ranges, never a target to hit.
         if let energy = input.energy {
-            out[.maintenance] = CalcFact(value: energy.kcal(.maintain).formatted(), unit: "kcal", caption: basis,
-                                         spoken: "\(energy.kcal(.maintain).formatted()) calories a day")
+            let kcal = CalcRange.kcal(energy.kcal(.maintain))
+            out[.maintenance] = CalcFact(value: CalcRange.text(kcal), unit: "kcal", caption: "Rough · " + basis.lowercased(),
+                                         spoken: "roughly \(kcal.lowerBound.formatted()) to \(kcal.upperBound.formatted()) calories a day",
+                                         long: true)
         } else {
             out[.maintenance] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
         if let protein = input.protein(.leanBulk) {
-            out[.protein] = CalcFact(value: "\(protein.grams)", unit: "g", caption: "A day · lean bulk",
-                                     spoken: "\(protein.grams) grams a day to lean bulk")
+            let grams = CalcRange.grams(low: protein.low, high: protein.high)
+            out[.protein] = CalcFact(value: CalcRange.text(grams), unit: "g", caption: "A day · rough",
+                                     spoken: "roughly \(grams.lowerBound) to \(grams.upperBound) grams a day", long: true)
         } else {
             out[.protein] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
-        if let macros = input.macros(.maintain) {
-            out[.macros] = CalcFact(value: "\(macros.protein)/\(macros.fat)/\(macros.carbs)", unit: "g", caption: "Protein/fat/carbs",
-                                    spoken: "\(macros.protein) protein, \(macros.fat) fat, \(macros.carbs) carbs, in grams", long: true)
+        if let energy = input.energy, let protein = input.protein(.maintain) {
+            let split = CalcRange.macros(kcal: CalcRange.kcal(energy.kcal(.maintain)),
+                                         protein: CalcRange.grams(low: protein.low, high: protein.high))
+            out[.macros] = CalcFact(value: CalcRange.text(split.carbs), unit: "g carbs",
+                                    caption: "Fat \(CalcRange.text(split.fat)) g · rough",
+                                    spoken: "roughly \(CalcRange.text(split.carbs)) grams of carbs and \(CalcRange.text(split.fat)) grams of fat",
+                                    long: true)
         } else {
             out[.macros] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
@@ -81,6 +90,45 @@ struct CalcFacts {
         let numbers = BodyNumbers.shared
         return LiftHistory.withSnapshot { [numbers.bestSets] }.first ?? []
     }
+}
+
+/// Build 29: the hub's rough ranges. A calculator gives an estimate, so
+/// the hub shows a span around it, never one number to hit.
+nonisolated enum CalcRange {
+    /// Calories spread 7 % either side, to the nearest 50.
+    static let energySpread = 0.07
+
+    static func kcal(_ centre: Int) -> ClosedRange<Int> {
+        let c = Double(max(0, centre))
+        let low = Int((c * (1 - energySpread) / 50).rounded()) * 50
+        let high = Int((c * (1 + energySpread) / 50).rounded()) * 50
+        return low...max(low, high)
+    }
+
+    /// Grams to the nearest 5.
+    static func grams(low: Double, high: Double) -> ClosedRange<Int> {
+        let a = toFive(min(low, high)), b = toFive(max(low, high))
+        return a...max(a, b)
+    }
+
+    /// Fat at a quarter of the energy; carbs fill the rest after protein.
+    static func macros(kcal: ClosedRange<Int>, protein: ClosedRange<Int>) -> (fat: ClosedRange<Int>, carbs: ClosedRange<Int>) {
+        let fatLow = toFive(Double(kcal.lowerBound) * MacroSplit.fatShare / MacroSplit.fatKcal)
+        let fatHigh = toFive(Double(kcal.upperBound) * MacroSplit.fatShare / MacroSplit.fatKcal)
+        func carbs(_ k: Int, _ p: Int, _ f: Int) -> Int {
+            toFive(max(0, Double(k) - Double(p) * MacroSplit.proteinKcal - Double(f) * MacroSplit.fatKcal) / MacroSplit.carbKcal)
+        }
+        let a = carbs(kcal.lowerBound, protein.upperBound, fatLow)
+        let b = carbs(kcal.upperBound, protein.lowerBound, fatHigh)
+        return (fatLow...max(fatLow, fatHigh), min(a, b)...max(a, b))
+    }
+
+    /// "2,450–2,800", or one number when the ends meet.
+    static func text(_ r: ClosedRange<Int>) -> String {
+        r.lowerBound == r.upperBound ? r.lowerBound.formatted() : "\(r.lowerBound.formatted())–\(r.upperBound.formatted())"
+    }
+
+    private static func toFive(_ x: Double) -> Int { Int((x / 5).rounded()) * 5 }
 }
 
 extension CalcInput {

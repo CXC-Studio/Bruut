@@ -54,6 +54,37 @@ struct RecordPlate: Identifiable, Hashable {
     var dateText: String { PlateWall.tagText(date) }
 }
 
+/// Build 29: gold only on standing records. Each record beats the best
+/// before it, so a lift's newest record stands and every earlier one was
+/// beaten by the next record on the same lift.
+nonisolated enum RecordStanding {
+    /// For each record, the date the next record on the same lift beat
+    /// it; a record missing from the result still stands. Lift names
+    /// match without regard to case.
+    static func beaten<ID: Hashable>(_ records: [(id: ID, lift: String, date: Date)]) -> [ID: Date] {
+        var out: [ID: Date] = [:]
+        for list in Dictionary(grouping: records, by: { $0.lift.lowercased() }).values {
+            let sorted = list.sorted { $0.date < $1.date }
+            for (i, r) in sorted.enumerated() where i + 1 < sorted.count {
+                out[r.id] = sorted[i + 1].date
+            }
+        }
+        return out
+    }
+
+    /// "beaten Nov 18".
+    static func beatenText(_ date: Date) -> String {
+        "beaten \(date.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+}
+
+extension PlateWall {
+    /// Each beaten plate's id and the day it was beaten.
+    static func beaten(_ plates: [RecordPlate]) -> [String: Date] {
+        RecordStanding.beaten(plates.map { (id: $0.id, lift: $0.lift, date: $0.date) })
+    }
+}
+
 /// One lift's plates on one bar, newest first.
 struct PlateRack: Identifiable, Hashable {
     let lift: String

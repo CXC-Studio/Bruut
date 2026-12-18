@@ -269,7 +269,7 @@ struct LiftPage: View {
         let reps = Array(board.reps.sorted { $0.reps < $1.reps }.prefix(5))
         return VStack(alignment: .leading, spacing: 0) {
             PrgCardLabel(label: "Bests", note: plates > 0 ? "\(countLabel(plates, "record")) since \(series.sessions.first.map { Self.short($0.date) } ?? "")" : nil,
-                         noteColor: BruutColor.gold)
+                         noteColor: BruutColor.grey2)
             VStack(spacing: 0) {
                 if let e = board.estimate {
                     bestRow(title: "Est. max", sub: Self.day(e.date) + (e.set.map { " · from \(series.compactSet($0))" } ?? ""),

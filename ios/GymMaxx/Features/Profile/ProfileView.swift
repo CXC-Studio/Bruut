@@ -30,8 +30,6 @@ struct ProfileView: View {
     @State private var access = HealthAccess.shared
     @State private var numbers = BodyNumbers.shared
     @State private var editing = false
-    @State private var editingHome = false
-    @State private var exporting = false
     @State private var manage = false
     @State private var restoreResult: Store.RestoreResult?
     let close: () -> Void
@@ -56,16 +54,10 @@ struct ProfileView: View {
         }
         .navigationDestination(isPresented: $editing) { PrfEditProfilePage() }
         .navigationDestination(for: PrfRoute.self) { $0.page }
-        .sheet(isPresented: $editingHome) { HomeEditSheet() }
-        .sheet(isPresented: $exporting) { PrfExportSheet() }
         .manageSubscriptionsSheet(isPresented: $manage)
         .task {
             guard connected else { return }
             await numbers.refresh()
-        }
-        .onAppear {
-            // The screenshot walk's export sheet (`-screen prfExport`).
-            if PrfRoute.stagedScreen == "prfExport" { exporting = true }
         }
     }
 
@@ -166,10 +158,10 @@ struct ProfileView: View {
             PrfLinkRow(glyph: .speaker, title: "Sounds and haptics", value: feelValue, id: "settingsFeel") {
                 FeelSettingsView()
             }
-            PrfLinkRow(glyph: .appIcon, title: "Appearance", value: icons.current.title, id: "profileAppIcon") {
+            // Build 29: Edit Home went with the Home tiles it arranged.
+            PrfLinkRow(glyph: .appIcon, title: "Appearance", value: icons.current.title, last: true, id: "profileAppIcon") {
                 AppIconPicker()
             }
-            PrfActionRow(glyph: .home, title: "Edit Home", last: true, id: "profileEditHome") { editingHome = true }
         }
     }
 
@@ -178,8 +170,10 @@ struct ProfileView: View {
             PrfSection(title: "Your data")
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("profileYourData")
-            PrfActionRow(glyph: .export, title: "Export workouts", value: "CSV", last: true, id: "exportCSV") {
-                exporting = true
+            // Build 29: Export opens Your data as a full page with Back
+            // (owner rule: pages, not sheets).
+            PrfLinkRow(glyph: .export, title: "Export workouts", value: "CSV", last: true, id: "exportCSV") {
+                PrfDataPage()
             }
         }
     }
@@ -534,7 +528,7 @@ struct PrfChoicePage: View {
 
     var body: some View {
         PrfPage(title: title) {
-            PrfTitle(label: "Settings", title: title)
+            PrfTitle(label: "", title: title)
             VStack(spacing: 0) {
                 ForEach(options.indices, id: \.self) { index in
                     Button {

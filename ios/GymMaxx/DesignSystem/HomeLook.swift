@@ -611,34 +611,6 @@ struct HalftoneHeat: View {
 
 // MARK: - Start
 
-/// Home's button under the tiles, 56 tall: the one white button when
-/// training is the next step ("Start Pull", "Resume"), and otherwise the
-/// quiet grey of later-button-options.png's rule (b) button: #1D1D20 with
-/// a 1 pt white 8% ring and #E8E8EC words ("Train anyway", day one's "Pick
-/// a program"). Once today is trained Home has no button at all.
-struct HomePillStyle: ButtonStyle {
-    var primary = true
-    /// Full width; off, as wide as its words (day one's "Pick a program").
-    var wide = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(primary ? .system(.body, weight: .semibold) : HomeLook.quietWords)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .padding(.horizontal, Space.g5)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: 56)
-            .foregroundStyle(primary ? Sprint.onPrimary : HomeLook.quietInk)
-            .background(primary ? Sprint.primary : Sprint.s2, in: .capsule)
-            .overlay {
-                if !primary { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-            }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.snap, value: configuration.isPressed)
-            .contentShape(.capsule)
-    }
-}
-
 /// The gold record strip in the button's slot once today set a record
 /// (later-button-options.png, rule (a)): the gold plate, "New record ·
 /// Barbell Row", then "160 × 8" in gold, on the tile colour in a capsule

@@ -1,0 +1,216 @@
+import SwiftUI
+
+/// Build 29 (polish point 2, line B): under today's card, the day's three
+/// quiet numbers on the page itself, no card: steps with a white meter,
+/// water with its eight blue segments, supplements with five emerald ones.
+/// The whole row opens Health, where the full tiles and +12 oz live.
+struct HomeQuietLine: View {
+    let m: BruutMetrics
+    let open: () -> Void
+    @State private var steps = StepsStore.shared
+    @State private var water = WaterStore.shared
+    @State private var supplements = SupplementStore.shared
+    @Environment(\.dynamicTypeSize) private var type
+
+    /// The columns' widths on the 402 pt iPhone (steps, water, supplements)
+    /// and the gap between them; a narrower phone shares what's left.
+    static let widths: [CGFloat] = [98, 72, 124]
+    static let gap: CGFloat = 16
+    static let height: CGFloat = 52
+
+    var body: some View {
+        let reading = Reading(steps: steps, water: water, supplements: supplements)
+        Button {
+            Feel.play(.tick)
+            open()
+        } label: {
+            Group {
+                if type.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 12) {
+                        stepsColumn(reading)
+                        waterColumn(reading)
+                        supplementsColumn(reading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .topTrailing) { chevron }
+                    .padding(.vertical, 12)
+                } else {
+                    HStack(alignment: .center, spacing: Self.gap) {
+                        stepsColumn(reading).frame(maxWidth: Self.widths[0], alignment: .leading)
+                        waterColumn(reading).frame(maxWidth: Self.widths[1], alignment: .leading)
+                        supplementsColumn(reading).frame(maxWidth: Self.widths[2], alignment: .leading)
+                        Spacer(minLength: 0)
+                        chevron
+                    }
+                    .frame(minHeight: Self.height)
+                }
+            }
+            .padding(.horizontal, 2)
+            .overlay(alignment: .bottom) { BruutColor.hair.frame(height: 1) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Today")
+        .accessibilityValue(reading.spoken)
+        .accessibilityHint("Opens Health")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("homeQuietLine")
+    }
+
+    private var chevron: some View {
+        BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+            .frame(width: 10)
+            .accessibilityHidden(true)
+    }
+
+    private func number(_ value: Int, shown: String, word: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(shown)
+                .font(BruutFont.wide(16, type))
+                .tracking(-0.64)
+                .foregroundStyle(BruutColor.text)
+                .contentTransition(.numericText(value: Double(value)))
+                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: value)
+            Text(word)
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey2)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    }
+
+    private func stepsColumn(_ r: Reading) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            number(r.steps, shown: r.hasSteps ? r.steps.formatted() : "–", word: "steps")
+            BruutMeter(fraction: r.stepGoal > 0 ? Double(r.steps) / Double(r.stepGoal) : 0, height: 4)
+                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: r.steps)
+        }
+    }
+
+    private func waterColumn(_ r: Reading) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            number(r.water, shown: r.water.formatted(), word: r.waterUnit)
+            BruutSegments(count: 8, filled: r.waterFilled, color: r.waterMet ? BruutColor.green : BruutColor.blue,
+                          height: 4, gap: 3)
+        }
+    }
+
+    private func supplementsColumn(_ r: Reading) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if r.supplementTotal == 0 {
+                number(0, shown: "–", word: "supplements")
+            } else {
+                number(r.taken, shown: "\(r.taken)", word: "of \(r.supplementTotal) supplements")
+            }
+            BruutSegments(count: max(1, min(r.supplementTotal, 8)), filled: min(r.taken, 8),
+                          color: BruutColor.green, height: 4, gap: 3)
+        }
+    }
+
+    /// The line's numbers, read once per body.
+    struct Reading {
+        let hasSteps: Bool
+        let steps: Int
+        let stepGoal: Int
+        let water: Int
+        let waterUnit: String
+        let waterFilled: Int
+        let waterMet: Bool
+        let taken: Int
+        let supplementTotal: Int
+
+        @MainActor
+        init(steps s: StepsStore, water w: WaterStore, supplements p: SupplementStore) {
+            hasSteps = s.hasTodayReading
+            steps = s.hasTodayReading ? s.count : 0
+            stepGoal = s.goal.goal
+            water = Int(w.unit.rounded(w.todayMilliliters))
+            waterUnit = w.unit.label
+            waterFilled = w.hasGoal ? min(8, Int((w.progress * 8).rounded(.down))) : 0
+            waterMet = w.reachedGoal
+            let items = p.items
+            supplementTotal = items.count
+            taken = items.filter { p.isTaken($0) }.count
+        }
+
+        /// "7,412 steps, 58 oz of water, 3 of 5 supplements".
+        var spoken: String {
+            var parts = [hasSteps ? "\(steps.formatted()) steps" : "No steps reading today",
+                         "\(water) \(waterUnit) of water"]
+            parts.append(supplementTotal == 0 ? "No supplements added" : "\(taken) of \(supplementTotal) supplements")
+            return parts.joined(separator: ", ")
+        }
+    }
+}
+
+/// Build 29: This week in one row, "55.0k lb lifted" and "3 of 6 done",
+/// with a tertiary "Progress ›". The strip above already shows which days
+/// are done; the pounds lifted are the one thing it can't.
+struct HomeWeekRow: View {
+    let volume: Int
+    let done: Int
+    let target: Int
+    let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let unit = Units.current.symbol
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("This week")
+                    .font(BruutFont.text(20, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Button("Progress") {
+                    Feel.play(.tick)
+                    open()
+                }
+                .buttonStyle(.bruutTertiary)
+                .accessibilityIdentifier("homeProgress")
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    lifted(unit)
+                    Spacer(minLength: 8)
+                    count
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    lifted(unit)
+                    count
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("This week")
+            .accessibilityValue("\(Units.total(volume)) \(Units.current.spoken) lifted, \(countText)")
+            .accessibilityIdentifier("homeWeekRow")
+        }
+    }
+
+    private var countText: String { target > 0 ? "\(done) of \(target) done" : "\(done) done" }
+
+    private func lifted(_ unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(HomeGlance.shortVolume(volume))
+                .font(BruutFont.wide(26, type))
+                .tracking(-0.04 * 26)
+                .foregroundStyle(BruutColor.text)
+                .contentTransition(.numericText(value: Double(volume)))
+                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: volume)
+            Text("\(unit) lifted")
+                .font(BruutFont.text(14, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+        }
+        .lineLimit(1)
+    }
+
+    private var count: some View {
+        Text(countText)
+            .font(BruutFont.text(14, .medium, type))
+            .foregroundStyle(target > 0 && done >= target ? BruutColor.green : BruutColor.grey1)
+            .monospacedDigit()
+            .contentTransition(.numericText(value: Double(done)))
+            .lineLimit(1)
+    }
+}

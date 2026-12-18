@@ -535,7 +535,6 @@ struct PlanEditorSheet: View {
         }
         .frame(height: 34)
         .background(Capsule().fill(BruutColor.raised))
-        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1).allowsHitTesting(false) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sets of \(lift.name)")
         .accessibilityValue("\(lift.sets)")
@@ -582,7 +581,8 @@ struct PlanEditorSheet: View {
                             // The routine's page closes itself (and this one) once it is gone.
                             if !SavedRoutines.remove(existing) { saveFailed = true }
                         } label: { Text("Delete this routine") }
-                            .buttonStyle(BruutRedKeyStyle(height: 48))
+                            // A delete in the system's red, never the brand's.
+                            .buttonStyle(BruutSecondaryStyle(ink: Color(uiColor: .systemRed)))
                             .accessibilityIdentifier("deleteRoutineConfirm")
                     } else {
                         Button {

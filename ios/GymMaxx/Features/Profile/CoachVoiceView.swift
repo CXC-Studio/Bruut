@@ -12,7 +12,7 @@ struct CoachVoiceView: View {
 
     var body: some View {
         PrfPage(title: "Coach voice", id: "coachVoicePage") {
-            PrfTitle(label: "How Bruut talks to you", title: "Coach voice")
+            PrfTitle(label: "", title: "Coach voice")
             PrfVoiceCards(current: current, pick: pick)
                 .padding(.top, 16)
             PrfVoiceSamples(voice: current)
@@ -242,7 +242,6 @@ private struct PrfLessonRow: View {
                             .foregroundStyle(BruutColor.text)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Capsule().fill(BruutColor.raised))
-                            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                             .contentShape(.capsule)
                     }
                     .buttonStyle(PrfPress())

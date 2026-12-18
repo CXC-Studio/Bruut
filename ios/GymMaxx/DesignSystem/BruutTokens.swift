@@ -21,8 +21,16 @@ enum BruutColor {
     /// Home's own page. The same value as the logger's today; kept apart
     /// so the owner can move one without the other.
     static let homePage = hex(0x09090A)
-    /// #121213: cards and tiles.
+    /// #121213: cards and tiles (L1). Build 29: no outline, no top light.
     static let surface = hex(0x121213)
+    /// #1C1C1F: the one hero on a screen (L2): Home's workout card, Train's
+    /// today card, Health's water. Radius 28, the 1 pt top light and a 7%
+    /// edge (`bruutHero`).
+    static let hero = hex(0x1C1C1F)
+    /// #2A2A2D: a key or chip on the hero.
+    static let heroKey = hex(0x2A2A2D)
+    /// The hero's 1 pt edge: #D0D0D0 at 7%.
+    static let heroEdge = hex(0xD0D0D0, 0.07)
     /// #1B1B1D: a raised control on a card (chips, the avatar, keys).
     static let raised = hex(0x1B1B1D)
     /// #222224: an unfilled meter or bar.
@@ -160,6 +168,8 @@ struct BruutMetrics: Equatable {
 enum BruutRadius {
     /// Cards and tiles.
     static let card: CGFloat = 20
+    /// The hero (L2).
+    static let hero: CGFloat = 28
     /// A chip.
     static let chip: CGFloat = 6
     /// A week tile: 30% of its side.

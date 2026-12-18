@@ -95,8 +95,6 @@ struct LiftRow: View {
             if let unit {
                 Text(unit)
                     .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.5)
-                    .textCase(.uppercase)
                     .foregroundStyle(Sprint.muted)
             }
         }
@@ -201,8 +199,6 @@ struct IconStat: View {
                 .contentTransition(.numericText())
             Text(label)
                 .font(.system(size: 11, weight: .semibold))
-                .tracking(0.6)
-                .textCase(.uppercase)
                 .foregroundStyle(Sprint.muted)
                 .lineLimit(1)
         }
@@ -240,8 +236,6 @@ struct StatCell: View {
                 if let plate { BoardPlate(size: 10, color: plate) }
                 Text(label)
                     .font(.system(size: labelSize, weight: .semibold))
-                    .tracking(0.6)
-                    .textCase(.uppercase)
                     .foregroundStyle(Sprint.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

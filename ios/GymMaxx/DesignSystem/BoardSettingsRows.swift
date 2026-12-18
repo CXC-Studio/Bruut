@@ -58,7 +58,7 @@ struct BoardToggleRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(Sprint.done)
+        .tint(BruutToggleStyle.on)
         .padding(.horizontal, 14)
         .padding(.vertical, Space.g2)
         .frame(minHeight: 48)

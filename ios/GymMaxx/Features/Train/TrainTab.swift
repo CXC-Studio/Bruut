@@ -65,8 +65,15 @@ struct TrainView: View {
                              program: model.program, open: { openProgram(model) })
                     .padding(.horizontal, m.gutter)
                     .id("trainTop")
+                // Build 29: the week strip sits on the page; today's card
+                // under it is the tab's one hero.
+                if model.program != nil {
+                    TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, 6)
+                }
                 programCard(model, line: line, key: key, card: card, shown: shown, m: m)
-                    .padding(.top, m.small ? 12 : 16)
+                    .padding(.top, model.program == nil ? (m.small ? 12 : 16) : 20)
                 comingUp(model, m: m)
                 if !quiet, let n = currentNotice() {
                     noticeRow(n, m: m)
@@ -184,28 +191,31 @@ struct TrainView: View {
                 .accessibilityIdentifier("changeProgram")
             }
 
-            TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
-                .padding(.top, model.program == nil ? (m.small ? 12 : 14) : 2)
+            if model.program == nil {
+                TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
+                    .padding(.top, m.small ? 12 : 14)
+            }
 
             Group {
                 if card.rows.isEmpty {
                     TrnDayLineView(line: line, m: m, action: lineAction(line, model: model, shown: shown))
-                        .padding(.top, m.small ? 8 : 10)
+                        .padding(.top, model.program == nil ? (m.small ? 8 : 10) : 0)
                 } else {
                     TrnDayLifts(line: line, card: card, keyed: key != .none, m: m,
-                                action: lineAction(line, model: model, shown: shown))
-                        .padding(.top, m.small ? 8 : 10)
+                                action: lineAction(line, model: model, shown: shown), hero: model.program != nil)
+                        .padding(.top, model.program == nil ? (m.small ? 8 : 10) : 0)
                 }
                 dayKey(key, card: card, model: model, shown: shown, m: m)
             }
             .id(shown)
             .transition(.opacity)
         }
-        .padding(.top, m.pad - 2)
-        .padding(.horizontal, m.pad)
-        .padding(.bottom, m.pad)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .bruutSurface()
+        .background {
+            if model.program != nil, !card.rows.isEmpty, !type.isAccessibilitySize { TrnHeroArt() }
+        }
+        .bruutHero()
         .padding(.horizontal, m.gutter)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trainProgramCard")
@@ -255,7 +265,7 @@ struct TrainView: View {
             Color.clear.frame(height: 2)
         case .start(let id):
             Button { start(model) } label: { TrnStartLabel() }
-                .buttonStyle(BruutRedKeyStyle(height: m.key))
+                .buttonStyle(BruutPrimaryStyle(height: BruutButton.primaryHeight))
                 .accessibilityLabel("Start \(card.title)")
                 .workoutZoomSource(workoutZoom)
                 .accessibilityIdentifier(id)
@@ -267,9 +277,9 @@ struct TrainView: View {
             } label: {
                 HStack(spacing: 10) {
                     BruutGlyphView(glyph: .play, size: 14, color: BruutColor.ink)
-                    Text("RESUME")
+                    Text("Resume")
                     if let rest = session.restEndsAt, rest > .now {
-                        Rectangle().fill(BruutColor.ink.opacity(0.35)).frame(width: 1, height: 22)
+                        Rectangle().fill(BruutColor.ink.opacity(0.35)).frame(width: 1.5, height: 22)
                         HStack(spacing: 4) {
                             Text("rest")
                             Countdown(start: .now, end: rest)
@@ -277,20 +287,27 @@ struct TrainView: View {
                         .font(BruutFont.text(16, .semibold, type))
                         .monospacedDigit()
                         .tracking(0)
+                        .textCase(nil)
                     }
                 }
             }
-            .buttonStyle(BruutRedKeyStyle(height: m.key))
+            .buttonStyle(BruutPrimaryStyle(height: BruutButton.primaryHeight))
             .accessibilityLabel("Resume workout")
             .workoutZoomSource(workoutZoom)
             .accessibilityIdentifier("trainResume")
             .padding(.top, keyGap(card, m))
+            // Build 29: while this key (and its rest time) is on screen the
+            // workout bar steps aside, so two timers never show at once.
+            .onScrollVisibilityChange(threshold: 0.2) { visible in
+                TrainResumeShown.shared.visible = visible
+            }
+            .onDisappear { TrainResumeShown.shared.visible = false }
         case .anyway:
             Button {
                 Feel.play(.start)
                 session.start(model.workout)
-            } label: { Text("TRAIN ANYWAY").tracking(15 * 0.08) }
-                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.grey1))
+            } label: { Text("Train anyway") }
+                .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight, onHero: true))
                 .workoutZoomSource(workoutZoom)
                 .accessibilityLabel("Train anyway")
                 .accessibilityIdentifier("trainAnyway")
@@ -299,8 +316,8 @@ struct TrainView: View {
             Button {
                 Feel.play(.start)
                 session.start(session.today)
-            } label: { Text("TRAIN NOW").tracking(15 * 0.08) }
-                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+            } label: { Text("Train now") }
+                .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight, onHero: true))
                 .workoutZoomSource(workoutZoom)
                 .accessibilityLabel("Train now: \(card.title)")
                 .accessibilityIdentifier("trainNow")
@@ -309,13 +326,8 @@ struct TrainView: View {
             Button {
                 Feel.play(.tick)
                 visit = model.ctx.date(shown)
-            } label: {
-                HStack(spacing: 6) {
-                    Text("See workout")
-                    BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey1)
-                }
-            }
-            .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+            } label: { Text("See workout") }
+            .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight, onHero: true))
             .accessibilityIdentifier("trainViewWorkout")
             .padding(.top, keyGap(card, m))
         case .program:
@@ -323,7 +335,7 @@ struct TrainView: View {
                 Feel.play(.tick)
                 path.append(Route.program(model.program ?? ""))
             } label: { Text("View program") }
-                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
+                .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight, onHero: true))
                 .accessibilityIdentifier("trainViewProgram")
                 .padding(.top, keyGap(card, m))
         case .review(let active):

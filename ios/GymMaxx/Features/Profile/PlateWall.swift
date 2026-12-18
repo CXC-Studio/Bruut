@@ -17,12 +17,15 @@ struct PlateWallView: View {
 
     private let plates: [RecordPlate]
     private let racks: [PlateRack]
+    /// Build 29: the plates a later record beat, and when.
+    private let beaten: [String: Date]
 
     init(plates: [RecordPlate]? = nil) {
         let now = HomeDemo.now
         let list = (plates ?? PlateWall.current(now: now).filter { $0.date <= now }).sorted { $0.date > $1.date }
         self.plates = list
         self.racks = PlateWall.racks(list)
+        self.beaten = PlateWall.beaten(list)
     }
 
     var body: some View {
@@ -64,12 +67,26 @@ struct PlateWallView: View {
 
     // MARK: Newest first, by month
 
+    /// Build 29: the records that still stand first, in gold; then the
+    /// ones since beaten, by month, in white with the day they fell.
     private var recent: some View {
         let cal = TrainingLog.calendar
-        let months = Dictionary(grouping: plates, by: { cal.dateInterval(of: .month, for: $0.date)?.start ?? $0.date })
+        let standing = plates.filter { beaten[$0.id] == nil }
+        let fallen = plates.filter { beaten[$0.id] != nil }
+        let months = Dictionary(grouping: fallen, by: { cal.dateInterval(of: .month, for: $0.date)?.start ?? $0.date })
         let keys = months.keys.sorted(by: >)
         let thisYear = cal.component(.year, from: HomeDemo.now)
         return VStack(alignment: .leading, spacing: 0) {
+            if !standing.isEmpty {
+                BruutEyebrow(text: "Standing", color: BruutColor.gold)
+                    .padding(.top, m.prgSectionTop - 6)
+                    .padding(.bottom, 2)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("recordsStanding")
+                ForEach(standing.indices, id: \.self) { i in
+                    recordRow(standing[i], last: i == standing.count - 1)
+                }
+            }
             ForEach(keys, id: \.self) { month in
                 let list = (months[month] ?? []).sorted { $0.date > $1.date }
                 BruutEyebrow(text: cal.component(.year, from: month) == thisYear
@@ -87,10 +104,17 @@ struct PlateWallView: View {
     }
 
     private func recordRow(_ p: RecordPlate, last: Bool) -> some View {
-        let sub = "\(p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(p.kindTitle)"
+        let fell = beaten[p.id]
+        let day = p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        let sub = fell.map { "\(day) · \(RecordStanding.beatenText($0))" } ?? "\(day) · \(p.kindTitle)"
         return NavigationLink { LiftPage(name: p.lift) } label: {
-            PrgRow(title: ProgressInk.name(p.lift), sub: sub, value: p.setText, valueColor: BruutColor.gold, last: last, m: m) {
-                BruutMedal(size: 18)
+            PrgRow(title: ProgressInk.name(p.lift), sub: sub, value: p.setText,
+                   valueColor: fell == nil ? BruutColor.gold : BruutColor.text, last: last, m: m) {
+                if fell == nil {
+                    BruutMedal(size: 18)
+                } else {
+                    BruutLiftIcon(key: BruutIcons.key(lift: p.lift), size: 20, color: BruutColor.grey2)
+                }
             }
         }
         .buttonStyle(PrgRowButtonStyle())
@@ -99,6 +123,7 @@ struct PlateWallView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PlateWall.spoken(p))
+        .accessibilityValue(fell.map { RecordStanding.beatenText($0) } ?? "Standing")
         .accessibilityHint("Opens the lift")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Share record") { selected = p }
@@ -123,8 +148,9 @@ struct PlateWallView: View {
     private func liftRow(_ rack: PlateRack, latest: RecordPlate, fresh: Bool, last: Bool) -> some View {
         let sub = "\(countLabel(rack.plates.count, "record")) · \(latest.date.formatted(.dateTime.month(.abbreviated).day()))"
         return NavigationLink { LiftPage(name: rack.lift) } label: {
+            // The newest record on a bar always stands: gold (build 29).
             PrgRow(title: ProgressInk.name(rack.lift), sub: sub, value: latest.setText,
-                   valueColor: fresh ? BruutColor.gold : BruutColor.grey1, last: last, m: m) {
+                   valueColor: BruutColor.gold, last: last, m: m) {
                 BruutLiftIcon(key: BruutIcons.key(lift: rack.lift), size: 22, color: BruutColor.grey1)
                     .overlay(alignment: .topTrailing) {
                         if fresh { BruutMedal(size: 10).offset(x: 5, y: -5) }
@@ -728,17 +754,17 @@ extension PlateWall {
     }
 }
 
-/// The record sheet's keys: Share white on the page, the others raised.
+/// The record sheet's keys: secondaries, the quiet fill and no white
+/// (build 29's one button system).
 private struct PlateKeyStyle: ButtonStyle {
     let primary: Bool
     @Environment(\.dynamicTypeSize) private var type
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(BruutFont.text(15, .semibold, type))
-            .foregroundStyle(primary ? BruutColor.ink : BruutColor.text)
-            .background(Capsule().fill(primary ? BruutColor.text : BruutColor.raised))
-            .overlay { if !primary { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) } }
+            .font(BruutFont.text(primary ? 16 : 15, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .background(Capsule().fill(BruutColor.chip))
             .contentShape(.capsule)
             .opacity(configuration.isPressed ? 0.75 : 1)
     }

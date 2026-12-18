@@ -191,7 +191,6 @@ struct YearInIronPage: View {
                     .padding(.horizontal, 14)
                     .frame(height: 34)
                     .background(Sprint.s2, in: .capsule)
-                    .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
                     .frame(minHeight: Space.minHit)
                     .contentShape(.rect)
                 }

@@ -4251,10 +4251,10 @@ final class WorkoutSession {
         if row.done { words.append("Logged") }
         else {
             switch row.origin {
-            case .carried: words.append("Copied entry")
+            case .carried: words.append("Same as the set before")
             case .previous: words.append("From last time")
-            case .typed: words.append("Edited entry")
-            default: words.append("Entry")
+            case .typed: words.append("Changed by you")
+            default: words.append("Not logged yet")
             }
         }
         return words.joined(separator: " · ")

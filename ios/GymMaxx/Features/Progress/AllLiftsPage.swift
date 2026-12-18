@@ -155,7 +155,6 @@ struct AllLiftsPage: View {
         .padding(.horizontal, 15)
         .frame(minHeight: 44)
         .background(Capsule().fill(BruutColor.raised))
-        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
     }
 
     /// The last saved entry is neutral across machines and assistance.

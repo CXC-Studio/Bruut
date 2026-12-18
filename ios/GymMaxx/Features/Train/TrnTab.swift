@@ -43,7 +43,7 @@ struct TrnTabModel {
         } ?? base
         var plan: [Character]? = ProgramRun.activeWeek(program)
         if let demo = HomeDemo.week, plan != nil { plan = demo.plan }
-        let thisWeek = week(now: now, plan: plan, logs: logs, trainedToday: done != nil)
+        let thisWeek = week(now: now, plan: plan, program: program, logs: logs, trainedToday: done != nil)
         let back = TrainingLog.isLapsed ? Lift.comeback : []
         let state = HomeDay.resolve(firstDone: firstDone, active: session.isActive, trainedToday: done != nil,
                                     recordToday: !(done?.records.isEmpty ?? true), lapsed: !back.isEmpty,
@@ -58,7 +58,10 @@ struct TrnTabModel {
                               firstDone: firstDone)
         let name = base.program.flatMap { $0.isEmpty ? nil : $0 }
         return TrnTabModel(ctx: ctx, row: HomeBuild.row(ctx, session: session), program: name,
-                           week: name == nil ? nil : TrainKit.week(base), planned: plan?.filter { $0 != "-" }.count ?? 0,
+                           // Build 29: the program's real training days, not
+                           // a week the walk drew (a six-day program is "of 6").
+                           week: name == nil ? nil : TrainKit.week(base),
+                           planned: ProgramRun.trainingDays(program) ?? plan.map { ProgramRun.trainingDays(in: $0) } ?? 0,
                            done: thisWeek.done, first: !firstDone || logs.isEmpty, state: state, workout: workout,
                            routine: routine, back: back)
     }
@@ -77,7 +80,7 @@ struct TrnTabModel {
     /// This week, as Home reads it: the days trained, the program's plan,
     /// today and the week's target.
     @MainActor
-    private static func week(now: Date, plan: [Character]?, logs: [WorkoutLog], trainedToday: Bool) -> HomeWeek {
+    private static func week(now: Date, plan: [Character]?, program: String, logs: [WorkoutLog], trainedToday: Bool) -> HomeWeek {
         let cal = TrainingLog.calendar
         let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
         let today = HomeWeek.dayIndex(now, calendar: cal)
@@ -90,7 +93,7 @@ struct TrnTabModel {
             if Motion.uiTesting, ProcessInfo.processInfo.arguments.contains("-untrainedToday") { days.remove(today) }
         }
         if trainedToday { days.insert(today) }
-        return HomeWeek.make(trained: days, plan: plan, today: today, target: HomeView.weekTarget(now: now))
+        return HomeWeek.make(trained: days, plan: plan, today: today, target: HomeView.weekTarget(now: now, program: program))
     }
 
     /// "Push Pull Legs · week 14", or the date's own line with no program.
@@ -494,12 +497,17 @@ struct TrnDayLifts: View {
     /// Whether the list folds at all (and so, open, offers to fold again).
     static func folds(count: Int) -> Bool { count - shownRows > foldOver }
 
+    /// Build 29: today's card is Train's hero, so its name is the title.
+    var hero = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle()
-                .fill(BruutColor.hair)
-                .frame(height: 1)
-                .accessibilityHidden(true)
+            if !hero {
+                Rectangle()
+                    .fill(BruutColor.hair)
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+            }
             if let action {
                 Button(action: action) { head(chevron: true) }
                     .buttonStyle(.plain)
@@ -553,7 +561,57 @@ struct TrnDayLifts: View {
         }
     }
 
+    /// The hero's title block: "Today", the name in Unbounded 40 and
+    /// "5 lifts · about 29 min" under it, clear of the plate at the right.
+    private func heroHead(chevron: Bool) -> some View {
+        let size: CGFloat = m.small ? 34 : 40
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                if line.check { BruutGlyphView(glyph: .check, size: 11, color: BruutColor.green) }
+                Text(TrnTabRules.when(line))
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(line.check ? BruutColor.green : BruutColor.grey2)
+                    .lineLimit(1)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(line.name)
+                    .font(BruutFont.wide(size, type))
+                    .tracking(-0.04 * size)
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(0.6)
+                if chevron { BruutGlyphView(glyph: .chevron, size: 12, color: BruutColor.grey3) }
+            }
+            .padding(.top, 2)
+            if line.record {
+                HStack(spacing: 4) {
+                    BruutMedal(size: 13)
+                    Text("New record")
+                }
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.gold)
+                .padding(.top, 4)
+            } else if !card.meta.isEmpty {
+                Text(card.meta)
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .monospacedDigit()
+                    .lineLimit(2)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.trailing, type.isAccessibilitySize ? 0 : TrnHeroArt.clear)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 10)
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder
     private func head(chevron: Bool) -> some View {
+        if hero { heroHead(chevron: chevron) } else { plainHead(chevron: chevron) }
+    }
+
+    private func plainHead(chevron: Bool) -> some View {
         let large = type.isAccessibilitySize
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -669,5 +727,30 @@ struct TrnDayLineView: View {
             Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 38)
         }
         .contentShape(.rect)
+    }
+}
+
+// MARK: - The hero's plate
+
+/// Build 29: Train's today card carries the side-on 45 lb plate bleeding
+/// off its top-right corner, kept clear of the title and the lift rows.
+struct TrnHeroArt: View {
+    /// The plate's size and how far it bleeds past the card's corner.
+    static let size: CGFloat = 150
+    static let bleed = CGSize(width: 44, height: 44)
+    /// What the title leaves free at its right.
+    static var clear: CGFloat { size - bleed.width - 6 }
+
+    var body: some View {
+        Image("TodayHeroBar")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: Self.size, height: Self.size)
+            .offset(x: Self.bleed.width, y: -Self.bleed.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .clipShape(RoundedRectangle(cornerRadius: BruutRadius.hero, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

@@ -35,6 +35,49 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 
 // MARK: - Bottom nav
 
+/// Build 29: the floating nav steps aside while a number pad is up, as it
+/// does for the keyboard. Every `NumberPad` counts itself in and out.
+@Observable
+final class PadPresence {
+    static let shared = PadPresence()
+    /// Number pads on screen now.
+    var count = 0
+    var up: Bool { count > 0 }
+
+    func shown() { count += 1 }
+    func hidden() { count = max(0, count - 1) }
+}
+
+/// Build 28 then 29: Train's today card says when its Resume key is on
+/// screen, with the rest time in it. The workout bar stays away while it
+/// is (polish point 5), so two timers never show at once.
+@Observable
+final class TrainResumeShown {
+    static let shared = TrainResumeShown()
+    var visible = false
+}
+
+/// The fade under the floating nav (build 29): the page dims into the
+/// black over the last few points above the pill, so a line passing under
+/// the glass fades instead of being cut. Drawn under the nav, never over
+/// it, and never in the way of a tap.
+struct NavEdgeFade: View {
+    /// How far above the pill's top the fade starts.
+    static let reach: CGFloat = 28
+    /// How far it runs on below the nav's foot (over the home indicator).
+    static let below: CGFloat = 44
+
+    var body: some View {
+        LinearGradient(stops: [.init(color: BruutColor.page.opacity(0), location: 0),
+                               .init(color: BruutColor.page.opacity(0.72), location: 0.55),
+                               .init(color: BruutColor.page.opacity(0.92), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: BottomNav.height + BottomNav.lift + Self.reach + Self.below)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// How many times each tab was asked to show its top (`RootView`): a tab's
 /// root scroll view goes to its top when its count changes (`tabTop`).
 nonisolated struct TabTops: Equatable, Sendable {
@@ -52,6 +95,9 @@ extension EnvironmentValues {
     /// docked key and its last line keep this much clear. 0 elsewhere (the
     /// logger, Done and sheets presented from the root).
     @Entry var navRoom: CGFloat = 0
+    /// Build 29: this tab is the one showing. A tab's stack stays alive
+    /// behind the others, so a page reads this to know it was left.
+    @Entry var tabShown = true
 }
 
 /// The foot of everything that scrolls under the nav: the last line can be

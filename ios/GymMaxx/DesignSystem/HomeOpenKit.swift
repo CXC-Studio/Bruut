@@ -268,13 +268,11 @@ struct HomeEyebrow: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let size = HomeType.size(11, type)
+        let size = HomeType.size(13, type)
         HStack(spacing: 7) {
             if done { GreenTick(size: 13) }
             Text(text)
-                .font(.system(size: size, weight: .bold))
-                .tracking(size * 0.09)
-                .textCase(.uppercase)
+                .font(.system(size: size, weight: .medium))
                 .foregroundStyle(done ? HomeOpen.green : HomeOpen.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -349,58 +347,6 @@ struct HomeHeroFigure: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-}
-
-/// Start: solid brand red, radius 14, the label black, heavy and in caps,
-/// at least 52 tall. It grows with Dynamic Type and may wrap to two
-/// centred lines, never truncated.
-struct HomeStartStyle: ButtonStyle {
-    @Environment(\.dynamicTypeSize) private var type
-
-    func makeBody(configuration: Configuration) -> some View {
-        let size = HomeType.size(15, type)
-        configuration.label
-            .font(.system(size: size, weight: .heavy))
-            .tracking(size * 0.07)
-            .textCase(.uppercase)
-            .foregroundStyle(HomeOpen.onRed)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .padding(.horizontal, 20)
-            .padding(.vertical, type.isAccessibilitySize ? 16 : 0)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(HomeOpen.red, in: .rect(cornerRadius: 14, style: .continuous))
-            .contentShape(.rect(cornerRadius: 14, style: .continuous))
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-/// TRAIN ANYWAY on a rest day: as wide as its label with 24 a side, dark
-/// with a faint ring, the label white.
-struct HomeAnywayStyle: ButtonStyle {
-    @Environment(\.dynamicTypeSize) private var type
-
-    func makeBody(configuration: Configuration) -> some View {
-        let size = HomeType.size(15, type)
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        configuration.label
-            .font(.system(size: size, weight: .heavy))
-            .tracking(size * 0.07)
-            .textCase(.uppercase)
-            .foregroundStyle(Color.white)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .padding(.horizontal, 24)
-            .padding(.vertical, type.isAccessibilitySize ? 16 : 0)
-            .frame(minHeight: 52)
-            .background(HomeOpen.anyway, in: shape)
-            .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-            .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -750,11 +696,9 @@ struct HomeCapsLabel: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let size = HomeType.size(11, type)
+        let size = HomeType.size(13, type)
         Text(text)
-            .font(.system(size: size, weight: .bold))
-            .tracking(size * 0.09)
-            .textCase(.uppercase)
+            .font(.system(size: size, weight: .medium))
             .foregroundStyle(color)
             .lineLimit(type.isAccessibilitySize ? 2 : 1)
             .progressLine()

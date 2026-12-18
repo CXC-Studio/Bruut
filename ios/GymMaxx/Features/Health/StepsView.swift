@@ -529,7 +529,7 @@ struct StepGoalSheet: View {
                                  sub: "Off by default. When on, a qualifying workout lowers your goal for 36 hours. Turn off to return to your floor.")
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .tint(BruutColor.green)
+                    .tint(BruutToggleStyle.on)
                     .padding(.vertical, Space.g3)
                     .accessibilityIdentifier("stepAdjustAfterLegs")
                     if store.usualGoal > 4_000 || store.personalGoal != nil {
@@ -550,7 +550,7 @@ struct StepGoalSheet: View {
                         TitleSub(title: "Pause step goals", sub: "Pausing takes priority. Step goals never change your workouts.")
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .tint(BruutColor.green)
+                    .tint(BruutToggleStyle.on)
                     .padding(.vertical, Space.g3)
                     .accessibilityIdentifier("stepSick")
                 }
@@ -633,7 +633,7 @@ struct StepTileStyleBoard: View {
             Toggle(isOn: Binding(get: { tileStyles.walker }, set: { tileStyles.setWalker($0) })) {
                 TitleSub(title: "Walker", sub: "Walks the lane on Track and the line on Stride")
             }
-            .tint(BruutColor.green)
+            .tint(BruutToggleStyle.on)
             .padding(.vertical, Space.g3)
             .accessibilityIdentifier("stepsTileWalker")
         }

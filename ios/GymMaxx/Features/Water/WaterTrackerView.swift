@@ -255,7 +255,6 @@ struct WaterTrackerView: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(Capsule().fill(BruutColor.raised))
-                    .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                     .contentShape(.capsule)
             }
             .buttonStyle(PrgRowButtonStyle())

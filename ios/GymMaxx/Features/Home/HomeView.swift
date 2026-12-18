@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Home (mockups/app-v1, step 1 of the Bruut port): the header with the
-/// red mark, the date and the program's week, and the avatar; this week as
-/// seven tiles, done in emerald and the day shown ringed; that day's card
-/// with its lifts, the coach's line and the red Start; then Steps and Water,
-/// This week's tiles, the last five weeks and Edit Home. Every number is
+/// Home (build 29): the header with the date and the program's week; Train's
+/// week strip, done in emerald and the day shown ringed; that day's card
+/// (the lineup, the lift in focus and the red Start); one quiet line of
+/// steps, water and supplements that opens Health; and This week in one
+/// row that opens Progress. Every number is
 /// from your own log, your program and Apple Health; the screenshot walk
 /// gets its states from its seeded log and its launch arguments
 /// (`HomeDemo`).
@@ -17,7 +17,6 @@ struct HomeView: View {
     @AppStorage("firstWorkoutDone") private var firstDone = true
     @AppStorage("userName") private var name = ""
     @AppStorage(TodayWorkout.programKey) private var program = ""
-    @State private var tileStyles = HomeTileStyles.shared
     @AppStorage(SavedRoutines.key) private var routines = Data()
     @State private var preview: SavedPlan?
     @AppStorage("recapSeenWeek") private var recapSeen = 0
@@ -29,21 +28,6 @@ struct HomeView: View {
 
     /// Only the screenshot walk can request a rest-day preview.
     private var restRecommended: Bool { DayKind.isRest }
-
-    /// Monday and Tuesday, until you've opened it.
-    private var showsRecapCard: Bool {
-        if Motion.uiTesting { return true }
-        let cal = TrainingLog.calendar
-        let weekday = cal.component(.weekday, from: .now)
-        return (weekday == 2 || weekday == 3) && recapSeen != cal.component(.weekOfYear, from: .now) && TrainingLog.recap().sessions > 0
-    }
-
-    /// The recap's moment: the demo history's when the walk pins it to
-    /// Home's (-demoAtHomeNow), else now. The recap and the week row then
-    /// read the same weeks.
-    private var recapNow: Date {
-        Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-demoAtHomeNow") ? HomeDemo.now : .now
-    }
 
     /// Bumped by pull to refresh, so the log-based numbers are read again.
     @State private var reloads = 0
@@ -91,11 +75,18 @@ struct HomeView: View {
             if Motion.uiTesting, ProcessInfo.processInfo.arguments.contains("-untrainedToday") { days.remove(today) }
         }
         if trainedToday { days.insert(today) }
-        return HomeWeek.make(trained: days, plan: plan, today: today, target: Self.weekTarget(now: now))
+        return HomeWeek.make(trained: days, plan: plan, today: today, target: Self.weekTarget(now: now, program: program))
     }
 
     static func weekTarget(now: Date) -> Int {
         TrainingLog.summary(now: now).current?.target ?? TrainingLog.target
+    }
+
+    /// Build 29: on a program, the week counts the program's own training
+    /// days (a six-day program is "3 of 6", never "3 of 4"); with none,
+    /// your weekly target.
+    static func weekTarget(now: Date, program: String) -> Int {
+        ProgramRun.trainingDays(program) ?? weekTarget(now: now)
     }
 
     /// The deload band follows today's workout: a lighter week of the
@@ -188,11 +179,9 @@ struct HomeView: View {
     // MARK: Page
 
     @State private var picked: Int?
-    @State private var editing = false
     @State private var why: [HomeWhyLine] = []
     @State private var showsWhy = false
     @State private var visit: Date?
-    @State private var layoutStore = HomeLayoutStore.shared
     /// When Home's Start was last tapped: its own haptic has played.
     @State private var startedHere: Date?
     @Environment(\.tabTops) private var tops
@@ -272,27 +261,18 @@ struct HomeView: View {
                         Feel.entered()
                     }
 
-                tilesSection(ctx: ctx, row: row, numbers: numbers, m: m)
+                // Build 29: one quiet line (steps · water · supplements,
+                // opening Health), then This week in one row. Volume, the
+                // last five weeks, the bench max and the weekly recap live in
+                // Progress; Edit Home is gone with the tiles it arranged.
+                HomeQuietLine(m: m) { AppNavigator.shared.request = .healthHub }
+                    .padding(.top, 10)
                     .rise(2, $shown)
 
-                if !quiet, firstDone, showsRecapCard {
-                    RecapCard(recap: TrainingLog.recap(now: recapNow)) { session.showsRecap = true }
-                        .padding(.top, 14)
-                        .rise(3, $shown)
+                HomeWeekRow(volume: numbers.volume.last ?? 0, done: thisWeek.done, target: thisWeek.target) {
+                    AppNavigator.shared.request = .progress
                 }
-
-                Button {
-                    Feel.play(.tick)
-                    editing = true
-                } label: {
-                    HStack(spacing: 10) {
-                        BruutGlyphView(glyph: .sliders, size: 16, color: BruutColor.grey1)
-                        Text("Edit Home")
-                    }
-                }
-                .buttonStyle(BruutKeyStyle(height: 52, ink: BruutColor.text, fill: Color.clear))
-                .accessibilityIdentifier("homeEdit")
-                .padding(.top, 24)
+                .padding(.top, 28)
                 .rise(3, $shown)
             }
             .padding(.horizontal, m.gutter)
@@ -315,7 +295,6 @@ struct HomeView: View {
         } message: {
             Text("Your plan or equipment changed. Check today’s workout before starting.")
         }
-        .sheet(isPresented: $editing) { HomeEditSheet() }
         .sheet(isPresented: $showsWhy) { HomeWhySheet(lines: why) }
         // The splash lands on Home; with no wordmark here it cross-fades.
         .onChange(of: SplashHome(day: today, week: thisWeek, rest: today == .rest), initial: true) { _, state in
@@ -336,37 +315,11 @@ struct HomeView: View {
         }) {
             RecapView(recap: TrainingLog.recap())
         }
-        // A drink added from the water tile: "Added 12 oz · Undo" for 5 s.
-        .overlay(alignment: .bottom) {
-            if let toast {
-                UndoToast(message: toast) {
-                    _ = WaterMoments.shared.perform { WaterStore.shared.undo() }
-                    withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { self.toast = nil }
-                }
-                .clearsNav()
-                .transition(.opacity)
-            }
-        }
-        .task(id: toastToken) {
-            guard toastToken > 0 else { return }
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { toast = nil }
-        }
         // Content is local, so there's nothing to wait for: the blocks rise
         // in on first appear, with no placeholder pause.
         .onAppear {
             shown = true
         }
-    }
-
-    @State private var toast: String?
-    @State private var toastToken = 0
-
-    /// Shows what the water tile added, with Undo.
-    private func note(_ message: String) {
-        withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { toast = message }
-        toastToken += 1
     }
 
     // MARK: Header
@@ -494,144 +447,6 @@ struct HomeView: View {
             }
         }
         return a
-    }
-
-    // MARK: The tiles
-
-    @ViewBuilder
-    private func tilesSection(ctx: HomeContext, row: [HomeRowDay], numbers: Glance, m: BruutMetrics) -> some View {
-        let layout = layoutStore.layout
-        let daily = layout.shown.filter(\.daily)
-        let glanceKinds = layout.shown.filter { !$0.daily && $0 != .last5 }
-        let showsLast = layout.isShown(.last5)
-        let large = type.isAccessibilitySize
-        VStack(alignment: .leading, spacing: 0) {
-            if !daily.isEmpty {
-                if tileStyles.steps != .standard || tileStyles.water != .standard {
-                    // A look picked in Steps or Water: the tiles as they were.
-                    HomeTilePair(openSteps: { path.append(Route.steps) },
-                                 openWater: { path.append(Route.water) },
-                                 added: note, splash: true)
-                        .padding(.top, m.gap + 6)
-                    let others = daily.filter { $0 != .steps && $0 != .water }
-                    if !others.isEmpty {
-                        grid(others, ctx: ctx, row: row, numbers: numbers, m: m, large: large)
-                            .padding(.top, m.gap)
-                    }
-                } else {
-                    grid(daily, ctx: ctx, row: row, numbers: numbers, m: m, large: large)
-                        .padding(.top, m.gap + 6)
-                }
-            }
-            if !glanceKinds.isEmpty || showsLast {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("This week")
-                        .font(BruutFont.text(20, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Button {
-                        AppNavigator.shared.request = .progress
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("Progress")
-                            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
-                        }
-                        .font(BruutFont.text(15, .medium, type))
-                        .foregroundStyle(BruutColor.grey1)
-                        .frame(minHeight: 44)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("homeProgress")
-                }
-                .padding(.top, 28)
-                if !glanceKinds.isEmpty {
-                    grid(glanceKinds, ctx: ctx, row: row, numbers: numbers, m: m, large: large)
-                        .padding(.top, 4)
-                }
-                if showsLast {
-                    tile(.last5, ctx: ctx, row: row, numbers: numbers, m: m)
-                        .padding(.top, m.gap)
-                }
-            }
-        }
-    }
-
-    /// Tiles two by two, one column at the accessibility sizes.
-    @ViewBuilder
-    private func grid(_ kinds: [HomeTileKind], ctx: HomeContext, row: [HomeRowDay], numbers: Glance,
-                      m: BruutMetrics, large: Bool) -> some View {
-        let pairs: [[HomeTileKind]] = stride(from: 0, to: kinds.count, by: 2).map { Array(kinds[$0..<min($0 + 2, kinds.count)]) }
-        VStack(spacing: m.gap) {
-            ForEach(pairs, id: \.self) { pair in
-                if large {
-                    VStack(spacing: m.gap) {
-                        ForEach(pair) { kind in tile(kind, ctx: ctx, row: row, numbers: numbers, m: m) }
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: m.gap) {
-                        ForEach(pair) { kind in tile(kind, ctx: ctx, row: row, numbers: numbers, m: m) }
-                        if pair.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func tile(_ kind: HomeTileKind, ctx: HomeContext, row: [HomeRowDay], numbers: Glance, m: BruutMetrics) -> some View {
-        switch kind {
-        case .steps:
-            HomeStepsGlance(m: m) { path.append(Route.steps) }
-                .zoomSource(ZoomID.steps, in: stackZoom, cornerRadius: BruutRadius.card)
-                .splashArrival(.steps)
-        case .water:
-            HomeWaterGlance(m: m, open: { path.append(Route.water) }, added: note)
-                .zoomSource(ZoomID.water, in: stackZoom, cornerRadius: BruutRadius.card)
-                .splashArrival(.water)
-        case .volume:
-            NavigationLink {
-                TrainingWeeksPage(board: Dashboard(now: HomeDemo.now), time: false)
-            } label: {
-                HomeVolumeGlance(weeks: numbers.volume, now: ctx.now, m: m)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeVolume")
-        case .week:
-            Button { path.append(CalendarLink()) } label: {
-                HomeWeekGlance(week: ctx.week, summary: TrainingLog.summary(now: ctx.now), m: m)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeWeekSets")
-        case .bench:
-            Button { path.append(Route.lift(MainLift.bench.exercise)) } label: {
-                HomeBenchGlance(tile: MaxTileModel.current(now: ctx.now).first { $0.lift == .bench },
-                                points: HomeBenchGlance.points(ctx.sets, lift: MainLift.bench.exercise), m: m)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeBench")
-        case .supplements:
-            Button { path.append(Route.supplements) } label: {
-                HomeSupplementGlance(m: m)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeSupplements")
-        case .bodyweight:
-            Button { path.append(Route.body) } label: {
-                HomeBodyGlance(m: m)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeBody")
-        case .last5:
-            let last = HomeLastWeeks.make(ctx, row: row)
-            Button { path.append(CalendarLink()) } label: {
-                HomeLastWeeks(weeks: last.weeks, workouts: last.workouts, records: last.records, m: m)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("homeLast5")
-        }
     }
 
     // MARK: Shared words

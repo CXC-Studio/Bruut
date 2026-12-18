@@ -19,8 +19,6 @@ struct MsrHealthCard: View {
         let fact = MsrFacts.newest(store)
         Button(action: open) {
             PrgCard(m: m) {
-                PrgCardLabel(label: "Measurements")
-                    .padding(.trailing, 96)
                 HStack(spacing: m.pad) {
                     MsrFigure(site: fact?.site)
                         .frame(width: m.small ? 38 : 42, height: m.small ? 72 : 80)
@@ -62,9 +60,9 @@ struct MsrHealthCard: View {
                 Feel.play(.tick)
                 measure()
             }
-            .buttonStyle(BruutPillStyle(ink: BruutColor.text, fill: BruutColor.raised, outline: BruutColor.rim3))
-            .padding(.top, 6)
-            .padding(.trailing, 6)
+            .buttonStyle(.bruutChip)
+            .padding(.top, 10)
+            .padding(.trailing, 10)
             .accessibilityIdentifier("healthMeasure")
         }
     }
@@ -91,11 +89,12 @@ struct MsrPage: View {
                 .padding(.horizontal, m.gutter)
             NavigationLink { MsrLogPage() } label: {
                 HStack(spacing: 8) {
-                    PrgGlyphView(glyph: .plus, size: 13, color: BruutColor.ink)
+                    PrgGlyphView(glyph: .plus, size: 13, color: BruutColor.text)
                     Text("Measure")
                 }
             }
-            .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.ink, fill: BruutColor.text))
+            // Build 29: no white buttons; Measure is a secondary.
+            .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight))
             .accessibilityIdentifier("measureAll")
             .padding(.horizontal, m.gutter)
             .padding(.top, m.small ? 14 : 18)

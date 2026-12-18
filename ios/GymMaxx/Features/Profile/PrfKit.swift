@@ -187,8 +187,11 @@ struct PrfTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            BruutEyebrow(text: label, color: labelColor)
-                .frame(minHeight: 16)
+            // Build 29: no filler label over a page title.
+            if !label.isEmpty {
+                BruutEyebrow(text: label, color: labelColor)
+                    .frame(minHeight: 16)
+            }
             Text(title)
                 .font(BruutFont.wide(m.title, type))
                 .tracking(-0.04 * m.title)
@@ -456,7 +459,7 @@ struct PrfSwitchRow: View {
                 .foregroundStyle(enabled ? BruutColor.text : BruutColor.grey1)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .tint(BruutColor.green)
+        .tint(BruutToggleStyle.on)
         .disabled(!enabled)
         .padding(.vertical, 4)
         .frame(minHeight: m.row1)
@@ -634,7 +637,6 @@ struct PrfChip: View {
                 .padding(.horizontal, 12)
                 .frame(minWidth: 52, minHeight: 36)
                 .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
-                .overlay { if !on { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) } }
                 .contentShape(MinHitShape())
         }
         .buttonStyle(.plain)
@@ -753,7 +755,6 @@ struct PrfConfirmSheet: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(Capsule().fill(armed ? BruutColor.red : BruutColor.raised))
-                    .overlay { if !armed { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) } }
                     .contentShape(.capsule)
             }
             .buttonStyle(.plain)

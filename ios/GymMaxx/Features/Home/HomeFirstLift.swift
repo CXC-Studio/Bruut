@@ -103,172 +103,9 @@ nonisolated enum HomeUpWords {
     static func line(_ up: String, unit: String) -> String { "↑ +\(up) \(unit) from last time" }
 }
 
-// MARK: - The block
-
-/// The first lift on s2.
-struct HomeFirstLiftBlock: View {
-    let first: HomeFirstLift
-    let m: BruutMetrics
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        let large = type.isAccessibilitySize
-        let art: CGFloat = m.small ? 68 : 84
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                BruutEyebrow(text: first.label)
-                Spacer(minLength: 4)
-                note
-            }
-            let layout = large
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-            layout {
-                HomeKitArt(kit: first.kit, width: art)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(first.name)
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .lineLimit(large ? 3 : 2)
-                        .minimumScaleFactor(0.8)
-                    Text(first.detail)
-                        .font(BruutFont.text(13, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .lineLimit(large ? 4 : 2)
-                        .minimumScaleFactor(0.85)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .layoutPriority(1)
-                if !large { Spacer(minLength: 4) }
-                if !first.value.isEmpty {
-                    BruutNumber(value: first.value, unit: first.unit, size: 32)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 11)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BruutColor.raised))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(first.name)
-        .accessibilityValue(first.spoken)
-        .accessibilityIdentifier("homeLift-0")
-    }
-
-    @ViewBuilder
-    private var note: some View {
-        switch first.note {
-        case .none:
-            EmptyView()
-        case .up(let text):
-            Text(text)
-                .font(BruutFont.text(13, .semibold, type))
-                .foregroundStyle(BruutColor.green)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        case .plain(let text):
-            Text(text)
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey1)
-                .monospacedDigit()
-                .lineLimit(1)
-        case .record:
-            HStack(spacing: 4) {
-                BruutMedal(size: 13)
-                Text("New record")
-            }
-            .font(BruutFont.text(13, .semibold, type))
-            .foregroundStyle(BruutColor.gold)
-            .lineLimit(1)
-        case .startLight:
-            Text("Start light")
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey1)
-                .lineLimit(1)
-        }
-    }
-}
-
-/// The kit, drawn with the app's own equipment art at `width`.
-struct HomeKitArt: View {
-    let kit: HomeLiftKit
-    let width: CGFloat
-
-    var body: some View {
-        switch kit {
-        case .dumbbell(let pounds):
-            DumbbellArtView(pounds: pounds)
-                .frame(width: width)
-                .frame(height: width * 0.62)
-        case .barbell(let pounds, let bar):
-            let load = PlateLoad(target: Units.value(pounds), bar: bar.weight, plates: Loading.plates)
-            BarbellLoadView(perSide: load.perSide, barWeight: Int(bar.weight), bar: bar.type ?? .standard, animated: false)
-                .frame(width: width, height: width / EquipmentGeometry.Bar.aspect)
-                .frame(height: width * 0.62)
-        case .machine:
-            Image("MachineStack")
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: width * 0.92)
-                .frame(width: width, height: width * 0.62)
-        case .figure(let icon):
-            BruutLiftIcon(key: icon, size: width * 0.42, color: BruutColor.grey1, centred: true)
-                .frame(width: width, height: width * 0.62)
-        }
-    }
-}
-
-// MARK: - Then
-
-/// "Then" and the lifts after the first as 24 pt icons, with "+N" past
-/// what fits.
-struct HomeThenRow: View {
-    let label: String
-    let lifts: [HomeThenLift]
-    let m: BruutMetrics
-    @State private var width: CGFloat = 280
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        let fit = HomeThenFit.fit(count: lifts.count, width: width)
-        HStack(spacing: 12) {
-            Text(label)
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey2)
-                .lineLimit(1)
-                .fixedSize()
-            HStack(spacing: HomeThenFit.gap) {
-                ForEach(lifts.prefix(fit.shown)) { lift in
-                    BruutLiftIcon(key: lift.icon, size: HomeThenFit.icon, color: BruutColor.grey1, centred: true)
-                        .frame(width: HomeThenFit.icon, height: HomeThenFit.icon)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(lift.name)
-                        .accessibilityIdentifier("homeLift-\(lift.id)")
-                }
-                if fit.more > 0 {
-                    Text("+\(fit.more)")
-                        .font(BruutFont.text(12, .semibold, type))
-                        .foregroundStyle(BruutColor.grey1)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                        .frame(minWidth: HomeThenFit.pill, minHeight: 22)
-                        .background(Capsule().fill(BruutColor.raised))
-                        .overlay(Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1))
-                        .accessibilityLabel("\(fit.more) more \(fit.more == 1 ? "lift" : "lifts")")
-                        .accessibilityIdentifier("homeLiftsMore")
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        }
-        .frame(minHeight: 32)
-        .accessibilityElement(children: .contain)
-    }
-}
+// The first lift's block, its kit art and the "Then" row were Home's
+// card in build 27. Build 29's card F (HomeLineup.swift) replaces them;
+// the model types above stay for the rules they keep.
 
 // MARK: - No program
 
@@ -285,13 +122,12 @@ struct HomeFreeRows: View {
         VStack(spacing: 0) {
             row(icon: "generic", title: "Pick a program", sub: "\(programs) to choose from",
                 id: "homePickProgram", action: pickProgram)
-            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 48).accessibilityHidden(true)
+            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 36).accessibilityHidden(true)
             row(icon: "push", title: "Your routines",
                 sub: routines.isEmpty ? "None yet" : routines.prefix(2).joined(separator: ", "),
                 id: "homeRoutines", action: openRoutines)
         }
-        .padding(.horizontal, 12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BruutColor.raised))
+        // Build 29: rows with a hairline on the hero, never a card inside it.
     }
 
     private func row(icon: String, title: String, sub: String, id: String,
