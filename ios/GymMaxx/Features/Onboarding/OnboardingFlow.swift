@@ -286,10 +286,14 @@ struct OnboardingFlow: View {
     @ViewBuilder private var foot: some View {
         switch step {
         case .name:
-            // Build 29: Quick log left this screen (it lives on Train and in
-            // Settings): Skip is the one other way out.
             ObGo("Continue", enabled: !trimmedName.isEmpty, action: advance)
                 .accessibilityIdentifier("obContinue")
+            // Logging a set without setting up stays possible from the first
+            // screen (the release evidence checks this path), as a quiet line
+            // under Continue rather than a second button.
+            QuickLogLink()
+                .font(ObType.noteBold(14))
+                .foregroundStyle(BruutColor.grey1)
         case .health:
             HealthStepsAsk.Buttons(connect: {
                 Task {

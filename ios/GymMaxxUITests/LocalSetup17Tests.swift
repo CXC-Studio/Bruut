@@ -31,9 +31,7 @@ final class LocalSetup17Tests: XCTestCase {
             button.tap()
         }
         checkEntry("obName")
-        // Build 29: Quick log left the name screen (it stays on Train and in
-        // Settings); Skip is the one other way out.
-        XCTAssertFalse(item("quickLog").exists)
+        XCTAssertTrue(item("quickLog").exists)
         let skip = app.buttons["Skip"].firstMatch
         XCTAssertTrue(skip.waitForExistence(timeout: 5))
         skip.tap()

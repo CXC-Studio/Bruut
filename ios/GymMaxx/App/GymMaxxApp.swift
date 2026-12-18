@@ -810,10 +810,21 @@ struct RootView: View {
             if !["loggerMid", "loggerNotes", "doneNormal", "doneFirst"].contains(screen), session.lift.best > 0 {
                 session.pickWeight(session.lift.best + 5)
             }
-            _ = session.log(0)
+            // A first-ever workout has no weights yet: give its first three
+            // sets the empty bar's worth so they log (a weightless set doesn't).
+            if screen == "doneFirst" {
+                let start = Units.current == .kg ? Units.pounds(60, .kg) : 135
+                for i in 0..<3 where session.lift.equipment.hasWeight && session.currentSets[safe: i]?.weight == 0 {
+                    session.focus(i, .weight)
+                    session.pickWeight(start)
+                }
+                session.focus(0, .weight)
+            }
+            let first = session.log(0)
             if screen != "record" {
                 _ = session.log(1)
             }
+            ScreenStage.note("staged log \(first) \(session.setsDone)")
             if ["done", "share", "doneNotes", "doneNormal", "doneShort", "doneFirst"].contains(screen) {
                 // Three sets in, so it reads Trained, not a short session;
                 // "doneShort" stops at two.

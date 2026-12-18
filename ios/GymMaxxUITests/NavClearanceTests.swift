@@ -178,12 +178,17 @@ final class NavClearanceTests: XCTestCase {
             tab(name, app)
             Thread.sleep(forTimeInterval: 1)
             let edge = chromeTop(app)
+            // Text scrolled off the side (a strip's other cards) isn't on
+            // screen, so the nav can't cut it.
+            let screen = app.frame
             let cut = app.staticTexts.allElementsBoundByIndex.filter { t in
                 let f = t.frame
                 return !f.isEmpty && f.minY < edge && f.maxY > edge - 4
+                    && f.maxX > screen.minX + 1 && f.minX < screen.maxX - 1
             }
             for t in cut { print("NAVCUT \(name) \(t.label) \(t.frame) edge \(edge)") }
-            XCTAssertTrue(cut.isEmpty, "\(name): \(cut.map(\.label)) cut by the nav at rest")
+            let found = cut.map { "\($0.label) @ \(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" }
+            XCTAssertTrue(cut.isEmpty, "\(name): \(found) cut by the nav at rest (edge \(Int(edge)))")
         }
     }
 
