@@ -1,42 +1,42 @@
 import SwiftUI
 
-/// A saved receipt. Keep the compact stopped and short paths independent
-/// of record presentation, and retain the frozen report when closing.
+/// The finish receipt (build 29): a short, positive page. "Workout 59" and
+/// the week; the record as the one hero card, only with a record that
+/// stands; three numbers with no labels; "Up on last time", listing only
+/// the lifts that went up; skipped lifts as one quiet line; then Share and
+/// a wide Done at the foot. Gold only for a record set today, emerald only
+/// for done, no red. Notes, the muscle map, next weights and badges live
+/// elsewhere (the workout page, the logger). Share and the workout page
+/// are full pages with back, on the receipt's own stack.
 struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The share sheet; up from the start on the screenshot walk's
-    /// `-screen share` stop.
-    @State private var sharing = ScreenStage.screen == "share"
-    @State private var showsMuscles = false
+    /// Share and the workout page. The walk's `-screen share` stop opens
+    /// Share from the first frame.
+    @State private var path: [DoneRoute] = ScreenStage.screen == "share" ? [.share] : []
     @State private var copied = false
     /// The summary worked out when the workout was finished
     /// (`WorkoutSession.doneSummary`), kept the first time the screen shows,
     /// so closing it (which loads the next plan into the session) can't
     /// change what's on screen while it goes.
     @State private var kept: DoneSummary?
-    /// The entrance (haptic, award) has run. It runs once, not again when
-    /// the share card closes.
+    /// The entrance runs once, not again when Share closes.
     @State private var entered = false
-    // The award's fall. UI tests start it where it lands.
-    @State private var plateOpacity: Double = Motion.uiTesting ? 1 : 0
-    @State private var recordTextShown = Motion.uiTesting
-    /// The entrance, and the award's landing when there is one, are done:
-    /// only then may a newly earned badge's moment show, so it never
-    /// covers the record plate.
-    @State private var badgesReady = false
-    /// The workout's note sheet.
-    @State private var editingNote = ScreenStage.screen == "doneNote"
-    /// A lift's Why page, from its row.
-    @State private var why: CompletionReport.LiftRow?
+    /// The motion beats (notes §2): the numbers roll from 0, the plate
+    /// falls and lands, the set rolls from the old best, the Up rows rise.
+    /// UI tests start where it all lands.
+    @State private var rolled = Motion.uiTesting
+    @State private var plateDown = Motion.uiTesting
+    @State private var landed = Motion.uiTesting
+    @State private var upsShown = Motion.uiTesting
+    @State private var discsFilled = Motion.uiTesting ? 6 : 0
+    /// The SE's sizes: the plate at 104, the numbers at 28.
+    @State private var compact = false
 
-    /// Worked out once: by `finish()` as the workout is saved, or, if the
-    /// screen ever shows without it, here on its first pass. Never per read:
-    /// it runs the completion report and every badge rule over the log.
     /// Badges are out for now (owner's call): they're still awarded and
-    /// stored with the workout, but Done neither lists them nor plays
-    /// their earn moment. Turn this on to bring both back.
+    /// stored with the workout, but the receipt neither lists them nor plays
+    /// their earn moment.
     static let showsBadges = false
 
     private var current: DoneSummary {
@@ -45,88 +45,21 @@ struct DoneView: View {
 
     var body: some View {
         let k = ScreenStage.timed("done summary") { current }
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    if session.planWriteFailed {
-                        Text("Your workout was saved. Your plan for next time couldn’t be updated.").tSub()
+        NavigationStack(path: $path) {
+            receipt(k)
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(for: DoneRoute.self) { route in
+                    switch route {
+                    case .share:
+                        ShareCardView(workout: k.story)
+                    case .workout:
+                        if let w = k.calendarWorkout() {
+                            WorkoutDetailView(workout: w)
+                        }
                     }
-                    if session.hasStoppedWork {
-                        VStack(alignment: .leading, spacing: Space.g2) {
-                            Text("Workout saved").tTitle()
-                            Text("\(k.summary.setsText) · \(k.summary.liftsText)").tSub()
-                            if session.programAdvancePending {
-                                Text("Program day unconfirmed. Reopen Bruut to check your plan.").tSub()
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("doneStopped")
-                        notes(k).disabled(session.programAdvancePending)
-                    } else {
-                        header(k)
-                        if session.shorterToday {
-                            Text("Shorter today. Your usual set counts are saved.").tSub()
-                                .accessibilityIdentifier("doneShorterToday")
-                        }
-                        dayCard(k)
-                        if session.programAdvancePending {
-                            StateHeadline(kind: .caution, title: "Program day unconfirmed",
-                                          line: "Your workout is saved. Note editing is off to protect recovery. Reopen Bruut before starting another workout.",
-                                          size: .compact) {
-                                cautionMark
-                            }
-                            .accessibilityIdentifier("doneProgramPending")
-                        }
-                        vsLast(k)
-                        notes(k).disabled(session.programAdvancePending)
-                        if k.summary.sets > 0 { muscles(k.story) }
-                        if Self.showsBadges && !k.badges.isEmpty { badges(k.badges) }
-                        week(k.week)
-                    }
-                    savedLine
-                    if session.healthSave == .failed { notSavedCard }
                 }
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g4)
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            // ✓ DONE docked at the foot, as in the mockup: always in reach.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                actions
-                    .padding(.top, 10)
-                    .padding(.bottom, 8)
-                    .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
-            }
         }
-        .sprintScreen().background(BruutColor.page)
-        .fullScreenCover(isPresented: $sharing) {
-            ShareCardView(workout: k.story)
-                .bruutSheet()
-        }
-        .fullScreenCover(isPresented: $editingNote) {
-            NoteSheet(title: "Workout note", detail: name(k.summary), initial: session.workoutNote) { text in
-                session.setWorkoutNote(text)
-            }
-        }
-        .fullScreenCover(item: $why) { row in
-            LgrWhyPage(row: row, next: showsNext(k) ? k.report.next.first(where: { $0.id == row.id }) : nil,
-                       change: Self.change(row), reps: k.todayReps[row.id] ?? [])
-        }
-        .fullScreenCover(isPresented: $showsMuscles) {
-            // Done is a cover outside the tab stacks: the map gets its own.
-            NavigationStack {
-                MusclesView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Close") { showsMuscles = false }
-                                .accessibilityIdentifier("doneMusclesClose")
-                        }
-                    }
-            }
-            .environment(session)
-            .bruutSheet()
-        }
+        .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { compact = $0 }
         .onAppear {
             ScreenStage.coverUp = true
             if kept == nil { kept = k }
@@ -134,379 +67,576 @@ struct DoneView: View {
         }
         .task {
             guard !session.hasStoppedWork else { return }
-            await enter(hasPlate: k.report.plate != nil && k.summary.sets > 2, short: k.summary.sets <= 2)
-            badgesReady = true
+            await enter(k)
             // Badges hidden: still record what was earned, as the moment
             // would have, so nothing is lost when they come back.
             if !Self.showsBadges && !Motion.uiTesting { BadgeInbox.shared.sync(k.allBadges) }
         }
-        // Badges this workout earned, after the screen (and its award) has
-        // landed, and never over the share card or the muscle map. Worked
-        // out once with the summary, not on every pass.
-        .badgeMoments(Self.showsBadges && badgesReady && !session.hasStoppedWork ? k.allBadges : [],
-                      ready: Self.showsBadges && badgesReady && !session.hasStoppedWork && !sharing && !showsMuscles)
     }
 
-    // MARK: Header
+    // MARK: The page
 
-    private func header(_ k: DoneSummary) -> some View {
-        let s = k.summary
-        let began = session.startedAt ?? s.finished.addingTimeInterval(-s.duration)
-        let short = s.sets <= 2
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                HeaderCircle(systemName: "xmark", label: "Close") { session.close() }
-                Spacer()
-                HeaderCircle(systemName: "square.and.arrow.up", label: "Share") { sharing = true }
-                    .accessibilityIdentifier("shareWorkout")
-            }
-            HStack(alignment: .bottom, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    BruutEyebrow(text: (short ? "Saved · " : "") + Day.header(s.finished))
-                    Text(name(s)).font(BruutFont.wide(28, typeSize))
-                        .foregroundStyle(BruutColor.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !s.muscles.isEmpty {
-                        Text(s.muscles).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.grey1)
-                    }
-                    Text("\(s.liftsText) · \(began.formatted(date: .omitted, time: .shortened)) to \(s.finished.formatted(date: .omitted, time: .shortened))")
-                        .font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
-                    if k.week.streak > 0 {
-                        Text("\(k.week.streak)-week streak").font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
-                    }
+    private func receipt(_ k: DoneSummary) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if session.planWriteFailed {
+                    Text("Your workout was saved. Your plan for next time couldn’t be updated.")
+                        .font(BruutFont.text(14, .medium, typeSize)).foregroundStyle(BruutColor.grey2)
+                        .padding(.bottom, 12)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spokenSummary(s))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("doneHeader")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !short && !k.story.trainedMuscles.isEmpty {
-                    Button { showsMuscles = true } label: {
-                        HStack(spacing: 2) {
-                            StoryMuscleFigure(side: .front, sets: k.story.muscles)
-                            StoryMuscleFigure(side: .back, sets: k.story.muscles)
+                if session.hasStoppedWork {
+                    stopped(k)
+                } else {
+                    lead(k)
+                    if k.receipt.gold, let plate = k.report.plate {
+                        record(plate, others: k.report.otherRecords)
+                            .padding(.top, 18)
+                    }
+                    numbers(k)
+                        .padding(.top, k.receipt.gold ? 18 : 22)
+                    if session.programAdvancePending {
+                        StateHeadline(kind: .caution, title: "Program day unconfirmed",
+                                      line: "Your workout is saved. Reopen Bruut before starting another workout.",
+                                      size: .compact) {
+                            cautionMark
                         }
-                        .frame(width: 116, height: 138)
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("doneProgramPending")
                     }
-                    .accessibilityLabel("View trained muscles")
+                    if k.receipt.firstEver {
+                        firstEver(k)
+                    } else {
+                        ups(k)
+                    }
+                    if k.receipt.skipped > 0 { skippedLine(k) }
+                }
+                if session.healthSave == .failed {
+                    notSavedCard.padding(.top, 18)
                 }
             }
+            .padding(.horizontal, compact ? 16 : 20)
+            .padding(.top, compact ? 12 : 20)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .foregroundStyle(Color.white)
-    }
-
-    private func dayCard(_ k: DoneSummary) -> some View {
-        let s = k.summary
-        let minutes = Int((s.duration / 60).rounded())
-        let short = s.sets <= 2
-        let plate = short ? nil : k.report.plate
-        return VStack(alignment: .leading, spacing: 16) {
-            if let plate {
-                records(plate, others: k.report.otherRecords)
-                BoardRule()
-            } else if !short {
-                HStack(spacing: 12) {
-                    BruutDoneDisc(size: 44)
-                    VStack(alignment: .leading, spacing: 4) {
-                        BruutEyebrow(text: "Trained", color: BruutColor.green)
-                        Text("\(s.liftsText) completed").font(BruutFont.text(15, .semibold, typeSize))
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        // Share and Done docked at the foot, over the page's own fade.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            actions
+                .padding(.horizontal, compact ? 16 : 20)
+                .padding(.top, 10)
+                .padding(.bottom, compact ? 6 : 12)
+                .background(alignment: .top) {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 28)
+                            .offset(y: -28)
+                        BruutColor.page
                     }
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
                 }
-                .accessibilityElement(children: .combine)
-                BoardRule()
-            }
-            HStack(alignment: .top, spacing: 8) {
-                resultStat("Time", "\(minutes)", "min")
-                resultStat("Sets", "\(s.sets)", "")
-                resultStat("Volume", Units.total(s.volume), Units.current.symbol)
-            }
-            .accessibilityIdentifier("doneProgress")
-            if !short, let last = k.lastVolume {
-                let delta = Units.whole(s.volume) - Units.whole(last)
-                let amount = delta == 0 ? "Same volume" : "\(abs(delta).grouped) \(Units.current.symbol) \(delta > 0 ? "more" : "less")"
-                Text("\(amount) vs your last \(name(s))")
-                    .font(BruutFont.text(13, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
-                    .accessibilityIdentifier("doneVolume")
-            }
         }
-        .foregroundStyle(BruutColor.text).padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: BruutRadius.card).fill(BruutColor.surface))
-        .accessibilityElement(children: .contain).accessibilityIdentifier("doneTiles")
+        .background(BruutColor.page.ignoresSafeArea())
     }
 
-    private func resultStat(_ title: String, _ number: String, _ unit: String) -> some View {
+    /// A workout ended early from the logger: saved, with its count.
+    private func stopped(_ k: DoneSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            BruutEyebrow(text: title)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(number).font(BruutFont.wide(21, typeSize)).monospacedDigit()
-                if !unit.isEmpty {
-                    Text(unit).font(BruutFont.text(12, .semibold, typeSize)).foregroundStyle(BruutColor.grey2)
+            Text("Workout saved")
+                .font(BruutFont.wide(compact ? 30 : 34, typeSize))
+                .foregroundStyle(BruutColor.text)
+            Text("\(k.summary.setsText) · \(k.summary.liftsText)")
+                .font(BruutFont.text(16, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey1)
+            if session.programAdvancePending {
+                Text("Program day unconfirmed. Reopen Bruut to check your plan.")
+                    .font(BruutFont.text(14, .medium, typeSize))
+                    .foregroundStyle(BruutColor.grey2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("doneStopped")
+    }
+
+    // MARK: Lead
+
+    /// "Workout 59", "Push Day · Sun, Dec 6", the run of weeks and the
+    /// week's count, then the week as Train's squares.
+    private func lead(_ k: DoneSummary) -> some View {
+        let s = k.summary
+        let r = k.receipt
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Workout \(r.number)")
+                    .font(BruutFont.wide(compact ? 38 : 46, typeSize))
+                    .tracking(compact ? -1.6 : -2.2)
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text("\(name(s)) · \(Day.header(s.finished))")
+                    .font(BruutFont.text(16, .medium, typeSize))
+                    .foregroundStyle(BruutColor.grey1)
+                    .lineLimit(2)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenSummary(k))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("doneHeader")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    streakText(r, k)
+                    Spacer(minLength: 8)
+                    weekText(k)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    streakText(r, k)
+                    weekText(k)
                 }
             }
-            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.top, compact ? 16 : 22)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("doneStreak")
+            DoneWeekRow(days: k.weekDays, side: compact ? 30 : 34, medal: r.gold && landed)
+                .padding(.top, 10)
         }
+    }
+
+    private func streakText(_ r: DoneReceipt, _ k: DoneSummary) -> some View {
+        Text(DoneReceipt.streakLine(streak: k.week.streak, firstEver: r.firstEver))
+            .font(BruutFont.text(16, .semibold, typeSize))
+            .foregroundStyle(BruutColor.text)
+    }
+
+    private func weekText(_ k: DoneSummary) -> some View {
+        Text("\(k.weekDone) of \(k.weekTarget) this week")
+            .font(BruutFont.text(15, .regular, typeSize))
+            .foregroundStyle(BruutColor.grey2)
+            .monospacedDigit()
+    }
+
+    // MARK: Record
+
+    /// The one hero card: the gold plate (it falls onto its spot and is
+    /// caught), "New record", the lift and the set in gold rolling from the
+    /// old best; other records from today as rows inside the same card.
+    private func record(_ plate: CompletionReport.RecordRow, others: [CompletionReport.RecordRow]) -> some View {
+        let side: CGFloat = compact ? 104 : 132
+        return VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 14) {
+                TiltPlate {
+                    GoldPlateView(title: plate.lift, detail: Self.bare(plate.set))
+                }
+                .frame(width: side, height: side)
+                .offset(y: plateDown ? 0 : -36)
+                .opacity(plateDown ? 1 : 0)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("New record")
+                        .font(BruutFont.text(14, .semibold, typeSize))
+                        .foregroundStyle(BruutColor.gold)
+                    Text(plate.lift)
+                        .font(BruutFont.text(16, .semibold, typeSize))
+                        .foregroundStyle(BruutColor.text)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    Text(landed ? Self.bare(plate.set) : Self.bare(Self.old(plate.was) ?? plate.set))
+                        .font(BruutFont.wide(compact ? 28 : 34, typeSize))
+                        .foregroundStyle(BruutColor.gold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText())
+                    Text(plate.was)
+                        .font(BruutFont.text(14, .regular, typeSize))
+                        .foregroundStyle(BruutColor.grey2)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
+            .accessibilityIdentifier("donePlate")
+            ForEach(Array(others.enumerated()), id: \.offset) { i, r in
+                otherRecord(r)
+                    .accessibilityIdentifier("doneRecordRow-\(i)")
+            }
+        }
+        .padding(EdgeInsets(top: 18, leading: compact ? 14 : 18, bottom: others.isEmpty ? 18 : 10, trailing: compact ? 14 : 18))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .bruutHero()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("doneRecord")
+    }
+
+    /// Another record from today, inside the record card: the medal, the
+    /// lift and the set in gold, over a hairline.
+    private func otherRecord(_ r: CompletionReport.RecordRow) -> some View {
+        HStack(spacing: 10) {
+            BruutMedal(size: 16)
+            Text(r.lift)
+                .font(BruutFont.text(15, .semibold, typeSize))
+                .foregroundStyle(BruutColor.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            Text(Self.bare(r.set))
+                .font(BruutFont.wide(15, typeSize))
+                .foregroundStyle(BruutColor.gold)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .frame(minHeight: 44)
+        .overlay(alignment: .top) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
+        .padding(.top, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Record: \(r.lift), \(r.set). \(r.line)")
+    }
+
+    /// "250 × 6" from "250 lb × 6": the unit is said once, by the page.
+    static func bare(_ set: String) -> String {
+        set.replacingOccurrences(of: " lb ×", with: " ×")
+            .replacingOccurrences(of: " kg ×", with: " ×")
+            .replacingOccurrences(of: " each ×", with: " each ×")
+    }
+
+    /// "245 × 1" from "was 245 × 1"; nil when the record's "was" isn't a set.
+    static func old(_ was: String) -> String? {
+        guard was.hasPrefix("was "), was.contains("×") else { return nil }
+        return String(was.dropFirst(4))
+    }
+
+    // MARK: Numbers
+
+    /// "58 min", "18 sets", "17,105 lb": three numbers, no labels, rolling
+    /// up from 0 together as the page arrives.
+    private func numbers(_ k: DoneSummary) -> some View {
+        let s = k.summary
+        let minutes = max(0, Int((s.duration / 60).rounded()))
+        let volume = Units.whole(s.volume)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            number(rolled ? minutes : 0, "min")
+            Spacer(minLength: 4)
+            number(rolled ? s.sets : 0, s.sets == 1 ? "set" : "sets")
+            Spacer(minLength: 4)
+            number(rolled ? volume : 0, Units.current.symbol)
+        }
+        .padding(.vertical, 18)
+        .overlay(alignment: .top) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(minutes) minutes, \(s.setsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted")
+        .accessibilityIdentifier("doneProgress")
+    }
+
+    private func number(_ value: Int, _ unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(value.grouped)
+                .font(BruutFont.wide(compact ? 28 : 34, typeSize))
+                .foregroundStyle(BruutColor.text)
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(value)))
+            Text(unit)
+                .font(BruutFont.text(15, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey2)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    // MARK: Up on last time
+
+    /// Only the lifts that went up, with what they were; the total's rise
+    /// under them, only when it rose. Nothing when nothing went up.
+    @ViewBuilder
+    private func ups(_ k: DoneSummary) -> some View {
+        let r = k.receipt
+        if !r.ups.isEmpty || r.totalUp != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                if !r.ups.isEmpty {
+                    Text("Up on last time")
+                        .font(BruutFont.text(15, .semibold, typeSize))
+                        .foregroundStyle(BruutColor.grey1)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 4)
+                    ForEach(Array(r.ups.enumerated()), id: \.element.id) { i, up in
+                        upRow(up, divider: i < r.ups.count - 1)
+                            .opacity(upsShown ? 1 : 0)
+                            .offset(y: upsShown || reduceMotion ? 0 : 8)
+                            .animation(reduceMotion ? Motion.fade : Motion.settle.delay(Double(i) * Motion.stagger), value: upsShown)
+                            .accessibilityIdentifier("doneLift-\(i)")
+                    }
+                }
+                if let total = r.totalUp {
+                    HStack(spacing: 6) {
+                        BruutGlyphView(glyph: .up, size: 9, color: BruutColor.text)
+                            .accessibilityHidden(true)
+                        (Text(Units.total(total) + " " + Units.current.symbol).fontWeight(.semibold).foregroundStyle(BruutColor.text)
+                            + Text(" on last \(name(k.summary))").foregroundStyle(BruutColor.grey1))
+                    }
+                    .font(BruutFont.text(14, .medium, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .padding(.top, 14)
+                    .opacity(upsShown ? 1 : 0)
+                    .animation(reduceMotion ? Motion.fade : Motion.settle.delay(Double(r.ups.count) * Motion.stagger), value: upsShown)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Up \(Units.total(total)) \(Units.current.spoken) on last \(name(k.summary))")
+                    .accessibilityIdentifier("doneVolume")
+                }
+            }
+            .padding(.top, 22)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("doneReceipt")
+        }
+    }
+
+    /// The bare glyph, the name, "65 × 8 · was 60 × 8", and "▲ 5 lb" in white.
+    private func upRow(_ up: DoneReceipt.Up, divider: Bool) -> some View {
+        HStack(spacing: 12) {
+            BruutLiftIcon(key: BruutIcons.key(lift: up.lift), size: 24, color: BruutColor.grey1, centred: true)
+                .frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(up.lift)
+                    .font(BruutFont.text(16, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(up.line)
+                    .font(BruutFont.text(13, .regular, typeSize))
+                    .foregroundStyle(BruutColor.grey2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                BruutGlyphView(glyph: .up, size: 9, color: BruutColor.text)
+                Text(up.gain)
+                    .font(BruutFont.wide(15, typeSize))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(BruutColor.text)
+            .fixedSize()
+        }
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) {
+            if divider { Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 36) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(up.spoken)
+    }
+
+    // MARK: First ever
+
+    /// Workout 1: nothing to compare, so the lifts show done with their
+    /// starting weights, filling emerald left to right.
+    private func firstEver(_ k: DoneSummary) -> some View {
+        let lifts = Array(k.report.rows.filter { !$0.skipped }.prefix(6))
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(lifts.enumerated()), id: \.offset) { i, row in
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Circle().fill(i < discsFilled ? BruutColor.green : BruutColor.heroKey)
+                            BruutLiftIcon(key: BruutIcons.key(lift: row.lift), size: 22,
+                                          color: i < discsFilled ? BruutColor.onGreen : BruutColor.grey2, centred: true)
+                        }
+                        .frame(width: compact ? 40 : 46, height: compact ? 40 : 46)
+                        .animation(reduceMotion ? Motion.fade : Motion.settle, value: discsFilled)
+                        Text(row.top.isEmpty ? "–" : row.top)
+                            .font(BruutFont.wide(14, typeSize))
+                            .foregroundStyle(BruutColor.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(row.lift), \(row.best ?? row.top)")
+                }
+            }
+            (Text("Starting numbers saved.").fontWeight(.semibold).foregroundStyle(BruutColor.text)
+                + Text(" Next time shows what went up.").foregroundStyle(BruutColor.grey1))
+                .font(BruutFont.text(15, .medium, typeSize))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 22)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("doneFirst")
+    }
+
+    // MARK: Skipped
+
+    /// "5 lifts skipped ›": one line, opening the workout page, where they're
+    /// listed.
+    private func skippedLine(_ k: DoneSummary) -> some View {
+        let opens = k.calendarWorkout() != nil
+        return Button {
+            if opens { path.append(.workout) }
+        } label: {
+            HStack {
+                Text(DoneReceipt.skippedLine(k.receipt.skipped))
+                    .font(BruutFont.text(15, .regular, typeSize))
+                    .foregroundStyle(BruutColor.grey2)
+                Spacer(minLength: 8)
+                if opens { BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey3) }
+            }
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(opens)
+        .padding(.top, k.receipt.ups.isEmpty && k.receipt.totalUp == nil ? 10 : 14)
+        .accessibilityHint(opens ? "Opens the workout" : "")
+        .accessibilityIdentifier("doneSkipped")
     }
 
     private func name(_ s: WorkoutSummary) -> String {
         s.name.isEmpty ? "Workout" : s.name
     }
 
-    /// "Wed, Dec 2 · 6:42 PM"
-    private func dateLine(_ s: WorkoutSummary) -> String {
-        "\(Day.header(s.finished)) · \(s.finished.formatted(date: .omitted, time: .shortened))"
-    }
-
-    private func spokenSummary(_ s: WorkoutSummary) -> String {
+    private func spokenSummary(_ k: DoneSummary) -> String {
+        let s = k.summary
         let minutes = s.duration < 60 ? "under a minute" : "\(Int((s.duration / 60).rounded())) minutes"
-        let state = s.sets <= 2 ? "Short session saved" : "Trained"
-        var out = "\(state). \(name(s)), \(dateLine(s)). \(minutes), \(s.setsText), \(s.liftsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted"
+        var out = "Workout \(k.receipt.number). \(name(s)), \(Day.header(s.finished)). \(minutes), \(s.setsText), \(s.liftsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted"
         if !s.records.isEmpty { out += ", \(s.recordsText)" }
         return out + "."
     }
 
-    // MARK: Notes
+    // MARK: Saving
 
-    /// The workout's note and the notes on its sets, under the day card; or
-    /// "Add a note" when there are none. Tap to write or change the note.
-    private func notes(_ k: DoneSummary) -> some View {
-        let setNotes = k.setNotes
-        return VStack(alignment: .leading, spacing: 8) {
-            if let note = session.workoutNote {
-                NoteLine(text: note, lines: 4) { editingNote = true }
-                    .accessibilityIdentifier("doneWorkoutNote")
+    /// Shown only when Apple Health didn't take the workout: a caution
+    /// headline, with the way out. The log itself is already safe on the
+    /// phone. When it saved, the receipt says nothing about saving.
+    private var notSavedCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StateHeadline(kind: .caution, title: "Didn't reach Apple Health",
+                          line: "Your workout is safe in Bruut. Health didn't take it, so it won't count in Fitness until it does.",
+                          size: .compact) {
+                cautionMark
             }
-            ForEach(Array(setNotes.enumerated()), id: \.offset) { _, line in
-                NoteLine(text: line, lines: 2)
-            }
-            if session.workoutNote == nil {
-                Button { editingNote = true } label: {
-                    Label("Add a note", systemImage: "square.and.pencil")
-                        .font(BruutFont.text(13, .semibold, typeSize))
-                        .foregroundStyle(BruutColor.text)
-                        .padding(.horizontal, 14)
-                        .frame(height: 34)
-                        .background(Capsule().fill(BruutColor.raised))
-                        .frame(minHeight: 44)
-                        .contentShape(.rect)
+            HStack(spacing: Space.g2) {
+                Button { session.saveToHealth() } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(BruutSecondaryStyle())
+                    .accessibilityIdentifier("retryHealthSave")
+                Button {
+                    UIPasteboard.general.string = session.summaryText
+                    copied = true
+                    Feel.success()
+                } label: {
+                    Label(copied ? "Copied" : "Copy as text", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
-                .pressFeel()
-                .accessibilityLabel("Add a note to this workout")
-                .accessibilityIdentifier("doneAddNote")
+                .buttonStyle(BruutSecondaryStyle())
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
         }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .boardCard()
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doneNotes")
+        .accessibilityIdentifier("notSavedCard")
     }
 
-    // MARK: Records
+    /// Caution is never colour alone: the warning glyph on amber at 14%.
+    private var cautionMark: some View {
+        ZStack {
+            Circle().fill(StateTone.disc(.caution))
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(StateTone.tint(.caution))
+        }
+        .frame(width: MarkSize.row.diameter, height: MarkSize.row.diameter)
+        .accessibilityHidden(true)
+    }
 
-    /// The record tile: the gold plate (the award drops onto it), NEW
-    /// RECORD in gold caps, the lift, and the set against the best it beat
-    /// in gold; then the other records as rows. Only with a real record.
-    private func records(_ plate: CompletionReport.RecordRow, others: [CompletionReport.RecordRow]) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                // The hanging medal (motion spec S5) comes in once the page
-                // is up; it falls onto its ribbon and swings still.
-                ZStack {
-                    if plateOpacity > 0 {
-                        BruutHangingMedal(size: 48, id: "done-\(plate.lift)-\(plate.set)", drop: 36)
-                    }
-                }
-                .frame(width: 64, height: 64)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 6) {
-                    TrainCaps(text: others.isEmpty ? "New record" : "New record · \(others.count + 1) today", color: BruutColor.gold)
-                    Text(plate.lift).font(BruutFont.text(15, .semibold, typeSize)).foregroundStyle(BruutColor.text)
-                    Text(plate.set.replacingOccurrences(of: " each ×", with: " each hand ×"))
-                        .font(BruutFont.wide(24, typeSize))
-                        .foregroundStyle(BruutColor.gold)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
-            .accessibilityIdentifier("donePlate")
-            Text(plate.line).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey2)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12).accessibilityHidden(true)
+    // MARK: Actions
 
-            if !others.isEmpty {
-                VStack(spacing: 0) {
-                    TileRule()
-                    ForEach(Array(others.enumerated()), id: \.offset) { i, r in
-                        recordRow(r, divider: i < others.count - 1)
-                            .accessibilityIdentifier("doneRecordRow-\(i)")
-                    }
+    /// Share (128 wide) and Done (the rest): both quiet pills, Done the
+    /// brighter. Red is only Start, Resume and Finish.
+    private var actions: some View {
+        HStack(spacing: 10) {
+            if !session.hasStoppedWork {
+                Button { path.append(.share) } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
                 }
-                .opacity(recordTextShown ? 1 : 0)
+                .buttonStyle(BruutSecondaryStyle(height: 56))
+                .frame(width: 128)
+                .accessibilityIdentifier("shareWorkout")
             }
+            Button { session.close() } label: { Text("Done") }
+                .buttonStyle(BruutSecondaryStyle(height: 56, strong: true))
+                .accessibilityLabel("Done")
+                .accessibilityIdentifier("saveWorkout")
         }
     }
 
-    /// "Seated OHP · was 140 × 8 · 140 lb × 9", the plate on the left and
-    /// the set in gold.
-    private func recordRow(_ r: CompletionReport.RecordRow, divider: Bool) -> some View {
-        HStack(spacing: Space.g3) {
-            BruutMedal(size: 16)
-            Text(r.lift)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: Space.g2)
-            Text(r.was)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(BruutColor.grey2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(r.set)
-                .wide(.small)
-                .foregroundStyle(BruutColor.gold)
-                .lineLimit(1)
-                .fixedSize()
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 48)
-        .overlay(alignment: .bottom) {
-            if divider { TileRule().padding(.leading, 14) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Record: \(r.lift), \(r.set). \(r.line)")
-    }
+    // MARK: Entrance
 
-    // MARK: Vs last time
-
-    /// Next time's numbers show after a real workout, not a short one or
-    /// one whose program day is still unconfirmed.
-    private func showsNext(_ k: DoneSummary) -> Bool {
-        !session.programAdvancePending && k.summary.sets > 2
-    }
-
-    /// Each lift on one row (lg-view.js DONEPAGE, layout A): its tile (with
-    /// the medal for a record), the name, today's top weight and every
-    /// set's reps; on the right the change against last time and the Next
-    /// chip, which the coach's pen rewrites when the weight goes up. A row
-    /// with more to say opens its Why page.
-    private func vsLast(_ k: DoneSummary) -> some View {
-        let rows = k.report.rows
-        let firstRecord = rows.firstIndex(where: \.record)
-        let next = showsNext(k) ? k.report.next : []
-        let raised = rows.filter { row in next.first(where: { $0.id == row.id }).map { Self.raised(row.top, $0.top) } ?? false }
-        let penStart = k.report.plate != nil && k.summary.sets > 2 ? 0.9 : 0.5
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                BruutEyebrow(text: "Vs last time")
-                Spacer(minLength: 8)
-                if !next.isEmpty { BruutEyebrow(text: "Next") }
+    /// The beats (notes §2): 0.00 the page and `Feel.lgrDone()` (a plain
+    /// success for a short session), the numbers rolling from 0; 0.45 the
+    /// plate falls 36 pt (230 ms); 0.68 it lands with the one strong haptic,
+    /// the set rolls from the old best and today's square takes its medal;
+    /// 0.90 the Up rows rise. The first workout fills its discs instead,
+    /// then one success. Reduce Motion: everything fades, the plate appears
+    /// in place with the same catch. Never confetti, sparkles or a glow.
+    private func enter(_ k: DoneSummary) async {
+        guard !entered else { settle(); return }
+        entered = true
+        let short = k.summary.sets <= 2
+        let gold = k.receipt.gold
+        if short { Feel.success() } else { Feel.lgrDone() }
+        if Motion.uiTesting { settle(); return }
+        if reduceMotion {
+            withAnimation(Motion.fade) {
+                rolled = true
+                plateDown = true
+                landed = true
+                upsShown = true
+                discsFilled = 6
             }
-            .padding(.top, 14)
-            .padding(.bottom, 4)
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                let n = next.first(where: { $0.id == row.id })
-                let order = raised.firstIndex(where: { $0.id == row.id })
-                vsRow(row, next: n, reps: k.todayReps[row.id] ?? [], divider: i < rows.count - 1,
-                      penDelay: order.map { penStart + Double($0) * 0.14 }, penHaptic: order == 0)
-                    .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
-            }
+            if gold { Feel.lgrMedalCatch(ownTap: false) }
+            if k.receipt.firstEver && !short { Feel.success() }
+            return
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: BruutRadius.card, style: .continuous).fill(BruutColor.surface))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doneReceipt")
-    }
-
-    private func vsRow(_ row: CompletionReport.LiftRow, next: CompletionReport.NextLine?, reps: [Int], divider: Bool,
-                       penDelay: Double?, penHaptic: Bool) -> some View {
-        let change = Self.change(row)
-        let opens = row.coach != nil || next != nil || change != nil
-        return Button { if opens { why = row } } label: {
-            HStack(spacing: 12) {
-                ZStack(alignment: .topTrailing) {
-                    LiftThumb(name: row.lift, glyph: row.glyph, size: 32)
-                        .opacity(row.skipped ? 0.5 : 1)
-                    if row.record {
-                        BruutMedal(size: 11, ring: BruutColor.surface).offset(x: 4, y: -3)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.lift)
-                        .font(BruutFont.text(15, .semibold, typeSize))
-                        .foregroundStyle(row.skipped ? BruutColor.grey1 : BruutColor.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    todayLine(row, reps: reps)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 4) {
-                    if row.skipped {
-                        BruutChip(kind: .neutral("skipped"))
-                    } else if let change {
-                        changeChip(change)
-                    }
-                    if let next {
-                        LgrNextChip(id: "done-next-\(row.id)", old: penDelay == nil ? nil : row.top,
-                                    new: next.top, tail: Self.repsTail(next.scheme),
-                                    delay: penDelay ?? 0, haptic: penHaptic)
-                    }
-                }
-                if opens { BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey3) }
+        withAnimation(Motion.reveal) { rolled = true }
+        if gold {
+            try? await Task.sleep(for: .milliseconds(450))
+            if Task.isCancelled { settle(); return }
+            if short {
+                // A short session: the plate is there, it doesn't fall.
+                withAnimation(Motion.fade) { plateDown = true }
+            } else {
+                withAnimation(.easeIn(duration: 0.23)) { plateDown = true }
             }
-            .padding(.vertical, 8)
-            .frame(minHeight: 56)
-            .contentShape(.rect)
-            .overlay(alignment: .bottom) {
-                if divider { Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 44) }
-            }
-        }
-        .buttonStyle(LgrPress())
-        .allowsHitTesting(opens)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenRow(row, next: next, change: change))
-        .accessibilityHint(opens ? "Opens why" : "")
-        .accessibilityAddTraits(opens ? .isButton : [])
-    }
-
-    /// "225 × 5 · 5 · 4": the top weight (gold for a record) and each set's reps.
-    @ViewBuilder
-    private func todayLine(_ row: CompletionReport.LiftRow, reps: [Int]) -> some View {
-        if row.skipped {
-            Text("skipped")
-                .font(BruutFont.text(13, .medium, typeSize))
-                .foregroundStyle(BruutColor.grey2)
+            try? await Task.sleep(for: .milliseconds(230))
+            if Task.isCancelled { settle(); return }
+            Feel.lgrMedalCatch(ownTap: false)
+            withAnimation(Motion.snap) { landed = true }
+            try? await Task.sleep(for: .milliseconds(220))
         } else {
-            let tail = reps.isEmpty ? row.scheme : reps.map(String.init).joined(separator: " · ")
-            let unit = row.unit == "each" ? " each" : ""
-            (Text(row.top + unit).fontWeight(.semibold).foregroundStyle(row.record ? BruutColor.gold : BruutColor.text)
-                + Text(row.top.isEmpty ? tail : " × " + tail).foregroundStyle(BruutColor.grey2))
-                .font(BruutFont.text(13, .medium, typeSize))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            try? await Task.sleep(for: .milliseconds(900))
+        }
+        if Task.isCancelled { settle(); return }
+        if k.receipt.firstEver {
+            for i in 1...6 {
+                discsFilled = i
+                try? await Task.sleep(for: .milliseconds(55))
+                if Task.isCancelled { settle(); return }
+            }
+            if !short { Feel.success() }
+        } else {
+            upsShown = true
         }
     }
 
-    @ViewBuilder
-    private func changeChip(_ change: LgrChange) -> some View {
-        switch change.kind {
-        case .up: BruutChip(kind: .up(change.text))
-        case .same, .down, .first: BruutChip(kind: .neutral(change.text))
-        }
+    /// Everything at rest, with no motion: after UI tests, an interrupted
+    /// entrance, or coming back from Share.
+    private func settle() {
+        rolled = true
+        plateDown = true
+        landed = true
+        upsShown = true
+        discsFilled = 6
     }
 
-    private func spokenRow(_ row: CompletionReport.LiftRow, next: CompletionReport.NextLine?, change: LgrChange?) -> String {
-        var out = spoken(row)
-        if row.trend == nil, let change { out += ", \(change.spoken)" }
-        if let next { out += ". Next time \(next.top) \(Units.current.spoken), \(next.scheme)" }
-        return out
-    }
+    // MARK: Kept for the receipt's logic and the logger
 
     /// The change against last time: the report's own trend when it has
     /// one, else the coach's facts (the top weight, then the total reps).
@@ -548,397 +678,70 @@ struct DoneView: View {
         guard let cut = scheme.range(of: " × ") else { return "" }
         return " × " + scheme[cut.upperBound...]
     }
+}
 
-    // MARK: Lifts
+/// The receipt's own pages: Share, and the workout page.
+enum DoneRoute: Hashable {
+    case share, workout
+}
 
-    /// One lift row per lift: sets × reps, the top weight, and on the right
-    /// how it went against the last real session. Skipped lifts come last.
-    private func lifts(_ r: CompletionReport) -> some View {
-        let firstRecord = r.rows.firstIndex(where: \.record)
-        return VStack(spacing: 0) {
-            TileHead(title: "Each lift")
-            ForEach(Array(r.rows.enumerated()), id: \.offset) { i, row in
-                liftRow(row, divider: row.coach == nil && i < r.rows.count - 1)
-                    .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
-                if let coach = row.coach {
-                    DisclosureGroup {
-                        CoachDetail(facts: coach)
-                    } label: {
-                        Text(coach.compact)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityLabel(row.coachSpoken ?? row.lift)
-                    }
-                    .tint(BruutColor.grey2)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 10)
-                    .accessibilityIdentifier("doneCoach-\(i)")
-                    if i < r.rows.count - 1 { TileRule().padding(.leading, 56) }
-                }
-            }
-        }
-        .aheadTile()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doneReceipt")
-    }
+/// The receipt's week: Train's squares with no dates. Done is emerald with
+/// the day's lift, today has a white ring, and on a record day today's
+/// square takes the medal.
+struct DoneWeekRow: View {
+    let days: [DoneWeekDay]
+    let side: CGFloat
+    let medal: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
-    private func liftRow(_ row: CompletionReport.LiftRow, divider: Bool) -> some View {
+    var body: some View {
         HStack(spacing: 0) {
-            LoggerLiftResult(name: row.lift, glyph: row.glyph, scheme: row.scheme, weight: row.top, unit: row.unit,
-                             record: row.record)
-                .opacity(row.skipped ? 0.55 : 1)
-            trendMark(row)
-                .frame(minWidth: 40, alignment: .trailing)
-                .padding(.trailing, 14)
-        }
-        .overlay(alignment: .bottom) {
-            if divider { TileRule().padding(.leading, 56) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken(row))
-    }
-
-    /// The change against last time: a green ▲ and "+5" when up, a muted
-    /// ▼ when down, "=" when the same, FIRST the first time; the gold plate
-    /// on a record lift. The words carry the meaning, not the colour.
-    @ViewBuilder
-    private func trendMark(_ row: CompletionReport.LiftRow) -> some View {
-        if row.skipped {
-            Text("skipped")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(BruutColor.grey2)
-                .lineLimit(1)
-                .fixedSize()
-        } else if row.record {
-            BruutMedal(size: 16)
-        } else if let t = row.trend {
-            switch t.kind {
-            case .up:
-                arrowed(t.short, up: true)
-            case .down:
-                arrowed(t.short, up: false)
-            case .same:
-                Text("Same")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BruutColor.grey2)
-            case .first:
-                BruutChip(kind: .neutral("First"))
+            ForEach(days) { d in
+                VStack(spacing: 6) {
+                    Text(HomeWeek.letters[d.index])
+                        .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
+                        .foregroundStyle(d.isToday ? BruutColor.text : BruutColor.grey2)
+                    BruutWeekTile(look: d.done ? .done : .none, iconKey: d.icon,
+                                  record: d.isToday && medal, selected: d.isToday,
+                                  side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
+                                  behind: BruutColor.page)
+                        .animation(Motion.snap, value: medal)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(d.spoken(medal: medal))
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("This week")
     }
+}
 
-    private func arrowed(_ short: String, up: Bool) -> some View {
-        HStack(spacing: 3) {
-            BruutGlyphView(glyph: .up, size: 9, color: up ? BruutColor.green : BruutColor.grey2)
-                .rotationEffect(.degrees(up ? 0 : 180))
-            Text(short)
-                .font(BruutFont.text(12, .bold, typeSize))
-                .monospacedDigit()
-                .lineLimit(1)
-        }
-        .foregroundStyle(up ? BruutColor.green : BruutColor.grey2)
-        .fixedSize()
-    }
+/// One day of the receipt's week.
+struct DoneWeekDay: Identifiable, Equatable {
+    /// 0 for Monday.
+    let index: Int
+    let done: Bool
+    /// The lift icon of the workout saved that day.
+    let icon: String
+    let isToday: Bool
+    var id: Int { index }
 
-    private func spoken(_ row: CompletionReport.LiftRow) -> String {
-        guard let best = row.best else { return "\(row.lift), skipped" }
-        var out = row.lift
-        if row.record { out += ", new record" }
-        out += ", \(row.setsText), best \(best)"
-        if let trend = row.trend { out += ", \(trend.spoken)" }
+    func spoken(medal: Bool) -> String {
+        let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        var out = names[index]
+        if isToday { out += ", today" }
+        out += done ? (isToday && medal ? ", trained, a record" : ", trained") : ", nothing logged"
         return out
     }
 
-    // MARK: Muscles
-
-    /// The Home muscles board in small: this workout on the front and back
-    /// figure, and the four muscles it worked most. Opens the muscle map in
-    /// a sheet.
-    private func muscles(_ story: StoryWorkout) -> some View {
-        let top = Array(story.trainedMuscles.prefix(4))
-        return Button { showsMuscles = true } label: {
-            VStack(spacing: 0) {
-                BoardHeader {
-                    Text("See what it worked").boardTag()
-                } trailing: {
-                    HStack(spacing: 4) {
-                        Text("Open map")
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                }
-                HStack(alignment: .center, spacing: Space.g4) {
-                    HStack(spacing: Space.g2) {
-                        StoryMuscleFigure(side: .front, sets: story.muscles)
-                        StoryMuscleFigure(side: .back, sets: story.muscles)
-                    }
-                    .frame(height: 150)
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        ForEach(top.indices, id: \.self) { i in
-                            muscleLine(top[i].muscle.name, sets: top[i].sets)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(14)
-            }
-            .boardCard()
-            .contentShape(.rect)
+    /// Monday to Sunday: `trained` maps a day to the workout saved on it.
+    static func week(trained: [Int: String], today: Int) -> [DoneWeekDay] {
+        (0..<7).map { i in
+            let name = trained[i]
+            return DoneWeekDay(index: i, done: name != nil, icon: name.map { BruutIcons.key(workout: $0) } ?? "generic",
+                               isToday: i == today)
         }
-        .pressFeel()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenMuscles(top))
-        .accessibilityHint("Opens the muscle map")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("doneMuscles")
-    }
-
-    private func muscleLine(_ name: String, sets: Double) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(name)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: Space.g2)
-            Text(MuscleShade.setsText(sets))
-                .font(.numeralStat)
-                .foregroundStyle(Color.white)
-            Text(sets == 1 ? "set" : "sets")
-                .font(.caption2.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(BruutColor.grey2)
-        }
-    }
-
-    private func spokenMuscles(_ top: [(muscle: Muscle, sets: Double)]) -> String {
-        guard !top.isEmpty else { return "See what it worked" }
-        let list = top.map { "\($0.muscle.name) \(MuscleShade.setsText($0.sets)) sets" }.joined(separator: ", ")
-        return "See what it worked: \(list)"
-    }
-
-    // MARK: Badges
-
-    /// A row per lift badge this workout earned, with its medal. The earn
-    /// moment itself comes from `.badgeMoments` above.
-    private func badges(_ list: [LiftBadge]) -> some View {
-        Board("Badges") {
-            Text("Earned today")
-                .boardTag(14)
-                .foregroundStyle(BruutColor.grey2)
-        } content: {
-            VStack(spacing: 0) {
-                ForEach(Array(list.enumerated()), id: \.offset) { i, b in
-                    badgeRow(b, divider: i < list.count - 1)
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doneBadges")
-    }
-
-    private func badgeRow(_ b: LiftBadge, divider: Bool) -> some View {
-        HStack(spacing: Space.g3) {
-            LiftMedal(badge: b, size: 44, showsProgress: false)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(b.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                if let earned = b.earned {
-                    Text(earned)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(BruutColor.grey2)
-                        .lineLimit(2)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, Space.g2)
-        .frame(minHeight: 60)
-        .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(b.info.spoken)
-    }
-
-    // MARK: Week
-
-    private func week(_ w: DoneSummary.Week) -> some View {
-        Board("This week") {
-            Text("\(w.streak)-week streak")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(BruutColor.grey2)
-        } content: {
-            VStack(alignment: .leading, spacing: 12) {
-                WeekSquares(days: w.squares)
-                Text(w.detail)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BruutColor.grey2)
-            }
-            .padding(16)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week, \(w.detail). \(w.streak)-week streak.")
-        .accessibilityIdentifier("doneStreak")
-    }
-
-    // MARK: Next time
-
-    /// What progression will start each lift on next time, as lift rows
-    /// with the suggested weight. A suggestion, and only for lifts trained
-    /// today that the progression rule covers.
-    private func nextTime(_ lines: [CompletionReport.NextLine]) -> some View {
-        let review = lines.contains(where: \.targetReview)
-        return Board(review ? "Targets" : "Next time") {
-            Text(review ? "Coach" : "Suggested")
-                .boardTag(14)
-                .foregroundStyle(BruutColor.grey2)
-        } content: {
-            VStack(spacing: 0) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { i, n in
-                    LoggerLiftResult(name: n.lift, glyph: n.glyph, scheme: "\(n.verdict) · \(n.scheme)",
-                                     weight: n.top, unit: n.unit)
-                        .accessibilityLabel(n.spoken)
-                    if !n.showDetail && i < lines.count - 1 { BoardRule().padding(.leading, 14) }
-                    if n.showDetail {
-                        Text(n.text)
-                            .font(.subheadline)
-                            .foregroundStyle(BruutColor.grey2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, 12)
-                            .accessibilityHidden(true)
-                        if i < lines.count - 1 { BoardRule().padding(.leading, 14) }
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doneNext")
-    }
-
-    // MARK: Saving
-
-    /// Where the workout went, in plain text. Apple Health's answer comes in
-    /// after the screen shows, so it says so until it does.
-    private var savedLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-            Image(systemName: "checkmark")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(session.healthSave == .saved ? BruutColor.green : BruutColor.grey2)
-                .accessibilityHidden(true)
-            Text(healthText)
-                .font(.footnote)
-                .foregroundStyle(BruutColor.grey2)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Space.g1)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("doneSaved")
-    }
-
-    private var healthText: String {
-        if session.healthSave == .localOnly { return "Saved on this iPhone" }
-        if session.healthSave == .saved { return "Saved on this iPhone and in Apple Health" }
-        if session.healthSave == .failed { return "Saved on this iPhone · not in Apple Health" }
-        return "Saved on this iPhone · sending to Apple Health"
-    }
-
-    /// Shown when Apple Health didn't take the workout: a caution headline
-    /// in amber, with the way out. The log itself is already safe on the
-    /// phone.
-    private var notSavedCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StateHeadline(kind: .caution, title: "Didn't reach Apple Health",
-                          line: "Your workout is safe in Bruut. Health didn't take it, so it won't count in Fitness until it does.",
-                          size: .compact) {
-                cautionMark
-            }
-            HStack(spacing: Space.g2) {
-                Button { session.saveToHealth() } label: { Label("Try again", systemImage: "arrow.clockwise") }
-                    .buttonStyle(.sprint(.secondary, .small))
-                    .accessibilityIdentifier("retryHealthSave")
-                Button {
-                    UIPasteboard.general.string = session.summaryText
-                    copied = true
-                    Feel.success()
-                } label: {
-                    Label(copied ? "Copied" : "Copy as text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.sprint(.secondary, .small))
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
-        }
-        .boardCard()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("notSavedCard")
-    }
-
-    /// Caution is never colour alone: the warning glyph on amber at 14%.
-    private var cautionMark: some View {
-        ZStack {
-            Circle().fill(StateTone.disc(.caution))
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(StateTone.tint(.caution))
-        }
-        .frame(width: MarkSize.row.diameter, height: MarkSize.row.diameter)
-        .accessibilityHidden(true)
-    }
-
-    // MARK: Actions
-
-    private var actions: some View {
-        // Build 29: red is only Start, Resume and Finish; Done is the
-        // secondary.
-        Button { session.close() } label: { Text("Done") }
-        .buttonStyle(BruutSecondaryStyle(height: 56))
-        .accessibilityLabel("Done").accessibilityIdentifier("saveWorkout")
-    }
-
-    // MARK: Entrance
-
-    /// One haptic for finishing (Done, or a plain success tap for a short
-    /// session); then, with a record, the medal comes in once the page is
-    /// up, falls onto its ribbon (230 ms) and is caught with the Medal
-    /// haptic, and the other records appear. Everything else is already on
-    /// screen and usable while it falls.
-    private func enter(hasPlate: Bool, short: Bool) async {
-        guard !entered else { settle(); return }
-        entered = true
-        if short { Feel.success() } else { Feel.lgrDone() }
-        guard hasPlate else { return }
-        if Motion.uiTesting { settle(); return }
-        if reduceMotion {
-            // No fall: the medal fades in place, with the same catch.
-            withAnimation(BruutSpring.fade) {
-                plateOpacity = 1
-                recordTextShown = true
-            }
-            Feel.lgrMedalCatch(ownTap: false)
-            return
-        }
-        // Let the screen finish coming up, then hang the medal.
-        try? await Task.sleep(for: .milliseconds(450))
-        if Task.isCancelled { settle(); return }
-        plateOpacity = 1
-        try? await Task.sleep(for: .milliseconds(230))
-        if Task.isCancelled { settle(); return }
-        Feel.lgrMedalCatch(ownTap: false)
-        withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { recordTextShown = true }
-    }
-
-    /// The award at rest, with no motion: after UI tests, an interrupted
-    /// fall, or coming back from the share card.
-    private func settle() {
-        plateOpacity = 1
-        recordTextShown = true
     }
 }
 
@@ -970,6 +773,22 @@ struct DoneSummary {
     var setNotes: [String] = []
     /// Each lift's ticked sets' reps in order, by lift id, for its Done row.
     var todayReps: [String: [Int]] = [:]
+    /// Build 29's receipt: the number, the Up list, the skipped count.
+    var receipt = DoneReceipt(number: 1, ups: [], skipped: 0, totalUp: nil, firstEver: false, gold: false)
+    /// The week as the receipt draws it, and its count against the
+    /// program's days (a six-day program is "4 of 6").
+    var weekDays: [DoneWeekDay] = []
+    var weekDone = 0
+    var weekTarget = 1
+    /// When the workout began: its key in the log.
+    var began = Date.distantPast
+
+    /// The saved workout as the workout page opens it; nil if the log
+    /// doesn't hold it (a failed save).
+    func calendarWorkout() -> CalendarWorkout? {
+        guard let log = TrainingLog.logs.last(where: { abs($0.date.timeIntervalSince(began)) < 1 }) else { return nil }
+        return CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == log.date })
+    }
 
     /// A single visit keeps a week in the displayed run.
     struct Week {
@@ -1001,8 +820,13 @@ struct DoneSummary {
         }
         // The badge rules run once, for both lists.
         let all = LiftBadge.all
-        return DoneSummary(summary: summary, report: report, story: story,
-                           lastVolume: lastVolume(name: summary.name, before: began),
+        let visits = TrainingLog.verifiedVisits(TrainingLog.logs, now: summary.finished)
+        let number = DoneReceipt.number(logs: visits, began: began)
+        let last = lastVolume(name: summary.name, before: began)
+        var shared = story
+        shared.number = number
+        var done = DoneSummary(summary: summary, report: report, story: shared,
+                           lastVolume: last,
                            badges: earned(all, since: began),
                            allBadges: all.map(\.info),
                            done: TrainDoneLift.lifts(logged),
@@ -1013,6 +837,34 @@ struct DoneSummary {
                            todayReps: session.lifts.reduce(into: [:]) { out, lift in
                                out[lift.id] = (session.sets[lift.id] ?? []).filter(\.done).map(\.reps)
                            })
+        done.receipt = DoneReceipt.make(report: report, volume: summary.volume, lastVolume: last, number: number)
+        done.began = began
+        let program = UserDefaults.standard.string(forKey: TodayWorkout.programKey) ?? ""
+        let days = receiptWeek(visits: visits, name: summary.name, now: summary.finished, calendar: TrainingLog.calendar)
+        done.weekDays = days
+        done.weekDone = days.filter(\.done).count
+        done.weekTarget = max(done.weekDone, HomeView.weekTarget(now: summary.finished, program: program))
+        return done
+    }
+
+    /// The receipt's week, Monday first: the days with a workout saved (this
+    /// one on today), each with its workout's icon. The walk's week
+    /// (`-homeWeek`, UI tests only) stands in for the log's, as on Home.
+    static func receiptWeek(visits: [WorkoutLog], name: String, now: Date, calendar: Calendar) -> [DoneWeekDay] {
+        let start = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
+        let today = HomeWeek.dayIndex(now, calendar: calendar)
+        var trained: [Int: String] = [:]
+        if let demo = HomeDemo.week {
+            for i in demo.trained { trained[i] = "" }
+        } else {
+            for v in visits where v.date >= start && v.date <= now {
+                guard let i = calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: v.date)).day,
+                      (0..<7).contains(i) else { continue }
+                trained[i] = v.name ?? ""
+            }
+        }
+        trained[today] = name
+        return DoneWeekDay.week(trained: trained, today: today)
     }
 
     /// The notes on the workout's sets, in order: "Bench Press · set 2: …".

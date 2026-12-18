@@ -19,14 +19,27 @@ struct OnboardingFlow: View {
     /// true when they tapped Start on the payoff.
     let done: (_ startNow: Bool) -> Void
 
+    /// Build 29: an optional Apple Health step before the payoff, with
+    /// Not now one tap away.
     enum Step: Int, CaseIterable {
-        case name = 1, goal, experience, days, kit, payoff
+        case name = 1, goal, experience, days, kit, health, payoff
     }
 
     /// Onboarding's own answer to "Where do you lift?" (0 gym, 1 home gym,
     /// 2 dumbbells only, 3 bands and bodyweight), so the step shows it
     /// again. What the app reads is `gymKind` and `homeKit`.
     static let placeKey = "kitPlace"
+
+    /// The Apple Health step is offered only when it can do something:
+    /// Health is there, connected features are on, and steps aren't
+    /// connected yet. UI tests turn it off with `-healthOff YES`.
+    static var asksHealth: Bool {
+        if Motion.uiTesting {
+            if UserDefaults.standard.bool(forKey: "healthOff") { return false }
+            if UserDefaults.standard.integer(forKey: "obStep") == Step.health.rawValue { return true }
+        }
+        return ExternalAccess.featuresOn && HealthAccess.shared.healthAvailable && !HealthAccess.shared.asked
+    }
 
     /// Screenshots (-uiTesting): `-obStep 4` opens on that step with its
     /// answer picked.
@@ -58,26 +71,33 @@ struct OnboardingFlow: View {
     @AppStorage(Loading.dumbbellRackKgKey) private var rackKgText = ""
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @FocusState private var nameFocused: Bool
+    /// The Health step's rows, ticked once access is given.
+    @State private var healthTicked = 0
     /// The strip and the payoff's card share it: the strip grows into the card.
     @Namespace private var cardSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let compact = ObLayout.compact
-        ZStack(alignment: .top) {
-            if step == .payoff {
-                OnboardingPayoff(compact: compact, grow: reduceMotion ? nil : cardSpace,
-                                 back: { go(.kit) },
-                                 onStart: { finish(start: true) }, onHome: { finish(start: false) })
-                    .transition(.opacity)
-            } else {
-                questionPage(compact)
-                    .transition(.opacity)
+        // Build 29: no red wash; the page is the app's black. The payoff's
+        // Change and Units open full pages on this stack.
+        NavigationStack {
+            ZStack(alignment: .top) {
+                if step == .payoff {
+                    OnboardingPayoff(compact: compact, grow: reduceMotion ? nil : cardSpace,
+                                     back: { go(Self.asksHealth ? .health : .kit) },
+                                     onStart: { finish(start: true) }, onHome: { finish(start: false) })
+                        .transition(.opacity)
+                } else {
+                    questionPage(compact)
+                        .transition(.opacity)
+                }
             }
+            .sprintAnimation(Motion.glide, value: step)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(BruutColor.page.ignoresSafeArea())
+            .toolbarVisibility(.hidden, for: .navigationBar)
         }
-        .sprintAnimation(Motion.glide, value: step)
-        .dayWash(rest: false)
-        .bruutBackground()
         .task {
             stageRack()
             await stageKeyboard()
@@ -116,7 +136,9 @@ struct OnboardingFlow: View {
     }
 
     private func advance() {
-        if let next = Step(rawValue: step.rawValue + 1) { go(next) }
+        guard var next = Step(rawValue: step.rawValue + 1) else { return }
+        if next == .health && !Self.asksHealth { next = .payoff }
+        go(next)
     }
 
     private func back() {
@@ -212,14 +234,17 @@ struct OnboardingFlow: View {
                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
     }
 
-    /// The top (O3, `ObTop`): on Name, BRUUT where Back will be and Skip;
-    /// after it Back. The five bars run full
-    /// width under the row and never move.
+    /// The top (O3, `ObTop`): on Name, the //B mark where Back will be and
+    /// Skip; after it Back. The six bars run full width under the row and
+    /// never move.
     private func header(_ compact: Bool) -> some View {
-        ObTop(step: step.rawValue, compact: compact) {
+        ObTop(step: step.rawValue, compact: compact, total: Self.asksHealth ? ObBars.steps : ObBars.steps - 1) {
             HStack(spacing: 0) {
                 if step == .name {
-                    HomeWordmark()
+                    LoadedMarkShape()
+                        .fill(BruutColor.red)
+                        .frame(width: 46, height: 46 * LoadedMark.aspect)
+                        .accessibilityLabel("Bruut")
                     Spacer(minLength: Space.g3)
                     ObWashPill(title: "Skip") {
                         name = ""
@@ -233,23 +258,14 @@ struct OnboardingFlow: View {
         }
     }
 
-    /// The question: Unbounded 30 in two lines, white (24 on an iPhone SE).
+    /// The question: Unbounded 30 in two lines, white (25 on an iPhone SE).
+    /// Build 29: no lead line under it; it only said the question again.
     private func ask(_ lines: [String], compact: Bool) -> some View {
-        ObQuestion(lines: lines.map { ($0, "") }, tone: .plain(.white), size: compact ? 24 : ObType.question)
+        ObQuestion(lines: lines.map { ($0, "") }, tone: .plain(.white), size: compact ? 25 : ObType.question)
             .padding(.top, compact ? 16 : 22)
     }
 
-    /// The line under the question: Inter 15, white 66%.
-    private func lead(_ text: String, compact: Bool) -> some View {
-        Text(text)
-            .font(ObType.lead(compact ? 13.5 : 15))
-            .foregroundStyle(Color.white.opacity(0.66))
-            .lineSpacing(compact ? 2.5 : 2.8)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 10)
-    }
-
-    private func tileHeight(_ compact: Bool) -> CGFloat { compact ? 54 : 66 }
+    private func tileHeight(_ compact: Bool) -> CGFloat { compact ? 54 : 64 }
     private func tileGap(_ compact: Bool) -> CGFloat { compact ? 6 : 8 }
     private func answersTop(_ compact: Bool) -> CGFloat { compact ? 12 : 20 }
 
@@ -260,6 +276,7 @@ struct OnboardingFlow: View {
         case .experience: experienceStep(compact)
         case .days: daysStep(compact)
         case .kit: kitStep(compact)
+        case .health: HealthStepsAsk(compact: compact, ticked: healthTicked)
         case .payoff: EmptyView()
         }
     }
@@ -269,10 +286,17 @@ struct OnboardingFlow: View {
     @ViewBuilder private var foot: some View {
         switch step {
         case .name:
+            // Build 29: Quick log left this screen (it lives on Train and in
+            // Settings): Skip is the one other way out.
             ObGo("Continue", enabled: !trimmedName.isEmpty, action: advance)
                 .accessibilityIdentifier("obContinue")
-            QuickLogLink()
-                .font(.subheadline.weight(.semibold))
+        case .health:
+            HealthStepsAsk.Buttons(connect: {
+                Task {
+                    await HealthStepsAsk.connect(ticked: $healthTicked)
+                    advance()
+                }
+            }, notNow: advance)
         default:
             ObGo("Continue", enabled: answered.contains(step), action: advance)
                 .accessibilityIdentifier("obContinue")
@@ -288,12 +312,12 @@ struct OnboardingFlow: View {
             ask(["What should we", "call you?"], compact: compact)
             nameField
                 .padding(.top, 14)
-            HStack(alignment: .top, spacing: 9) {
-                ObIconView(icon: .lock, size: 16, tone: .plain(.white))
-                    .frame(width: 16, height: 16)
-                Text("No account. It stays on this phone unless you share a card.")
+            HStack(alignment: .top, spacing: 8) {
+                ObIconView(icon: .lock, size: 15, tone: .plain(BruutColor.grey2))
+                    .frame(width: 15, height: 15)
+                Text("No account. Stays on this phone.")
                     .font(ObType.note(13))
-                    .foregroundStyle(Color.white.opacity(0.72))
+                    .foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 12)
@@ -307,8 +331,8 @@ struct OnboardingFlow: View {
             TextField("", text: $name)
                 .font(ObType.wide(28))
                 .tracking(-0.04 * 28)
-                .foregroundStyle(Color.white)
-                .tint(Color.white)
+                .foregroundStyle(BruutColor.text)
+                .tint(BruutColor.text)
                 .textContentType(.givenName)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
@@ -319,14 +343,14 @@ struct OnboardingFlow: View {
                 .accessibilityIdentifier("obName")
             Text("First name")
                 .font(ObType.hint)
-                .foregroundStyle(Color.white.opacity(0.55))
+                .foregroundStyle(BruutColor.grey2)
                 .accessibilityHidden(true)
         }
         .padding(.leading, 20)
         .padding(.trailing, 18)
         .frame(height: 64)
-        .background(Color.black.opacity(0.3), in: shape)
-        .overlay { shape.strokeBorder(Color.white, lineWidth: 2) }
+        .background(BruutColor.surface, in: shape)
+        .overlay { shape.strokeBorder(BruutColor.text, lineWidth: 1.5) }
         .onAppear { if !Motion.uiTesting { nameFocused = true } }
     }
 
@@ -339,7 +363,6 @@ struct OnboardingFlow: View {
     private func goalStep(_ compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ask(["What are you", "training for?"], compact: compact)
-            lead("This helps suggest a program. You can change it.", compact: compact)
             VStack(spacing: tileGap(compact)) {
                 ForEach(Array(Self.goals.enumerated()), id: \.offset) { i, g in
                     ObTile(title: g.0, detail: g.1, on: isOn(.goal, goal == i), height: tileHeight(compact)) {
@@ -354,17 +377,15 @@ struct OnboardingFlow: View {
 
     // MARK: 3. Experience
 
-    private static let levels: [(String, String)] = [("Under a year", "Start light, build up"),
-                                                     ("1 to 3 years", "Progress at your pace"),
-                                                     ("3 years or more", "Review your training plan")]
+    // Build 29: no detail lines ("Review your training plan" read as a bug).
+    private static let levels: [String] = ["Under a year", "1 to 3 years", "3 years or more"]
 
     private func experienceStep(_ compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ask(["How long have you", "been lifting?"], compact: compact)
-            lead("Start with a manageable weight. You can repeat it or go lighter.", compact: compact)
             VStack(spacing: tileGap(compact)) {
                 ForEach(Array(Self.levels.enumerated()), id: \.offset) { i, l in
-                    ObTile(title: l.0, detail: l.1, on: isOn(.experience, experience == i), height: tileHeight(compact)) {
+                    ObTile(title: l, on: isOn(.experience, experience == i), height: tileHeight(compact)) {
                         pick(.experience) { experience = i }
                     }
                     .accessibilityIdentifier("exp-\(i)")
@@ -380,10 +401,9 @@ struct OnboardingFlow: View {
         let shown = answered.contains(.days) ? min(6, max(2, days)) : 0
         return VStack(alignment: .leading, spacing: 0) {
             ask(["How many days", "a week?"], compact: compact)
-            lead("The days you can really make.", compact: compact)
             HStack(spacing: 8) {
                 ForEach(2...6, id: \.self) { d in
-                    ObDayKey(day: d, on: shown == d, height: compact ? 64 : 72) {
+                    ObDayKey(day: d, on: shown == d, height: compact ? 60 : 72) {
                         pick(.days) { days = d }
                     }
                     .accessibilityIdentifier("days-\(d)")
@@ -402,9 +422,9 @@ struct OnboardingFlow: View {
     /// (`OnboardingWords.daysLine`).
     private func daysLine(_ d: Int) -> some View {
         let line = OnboardingWords.daysLine(goal: goal, experience: experience, days: d)
-        return Text("\(Text(line.lead).font(ObType.say15Bold).foregroundStyle(Color.white))\(line.rest)")
+        return Text("\(Text(line.lead).font(ObType.say15Bold).foregroundStyle(BruutColor.text))\(line.rest)")
             .font(ObType.say15)
-            .foregroundStyle(Color.white.opacity(0.72))
+            .foregroundStyle(BruutColor.grey1)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("obDaysLine")
@@ -459,7 +479,6 @@ struct OnboardingFlow: View {
                 if place == 2 { dumbbellsAndBench(compact) } else { homeStations(compact) }
             } else {
                 ask(["Where do", "you lift?"], compact: compact)
-                lead("Check your equipment and try a manageable weight.", compact: compact)
                 VStack(spacing: tileGap(compact)) {
                     ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
                         ObTile(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), height: tileHeight(compact)) {
@@ -490,8 +509,8 @@ struct OnboardingFlow: View {
         let kilos = Units.current == .kg
         let have = HomeKit.have(homeKit)
         let bench = have.contains(.incline) ? 1 : (have.contains(.bench) ? 0 : 2)
-        let chip: CGFloat = compact ? 30 : 32
-        let size: CGFloat = compact ? 12.5 : 13
+        let chip: CGFloat = compact ? 30 : 34
+        let size: CGFloat = compact ? 13 : 14
         return VStack(alignment: .leading, spacing: 0) {
             ObGroupHead(title: "Your dumbbells", note: kilos ? "Kilograms per hand" : "Pounds per hand")
                 .padding(.top, compact ? 10 : 14)
@@ -553,7 +572,7 @@ struct OnboardingFlow: View {
                 .padding(.top, compact ? 10 : 14)
             ObFlow(spacing: 6) {
                 ForEach(HomeKit.choices, id: \.self) { k in
-                    ObWashChip(title: k.title, on: have.contains(k), height: compact ? 30 : 32, size: compact ? 12.5 : 13) {
+                    ObWashChip(title: k.title, on: have.contains(k), height: compact ? 30 : 34, size: compact ? 13 : 14) {
                         Feel.selection()
                         var next = have
                         if next.contains(k) { next.remove(k) } else { next.insert(k) }

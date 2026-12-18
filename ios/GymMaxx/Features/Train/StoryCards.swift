@@ -66,7 +66,9 @@ struct StoryCard: View {
         Group {
             switch style {
             case .summary:
-                StoryPage { StorySummary(workout: workout, showsWeights: showsWeights, sticker: false) }
+                // Build 29: the receipt's card, with the bar the set was
+                // lifted on.
+                StoryPage { StoryReceipt(workout: workout, showsWeights: showsWeights) }
             case .record:
                 StoryPage { StoryRecord(workout: workout, showsWeights: showsWeights) }
             case .muscles:
@@ -506,19 +508,137 @@ private struct StoryMinimal: View {
     }
 }
 
+// MARK: - Receipt (build 29)
+
+/// The finish receipt as a card: the //B mark and "Workout 59", the day,
+/// the bar the top set was lifted on (`StoryWorkout.bar(for:)`: an EZ curl
+/// on the EZ bar, a trap-bar day on the trap bar), the record in gold with
+/// its plates in words, and min · sets · lb. Flat black, no glow.
+private struct StoryReceipt: View {
+    let workout: StoryWorkout
+    let showsWeights: Bool
+
+    var body: some View {
+        let record = workout.record
+        let feature = workout.feature
+        VStack(alignment: .leading, spacing: 0) {
+            LoadedMarkShape()
+                .fill(BruutColor.red)
+                .frame(width: 34, height: 34 * LoadedMark.aspect)
+            Text(workout.number.map { "Workout \($0)" } ?? workout.title)
+                .font(BruutFont.wide(34, .large))
+                .tracking(-1.4)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.top, 14)
+            Text("\(workout.title) · \(Day.header(workout.date))")
+                .font(StoryType.text(13, .medium))
+                .foregroundStyle(BruutColor.grey1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.top, 2)
+            if showsWeights, let feature {
+                StoryGearArt(gear: feature.gear)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 190)
+                    .padding(.top, 8)
+            } else {
+                Spacer(minLength: 24)
+            }
+            if let record {
+                Text("New record")
+                    .font(StoryType.text(13, .semibold))
+                    .foregroundStyle(BruutColor.gold)
+                Text(record.lift)
+                    .font(StoryType.text(15, .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 2)
+                if showsWeights, let set = record.set {
+                    Text(DoneView.bare(set))
+                        .font(BruutFont.wide(32, .large))
+                        .foregroundStyle(BruutColor.gold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .padding(.top, 2)
+                }
+            } else if showsWeights, let feature {
+                Text(feature.lift)
+                    .font(StoryType.text(15, .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(DoneView.bare(feature.set))
+                    .font(BruutFont.wide(28, .large))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.top, 2)
+            }
+            if showsWeights, let words = feature.flatMap({ Self.plates($0.gear) }),
+               record == nil || record?.lift == feature?.lift {
+                Text(words)
+                    .font(StoryType.text(12, .medium))
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 2)
+            }
+            Spacer(minLength: 12)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let minutes = workout.duration.map({ Int(($0 / 60).rounded()) }) {
+                    number("\(minutes)", "min")
+                    Spacer(minLength: 4)
+                }
+                number("\(workout.sets)", workout.sets == 1 ? "set" : "sets")
+                if workout.volume > 0 {
+                    Spacer(minLength: 4)
+                    number(Units.whole(workout.volume).grouped, Units.current.symbol)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func number(_ value: String, _ unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value)
+                .font(BruutFont.wide(20, .large))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(unit)
+                .font(StoryType.text(11, .medium))
+                .foregroundStyle(BruutColor.grey2)
+        }
+    }
+
+    /// "45 + 45 + 10 + 2.5 a side"; nil for dumbbells.
+    static func plates(_ gear: StoryWorkout.Gear) -> String? {
+        guard case .barbell(let perSide, _, _) = gear, !perSide.isEmpty else { return nil }
+        return perSide.map { Units.trim($0) }.joined(separator: " + ") + " a side"
+    }
+}
+
 // MARK: - Equipment
 
 /// The rendered 3D bar or dumbbells, loaded with the real top set. Still:
-/// a card is a picture.
+/// a card is a picture. On the Share page the plates seat one at a time
+/// (`storySeated`, heaviest first); the exported image has them all.
 struct StoryGearArt: View {
     let gear: StoryWorkout.Gear
+    @Environment(\.storySeated) private var seated
 
     var body: some View {
         switch gear {
         case .barbell(let perSide, let bar, let type):
-            BarbellLoadView(perSide: perSide, barWeight: bar, bar: type, animated: false)
+            BarbellLoadView(perSide: seated.map { Array(perSide.prefix($0)) } ?? perSide, barWeight: bar, bar: type,
+                            animated: seated != nil)
         case .dumbbells(let weight, let pair):
             DumbbellArtView(pounds: weight, pair: pair)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// How many plates a side the Share page's card has seated so far;
+    /// nil draws them all (the exported image, every other card).
+    @Entry var storySeated: Int? = nil
 }

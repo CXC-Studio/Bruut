@@ -18,7 +18,9 @@ struct HomeCardStrip: View {
     let greeting: String
     var compact = false
 
-    static func height(compact: Bool) -> CGFloat { compact ? 104 : 128 }
+    // Build 29 (onboarding notes §1): one flat card, #121213, r20, no rim,
+    // 92 tall (80 on the SE); no body figure and no caps label.
+    static func height(compact: Bool) -> CGFloat { compact ? 80 : 92 }
 
     private var k: CGFloat { compact ? 0.86 : 1 }
     private var figureWidth: CGFloat { compact ? 70 : 80 }
@@ -27,28 +29,29 @@ struct HomeCardStrip: View {
 
     var body: some View {
         let h = Self.height(compact: compact)
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         GeometryReader { geo in
-            let w = geo.size.width
-            let column = max(0, w - figureWidth - 12 - 16)
-            ZStack(alignment: .topLeading) {
-                figure(height: h)
-                    .offset(x: w - figureWidth - 8, y: 7)
-                labelLine
-                    .frame(width: max(0, w - 32), alignment: .leading)
-                    .offset(x: 16, y: compact ? 10.5 : 12.5)
-                title(column: column)
-                    .offset(x: 16, y: compact ? 22.5 : 28)
-                stats(column: column)
-                    .offset(x: 16, y: compact ? 55.5 : 68.5)
+            let column = max(0, geo.size.width - 32)
+            VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+                if content.title.isEmpty {
+                    labelLine
+                    stats(column: column)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        title(column: column * 0.45)
+                        stats(column: column * 0.55)
+                    }
+                }
+                Spacer(minLength: 0)
                 week
-                    .offset(x: 16, y: h - squareHeight - (compact ? 10 : 12))
             }
-            .frame(width: w, height: h, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, compact ? 10 : 13)
+            .frame(width: geo.size.width, height: h, alignment: .topLeading)
         }
         .frame(height: h)
-        .background(Sprint.s1, in: shape)
-        .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+        .background(BruutColor.surface, in: shape)
+        .animation(Motion.settle, value: content)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spoken(content, greeting: greeting))
         .accessibilityIdentifier("obStrip")
@@ -56,37 +59,20 @@ struct HomeCardStrip: View {
 
     // MARK: Pieces
 
-    /// The card's figure, small: faint until an answer lights it.
-    private func figure(height h: CGFloat) -> some View {
-        let lit = content.lit
-        return HalftoneBody(side: HalftonePick.side(for: lit), lit: lit, region: HalftonePick.region(for: lit),
-                            density: HomeLook.bodyDensity)
-            .frame(width: figureWidth, height: h - 13)
-            .opacity(lit.isEmpty ? 0.3 : 1)
-    }
-
+    /// The greeting, before day one is known.
     private var labelLine: some View {
-        HStack(spacing: 6) {
-            Text(greeting)
-                .font(HomeLook.stripGreeting(k))
-                .foregroundStyle(Color.white)
-                .minimumScaleFactor(0.8)
-            Text(content.eyebrow.uppercased())
-                .font(HomeLook.stripEyebrow(k))
-                .tracking(0.09 * 9.5 * k)
-                .foregroundStyle(TileInk.quiet)
-                .padding(.leading, 4)
-                .fixedSize()
-
-        }
-        .lineLimit(1)
+        Text(greeting)
+            .font(HomeLook.stripGreeting(k))
+            .foregroundStyle(BruutColor.text)
+            .minimumScaleFactor(0.8)
+            .lineLimit(1)
     }
 
     /// The day's title in the card's face, or a dashed slot until the
     /// program is picked.
     @ViewBuilder
     private func title(column: CGFloat) -> some View {
-        let size = 30 * k
+        let size = 20 * k
         if content.title.isEmpty {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.16), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))

@@ -10,7 +10,7 @@ xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
 # Every main screen and each rebuilt page: Train, the logger, Progress, Health with its calculators and
 # measurements (build 25), and the profile's pages.
-for screen in setup home train library plans programs preview logger loggerPad loggerMid loggerPlates loggerPlatesOdd loggerEZ loggerDumbbells loggerGreen done progress calendar lift records health steps body water profile settings \
+for screen in setup home train library plans programs preview logger loggerPad loggerMid loggerPlates loggerPlatesOdd loggerEZ loggerDumbbells loggerGreen done doneNormal doneShort share progress calendar lift records health steps body water profile settings \
   program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements weighIns \
   calculators calcMaintenance calcPad calcProtein calcMacros calcBmi calcBodyFat calcFfmi calcMax calcScore \
   measurements measureLog measurePad measureFilled bodyPart \
@@ -31,7 +31,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
   sleep 4
   if [[ "$screen" != setup ]]; then
     want="^root $screen"
-    case "$screen" in logger*|done|record) want="^ready";; esac
+    case "$screen" in logger*|done*|record|share) want="^ready";; esac
     for i in {1..20}; do
       if grep -q "$want" "$note" 2>/dev/null; then break; fi
       sleep 1
@@ -119,6 +119,34 @@ shoot refresh-ready "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YE
 shoot refresh-loading "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage loading -refreshAge 0.8 -screen home
 shoot refresh-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage done -screen home
 shoot refresh-ready-rm "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -reduceMotion YES -refreshStage threshold -screen home
+# Build 29: the finish receipt's first-ever state (a fresh log: Workout 1),
+# and the receipt and Share at a large text size.
+shoot done-first "^ready" -uiTesting -onboarded YES -firstWorkoutDone NO -waterOz 58 -userName Sam -stepsToday 7412 \
+  -homeNow 2026-12-07T07:42 -homeWeek ------- -demoAtHomeNow "${ppl[@]}" -screen doneFirst
+shoot done-large "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday "${large[@]}" -screen done
+shoot share-large "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday "${large[@]}" -screen share
+# Build 29: onboarding, step by step (it has no stage note: a fixed wait),
+# unanswered, with the keyboard, the home gym's stations, and the Units page.
+plain() {
+  local name=$1
+  shift
+  xcrun simctl terminate "$id" "$bundle" >/dev/null 2>&1 || true
+  xcrun simctl launch "$id" "$bundle" "$@"
+  sleep 7
+  xcrun simctl io "$id" screenshot "$dir/$name.png" 2>/dev/null
+  test -s "$dir/$name.png"
+  echo "Captured $name"
+}
+ob=(-uiTesting -onboarded NO -firstWorkoutDone NO -userName Sam -goal 1 -experience 1 -daysPerWeek 6 -kitPlace 0 -gymKind 0 -homeNow 2026-12-07T07:42 -demoAtHomeNow)
+for n in 1 2 3 4 5 6 7; do
+  plain "ob-$n" "${ob[@]}" -obStep "$n"
+done
+plain ob-2-unanswered "${ob[@]}" -obStep 2 -obUnanswered YES
+plain ob-1-keyboard "${ob[@]}" -obStep 1 -obKeyboard YES
+plain ob-5-home "${ob[@]}" -obStep 5 -kitPlace 1 -gymKind 1
+plain ob-7-large "${ob[@]}" "${large[@]}" -obStep 7
+shoot units "^root prfUnits" "${fresh[@]}" -screen prfUnits
+shoot units-large "^root prfUnits" "${fresh[@]}" "${large[@]}" -screen prfUnits
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null

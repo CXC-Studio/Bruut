@@ -84,8 +84,9 @@ struct WorkoutDetailView: View {
                 .padding(.top, m.gap)
         })
         .prgMetrics($m)
-        .sheet(isPresented: $sharing) {
-            ShareCardView(workout: StoryWorkout.past(workout)).bruutSheet()
+        // Build 29: Share is a full page with back.
+        .navigationDestination(isPresented: $sharing) {
+            ShareCardView(workout: StoryWorkout.past(workout).numbered(logs.count))
         }
         .sheet(item: $record) { plate in
             PlateDetailSheet(plate: plate)

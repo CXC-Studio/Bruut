@@ -156,7 +156,7 @@ struct PaywallView: View {
             plan = p
         } label: {
             HStack(spacing: 12) {
-                ObCheck(on: on, tone: tone, size: 24)
+                ObTick(on: on, size: 24)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
                         Text(title).font(ObType.planName).foregroundStyle(Color.white)
@@ -183,7 +183,13 @@ struct PaywallView: View {
             .padding(.leading, 14)
             .padding(.trailing, 16)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .obPicked(on, tone: tone)
+            // Build 29: the picked plan is a white ring, never a glow or a tint.
+            .background(BruutColor.surface, in: .rect(cornerRadius: 22, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(BruutColor.text, lineWidth: 1.5)
+                    .opacity(on ? 1 : 0)
+            }
             .contentShape(.rect(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -202,7 +208,7 @@ struct PaywallView: View {
     /// The screen's one primary action, the small print and the legal links.
     private var footer: some View {
         VStack(spacing: 8) {
-            ObPrimary(buyTitle, enabled: !store.busy, action: buy)
+            ObGo(buyTitle, enabled: !store.busy, action: buy)
             .accessibilityIdentifier("paywallBuy")
             .padding(.horizontal, 16)
 

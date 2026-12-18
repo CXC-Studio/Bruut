@@ -252,8 +252,12 @@ struct OnboardingTests {
     }
 
     @Test func thePayoffNeedsNoHealthConnection() throws {
-        #expect(OnboardingFlow.Step.allCases == [.name, .goal, .experience, .days, .kit, .payoff])
-        #expect(ObBars.steps == 5)
+        // Build 29 (owner): an optional Apple Health step before the payoff,
+        // six bars. It reads only, and Not now goes on without it.
+        #expect(OnboardingFlow.Step.allCases == [.name, .goal, .experience, .days, .kit, .health, .payoff])
+        #expect(ObBars.steps == 6)
+        #expect(HealthAsk.save.isEmpty)
+        #expect(HealthStepsAsk.rows.map(\.ask) == HealthAsk.read)
         let p = try #require(TrainingProgram.all.first { $0.id == "waves" })
         let day = try #require(OnboardingPayoff.firstDay(p))
         let card = OnboardingPayoff.dayOneCard(p, day: day, now: Self.monday)

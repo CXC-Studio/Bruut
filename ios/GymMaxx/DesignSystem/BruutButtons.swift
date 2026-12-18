@@ -73,10 +73,18 @@ struct BruutSecondaryStyle: ButtonStyle {
     var ink: Color = BruutColor.text
     /// On the hero, the fill is the hero's key (#2A2A2D) instead of the 8%.
     var onHero = false
+    /// The page's one main quiet action (Done on the receipt, Continue in
+    /// onboarding): 14% white, 17 bold. Still not red: red is only Start,
+    /// Resume and Finish.
+    var strong = false
+
+    /// The strong secondary's fill.
+    static let strongFill = Color.white.opacity(0.14)
 
     func makeBody(configuration: Configuration) -> some View {
         BruutSecondaryFace(label: configuration.label, pressed: configuration.isPressed, height: height, ink: ink,
-                           fill: onHero ? BruutColor.heroKey : BruutColor.chip)
+                           fill: strong ? Self.strongFill : (onHero ? BruutColor.heroKey : BruutColor.chip),
+                           bold: strong)
     }
 }
 
@@ -86,12 +94,13 @@ struct BruutSecondaryFace<Label: View>: View {
     let height: CGFloat
     let ink: Color
     var fill: Color = BruutColor.chip
+    var bold = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         label
-            .font(BruutFont.text(16, .semibold, type))
+            .font(BruutFont.text(bold ? 17 : 16, bold ? .bold : .semibold, type))
             .foregroundStyle(ink)
             .lineLimit(1)
             .minimumScaleFactor(0.8)

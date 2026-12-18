@@ -736,6 +736,7 @@ struct RootView: View {
         // stop notes when it's on screen (`ScreenStage.ready`) and
         // Scripts/screens.sh waits for it.
         case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share",
+             "doneNormal", "doneShort", "doneFirst",
              "loggerNotes", "loggerNoteSheet", "doneNotes",
              "loggerPlates", "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen":
             ScreenStage.inline = true
@@ -787,19 +788,22 @@ struct RootView: View {
             default: break
             }
             // "share": Done with its share sheet up (DoneView opens it).
-            guard ["loggerMid", "record", "done", "share", "doneNotes", "loggerNotes"].contains(screen) else { break }
+            guard ["loggerMid", "record", "done", "share", "doneNotes", "loggerNotes",
+                   "doneNormal", "doneShort", "doneFirst"].contains(screen) else { break }
             // A record needs a best to beat: 5 lb over it on set 1
-            // (the trained account's lifts have one).
-            if screen != "loggerMid", screen != "loggerNotes", session.lift.best > 0 {
+            // (the trained account's lifts have one). Build 29's finish
+            // states: "doneNormal" and "doneFirst" (a fresh log) set none.
+            if !["loggerMid", "loggerNotes", "doneNormal", "doneFirst"].contains(screen), session.lift.best > 0 {
                 session.pickWeight(session.lift.best + 5)
             }
             _ = session.log(0)
             if screen != "record" {
                 _ = session.log(1)
             }
-            if screen == "done" || screen == "share" || screen == "doneNotes" {
-                // Three sets in, so it reads Trained, not a short session.
-                _ = session.log(2)
+            if ["done", "share", "doneNotes", "doneNormal", "doneShort", "doneFirst"].contains(screen) {
+                // Three sets in, so it reads Trained, not a short session;
+                // "doneShort" stops at two.
+                if screen != "doneShort" { _ = session.log(2) }
                 ScreenStage.note("staged sets")
                 session.finish()
                 ScreenStage.note("staged finish")
@@ -814,7 +818,7 @@ struct RootView: View {
             }
         case "profile", "iconPicker", "settings", "equipment", "prfWorkout", "prfBody", "prfHealth",
              "prfNotifications", "prfFeel", "prfAppearance", "prfPrivacy", "prfTerms", "prfEdit", "prfLessons",
-             "prfVoice", "prfData", "prfExport", "prfErase":
+             "prfVoice", "prfData", "prfExport", "prfErase", "prfUnits":
             // Profile drawn over the tabs from the first frame, as its cover
             // shows it: a cover asked for during a busy launch was dropped
             // about one run in two. The page asked for is on its stack.
@@ -891,7 +895,7 @@ enum ScreenStage {
         case "logger", "loggerMid", "record", "loggerEmpty", "loggerNotes", "loggerNoteSheet", "loggerPlates",
              "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen": "logger"
         case "loggerPad": "pad"
-        case "done", "share", "doneNotes": "done"
+        case "done", "share", "doneNotes", "doneNormal", "doneShort", "doneFirst": "done"
         case "editor": "editor"
         case "trainActive", "homeActive": "active"
         default: nil

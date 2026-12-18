@@ -138,5 +138,113 @@ struct Build29Tests {
         #expect(split.carbs.lowerBound >= 0)
         #expect(CalcRange.kcal(0) == 0...0)
     }
+
+    // MARK: The finish receipt
+
+    private typealias Row = CompletionReport.LiftRow
+    private typealias Trend = CompletionReport.Trend
+
+    private func row(_ id: String, trend: Trend?, sets: Int = 3, record: Bool = false, top: String = "65",
+                     scheme: String = "3 × 8") -> Row {
+        Row(id: id, lift: id, sets: sets, planned: 3, best: sets == 0 ? nil : "\(top) lb × 8", record: record,
+            trend: sets == 0 ? nil : trend, glyph: .dumbbell, scheme: sets == 0 ? "" : scheme,
+            top: sets == 0 ? "" : top, unit: nil)
+    }
+
+    private func record(_ lift: String) -> CompletionReport.RecordRow {
+        CompletionReport.RecordRow(lift: lift, set: "250 lb × 6", was: "was 245 × 1", line: "", kind: .heavier,
+                                   gain: 0.02, order: 0)
+    }
+
+    @Test func theUpListHoldsOnlyLiftsThatWentUp() {
+        let up = Trend(kind: .up, short: "+5 lb", spoken: "up 5 lb on last time", was: "60 × 8")
+        let rows = [
+            row("Bench Press", trend: up, record: true, top: "250", scheme: "3 × 6"),
+            row("Single-Arm DB Row", trend: up),
+            row("Pull-Up", trend: Trend(kind: .up, short: "+2 reps", spoken: "up 2 reps on last time", was: "25 reps"),
+                top: "BW", scheme: "3 × 10"),
+            row("Rear Delt Fly", trend: Trend(kind: .same, short: "Same", spoken: "same as last time")),
+            row("Hammer Curl", trend: Trend(kind: .down, short: "−5 lb", spoken: "5 lb under last time")),
+            row("Cable Fly", trend: Trend(kind: .first, short: "Baseline", spoken: "first time")),
+            row("Lateral Raise", trend: up, sets: 0),
+        ]
+        let report = CompletionReport(rows: rows, records: [record("Bench Press")], next: [])
+        let r = DoneReceipt.make(report: report, volume: 7_745, lastVolume: 7_505, number: 59)
+        // Level, down, first-time and skipped lifts aren't listed, and the
+        // record lift isn't repeated under its card.
+        #expect(r.ups.map(\.lift) == ["Single-Arm DB Row", "Pull-Up"])
+        #expect(r.ups[0].gain == "5 lb")
+        #expect(r.ups[0].line == "65 × 8 · was 60 × 8")
+        #expect(r.ups[1].gain == "2 reps")
+        #expect(r.ups[1].line == "10 reps · was 25 reps")
+        // The total line shows only when the total went up.
+        #expect(r.totalUp == 240)
+        #expect(DoneReceipt.make(report: report, volume: 7_745, lastVolume: 7_745, number: 59).totalUp == nil)
+        #expect(DoneReceipt.make(report: report, volume: 7_745, lastVolume: 9_000, number: 59).totalUp == nil)
+        #expect(DoneReceipt.make(report: report, volume: 7_745, lastVolume: nil, number: 59).totalUp == nil)
+        // Nothing went up: nothing listed.
+        let flat = CompletionReport(rows: [row("Squat", trend: Trend(kind: .down, short: "−5 lb", spoken: ""))],
+                                    records: [], next: [])
+        #expect(DoneReceipt.make(report: flat, volume: 100, lastVolume: 200, number: 12).ups.isEmpty)
+    }
+
+    @Test func skippedLiftsCollapseToOneLine() {
+        let done = row("Bench Press", trend: nil)
+        let rows = [done] + (1...5).map { row("Lift \($0)", trend: nil, sets: 0) }
+        let r = DoneReceipt.make(report: CompletionReport(rows: rows, records: [], next: []),
+                                 volume: 4_500, lastVolume: nil, number: 59)
+        #expect(r.skipped == 5)
+        #expect(r.ups.isEmpty)
+        #expect(DoneReceipt.skippedLine(5) == "5 lifts skipped")
+        #expect(DoneReceipt.skippedLine(1) == "1 lift skipped")
+        let none = DoneReceipt.make(report: CompletionReport(rows: [done], records: [], next: []),
+                                    volume: 10, lastVolume: nil, number: 3)
+        #expect(none.skipped == 0)
+    }
+
+    @Test func goldShowsOnlyOnARecordDay() {
+        let rows = [row("Bench Press", trend: nil, record: true)]
+        let withRecord = CompletionReport(rows: rows, records: [record("Bench Press")], next: [])
+        let without = CompletionReport(rows: rows, records: [], next: [])
+        #expect(DoneReceipt.make(report: withRecord, volume: 1, lastVolume: nil, number: 59).gold)
+        #expect(!DoneReceipt.make(report: without, volume: 1, lastVolume: nil, number: 59).gold)
+        // First sets aren't records: the first workout has no gold.
+        let first = DoneReceipt.make(report: withRecord, volume: 1, lastVolume: nil, number: 1)
+        #expect(first.firstEver)
+        #expect(!first.gold)
+        #expect(first.ups.isEmpty)
+        #expect(first.totalUp == nil)
+        #expect(DoneReceipt.streakLine(streak: 0, firstEver: true) == "Week one")
+        #expect(DoneReceipt.streakLine(streak: 16, firstEver: false) == "16 weeks in a row")
+        #expect(DoneReceipt.streakLine(streak: 1, firstEver: false) == "This week")
+    }
+
+    @Test func workoutNIsNumberedFromTheLog() {
+        let began = Date(timeIntervalSince1970: 1_800_000_000)
+        let before = (1...58).map { WorkoutLog(date: began.addingTimeInterval(-Double($0) * 86_400), volume: 100, records: []) }
+        // Not yet in the log, and already in it: "Workout 59" both ways.
+        #expect(DoneReceipt.number(logs: before, began: began) == 59)
+        let saved = before + [WorkoutLog(date: began, volume: 100, records: [])]
+        #expect(DoneReceipt.number(logs: saved, began: began) == 59)
+        // A workout logged later (an edit back in time) doesn't count.
+        let later = saved + [WorkoutLog(date: began.addingTimeInterval(3_600), volume: 100, records: [])]
+        #expect(DoneReceipt.number(logs: later, began: began) == 59)
+        #expect(DoneReceipt.number(logs: [], began: began) == 1)
+        // The receipt never says "Workout 0".
+        let none = CompletionReport(rows: [], records: [], next: [])
+        #expect(DoneReceipt.make(report: none, volume: 0, lastVolume: nil, number: 0).number == 1)
+    }
+
+    @Test func theReceiptWeekMarksDoneDaysAndToday() {
+        let days = DoneWeekDay.week(trained: [0: "Push Day", 2: "Pull Day", 6: "Push Day"], today: 6)
+        #expect(days.count == 7)
+        #expect(days.filter(\.done).map(\.index) == [0, 2, 6])
+        #expect(days.filter(\.isToday).map(\.index) == [6])
+        #expect(days[6].spoken(medal: true).contains("a record"))
+        #expect(!days[0].spoken(medal: true).contains("a record"))
+        #expect(DoneView.bare("250 lb × 6") == "250 × 6")
+        #expect(DoneView.old("was 245 × 1") == "245 × 1")
+        #expect(DoneView.old("est. max 276 lb, was 270") == nil)
+    }
 }
 #endif

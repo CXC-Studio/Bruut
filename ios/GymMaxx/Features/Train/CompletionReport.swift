@@ -15,6 +15,9 @@ struct CompletionReport {
         let short: String
         /// For VoiceOver: "up 5 lb on last time".
         let spoken: String
+        /// Build 29: last time's top set as the receipt shows it, "60 × 8"
+        /// or "25 reps"; nil when not known.
+        var was: String? = nil
     }
 
     /// One lift of the workout, in a compact row.
@@ -418,7 +421,9 @@ struct CompletionReport {
         switch lift.equipment {
         case .bodyweight:
             let was = parsed.map(\.reps).max() ?? 0
-            return repsTrend(reps - was)
+            var t = repsTrend(reps - was)
+            t.was = "\(was) reps"
+            return t
         case .assisted:
             guard let was = parsed.min(by: { a, b in a.load != b.load ? a.load < b.load : a.reps > b.reps }) else { return firstTime }
             if let trend = markedTrend(was) { return trend }
@@ -434,9 +439,12 @@ struct CompletionReport {
             let d = s.weight - was.weight
             let u = Units.current
             let gap = Units.gap(s.weight, was.weight)
-            if d > 0 { return Trend(kind: .up, short: "+\(gap) \(u.symbol)", spoken: "up \(gap) \(u.spoken) on last time") }
-            if d < 0 { return Trend(kind: .down, short: "−\(gap) \(u.symbol)", spoken: "\(gap) \(u.spoken) under last time") }
-            return repsTrend(reps - was.reps)
+            let before = "\(Units.number(was.weight)) × \(was.reps)"
+            if d > 0 { return Trend(kind: .up, short: "+\(gap) \(u.symbol)", spoken: "up \(gap) \(u.spoken) on last time", was: before) }
+            if d < 0 { return Trend(kind: .down, short: "−\(gap) \(u.symbol)", spoken: "\(gap) \(u.spoken) under last time", was: before) }
+            var t = repsTrend(reps - was.reps)
+            t.was = before
+            return t
         }
     }
 

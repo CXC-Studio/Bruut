@@ -99,18 +99,11 @@ struct ProfileView: View {
     private var training: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Training")
-            PrfControlRow(glyph: .weight, title: "Units", tall: false) {
-                PrfSegmented(options: WeightUnit.allCases, selected: unit, title: { $0.symbol }, label: "Units",
-                             width: 112, enabled: !session.isActive, ident: { "unit-\($0.rawValue)" }) { picked in
-                    unitRaw = picked.rawValue
-                    Units.set(picked)
-                    // The widgets and the Live Activity follow.
-                    HomeWidgets.refresh(session: session)
-                }
+            // Build 29: Units is a full page with back (lb and in, or kg and
+            // cm, together).
+            PrfLinkRow(glyph: .weight, title: "Units", value: unit == .kg ? "kg, cm" : "lb, in", id: "settingsUnits") {
+                PrfUnitsPage()
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityHint(session.isActive ? "Finish the workout to change units" : "")
-            .accessibilityIdentifier("settingsUnits")
             PrfControlRow(glyph: .target, title: "Weekly target", tall: false) {
                 PrfStepper(value: "\(target)", label: "Weekly target, workouts", canDown: target > 2, canUp: target < 6,
                            width: 44, id: "weeklyTarget", down: { days = target - 1 }, up: { days = target + 1 })
@@ -216,7 +209,7 @@ struct ProfileView: View {
 /// (`-screen prfBody` and so on; see `init(screen:)`). The profile's own
 /// rows push their pages directly; only the screenshot walk uses these.
 enum PrfRoute: String, Hashable, CaseIterable {
-    case workout, body, health, notifications, feel, appearance, privacy, terms, edit, lessons, voice, data
+    case workout, body, health, notifications, feel, appearance, privacy, terms, edit, lessons, voice, data, units
 
     /// "prfBody" → `.body`; nil for any other screen name.
     init?(screen: String) {
@@ -244,6 +237,7 @@ enum PrfRoute: String, Hashable, CaseIterable {
         case .lessons: ProfileLessonLibrary()
         case .voice: CoachVoiceView()
         case .data: PrfDataPage()
+        case .units: PrfUnitsPage()
         }
     }
 }

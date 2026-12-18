@@ -73,6 +73,8 @@ struct StoryWorkout: Equatable {
     /// primary muscle, 0.5 for a secondary one, as the muscle map counts.
     let muscles: [Muscle: Double]
     let feature: Feature?
+    /// Build 29: "Workout 59" on the card; nil for a workout from the log.
+    var number: Int? = nil
 
     /// The record on the gold plate.
     var record: Record? { records.first }
@@ -112,6 +114,13 @@ struct StoryWorkout: Equatable {
     var headline: (value: String, unit: String) {
         if volume > 0 { return (Units.whole(volume).grouped, "\(Units.current.symbol) lifted") }
         return ("\(sets)", sets == 1 ? "set" : "sets")
+    }
+
+    /// The same workout, as "Workout `n`" on the card.
+    func numbered(_ n: Int) -> StoryWorkout {
+        var copy = self
+        copy.number = n
+        return copy
     }
 
     /// The name on the cards: "Workout" when none was given.

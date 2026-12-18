@@ -15,6 +15,8 @@ struct HealthTab: View {
     @State private var moments = WaterMoments.shared
     @State private var access = HealthAccess.shared
     @State private var adding = false
+    /// Steps › Connect opens "Steps from Apple Health" first (build 29).
+    @State private var asksHealth = false
     @State private var toast: String?
     @State private var m = BruutMetrics.phone
     @AppStorage("userName") private var name = ""
@@ -56,6 +58,7 @@ struct HealthTab: View {
         .statusFade(BruutColor.page)
         .bruutBackground(BruutColor.page)
         .sheet(isPresented: $adding) { WeightEntrySheet(store: bodyStore, mode: .new) }
+        .navigationDestination(isPresented: $asksHealth) { HealthStepsAskPage() }
         .overlay(alignment: .bottom) {
             if let toast {
                 UndoToast(message: toast) {
@@ -144,7 +147,7 @@ struct HealthTab: View {
             if connect {
                 Button("Connect") {
                     Feel.play(.tick)
-                    Task { await steps.connect() }
+                    asksHealth = true
                 }
                 .buttonStyle(.bruutChip)
                 .padding(.top, 12)
