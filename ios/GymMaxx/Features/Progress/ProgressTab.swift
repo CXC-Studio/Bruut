@@ -88,10 +88,12 @@ struct ProgressTab: View {
             .padding(.top, m.small ? 12 : 14)
         workoutsCard(s)
             .padding(.top, m.gap)
+        // Polish notes §5 (at rest): the wider gap over Main lifts keeps
+        // the nav's top edge off a lift's name and number.
         PrgSection(title: "Main lifts", link: "All lifts", linkIdentifier: "allLifts") { path.append(Route.allLifts) }
-            .padding(.top, m.prgSectionTop)
+            .padding(.top, m.prgSectionTop + (m.small ? 0 : 8))
         liftsCard(PrgLift.current(from: s.from, now: now), from: s.fromText)
-            .padding(.top, 8)
+            .padding(.top, m.small ? 8 : 14)
         PrgSection(title: "Records", link: "All", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
             .padding(.top, m.prgSectionTop)
         recordsCard(s)

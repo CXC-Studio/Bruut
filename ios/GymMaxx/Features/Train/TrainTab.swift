@@ -449,8 +449,11 @@ struct TrainView: View {
         let next = model.comingUp()
         if !next.isEmpty, !quiet {
             VStack(alignment: .leading, spacing: 0) {
+                // Polish notes §5 (at rest): a wider gap over Coming up puts
+                // the nav's top edge above its first row's letters rather
+                // than through them. The SE's own geometry needs none.
                 TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
-                           onLink: { openProgram(model) })
+                           onLink: { openProgram(model) }, top: m.small ? nil : 40)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
                         if i > 0 {
@@ -460,7 +463,7 @@ struct TrainView: View {
                     }
                 }
                 .padding(.horizontal, m.gutter)
-                .padding(.top, 4)
+                .padding(.top, m.small ? 4 : 12)
             }
         }
     }

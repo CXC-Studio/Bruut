@@ -36,7 +36,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
       if grep -q "$want" "$note" 2>/dev/null; then break; fi
       sleep 1
     done
-    grep -q "$want" "$note" || { echo "No stage confirmation for $screen"; exit 1; }
+    grep -q "$want" "$note" || { echo "No stage confirmation for $screen"; sed 's/^/STAGE /' "$note" 2>/dev/null | tail -20; exit 1; }
   fi
   sleep 2
   xcrun simctl io "$id" screenshot "$dir/$screen.png" 2>/dev/null
@@ -57,7 +57,7 @@ shoot() {
     if grep -q "$want" "$note" 2>/dev/null; then break; fi
     sleep 1
   done
-  grep -q "$want" "$note" || { echo "No stage confirmation for $name"; exit 1; }
+  grep -q "$want" "$note" || { echo "No stage confirmation for $name"; sed 's/^/STAGE /' "$note" 2>/dev/null | tail -20; exit 1; }
   sleep 2
   xcrun simctl io "$id" screenshot "$dir/$name.png" 2>/dev/null
   test -s "$dir/$name.png"
