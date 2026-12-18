@@ -21,11 +21,21 @@ final class WorkoutEditUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// What's on screen, for a failure: the identifiers shown.
+    @MainActor private func shown(_ app: XCUIApplication) -> String {
+        let ids = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400)
+            .map(\.identifier).filter { !$0.isEmpty }
+        return Array(NSOrderedSet(array: ids)).compactMap { $0 as? String }.prefix(60).joined(separator: " ")
+    }
+
     /// Scrolls until the control is in the upper part of the screen, clear
     /// of the nav, then taps it.
     @MainActor private func tap(_ id: String, _ app: XCUIApplication, timeout: TimeInterval = 10) {
         let item = find(id, app)
-        XCTAssertTrue(item.waitForExistence(timeout: timeout), "No \(id)")
+        guard item.waitForExistence(timeout: timeout) else {
+            XCTFail("No \(id). On screen: \(shown(app))")
+            return
+        }
         for _ in 0..<10 {
             if item.exists, item.isHittable, item.frame.maxY < app.frame.maxY - 140 { break }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
@@ -95,9 +105,12 @@ final class WorkoutEditUITests: XCTestCase {
         confirmDelete(app)
         let toast = find("undoToast", app)
         XCTAssertTrue(toast.waitForExistence(timeout: 10), "No Undo after deleting")
-        let closed = [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: find("editWorkout", app)),
+        let closed = [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: find("sharePastWorkout", app)),
                       expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: page)]
-        XCTAssertEqual(XCTWaiter.wait(for: closed, timeout: 5), .completed, "The deleted workout's pages stayed open")
+        XCTAssertEqual(XCTWaiter.wait(for: closed, timeout: 5), .completed,
+                       "The deleted workout's pages stayed open. On screen: \(shown(app))")
+        XCTAssertTrue(find("calendarGrid", app).waitForExistence(timeout: 5),
+                      "Deleting should go back to the calendar. On screen: \(shown(app))")
 
         // Undo puts it back, as saved.
         toast.tap()

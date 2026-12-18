@@ -10,7 +10,7 @@ struct WorkoutEditPage: View {
     let original: WorkoutLog
     /// Saved: the workout's start now.
     let onSaved: (Date) -> Void
-    /// Deleted: the finished workout's page closes too.
+    /// Deleted: the finished workout's page closes too, after this one.
     let onDeleted: () -> Void
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -312,6 +312,8 @@ struct WorkoutEditPage: View {
         case .success(let undo):
             session.workoutDeleted(undo)
             onDeleted()
+            // This page closes first; the workout's page follows once it has.
+            dismiss()
         }
     }
 }

@@ -85,18 +85,21 @@ final class RefreshUITests: XCTestCase {
         checkSlowPull(app, page: "Train")
     }
 
-    /// A quick fling past the threshold, let go at once: it still arms,
-    /// never runs backwards, and refreshes with the gap held. About 585 pt
-    /// of finger at 700 pt/s (six times the slow pull), released without a
-    /// pause. XCTest's `.fast` preset was tried first: in the simulator it
-    /// moved the scroll view by only about 80 pt of its 490 pt (7 readings,
-    /// a 42 pt pull), too few touch moves for any scroll view to follow.
+    /// A quick fling past the threshold, let go at once: it never runs
+    /// backwards, arms, and refreshes with the gap held. About 585 pt of
+    /// finger at 700 pt/s (six times the slow pull), released without a
+    /// pause. On the CI simulator a fling's last moves and the lift reach
+    /// the app in the same frame, after only 6 or 7 readings under the
+    /// finger (peak about 40 pt with XCTest's `.fast` and at 700 pt/s), so
+    /// where it let go is read just after the lift (`late`): the app
+    /// refreshes on that reading too.
     @MainActor func testFastFlingPastTheThresholdRefreshes() {
         let app = launch()
         drag(app, to: 0.95, velocity: XCUIGestureVelocity(700), hold: 0)
         let t = waitForRefresh(app)
         let line = probe(app).label
-        XCTAssertGreaterThanOrEqual(t["peak"] ?? 0, 100, "The fling never reached the threshold: \(line)")
+        let reached = max(t["peak"] ?? 0, t["late"] ?? 0)
+        XCTAssertGreaterThanOrEqual(reached, 100, "The fling never reached the threshold: \(line)")
         XCTAssertLessThanOrEqual(t["back"] ?? .infinity, 0.5, "The pull went backwards under the finger: \(line)")
         XCTAssertGreaterThanOrEqual(t["armed"] ?? 0, 1, "The fling never armed: \(line)")
         XCTAssertEqual(t["started"], 1, "Letting go past 100 pt should refresh: \(line)")
