@@ -246,7 +246,14 @@ enum TrainingLog {
     static var sessionCount: Int { verifiedVisits(logs, now: .now).count }
 
     /// Days since the last workout, nil with no history.
-    static func daysSinceLast(now: Date = .now) -> Int? {
+    /// Now; in a UI test pinned to Home's moment (-demoAtHomeNow), that
+    /// moment, so a gap is counted from the same day the demo is built on
+    /// and the walk doesn't turn into a comeback as real days pass.
+    static var pinnedNow: Date {
+        Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-demoAtHomeNow") ? HomeDemo.now : .now
+    }
+
+    static func daysSinceLast(now: Date = pinnedNow) -> Int? {
         // A future Start or contradictory Finish cannot hide an actual gap.
         // Retain the Start-only evidence in older logs.
         guard let last = verifiedVisits(logs, now: now).lazy.map(\.date).max() else { return nil }
@@ -255,7 +262,7 @@ enum TrainingLog {
 
     /// Build 21: the last workout of any kind by `now` (the date behind
     /// `daysSinceLast`), nil with no history. Breaks are counted from it.
-    static func lastVisit(now: Date = .now) -> Date? {
+    static func lastVisit(now: Date = pinnedNow) -> Date? {
         verifiedVisits(logs, now: now).lazy.map(\.date).max()
     }
 
