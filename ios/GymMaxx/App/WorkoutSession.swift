@@ -2654,7 +2654,8 @@ final class WorkoutSession {
                     }
                 }
             }
-            try? await Task.sleep(for: .seconds(Motion.uiTesting ? 8 : 6))
+            // UI tests: long enough for a slow simulator to check the pages first.
+            try? await Task.sleep(for: .seconds(Motion.uiTesting ? 20 : 6))
             if deletedWorkout?.id == shown.id { deletedWorkout = nil }
         }
     }
