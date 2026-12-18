@@ -4575,14 +4575,14 @@ final class WorkoutSession {
 
     private var pendingLabel = ""
 
-    #if DEBUG
     /// The screenshot walk's Go stops: rest ran out with the app open.
+    /// Only the staged screens (UI tests) call it.
     func stageRestOver() {
+        guard Motion.uiTesting else { return }
         cancelRest()
         showGo(pendingLabel)
         restOver = true
     }
-    #endif
 
     private func scheduleRestEnd(label: String) {
         guard canLog(lift.id) else { return }

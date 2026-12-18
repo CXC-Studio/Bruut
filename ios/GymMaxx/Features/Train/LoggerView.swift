@@ -2240,6 +2240,8 @@ private struct SetRow: View {
     }
 
     private var active: Bool { current && session.openSet == index && !set.done }
+    /// An open set above the one being typed: the pad's Next went past it.
+    private var passed: Bool { current && !set.done && session.openSet.map { index < $0 } == true }
     private var still: Bool { reduceMotion || Motion.uiTesting }
     private var oneSide: Bool { lift.unilateral }
 
@@ -2454,7 +2456,10 @@ private struct SetRow: View {
         Button {
             guard session.canLog(lift.id), let live = session.sets[lift.id]?[safe: index],
                   live.id == set.id, live.done == set.done else { return }
-            let shouldLog = active || set.done
+            // Build 29: Next moves on without logging, so a set the pad has
+            // already passed logs on its first tick; only a later set waits
+            // for a second one.
+            let shouldLog = active || set.done || passed
             adopt()
             guard session.lift.id == lift.id else { return }
             if shouldLog {
@@ -2471,8 +2476,8 @@ private struct SetRow: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(set.done ? "Set \(index + 1) of \(lift.name) logged" : active ? "Log set \(index + 1) of \(lift.name)" : "Make set \(index + 1) of \(lift.name) next")
-        .accessibilityHint(set.done ? "Tap to undo" : active ? LoggerStyle.result(set, lift) : "Tap again to log")
+        .accessibilityLabel(set.done ? "Set \(index + 1) of \(lift.name) logged" : active || passed ? "Log set \(index + 1) of \(lift.name)" : "Make set \(index + 1) of \(lift.name) next")
+        .accessibilityHint(set.done ? "Tap to undo" : active || passed ? LoggerStyle.result(set, lift) : "Tap again to log")
         .accessibilityIdentifier(tagged("check-\(index)", lift, current))
     }
 
