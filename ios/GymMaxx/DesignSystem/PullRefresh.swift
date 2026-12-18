@@ -12,8 +12,8 @@ import UIKit
 // cable's travel); the bar swings a little as a damped pendulum. At the
 // threshold (100 pt of content travel) the wheel clicks half a notch, the
 // bar jolts, the cable brightens, with one soft haptic; dropping 8 pt back
-// disarms it. Let go armed and the gap holds at 76 pt while the page does
-// slow reps (0.7 s down, a beat, 0.8 s up, 9 pt deep). Done: an emerald tick
+// disarms it. Let go armed and the gap holds at 76 pt while the wheel and
+// cable do slow reps (0.7 s down, a beat, 0.8 s up, 9 pt of cable). Done: an emerald tick
 // grows over the hub, and after 0.45 s the page springs shut. Reduce Motion:
 // no swing, click, jolt or reps; the art fades in with the pull, loading is
 // an opacity pulse, the tick fades in. Every number is `RefreshWalk`'s; the
@@ -22,8 +22,14 @@ import UIKit
 // The content follows the finger through the scroll view's own rubber
 // band; this only reads the scroll view (onScrollGeometryChange and
 // onScrollPhaseChange), so it never fights the scroll, and it holds space
-// (a top content margin) only while refreshing. The reps move the page by
-// an offset on top of that.
+// (a top content margin) only while refreshing. Nothing else moves the
+// page (build 28): the jolt and the reps are the drawing's own, the hold
+// opens only after the finger lets go and closes only once no finger is
+// down, and the modifier's body reads none of what changes as you pull, so
+// a pull never re-lays out the page. Build 27 moved the scroll view by an
+// offset for the jolt and the reps, rewritten every frame from the ready
+// click on: the page slid under a finger that was still pulling, the pull
+// read back shorter, and on a phone the pull glitched and snapped back.
 //
 // Where it sits comes from measured geometry, not a guess at the safe area.
 // The gap is the strip the pull opens: from where the content rests (the
@@ -121,6 +127,10 @@ struct BruutRefresh: ViewModifier {
     static let forcedReduceMotion: Bool = Motion.uiTesting
         && ProcessInfo.processInfo.arguments.contains("-reduceMotion")
 
+    /// UI tests: the pull as the scroll view reports it, for the drag
+    /// tests (`RefreshTrace`, `-refreshTrace`).
+    static let tracing: Bool = Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-refreshTrace")
+
     @State private var pull: CGFloat = 0
     /// The content's resting top inset, measured while not refreshing.
     @State private var restInset: CGFloat = 0
@@ -136,12 +146,13 @@ struct BruutRefresh: ViewModifier {
     @State private var doneSince: Date?
     /// The page's Start slot, faded with the gap (`refreshSlot()`).
     @State private var slot = RefreshSlot()
-    /// The page's rep offset while something moves (`RefreshWalk.bob`).
-    @State private var rep: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     private var reduceMotion: Bool { systemReduceMotion || Self.forcedReduceMotion }
 
+    // The body reads only the hold (`refreshing`) and the staged frame:
+    // what a pull changes is read inside the indicator, so it redraws the
+    // drawing and never the page.
     func body(content: Content) -> some View {
         content
             .environment(slot)
@@ -155,28 +166,20 @@ struct BruutRefresh: ViewModifier {
             }
             .onScrollPhaseChange { (old: ScrollPhase, new: ScrollPhase) in
                 dragging = (new == .interacting)
-                if new == .interacting { statusBottom = Self.windowTopInset() }
+                if new == .interacting {
+                    statusBottom = Self.windowTopInset()
+                    if Self.tracing { RefreshTrace.shared.began() }
+                }
                 let released: Bool = (old == .interacting) && (new != .interacting)
                 if released { letGo() }
             }
             // The walk's staged pull: the content moved down as a pull
-            // moves it; and the rep, ready jolt or last rep.
-            .offset(y: Self.stagedOffset + (moving ? rep : RefreshWalk.bob(look(at: .now).phase, reduceMotion: reduceMotion)))
-            // The reps move the page by an offset only: the page stays out
-            // of the timeline, which runs only while something moves on its
-            // own and writes the one number.
-            .background {
-                if moving {
-                    TimelineView(.animation(minimumInterval: nil, paused: false)) { timeline in
-                        Color.clear
-                            .onChange(of: timeline.date, initial: true) { (_: Date, date: Date) in
-                                rep = RefreshWalk.bob(look(at: date).phase, reduceMotion: reduceMotion)
-                            }
-                    }
-                    .accessibilityHidden(true)
-                }
-            }
+            // moves it. A constant, and 0 outside the walk.
+            .offset(y: Self.stagedOffset)
         .overlay(alignment: .top) { indicator }
+        .overlay(alignment: .topLeading) {
+            if Self.tracing { RefreshTraceProbe() }
+        }
         .onAppear {
             statusBottom = Self.windowTopInset()
             // The walk's staged frame: the slot as that moment has it.
@@ -219,6 +222,12 @@ struct BruutRefresh: ViewModifier {
         container = m.container
         // while refreshing the inset includes the held space: keep the rest
         if !refreshing { restInset = m.inset }
+        if Self.tracing {
+            // Where the content's top is from its rest, the held space
+            // counted whether or not the scroll view reports it as inset.
+            RefreshTrace.shared.measured(pull: m.pull, top: m.pull + (refreshing ? m.inset - restInset : 0),
+                                         dragging: dragging, holding: refreshing && doneSince == nil)
+        }
         pulled(m.pull)
     }
 
@@ -256,7 +265,7 @@ struct BruutRefresh: ViewModifier {
     /// swing, the reps, the tick and the close. A pull alone redraws with
     /// the pull.
     private var moving: Bool {
-        guard Self.stage == nil, !Motion.uiTesting else { return false }
+        guard Self.stage == nil, !Motion.uiTesting || Self.tracing else { return false }
         return armed || refreshing || (loadingSince != nil) || (doneSince != nil)
     }
 
@@ -300,6 +309,7 @@ struct BruutRefresh: ViewModifier {
         if next {
             armed = true
             armedAt = .now
+            if Self.tracing { RefreshTrace.shared.armed += 1 }
             Feel.refreshArmed()
         } else {
             disarm()
@@ -323,6 +333,8 @@ struct BruutRefresh: ViewModifier {
         let began: Date = .now
         loadingSince = began
         slot.opacity = 0
+        if Self.tracing { RefreshTrace.shared.started += 1 }
+        // The finger is off: the hold opens under a page nobody is holding.
         withAnimation(.spring(response: RefreshWalk.settleResponse, dampingFraction: RefreshWalk.settleDamping)) {
             refreshing = true
         }
@@ -332,9 +344,13 @@ struct BruutRefresh: ViewModifier {
             await action()
             let left: Double = RefreshWalk.minimum - Date.now.timeIntervalSince(began)
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            if Self.tracing { RefreshTrace.shared.done() }
             // Done: the tick over the hub, then the page springs shut.
             doneSince = .now
             try? await Task.sleep(for: .seconds(RefreshWalk.confirm))
+            // Never shut under a finger: a page grabbed while loading stays
+            // where the finger has it until it lets go.
+            while dragging { try? await Task.sleep(for: .milliseconds(50)) }
             withAnimation(.spring(response: RefreshWalk.closeResponse, dampingFraction: 1)) { refreshing = false }
             // The page settling: the slot fades back in once the closing gap
             // is under its 24 pt (0.15 s into the close), so it never shows
@@ -346,6 +362,72 @@ struct BruutRefresh: ViewModifier {
             doneSince = nil
             disarm()
         }
+    }
+}
+
+// MARK: - UI tests
+
+/// What the drag tests read (`-refreshTrace`, UI tests only): for the
+/// latest drag, how far the pull got and the most it ever went back while
+/// the finger was down; how often it armed; refreshes started and done; the
+/// space held while loading.
+@Observable
+final class RefreshTrace {
+    static let shared = RefreshTrace()
+
+    var peak: CGFloat = 0
+    var back: CGFloat = 0
+    var samples = 0
+    var armed = 0
+    var started = 0
+    var finished = 0
+    /// Where the content's top sat while loading, when the reload was done.
+    var held: CGFloat = 0
+    @ObservationIgnored private var last: CGFloat?
+    @ObservationIgnored private var holding: CGFloat = 0
+
+    /// A finger is down: a new drag.
+    func began() {
+        peak = 0
+        back = 0
+        samples = 0
+        armed = 0
+        last = nil
+    }
+
+    func measured(pull: CGFloat, top: CGFloat, dragging: Bool, holding loading: Bool) {
+        if loading, !dragging { holding = top }
+        guard dragging else {
+            last = nil
+            return
+        }
+        samples += 1
+        if let last, last - pull > back { back = last - pull }
+        if pull > peak { peak = pull }
+        last = pull
+    }
+
+    func done() {
+        finished += 1
+        held = holding
+    }
+
+    var line: String {
+        func n(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        return "peak \(n(peak)) back \(n(back)) samples \(samples) armed \(armed) started \(started) finished \(finished) held \(n(held))"
+    }
+}
+
+/// The trace as one accessibility element the tests read.
+private struct RefreshTraceProbe: View {
+    var body: some View {
+        let trace = RefreshTrace.shared
+        Color.black.opacity(0.02)
+            .frame(width: 2, height: 2)
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel(trace.line)
+            .accessibilityIdentifier("refreshTrace")
     }
 }
 

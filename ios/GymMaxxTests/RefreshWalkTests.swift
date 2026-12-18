@@ -94,7 +94,9 @@ struct RefreshWalkTests {
         var t = 0.0
         while t <= 0.3 {
             let f = W.frame(.pulling(gap: 100, armedFor: t), gap: 100, reduceMotion: false)
-            highest = max(highest, f.page - resting.page)
+            // The bar jolts up off the page's edge; the page stays put.
+            highest = max(highest, resting.hang - f.hang)
+            #expect(f.page == resting.page)
             swing = max(swing, abs(f.swing))
             t += 0.005
         }
@@ -105,9 +107,9 @@ struct RefreshWalkTests {
         let later = W.frame(.pulling(gap: 100, armedFor: 1), gap: 100, reduceMotion: false)
         #expect(first.bright == 1)
         #expect(later.bright == 0)
-        // Once it settles the click stays in the wheel and the page is back.
+        // Once it settles the click stays in the wheel and the bar is back.
         #expect(abs(later.wheel - resting.wheel - W.click) < 0.001)
-        #expect(about(later.page, resting.page, 0.001))
+        #expect(about(later.hang, resting.hang, 0.001))
         // Armed, eased back a little, the click holds.
         let eased = W.frame(.pulling(gap: 94, armedFor: 2), gap: 94, reduceMotion: false)
         #expect(abs(eased.wheel - Double(94 / W.wheelRadius) - W.click) < 0.001)
@@ -115,8 +117,9 @@ struct RefreshWalkTests {
 
     // MARK: Loading
 
-    /// Was `loadingWalksBackToTheMiddleThenInPlace`: the page does slow reps
-    /// while loading, 0.7 s down, a beat, 0.8 s up, 9 pt deep.
+    /// Was `loadingWalksBackToTheMiddleThenInPlace`: slow reps while
+    /// loading, 0.7 s down, a beat, 0.8 s up, 9 pt of cable. Build 28: the
+    /// wheel and cable do the rep; the page and the bar on it hold still.
     @Test func loadingDoesSlowRepsSevenTenthsDownEightTenthsUp() {
         #expect(W.repDown == 0.7)
         #expect(W.repUp == 0.8)
@@ -128,13 +131,14 @@ struct RefreshWalkTests {
         #expect(abs(W.rep(W.repDown + W.repBeat + 0.4) - 0.5) < 0.000_1)
         // Down is the quicker half.
         #expect(W.rep(0.2) > 1 - W.rep(W.repDown + W.repBeat + 0.2))
-        // The bar rides the page: the grips stay on its edge through the rep.
+        // The page holds at the gap and the grips stay on its edge; the
+        // cable runs the rep's 9 pt.
         let deep = W.frame(.loading(age: 0.75, armedFor: nil), gap: W.hold, reduceMotion: false)
-        #expect(about(deep.page, W.hold + W.repDepth))
-        #expect(about(W.bottom(deep), deep.page + W.overlap))
-        #expect(about(deep.cable, deep.page))
-        // The ready click stays in the wheel.
-        #expect(abs(deep.wheel - Double(deep.page / W.wheelRadius) - W.click) < 0.000_1)
+        #expect(deep.page == W.hold)
+        #expect(about(W.bottom(deep), W.hold + W.overlap))
+        #expect(about(deep.cable, W.hold + W.repDepth))
+        // The wheel turns with the cable; the ready click stays in it.
+        #expect(abs(deep.wheel - Double(deep.cable / W.wheelRadius) - W.click) < 0.000_1)
     }
 
     /// Was `heWalksAboutOneAndAHalfStridesASecondOnATreadmillAtHisSpeed`:
@@ -165,7 +169,8 @@ struct RefreshWalkTests {
         let fa = W.frame(a.phase, gap: a.gap, reduceMotion: false)
         let fb = W.frame(b.phase, gap: b.gap, reduceMotion: false)
         #expect(a.gap == W.hold)
-        #expect(fa.page != fb.page)
+        #expect(fa.page == fb.page)
+        #expect(fa.cable != fb.cable)
         #expect(fa.wheel != fb.wheel)
     }
 
@@ -183,12 +188,13 @@ struct RefreshWalkTests {
         // The tick sits on the hub, inside the gap.
         #expect(W.axle - W.tickRadius >= 0)
         #expect(W.axle + W.tickRadius <= W.fadeFrom)
-        // Mid-rep when it finished: the page eases back to the hold.
+        // Mid-rep when it finished: the cable eases back; the page never moved.
         let mid = W.frame(.done(age: 0, loaded: 0.8), gap: W.hold, reduceMotion: false)
         let settled = W.frame(.done(age: 0.3, loaded: 0.8), gap: W.hold, reduceMotion: false)
-        #expect(mid.page > W.hold + 1)
-        #expect(about(settled.page, W.hold))
-        #expect(abs(grown.wheel - Double(grown.page / W.wheelRadius) - W.click) < 0.000_1)
+        #expect(mid.cable > W.hold + 1)
+        #expect(mid.page == W.hold)
+        #expect(about(settled.cable, W.hold))
+        #expect(abs(grown.wheel - Double(grown.cable / W.wheelRadius) - W.click) < 0.000_1)
     }
 
     @Test func theGapHoldsForTheConfirmationThenClosesWithoutOvershoot() {
@@ -264,15 +270,36 @@ struct RefreshWalkTests {
             for (phase, g) in phases {
                 let f = W.frame(phase, gap: g, reduceMotion: rm)
                 guard f.opacity > 0.001 else { continue }
-                // The page only ever moves down from the gap's edge, by the
-                // jolt or a rep, and the bar's grips stay on it.
-                #expect(f.page >= g, "\(phase) lifts the page into the gap")
-                #expect(f.page <= g + max(W.jolt, W.repDepth) + 0.001, "\(phase) drops the page too far")
-                #expect(about(W.bottom(f), f.page + W.overlap), "\(phase) lifts the grips off the page")
+                // The page is the gap's edge, whatever the phase: the art
+                // never moves it (build 28). The grips rest on it, lifted
+                // only by the ready jolt, and never drawn into the page.
+                #expect(f.page == max(0, g), "\(phase) moves the page")
+                #expect(W.bottom(f) <= f.page + W.overlap + 0.001, "\(phase) draws the grips into the page")
+                #expect(W.bottom(f) >= f.page + W.overlap - W.jolt - 0.001, "\(phase) lifts the grips off the page")
                 // The hub and its tick are always inside the gap.
                 #expect(W.axle - W.tickRadius >= 0, "\(phase) draws the hub above the gap")
                 #expect(W.axle + W.tickRadius <= f.page, "\(phase) draws the hub below the page")
             }
+        }
+    }
+
+    /// Build 28: the owner's pull snapped back on a phone because build 27
+    /// moved the page by the jolt and the reps. The page is where the
+    /// scroll view puts it, at every moment of every phase.
+    @Test func theArtNeverMovesThePage() {
+        var t = 0.0
+        while t < 4 {
+            for rm in [false, true] {
+                for gap: CGFloat in [0, 40, 99, 100, 104, 130] {
+                    let armed = W.frame(.pulling(gap: gap, armedFor: t), gap: gap, reduceMotion: rm)
+                    #expect(armed.page == gap)
+                }
+                #expect(W.frame(.loading(age: t, armedFor: 0.2), gap: W.hold, reduceMotion: rm).page == W.hold)
+                let closing = W.doneGap(age: t)
+                #expect(W.frame(.done(age: t, loaded: 0.8), gap: closing, reduceMotion: rm).page == closing)
+            }
+            #expect(W.bob(.pulling(gap: 100, armedFor: t), reduceMotion: false) == 0)
+            t += 0.01
         }
     }
 

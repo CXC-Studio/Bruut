@@ -358,8 +358,10 @@ struct TrnTabHeader: View {
 
 // MARK: - The day strip
 
-/// This week's seven days inside the program card: the letter, the tile,
-/// the date; the chosen day ringed, the ring sliding to a new day.
+/// This week's seven days: the letter, the tile with the workout's lift,
+/// the date; done emerald, the chosen day ringed, the ring sliding to a new
+/// day. Train's program card, and Home's week (build 28: Home's own strip
+/// of bars is gone; one strip for both).
 struct TrnDayStrip: View {
     let days: [HomeRowDay]
     let selected: Int
@@ -367,6 +369,14 @@ struct TrnDayStrip: View {
     /// The week complete (S7): today's tile filling from its foot, 0 to 1,
     /// over its "today" face. Nil when still.
     var fill: CGFloat? = nil
+    /// Each day's identifier: its index after this.
+    var dayID = "trainDay"
+    /// The strip's own identifier, if the page names it.
+    var stripID: String? = nil
+    /// What the tiles sit on, for the record medal's ring.
+    var behind: Color = BruutColor.surface
+    /// Home: the splash lands on the days.
+    var splash = false
     let select: (Int) -> Void
     @Namespace private var ring
     @Environment(\.dynamicTypeSize) private var type
@@ -382,6 +392,7 @@ struct TrnDayStrip: View {
                             .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
                             .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
                         tile(d, side: side)
+                            .modifier(TrnDaySplash(index: d.index, on: splash))
                             .overlay {
                                 if d.index == selected {
                                     RoundedRectangle(cornerRadius: BruutRadius.tile(side) + 4, style: .continuous)
@@ -405,22 +416,23 @@ struct TrnDayStrip: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(d.spoken)
                 .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier("trainDay\(d.index)")
+                .accessibilityIdentifier("\(dayID)\(d.index)")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This week")
+        .accessibilityIdentifier(stripID ?? "")
     }
 
     @ViewBuilder
     private func tile(_ d: HomeRowDay, side: CGFloat) -> some View {
         let face = BruutWeekTile(look: d.look, iconKey: d.icon, record: d.record, selected: false,
                                  side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
-                                 behind: BruutColor.surface)
+                                 behind: behind)
         if d.isToday, let fill {
             ZStack {
                 BruutWeekTile(look: .today, iconKey: d.icon, selected: false, side: side,
-                              iconSize: (side * 0.53).rounded(), medalSize: 13, behind: BruutColor.surface)
+                              iconSize: (side * 0.53).rounded(), medalSize: 13, behind: behind)
                 // Reduce Motion: the trained face fades in, nothing travels.
                 face
                     .mask(alignment: .bottom) {
@@ -430,6 +442,22 @@ struct TrnDayStrip: View {
             }
         } else {
             face
+        }
+    }
+}
+
+/// Home's splash lands on the week's days (`SplashStage.noteDay`).
+private struct TrnDaySplash: ViewModifier {
+    let index: Int
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .splashTarget { frame in SplashStage.shared.noteDay(index, frame) }
+                .splashArrival(.day(index))
+        } else {
+            content
         }
     }
 }
@@ -447,11 +475,24 @@ struct TrnDayLifts: View {
     let action: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// "2 more lifts" opened in place.
+    /// "N more lifts" opened in place.
     @State private var expanded = false
 
-    /// Build 27: five lifts, then the rest behind "N more lifts".
+    /// Build 28: five lifts, then the rest behind one "N more lifts" row,
+    /// but only when more than six would hide: six or fewer are simply
+    /// listed. No row of the list itself says "+N" (build 27 showed both).
     static let shownRows = 5
+    static let foldOver = 6
+
+    /// How many lifts are listed and how many sit behind the row.
+    static func fold(count: Int, expanded: Bool) -> (listed: Int, hidden: Int) {
+        let over = count - shownRows
+        guard over > foldOver, !expanded else { return (count, 0) }
+        return (shownRows, over)
+    }
+
+    /// Whether the list folds at all (and so, open, offers to fold again).
+    static func folds(count: Int) -> Bool { count - shownRows > foldOver }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -469,37 +510,46 @@ struct TrnDayLifts: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("trainDayLine")
             }
-            // Every lift with its weight: the first five, then "N more
-            // lifts" opens the rest in place.
-            let hidden = expanded ? 0 : max(0, card.rows.count - Self.shownRows)
-            HomeLiftList(rows: card.rows, limit: card.rows.count - hidden, m: m, openMore: {})
-            if hidden > 0 {
-                Rectangle()
-                    .fill(BruutColor.hair)
-                    .frame(height: 1)
-                    .padding(.leading, m.textColumn)
-                    .accessibilityHidden(true)
-                Button {
-                    Feel.selection()
-                    withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { expanded = true }
-                } label: {
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: m.textColumn, height: 1)
-                        Text("\(hidden) more \(hidden == 1 ? "lift" : "lifts")")
-                            .font(BruutFont.text(13, .semibold, type))
-                            .foregroundStyle(BruutColor.grey1)
-                        Spacer(minLength: 4)
-                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
-                            .rotationEffect(.degrees(90))
-                    }
-                    .frame(minHeight: m.row)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(hidden) more \(hidden == 1 ? "lift" : "lifts")")
-                .accessibilityHint("Shows them here")
-                .accessibilityIdentifier("trainMoreLifts")
+            // Every lift with its weight. Only the lifts listed go to the
+            // list, so it never adds its own "+N" row.
+            let fold = Self.fold(count: card.rows.count, expanded: expanded)
+            HomeLiftList(rows: Array(card.rows.prefix(fold.listed)), limit: fold.listed, m: m, openMore: {})
+            if fold.hidden > 0 {
+                foldRow("\(fold.hidden) more lifts", open: false, hint: "Shows them here", id: "trainMoreLifts")
+            } else if expanded, Self.folds(count: card.rows.count) {
+                foldRow("Fewer lifts", open: true, hint: "Folds the list", id: "trainFewerLifts")
             }
+        }
+    }
+
+    /// The one row that opens the rest in place, or folds them again.
+    private func foldRow(_ words: String, open: Bool, hint: String, id: String) -> some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(BruutColor.hair)
+                .frame(height: 1)
+                .padding(.leading, m.textColumn)
+                .accessibilityHidden(true)
+            Button {
+                Feel.selection()
+                withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { expanded = !open }
+            } label: {
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: m.textColumn, height: 1)
+                    Text(words)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                    Spacer(minLength: 4)
+                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                        .rotationEffect(.degrees(open ? -90 : 90))
+                }
+                .frame(minHeight: m.row)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(words)
+            .accessibilityHint(hint)
+            .accessibilityIdentifier(id)
         }
     }
 

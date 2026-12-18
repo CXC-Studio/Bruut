@@ -103,64 +103,6 @@ nonisolated enum HomeUpWords {
     static func line(_ up: String, unit: String) -> String { "↑ +\(up) \(unit) from last time" }
 }
 
-// MARK: - The week strip
-
-/// This week, small: a letter over a 6 pt bar, done solid emerald, today
-/// white, planned grey, rest the track. A tap shows that day's card.
-struct HomeWeekBars: View {
-    let days: [HomeRowDay]
-    let selected: Int
-    let m: BruutMetrics
-    let select: (Int) -> Void
-    @Environment(\.dynamicTypeSize) private var type
-
-    static func barColor(_ look: BruutWeekTile.Look) -> Color {
-        switch look {
-        case .done: BruutColor.green
-        case .today: BruutColor.text
-        case .planned, .missed: BruutColor.grey3
-        case .rest, .none: BruutColor.track
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: m.small ? 6 : 8) {
-            ForEach(days) { d in
-                let lit = d.isToday || d.index == selected
-                Button { select(d.index) } label: {
-                    VStack(spacing: 5) {
-                        Text(HomeWeek.letters[d.index])
-                            .font(BruutFont.text(11, lit ? .bold : .semibold, type))
-                            .foregroundStyle(lit ? BruutColor.text : BruutColor.grey2)
-                            .lineLimit(1)
-                        Capsule()
-                            .fill(Self.barColor(d.look))
-                            .frame(height: 6)
-                            .overlay {
-                                // The day in view when it isn't today: a
-                                // white ring round its bar.
-                                if d.index == selected, !d.isToday {
-                                    Capsule().strokeBorder(BruutColor.text, lineWidth: 1.5).padding(-2)
-                                }
-                            }
-                            .splashTarget { frame in SplashStage.shared.noteDay(d.index, frame) }
-                            .splashArrival(.day(d.index))
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(d.spoken)
-                .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier("homeDayTile\(d.index)")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("This week")
-    }
-}
-
 // MARK: - The block
 
 /// The first lift on s2.

@@ -85,7 +85,8 @@ nonisolated enum RefreshWalk {
     static let click: Double = 0.105
     static let jolt: CGFloat = 1.8
     static let brighten: Double = 0.18
-    /// A rep while loading: 0.7 s down, a beat, 0.8 s up, 9 pt deep.
+    /// A rep while loading: 0.7 s down, a beat, 0.8 s up, 9 pt of cable.
+    /// The wheel and cable do the rep; the page holds still (build 28).
     static let repDown: Double = 0.7
     static let repBeat: Double = 0.25
     static let repUp: Double = 0.8
@@ -123,9 +124,10 @@ nonisolated enum RefreshWalk {
     /// One frame of the art.
     struct Frame: Equatable, Sendable {
         var opacity: Double
-        /// The page's top edge, from the gap's top: the gap and the rep.
+        /// The page's top edge, from the gap's top: always the gap.
         var page: CGFloat
-        /// The bar's hanging point, from the gap's top.
+        /// The bar's hanging point, from the gap's top: its grips on the
+        /// page's edge, lifted only by the ready jolt.
         var hang: CGFloat
         /// The bar's swing, radians.
         var swing: Double
@@ -181,20 +183,28 @@ nonisolated enum RefreshWalk {
         return 1 - easeInOut((u - repDown - repBeat) / repUp)
     }
 
-    /// How far the page sits under the gap's own edge: the ready jolt while
-    /// pulling, the reps while loading, the last rep easing out when done.
-    /// None with Reduce Motion.
+    /// How far a rep runs the cable on past the gap (build 28): the reps
+    /// while loading, the last rep easing out when done. Art only: the wheel
+    /// turns and the cable runs, the page never moves. None while pulling,
+    /// none with Reduce Motion.
     static func bob(_ phase: Phase, reduceMotion rm: Bool) -> CGFloat {
         guard !rm else { return 0 }
         switch phase {
-        case .pulling(_, let armedFor):
-            guard let a = armedFor else { return 0 }
-            return jolt * CGFloat(max(0, clunk(a)))
+        case .pulling:
+            return 0
         case .loading(let age, _):
             return repDepth * CGFloat(rep(age) * min(1, max(0, age / 0.2)))
         case .done(let age, let loaded):
             return repDepth * CGFloat(rep(loaded) * (1 - easeOut(min(1, max(0, age / 0.25)))))
         }
+    }
+
+    /// How far the ready jolt lifts the bar off the page's edge, a ring
+    /// under `jolt` (build 28: the bar jolts, the page doesn't). None with
+    /// Reduce Motion.
+    static func lift(_ phase: Phase, reduceMotion rm: Bool) -> CGFloat {
+        guard !rm, case .pulling(_, let armedFor) = phase, let a = armedFor else { return 0 }
+        return jolt * CGFloat(max(0, clunk(a)))
     }
 
     /// The bar's swing: each kick (rad/s) rings down as a damped pendulum.
@@ -238,9 +248,11 @@ nonisolated enum RefreshWalk {
     /// The frame for `phase` in a gap `gap` tall.
     static func frame(_ phase: Phase, gap rawGap: CGFloat, reduceMotion rm: Bool) -> Frame {
         let gap = max(0, rawGap)
-        let page = gap + bob(phase, reduceMotion: rm)
-        var f = Frame(opacity: fade(gap), page: page, hang: page - barDrop + overlap, swing: swing(phase, reduceMotion: rm),
-                      wheel: Double(page / wheelRadius), cable: page, bright: 0, tick: 0)
+        // The page is where the scroll view has it: nothing here moves it.
+        let travel = gap + bob(phase, reduceMotion: rm)
+        var f = Frame(opacity: fade(gap), page: gap, hang: gap - barDrop + overlap - lift(phase, reduceMotion: rm),
+                      swing: swing(phase, reduceMotion: rm),
+                      wheel: Double(travel / wheelRadius), cable: travel, bright: 0, tick: 0)
         switch phase {
         case .pulling(_, let armedFor):
             if let a = armedFor, !rm {
