@@ -91,8 +91,8 @@ struct WorkoutDetailView: View {
             PlateDetailSheet(plate: plate)
         }
         .navigationDestination(isPresented: Binding(get: { correcting != nil }, set: { if !$0 { correcting = nil } })) {
-            if let correcting {
-                WorkoutEditPage(original: correcting.receipt, draft: correcting.draft, onSaved: { start in
+            if let open = correcting {
+                WorkoutEditPage(original: open.receipt, draft: open.draft, onSaved: { start in
                     reloaded = Self.load(at: start) ?? reloaded
                     revision += 1
                 }, onDeleted: {
