@@ -162,7 +162,7 @@ struct DesignLintTests {
         // Lowered for builds 23 and 25, whose new screens use the Bruut type tokens.
         (".display(<n>)", #"\.display\(\d"#, 4),
         (".numeral(<n>)", #"\.numeral\(\d"#, 22),
-        (".system(size:)", #"\.system\(size:"#, 38),
+        (".system(size:)", #"\.system\(size:"#, 37),
     ]
 
     @Test func literalTypeSizesOnlyGoDown() {

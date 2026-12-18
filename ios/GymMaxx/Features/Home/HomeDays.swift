@@ -454,9 +454,10 @@ enum HomeBuild {
             return row
         }
         let title = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
-        let end = session.restEndsAt.flatMap { $0 > c.now ? $0 : nil }
+        // Build 29: the rest pill beside the nav keeps the time; Resume
+        // stays one word.
         var m = HomeCardModel(eyebrow: eyebrow, eyebrowColor: BruutColor.redText, meta: meta, title: title,
-                              rows: rows, key: .resume(rest: end), titleID: "todayHero", opens: .logger)
+                              rows: rows, key: .resume(rest: nil), titleID: "todayHero", opens: .logger)
         // Home: the lift you're on, big, then the lifts still to do.
         m.liveSince = started
         m.homeEyebrow = "Live"

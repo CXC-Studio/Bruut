@@ -359,6 +359,20 @@ nonisolated struct CalcDraft: Equatable {
         return rest.isEmpty ? "\(first)′" : "\(first)′\(rest)″"
     }
 
+    /// A step key (build 29's set pad): the number moves by `by`, never
+    /// below zero, kept to the field's decimals.
+    mutating func step(_ by: Double) {
+        let v = max(0, (value ?? 0) + by)
+        if feet {
+            let inches = Int(v.rounded())
+            text = "\(inches / 12)\(inches % 12)"
+        } else {
+            let scale = pow(10, Double(decimals))
+            text = Units.trim((v * scale).rounded() / scale)
+        }
+        fresh = false
+    }
+
     /// A key: "0"..."9", "." or "⌫". False when it did nothing.
     @discardableResult
     mutating func press(_ key: String) -> Bool {

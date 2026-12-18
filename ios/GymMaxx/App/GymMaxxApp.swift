@@ -424,8 +424,13 @@ struct RootView: View {
     @State private var pads = PadPresence.shared
     @State private var trainResume = TrainResumeShown.shared
 
-    /// The keyboard or a number pad is up: no nav, no workout bar.
+    /// The keyboard or a number pad is up: no nav, no rest pill.
     private var navAside: Bool { keyboardUp || pads.up }
+    /// The screen, safe areas in: the SE gets the smaller pill.
+    @State private var screenHeight: CGFloat = 874
+    private var smallScreen: Bool { screenHeight < 700 }
+    /// A workout is under way and isn't on screen: the pill shows.
+    private var showsRestPill: Bool { session.isActive && !session.showsLogger && !session.showsDone }
     /// Staged paywall for the debug screenshot walk.
     @State private var proShown = false
     /// Home's workout card zooms open into the live workout.
@@ -460,15 +465,14 @@ struct RootView: View {
                             .id(gone.id)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if showsWorkoutBar(tab) {
-                        // In the nav's glass (nav-31): the two never
-                        // overlap, so no container joins them.
-                        WorkoutAccessory()
-                            .frame(minHeight: BottomNav.accessory)
-                            .glassEffect(.regular.tint(BottomNav.tint), in: .capsule)
-                            .padding(.horizontal, Space.gutter)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
+                    // Build 29: the workout rides in the nav's own row, a
+                    // round rest pill left of the tabs, centred with them
+                    // as one group; lists need no room for a second bar.
+                    HStack(spacing: BottomNav.pillGap(small: smallScreen)) {
+                        if showsRestPill {
+                            RestPill(size: smallScreen ? 52 : 58)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        }
                     BottomNav(selection: $tab, reselect: { again in
                         // The current tab tapped again goes back to its
                         // root, or at its root, to its top.
@@ -482,6 +486,8 @@ struct RootView: View {
                         setPath(next, NavigationPath())
                         showTop(next)
                     })
+                    }
+                    .animation(Motion.snap, value: showsRestPill)
                 }
                 .padding(.bottom, BottomNav.lift)
                 // Build 29: the page fades into the black under the pill,
@@ -495,6 +501,9 @@ struct RootView: View {
             }
         }
         .environment(\.tabTops, tops)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
+            screenHeight = $0
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
@@ -603,18 +612,6 @@ struct RootView: View {
         case .health: stack(t, $healthPath, healthZoom) { HealthTab(path: $healthPath) }
         case .progress: stack(t, $progressPath, progressZoom) { ProgressTab(path: $progressPath) }
         }
-    }
-
-    /// The workout bar floats over the nav on this tab. Home's root shows
-    /// the workout in its card with Resume, so the bar steps aside there
-    /// (app-v1).
-    private func showsWorkoutBar(_ t: AppTab) -> Bool {
-        guard session.isActive else { return false }
-        if t == .home && homePath.isEmpty { return false }
-        // Build 29: Train's today card shows Resume with the rest time;
-        // the bar comes back once that key scrolls off.
-        if t == .train && trainPath.isEmpty && trainResume.visible { return false }
-        return true
     }
 
     /// Design-review renders (Scripts/screens.sh): `-screen train` and the
@@ -738,7 +735,8 @@ struct RootView: View {
         case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share",
              "doneNormal", "doneShort", "doneFirst",
              "loggerNotes", "loggerNoteSheet", "doneNotes",
-             "loggerPlates", "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen":
+             "loggerPlates", "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen",
+             "loggerPadReps", "loggerRestPad", "loggerGo", "loggerSuperset", "loggerBodyweight", "loggerKgPad":
             ScreenStage.inline = true
             // Once a process: a second appearance mustn't tick the sets again.
             guard !ScreenStage.workoutStaged else { break }
@@ -774,6 +772,22 @@ struct RootView: View {
                     session.addLift(press)
                 }
                 session.pickWeight(Units.current == .kg ? Units.pounds(22.5, .kg) : 55)
+            // Build 29's set pad and rest stops: rest running under the pad,
+            // rest over (Go), a superset mid-way and a bodyweight lift.
+            case "loggerRestPad":
+                _ = session.log(0)
+            case "loggerGo":
+                _ = session.log(0)
+                session.stageRestOver()
+            case "loggerSuperset":
+                if session.lifts.count > 1 {
+                    session.makeSuperset(session.lifts[0].id, with: session.lifts[1].id, rest: 90)
+                    session.select(0)
+                    _ = session.log(0)
+                    session.skipRest()
+                }
+            case "loggerBodyweight":
+                if let pull = ExerciseLibrary.named("Pull-Up") { session.addLift(pull) }
             case "loggerGreen":
                 // Two sets, a drop set and a note in a row, one to go.
                 let id = session.lift.id
@@ -831,7 +845,7 @@ struct RootView: View {
             if screen == "prfExport" { path.append(PrfRoute.data) }
             profile.path = path
             profile.staged = true
-        case "homeActive", "trainActive":
+        case "homeActive", "trainActive", "homeGo":
             // Home (or Train) with a workout under way: two sets logged,
             // the logger put away, the workout bar over the nav.
             tab = screen == "trainActive" ? .train : .home
@@ -841,6 +855,8 @@ struct RootView: View {
             session.start()
             _ = session.log(0)
             _ = session.log(1)
+            // Build 29: "homeGo" is the rest pill once rest has run out.
+            if screen == "homeGo" { session.stageRestOver() }
             session.showsLogger = false
             ScreenStage.ready("active")
         default: tab = .home
@@ -870,7 +886,7 @@ struct RootView: View {
         }
         .environment(\.zoomNamespace, zoom)
         // The nav steps aside while the keyboard is up.
-        .environment(\.navRoom, navAside ? 0 : BottomNav.room(workout: showsWorkoutBar(tab)))
+        .environment(\.navRoom, navAside ? 0 : BottomNav.room(workout: false))
     }
 }
 
@@ -893,11 +909,11 @@ enum ScreenStage {
     private static func waitsFor(_ screen: String) -> String? {
         switch screen {
         case "logger", "loggerMid", "record", "loggerEmpty", "loggerNotes", "loggerNoteSheet", "loggerPlates",
-             "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen": "logger"
-        case "loggerPad": "pad"
+             "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen", "loggerGo", "loggerSuperset": "logger"
+        case "loggerPad", "loggerPadReps", "loggerRestPad", "loggerBodyweight", "loggerKgPad": "pad"
         case "done", "share", "doneNotes", "doneNormal", "doneShort", "doneFirst": "done"
         case "editor": "editor"
-        case "trainActive", "homeActive": "active"
+        case "trainActive", "homeActive", "homeGo": "active"
         default: nil
         }
     }
@@ -1084,91 +1100,6 @@ private struct ProfileRoot: View {
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }
         .environment(\.zoomNamespace, zoom)
-    }
-}
-
-/// Rides above the nav while a workout is in progress: one tap away
-/// from every tab, with the rest countdown showing. No primary fill and nothing
-/// pulses (design-system.md §6.10): a white lift glyph in a small tile, and
-/// while resting the rest in steel words with white digits, never a fill.
-private struct WorkoutAccessory: View {
-    @Environment(WorkoutSession.self) private var session
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-
-    var body: some View {
-        HStack(spacing: Space.g3) {
-            glyph
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                if placement != .inline { subtitle.font(.caption).foregroundStyle(Sprint.muted).lineLimit(1) }
-            }
-            Spacer(minLength: 0)
-            if session.isActive, !session.hasStoppedWork, let end = session.restEndsAt, end > .now {
-                rest(until: end)
-            }
-        }
-        .padding(.horizontal, Space.g4)
-        .contentShape(.rect)
-        .onTapGesture { if session.isActive { session.showsLogger = true } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("workoutAccessory")
-    }
-
-    /// The lift glyph: white, in a 28 pt outlined tile.
-    private var glyph: some View {
-        HomeWorkoutMark(name: session.title, color: .white)
-            .frame(width: 28, height: 28)
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.24)) }
-            .accessibilityHidden(true)
-    }
-
-    /// Resting: the timer glyph and the word in steel ink, the countdown in
-    /// white upright digits. No capsule, no fill: rest is waiting, not an
-    /// action. The word steps aside when the bar shrinks to inline.
-    private func rest(until end: Date) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: "timer")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Sprint.steelInk)
-            if placement != .inline {
-                Text("Rest")
-                    .font(.caption.weight(.bold))
-                    .textCase(.uppercase)
-                    .tracking(0.5)
-                    .foregroundStyle(Sprint.steelInk)
-            }
-            Countdown(start: .now, end: end)
-                .font(.numeralStat)
-                .foregroundStyle(Color.white)
-                .frame(minWidth: 44, alignment: .trailing)
-        }
-        .lineLimit(1)
-    }
-
-    private var title: String {
-        if session.pausedForSafety { return "Workout stopped" }
-        if session.hasStoppedWork { return "Review workout" }
-        guard session.isActive else { return session.title }
-        guard !session.isEmptyWorkout else { return "Add your first lift" }
-        let sets = session.currentSets
-        let next = min((sets.firstIndex { !$0.done } ?? sets.count - 1) + 1, sets.count)
-        return "\(session.lift.name) · set \(next) of \(sets.count)"
-    }
-
-    @ViewBuilder private var subtitle: some View {
-        if session.hasStoppedWork {
-            Text("Review and save completed sets")
-        } else if session.isActive, session.startedAt != nil {
-            HStack(spacing: 4) { Text(session.title); Text("·"); WorkoutClock(); if session.isPaused { Text("· paused") } }
-        } else if Motion.uiTesting {
-            Text("6 lifts · about 58 min")
-        } else {
-            // Today's plan, from its own lifts: about 2.5 min a set, rest included.
-            let lifts = session.lifts.count
-            let minutes = Int((Double(session.setsTotal) * 2.5).rounded())
-            Text("\(lifts) \(lifts == 1 ? "lift" : "lifts") · about \(minutes) min")
-        }
     }
 }
 

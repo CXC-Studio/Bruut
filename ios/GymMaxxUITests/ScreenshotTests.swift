@@ -304,10 +304,9 @@ final class ScreenshotTests: XCTestCase {
         }
         openLive()
         tap("live-incline")
-        // The pad stays down until a cell is tapped: open it on set 1's weight.
+        // The set pad comes up when a cell is tapped: set 1's weight.
         waitGone("backToLift")
         tap("weight-0")
-        tap("loggerKeypad")
         tap("key-8")
         tap("key-5")
         snap("10b-logger-dumbbell-pair", expect: "liftTitle", label: "Incline")
@@ -330,7 +329,7 @@ final class ScreenshotTests: XCTestCase {
         waitFor("liftKit", 5)
         snap("10e-logger-single-arm", expect: "liftTitle", label: "Row")
         tap("minimiseWorkout")
-        snap("11-workout-accessory", expect: "workoutAccessory")
+        snap("11-rest-pill", expect: "restPill")
 
         // Home to Steps, one tap.
         section("Steps")
@@ -478,7 +477,7 @@ final class ScreenshotTests: XCTestCase {
         // first set (230 × 6 is the demo bench's record) and the Done
         // screen shows that real set's numbers.
         logFirstSet()
-        if !skipping, !element("finishWorkout").exists { tap("workoutAccessory") }
+        if !skipping, !element("finishWorkout").exists { tap("restPill") }
         tap("finishWorkout")
         confirmFinish()
         waitFor("saveWorkout", 5)
@@ -1175,9 +1174,9 @@ final class ScreenshotTests: XCTestCase {
         if skipping { return skipStep() }
         let e = element(id)
         guard e.waitForExistence(timeout: timeout) else { return miss("tap \(id): not found", file: file, line: line) }
-        // The workout bar is itself a bar: it never needs clearing.
+        // The rest pill sits in the nav row: it never needs clearing.
         // A scroll can close a sheet and take the element with it.
-        if id != "workoutAccessory", !bringIntoClear(e, id) {
+        if id != "restPill", !bringIntoClear(e, id) {
             return miss("tap \(id): gone after scrolling to it", file: file, line: line)
         }
         if e.isHittable { e.tap(); return true }
@@ -1230,7 +1229,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func loggerShowing(file: StaticString, line: UInt) -> Bool {
         if element("minimiseWorkout").waitForExistence(timeout: 2) { return true }
-        let bar = element("workoutAccessory")
+        let bar = element("restPill")
         if bar.waitForExistence(timeout: 2) {
             bar.tap()
         } else if element("previewStart").exists {
@@ -1247,7 +1246,7 @@ final class ScreenshotTests: XCTestCase {
         var y = screen.maxY
         let bar = bottomNav
         if bar.exists, bar.isHittable { y = min(y, bar.frame.minY) }
-        let acc = element("workoutAccessory")
+        let acc = element("restPill")
         if acc.exists, acc.isHittable { y = min(y, acc.frame.minY) }
         return y
     }
@@ -1274,7 +1273,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func covered(_ p: CGPoint, tapping id: String) -> Bool {
         guard screen.contains(p) else { return true }
-        var bars = [bottomNav, element("workoutAccessory")]
+        var bars = [bottomNav, element("restPill")]
         if !inNavigationBar(id) { bars += app.navigationBars.allElementsBoundByIndex }
         return bars.contains { $0.exists && $0.isHittable && $0.frame.contains(p) }
     }

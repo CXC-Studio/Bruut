@@ -115,19 +115,29 @@ struct WeightEntrySheet: View {
             SheetTopRow(title: title) { dismiss() }
             numberBlock
                 .padding(.top, Space.g2)
-            nudges
-            whenRow
             Spacer(minLength: 0)
-            NumberPad(keys: Self.keys, columns: 3, height: compact ? 40 : 52) { press($0) }
             if failedSave { BodySaveWarning(changedUnits: units != store.units) }
-            Button { save() } label: {
-                Label(failedSave ? "Retry save" : saveTitle, systemImage: "checkmark")
-                    .frame(maxWidth: .infinity)
-            }
-                .buttonStyle(.sprint(.primary, .large))
-                .disabled(!isValid)
-                .opacity(isValid ? 1 : 0.45)
-                .accessibilityIdentifier("saveWeight")
+            // Build 29: the set pad, as everywhere a number is typed. The
+            // weight and the time on top; steps of 0.2; Next saves.
+            SetPad(fields: [
+                       PadField(id: "weight", label: units.massSymbol.uppercased(), value: draft.display, active: true,
+                                spoken: "Weight, \(draft.display) \(units.massSpoken)", identifier: "padWeight"),
+                       PadField(id: "time", label: "TIME", value: date.formatted(date: .omitted, time: .shortened),
+                                spoken: "Time, \(BodyDates.short(date, calendar: store.calendar))", identifier: "padTime"),
+                   ],
+                   pick: { id in if id == "time" { pickingDate = true } },
+                   decimal: true,
+                   steps: (down: "−0.2", up: "+0.2"),
+                   stepsSpoken: (down: "Take off 0.2 \(units.massSpoken)", up: "Add 0.2 \(units.massSpoken)"),
+                   next: (title: failedSave ? "Retry" : "Save", detail: nil), nextID: "saveWeight", hideID: nil,
+                   small: compact, tap: { key in
+                       switch key {
+                       case "next": save()
+                       case "down": nudge(-SetPadRules.bodyWeightStep)
+                       case "up": nudge(SetPadRules.bodyWeightStep)
+                       default: press(key)
+                       }
+                   })
             secondaryAction
                 .frame(maxWidth: .infinity)
         }
@@ -280,12 +290,6 @@ struct WeightEntrySheet: View {
     }
 
     // MARK: Input
-
-    static let keys: [NumberPad.Key] =
-        (1...9).map { NumberPad.Key(id: "\($0)") }
-        + [NumberPad.Key(id: ".", label: ".", role: .fn, spoken: "Decimal point"),
-           NumberPad.Key(id: "0"),
-           NumberPad.Key(id: "⌫", role: .fn, symbol: "delete.left", spoken: "Delete")]
 
     private func press(_ key: String) {
         if draft.press(key) {

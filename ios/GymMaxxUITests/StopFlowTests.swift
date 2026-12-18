@@ -26,9 +26,13 @@ final class StopFlowTests: XCTestCase {
         log.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: log)
         wait(for: [changed], timeout: 10)
-        let stop = app.buttons["stopExercise"].firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        stop.tap()
+        // Build 29: End and Discard live only in the workout's "···" menu;
+        // the header has no End button any more.
+        XCTAssertFalse(app.buttons["stopExercise"].exists, "An End button is back in the logger header")
+        let menu = app.buttons["workoutMenu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        XCTAssertTrue(app.buttons["Discard workout"].firstMatch.waitForExistence(timeout: 5))
         let stopSession = app.buttons["End workout"].firstMatch
         XCTAssertTrue(stopSession.waitForExistence(timeout: 5))
         stopSession.tap()

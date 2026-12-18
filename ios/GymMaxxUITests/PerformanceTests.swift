@@ -134,11 +134,10 @@ final class PerformanceTests: XCTestCase {
         XCTAssertTrue(element("check-0").waitForExistence(timeout: 20), "Start did not open the first set")
         print("PERF preview Start opened the logger")
         watch("logger taps") {
-            // The pad comes up when a cell is tapped and goes away once a
-            // set is logged from its row, so set 2's weight is
-            // tapped to bring it back.
+            // The set pad comes up as soon as a cell is tapped (build 29:
+            // no separate keypad key), and set 2's weight is tapped to
+            // bring it to that row.
             tap("weight-0")
-            tap("loggerKeypad")
             // Enter a real set, 45 × 8. Six digits in the same weight
             // cell would trip the independent load confirmation.
             for k in ["key-4", "key-5", "key-next", "key-8", "key-next"] { tap(k) }
@@ -148,7 +147,6 @@ final class PerformanceTests: XCTestCase {
             wait(for: [completed], timeout: 10)
             // A record only adds a banner to the dock.
             tap("weight-1")
-            tap("loggerKeypad")
             for k in ["key-2", "key-2", "key-5"] { tap(k) }
         }
     }

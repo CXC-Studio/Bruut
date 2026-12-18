@@ -360,6 +360,10 @@ final class WorkoutSession {
     var restTotal = 150
     /// Set label shown for 2.5 s after rest ends ("Go: set 3").
     var goLabel: String?
+    /// Rest ran out with the app open (build 29): the logger's dock and the
+    /// rest pill turn white and say Go until the next set is ticked, another
+    /// set is opened, or rest starts again.
+    var restOver = false
     var newRecords: [String] = []
     /// Each lift's best so far today, by lift id: history's (or the demo's),
     /// raised by every set ticked, so only a better set is a record again.
@@ -754,7 +758,7 @@ final class WorkoutSession {
         }
         sets = all
         liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
-        restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; undoable = nil; restPending = false
+        restEndsAt = nil; goLabel = nil; restOver = false; newRecords = []; bests = [:]; undoable = nil; restPending = false
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
         warmupsDone = [:]; warmupsHidden = []; warmupSets = [:]; warmupFocus = nil
@@ -1830,6 +1834,17 @@ final class WorkoutSession {
         saveSoon()
     }
 
+    /// Build 29: the effort chips on the set pad's reps field, for the set
+    /// being typed. Tapping the chosen one again clears it.
+    func setEffort(_ rpe: Double?, lift id: String, set n: Int) {
+        guard canLog(id), var list = sets[id], list.indices.contains(n) else { return }
+        clearRestore()
+        Feel.selection()
+        list[n].rpe = list[n].rpe == rpe ? nil : rpe
+        sets[id] = list
+        saveSoon()
+    }
+
     /// Puts the effort row away without a rating.
     func dismissRating() {
         ratingFor = nil
@@ -1985,6 +2000,17 @@ final class WorkoutSession {
     func last(_ lift: Lift) -> (weight: Int, reps: Int) {
         let p = lift.previous(0)
         return (p.0, p.1)
+    }
+
+    /// The best a record today beat, as the logger's gold line says it:
+    /// "225 × 6", or "11 reps". Nil when history kept none.
+    func bestBefore(_ lift: Lift) -> String? {
+        guard mayCompare(lift) else { return nil }
+        let b = LiftHistory.seed(lift)
+        guard !b.isEmpty else { return nil }
+        if !lift.equipment.hasWeight { return b.reps > 0 ? "\(b.reps) reps" : nil }
+        guard b.weight > 0, b.reps > 0 else { return nil }
+        return "\(Units.number(b.weight)) × \(b.reps)"
     }
 
     /// What a set of this lift has to beat right now.
@@ -2744,6 +2770,7 @@ final class WorkoutSession {
         goTask?.cancel()
         undoTask?.cancel()
         restEndsAt = nil
+        restOver = false
         clearRecords()
         discardSaved()
         RestAlerts.shared.endActivity()
@@ -3651,6 +3678,7 @@ final class WorkoutSession {
 
     func focus(_ set: Int, _ f: Field) {
         commitBuffer()
+        if set != activeSet { restOver = false }
         warmupFocus = nil
         dropFocus = nil
         activeSet = set
@@ -4228,38 +4256,6 @@ final class WorkoutSession {
         }
     }
 
-    /// Associate by immutable row ID, never by its new display position.
-    /// The draft is still editable and carries no completion credit.
-    func entryComparison(_ row: SetEntry, for exercise: Lift) -> String? {
-        guard let request = prescriptions[exercise.id] else { return nil }
-        guard let target = request.targets.first(where: { $0.id == row.id }) else {
-            return row.done ? "Extra set logged" : "Extra entry · no target"
-        }
-        let accepted = request.accepted?.first(where: { $0.id == row.id })?.numbers ?? target.numbers
-        let actual = Progression.Numbers(weight: row.weight, reps: row.reps, repsRight: row.repsRight)
-        let unit = request.displayUnit.flatMap(WeightUnit.init(rawValue:)) ?? Units.current
-        let exact = row.enteredLoad?.matchesTarget(pounds: target.numbers.weight, displayUnit: request.displayUnit) != false
-        guard actual != target.numbers || accepted != target.numbers || !exact || row.replacementFor != nil else { return nil }
-        func display(_ value: Progression.Numbers) -> String {
-            let reps = value.repsRight.map { "\(value.reps) left, \($0) right" } ?? "\(value.reps)"
-            if exercise.equipment == .bodyweight { return "\(reps) reps" }
-            return "\(exercise.weightText(value.weight, unit: unit)) × \(reps)"
-        }
-        var words = ["Planned \(display(target.numbers))"]
-        if accepted != target.numbers { words.append("Today \(display(accepted))") }
-        if row.replacementFor != nil { words.append("Replacement") }
-        if row.done { words.append("Logged") }
-        else {
-            switch row.origin {
-            case .carried: words.append("Same as the set before")
-            case .previous: words.append("From last time")
-            case .typed: words.append("Changed by you")
-            default: words.append("Not logged yet")
-            }
-        }
-        return words.joined(separator: " · ")
-    }
-
     // MARK: Logging
 
     // Catch common transcription mistakes before the set affects a record
@@ -4301,6 +4297,7 @@ final class WorkoutSession {
 
     private func logChecked(_ n: Int, confirmed: LoadCheck?) -> Bool {
         guard canLog(lift.id) else { return false }
+        restOver = false
         guard var list = sets[lift.id], list.indices.contains(n) else { return false }
         let row = list[n]
         let asked = prescriptions[lift.id]?.targets.first { $0.id == row.id }?.numbers.weight ?? 0
@@ -4539,6 +4536,7 @@ final class WorkoutSession {
     func startRest(label: String, seconds: Int? = nil) {
         guard canLog(lift.id) else { return }
         restPending = false
+        restOver = false
         restTotal = seconds ?? restAfter(lift.id)
         let started = Date.now
         restEndsAt = started.addingTimeInterval(TimeInterval(restTotal))
@@ -4577,6 +4575,15 @@ final class WorkoutSession {
 
     private var pendingLabel = ""
 
+    #if DEBUG
+    /// The screenshot walk's Go stops: rest ran out with the app open.
+    func stageRestOver() {
+        cancelRest()
+        showGo(pendingLabel)
+        restOver = true
+    }
+    #endif
+
     private func scheduleRestEnd(label: String) {
         guard canLog(lift.id) else { return }
         pendingLabel = label
@@ -4606,7 +4613,10 @@ final class WorkoutSession {
             let delay = Date.now.timeIntervalSince(end)
             if (-0.1..<2).contains(delay), self.pendingLoadCheck == nil {
                 RestAlerts.shared.restEndedInForeground()
-                if !hadDecision { self.showGo(label) }
+                if !hadDecision {
+                    self.showGo(label)
+                    self.restOver = true
+                }
             } else {
                 self.interruptTiming()
                 RestAlerts.shared.endActivity()

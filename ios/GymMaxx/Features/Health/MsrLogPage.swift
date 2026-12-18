@@ -71,6 +71,14 @@ nonisolated struct MsrForm: Equatable, Sendable {
         return took
     }
 
+    /// A step key (build 29's set pad): moves the row's number by `step`,
+    /// from `start` (the last one kept) when nothing is typed yet.
+    mutating func nudge(_ step: Double, in row: MsrRow, from start: Double?) {
+        var draft = drafts[row] ?? BodyDraft(start)
+        draft.nudge(step)
+        drafts[row] = draft
+    }
+
     /// Kilograms, centimetres or percent; nil when empty or out of range.
     func stored(_ row: MsrRow) -> Double? {
         guard let v = drafts[row]?.value else { return nil }
@@ -424,44 +432,54 @@ struct MsrLogPage: View {
 
     // MARK: The pad
 
+    /// Build 29: the set pad. This row and the next on top, the last
+    /// number kept (or the range, in red) under them, Next to the next row.
     private func dock(_ row: MsrRow) -> some View {
         let bad = form.isBad(row)
-        return VStack(spacing: m.small ? 8 : 12) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(row.title)
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    PrgCaption(bad ? form.rangeText(row) : lastText(row), color: bad ? BruutColor.redText : BruutColor.grey1)
-                        .accessibilityIdentifier("measureLast")
-                }
-                Spacer(minLength: 8)
-                if let next = row.next {
-                    Button("Next") {
-                        Feel.play(.tick)
-                        show(next)
-                    }
-                    .buttonStyle(BruutPillStyle())
-                    .accessibilityIdentifier("measureNext")
-                }
-                Button("Done") {
-                    Feel.play(.tick)
-                    show(nil)
-                }
-                .buttonStyle(BruutPillStyle(ink: BruutColor.ink, fill: BruutColor.text, outline: nil))
-                .accessibilityIdentifier("measureDone")
-            }
-            .frame(minHeight: 44)
-            NumberPad(keys: WeightEntrySheet.keys, columns: 3, height: m.small ? 42 : 48) { press($0, row) }
+        let step = row == .weight ? SetPadRules.bodyWeightStep : 0.1
+        var fields = [PadField(id: row.id, label: "\(row.title) · \(row.symbol(form.units))".uppercased(),
+                               value: form.isEmpty(row) ? "–" : form.text(row), active: true,
+                               spoken: "\(row.title), \(spoken(row))", identifier: "measurePadValue")]
+        if let next = row.next {
+            fields.append(PadField(id: next.id, label: next.title.uppercased(),
+                                   value: form.isEmpty(next) ? "–" : form.text(next)))
+        }
+        return SetPad(fields: fields, pick: { id in
+                          if let to = MsrRow.all.first(where: { $0.id == id }), to != row {
+                              Feel.play(.tick)
+                              show(to)
+                          }
+                      },
+                      decimal: true, steps: (down: "−\(Units.trim(step))", up: "+\(Units.trim(step))"),
+                      stepsSpoken: (down: "Take off \(Units.trim(step))", up: "Add \(Units.trim(step))"),
+                      next: (title: row.next == nil ? "Done" : "Next", detail: row.next?.title),
+                      nextID: row.next == nil ? "measureDone" : "measureNext",
+                      hideID: row.next == nil ? "measureHide" : "measureDone",
+                      small: m.small, tap: { key in
+                          switch key {
+                          case "next":
+                              Feel.play(.tick)
+                              show(row.next)
+                          case "hide":
+                              Feel.play(.tick)
+                              show(nil)
+                          case "down", "up":
+                              form.nudge(key == "up" ? step : -step, in: row, from: last(row).flatMap { Double($0.text) })
+                              Feel.selection()
+                          default: press(key, row)
+                          }
+                      }) {
+            PrgCaption(bad ? form.rangeText(row) : lastText(row), color: bad ? BruutColor.redText : BruutColor.grey1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .accessibilityIdentifier("measureLast")
         }
         .padding(.horizontal, m.gutter)
-        .padding(.top, m.small ? 8 : 12)
+        .padding(.top, m.small ? 8 : 10)
         .clearsNav(else: 12)
         .background {
             BruutColor.surface
-                .overlay(alignment: .top) { BruutColor.rim.frame(height: 1) }
+                .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
                 .ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)

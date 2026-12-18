@@ -476,53 +476,62 @@ struct CalcPad: View {
         return fields[i + 1]
     }
 
+    /// Build 29: the set pad. The field being typed and the next one sit on
+    /// top; the line under them warns when the number is out of range.
     var body: some View {
-        VStack(spacing: m.small ? 8 : 12) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    BruutEyebrow(text: bad ? rangeText : field.title, color: bad ? BruutColor.redText : BruutColor.grey2)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(draft.display)
-                            .font(BruutFont.wide(m.small ? 22 : 26, type))
-                            .tracking(-0.8)
-                            .foregroundStyle(draft.fresh ? BruutColor.grey1 : BruutColor.text)
-                        if !input.unit(field).isEmpty {
-                            Text(input.unit(field))
-                                .font(BruutFont.text(13, .semibold, type))
-                                .foregroundStyle(BruutColor.grey2)
-                        }
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(field.title)
-                .accessibilityValue("\(draft.display) \(input.unit(field))")
-                .accessibilityIdentifier("calcPadValue")
-                Spacer(minLength: 8)
-                if let next {
-                    Button("Next") { leave(to: next) }
-                        .buttonStyle(BruutPillStyle())
-                        .accessibilityIdentifier("calcPadNext")
-                }
-                Button("Done") { leave(to: nil) }
-                    .buttonStyle(.bruutChip)
-                    .accessibilityIdentifier("calcPadDone")
+        SetPad(fields: padFields, pick: { id in
+                   if let to = fields.first(where: { $0.rawValue == id }), to != field { leave(to: to) }
+               },
+               decimal: draft.decimals > 0, steps: (down: "−\(stepText)", up: "+\(stepText)"),
+               stepsSpoken: (down: "\(stepText) less", up: "\(stepText) more"),
+               next: (title: next == nil ? "Done" : "Next", detail: next?.title),
+               nextID: next == nil ? "calcPadDone" : "calcPadNext",
+               hideID: next == nil ? "calcPadHide" : "calcPadDone",
+               small: m.small, tap: { press($0) }) {
+            if bad {
+                Text(rangeText)
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.redText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("calcPadRange")
             }
-            .frame(minHeight: 44)
-            NumberPad(keys: keys, columns: 3, height: m.small ? 42 : 48) { press($0) }
         }
         .padding(.horizontal, m.gutter)
-        .padding(.top, m.small ? 10 : 12)
+        .padding(.top, m.small ? 8 : 10)
         .clearsNav(else: 12)
         .background {
             BruutColor.surface
-                .overlay(alignment: .top) { BruutColor.rim.frame(height: 1) }
+                .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
                 .ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calcPad")
     }
+
+    private var padFields: [PadField] {
+        var list = [PadField(id: field.rawValue, label: label(field), value: draft.display, active: true,
+                             spoken: "\(field.title), \(draft.display) \(input.unit(field))", identifier: "calcPadValue")]
+        if let next {
+            list.append(PadField(id: next.rawValue, label: label(next),
+                                 value: input.values[next].map { input.text($0, next) } ?? "–"))
+        }
+        return list
+    }
+
+    /// "WEIGHT · LB", "AGE IN YEARS".
+    private func label(_ f: CalcField) -> String {
+        let unit = input.unit(f)
+        return (unit.isEmpty ? f.title : "\(f.title) · \(unit)").uppercased()
+    }
+
+    /// A step: one of the field's unit; a lift's load by the smallest
+    /// plate pair.
+    private var step: Double {
+        field == .load ? (input.unit(.load) == "kg" ? 2.5 : 5) : 1
+    }
+
+    private var stepText: String { Units.trim(step) }
 
     /// Out of range, once there is enough typed to tell.
     private var bad: Bool {
@@ -537,14 +546,17 @@ struct CalcPad: View {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    private var keys: [NumberPad.Key] {
-        (1...9).map { NumberPad.Key(id: "\($0)") }
-            + [NumberPad.Key(id: ".", label: ".", role: .fn, spoken: "Decimal point"),
-               NumberPad.Key(id: "0"),
-               NumberPad.Key(id: "⌫", role: .fn, symbol: "delete.left", spoken: "Delete")]
-    }
-
     private func press(_ key: String) {
+        switch key {
+        case "next": leave(to: next); return
+        case "hide": leave(to: nil); return
+        case "down", "up":
+            draft.step(key == "up" ? step : -step)
+            Feel.selection()
+            if valid { input.values[field] = draft.value }
+            return
+        default: break
+        }
         guard draft.press(key) else { Feel.error(); return }
         if key == "⌫" { Feel.backspace() } else { Feel.key() }
         if valid { input.values[field] = draft.value }

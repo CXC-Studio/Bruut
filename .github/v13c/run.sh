@@ -89,6 +89,14 @@ wait "$bootpid" || { tail -30 "$out/simulator.log"; exit 1; }
 case "$variant" in
     screens|compact)
         bash "$kit/screens.sh" "$id"
+        # Build 29: the set table's columns line up on the iPhone SE too.
+        if [[ $variant == compact ]]; then
+          rc=0
+          xcodebuild test-without-building "${args[@]}" -only-testing:GymMaxxUITests/SetTableUITests \
+            -resultBundlePath "$out/table.xcresult" > "$out/table.log" 2>&1 || rc=$?
+          grep -E 'SETTABLE |error:|Test Case .* (passed|failed)|TEST (FAILED|SUCCEEDED)' "$out/table.log" | cut -c1-300 | tail -80 || true
+          exit "$rc"
+        fi
         exit 0
         ;;
     performance)
@@ -114,7 +122,7 @@ esac
                          -only-testing:GymMaxxTests/AccessPrivacyV8Tests)
             else
                 suites+=(-only-testing:GymMaxxTests -only-testing:GymMaxxUITests/DoneFlowTests -only-testing:GymMaxxUITests/MachineSetupTests
-                         -only-testing:GymMaxxUITests/StopFlowTests -only-testing:GymMaxxUITests/RetainedRoutesV9Tests -only-testing:GymMaxxUITests/NavClearanceTests -only-testing:GymMaxxUITests/HealthB25UITests -only-testing:GymMaxxUITests/LoadDockUITests -only-testing:GymMaxxUITests/ProfileB17UITests -only-testing:GymMaxxUITests/LocalSetup17Tests -only-testing:GymMaxxUITests/RefreshUITests -only-testing:GymMaxxUITests/WorkoutEditUITests
+                         -only-testing:GymMaxxUITests/StopFlowTests -only-testing:GymMaxxUITests/RetainedRoutesV9Tests -only-testing:GymMaxxUITests/NavClearanceTests -only-testing:GymMaxxUITests/HealthB25UITests -only-testing:GymMaxxUITests/LoadDockUITests -only-testing:GymMaxxUITests/SetTableUITests -only-testing:GymMaxxUITests/ProfileB17UITests -only-testing:GymMaxxUITests/LocalSetup17Tests -only-testing:GymMaxxUITests/RefreshUITests -only-testing:GymMaxxUITests/WorkoutEditUITests
                          -only-testing:GymMaxxUITests/ScreenshotTests/testProteinReferenceIsTransient
                          -only-testing:GymMaxxUITests/ScreenshotTests/testProteinPreservesEnteredPrecision
                          -only-testing:GymMaxxUITests/ScreenshotTests/testEnergyExtrapolationIsTransient)

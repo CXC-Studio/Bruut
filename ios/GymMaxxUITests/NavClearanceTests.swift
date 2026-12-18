@@ -29,12 +29,13 @@ final class NavClearanceTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
     }
 
-    /// Where the floating chrome starts: the nav pill, or the workout bar.
+    /// Where the floating chrome starts: the nav pill, or the round rest
+    /// pill beside it while a workout is under way.
     @MainActor private func chromeTop(_ app: XCUIApplication) -> CGFloat {
         let nav = find("bottomNav", app)
         XCTAssertTrue(nav.waitForExistence(timeout: 5), "No nav on this page")
-        let bar = find("workoutAccessory", app)
-        return bar.exists ? min(nav.frame.minY, bar.frame.minY) : nav.frame.minY
+        let pill = find("restPill", app)
+        return pill.exists ? min(nav.frame.minY, pill.frame.minY) : nav.frame.minY
     }
 
     /// Scrolls to the page's end and checks its last line rests clear of
@@ -87,19 +88,29 @@ final class NavClearanceTests: XCTestCase {
         let app = launch(["-seedProgramRun", "-screen", "homeActive"])
         XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 15), "No workout under way")
         tab("Train", app)
-        // Build 29: the bar steps aside while today's card and its Resume
-        // key are on screen, and comes back once the key scrolls off.
         XCTAssertTrue(find("trainResume", app).waitForExistence(timeout: 10))
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertFalse(find("workoutAccessory", app).exists, "Two timers: the bar shows with Resume on screen")
-        for _ in 0..<3 where !find("workoutAccessory", app).exists {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-        }
-        XCTAssertTrue(find("workoutAccessory", app).waitForExistence(timeout: 10), "The bar didn't come back once Resume scrolled off")
+        // Build 29: the workout bar is gone. A round pill sits in the nav's
+        // row, beside it and never over it, on every tab while the workout
+        // is under way.
+        XCTAssertFalse(find("workoutAccessory", app).exists, "The old workout bar is back")
+        let pill = find("restPill", app)
+        let nav = find("bottomNav", app)
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "No rest pill beside the nav")
+        XCTAssertTrue(nav.exists)
+        XCTAssertEqual(pill.frame.midY, nav.frame.midY, accuracy: 1.5, "The pill isn't in the nav's row")
+        XCTAssertLessThanOrEqual(pill.frame.maxX, nav.frame.minX + 0.5, "The pill overlaps the nav")
+        XCTAssertGreaterThanOrEqual(pill.frame.minX, 0)
+        XCTAssertLessThanOrEqual(nav.frame.maxX, app.frame.maxX)
+        tab("Health", app)
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "The pill left with the tab")
+        tab("Train", app)
         // Empty workout and Quick log step aside while one is under way.
         XCTAssertFalse(find("quickLog", app).exists)
         checkEnd("exerciseLibrary", on: "Train, workout under way", app)
+        // The pill opens the logger.
+        pill.tap()
+        XCTAssertTrue(find("finishWorkout", app).waitForExistence(timeout: 10), "The pill didn't open the logger")
+        XCTAssertFalse(pill.exists, "The pill shows inside the logger")
     }
 
     @MainActor func testTrainListsHomesWorkoutAndStartIsClearAtRest() {

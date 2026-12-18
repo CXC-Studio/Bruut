@@ -48,8 +48,9 @@ final class LoadDockUITests: XCTestCase {
         XCTAssertEqual(app.buttons["weight-0"].firstMatch.label, "235 lb")
 
         // From the pad: Use goes back to it, still on this set.
+        // Build 29: the set pad opens straight away, with the plates line on it.
         press("weight-0", app)
-        press("loggerKeypad", app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "setPad").firstMatch.waitForExistence(timeout: 8))
         press("platesKey", app)
         press("dockMinus", app)
         press("dockUse", app)

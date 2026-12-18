@@ -9,15 +9,15 @@ import SwiftUI
 /// size; the small iPhone takes the same, its columns still fit 375 pt).
 enum LgrLook {
     /// The page's side margin.
-    static let gutter: CGFloat = 20
+    static let gutter: CGFloat = 16
     /// A set row.
-    static let row: CGFloat = 56
+    static let row: CGFloat = 48
     /// A weight or reps box, and the tick, are this tall.
-    static let box: CGFloat = 46
+    static let box: CGFloat = 36
     /// A box's and the tick's corner.
-    static let corner: CGFloat = 13
+    static let corner: CGFloat = 10
     /// Set numbers in a row.
-    static let number: CGFloat = 20
+    static let number: CGFloat = 17
     /// The open, not-next tick's outline: a cool white at 20%.
     static let quietOutline = Color(red: 196 / 255, green: 220 / 255, blue: 244 / 255).opacity(0.20)
     /// Words on a logged (emerald) row that aren't the numbers.
@@ -180,69 +180,6 @@ nonisolated struct LgrBarPlates: Shape {
 }
 
 // MARK: - The number pad
-
-/// The logger's number pad (lg-view.js PAD): four columns of pills, the
-/// digits on the key grey in Unbounded, the function keys on the raised
-/// grey, the go key white. The keys keep the shared pad's names (`key-8`).
-struct LgrPad: View {
-    let keys: [NumberPad.Key]
-    var height: CGFloat = 48
-    let tap: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-            ForEach(keys) { key in
-                Button { tap(key.id) } label: {
-                    face(key)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .foregroundStyle(key.role == .go ? BruutColor.ink : BruutColor.text)
-                        .frame(maxWidth: .infinity, minHeight: height)
-                        .background(Capsule().fill(fill(key)))
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(LgrPress())
-                .accessibilityLabel(spoken(key))
-                .accessibilityIdentifier("key-\(key.id)")
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-
-    @ViewBuilder
-    private func face(_ key: NumberPad.Key) -> some View {
-        if key.id == "⌫" {
-            Image(systemName: "delete.left").font(BruutFont.text(17, .semibold, type))
-        } else if let symbol = key.symbol, key.label == nil {
-            Image(systemName: symbol).font(BruutFont.text(17, .semibold, type))
-        } else {
-            let text = key.label ?? key.id
-            switch key.role {
-            case .digit: Text(text).font(BruutFont.wide(20, type)).monospacedDigit()
-            case .fn: Text(text).font(BruutFont.text(text.count > 3 ? 15 : 17, .semibold, type)).monospacedDigit()
-            case .go: Text(text).font(BruutFont.text(17, .bold, type))
-            }
-        }
-    }
-
-    private func fill(_ key: NumberPad.Key) -> Color {
-        switch key.role {
-        case .digit: BruutColor.key
-        case .fn: BruutColor.raised
-        case .go: BruutColor.text
-        }
-    }
-
-    private func spoken(_ key: NumberPad.Key) -> String {
-        if let s = key.spoken { return s }
-        switch key.id {
-        case "⌫": return "Delete"
-        case "last": return "Copy previous"
-        default: return key.label ?? key.id
-        }
-    }
-}
 
 /// A key press: in a little and back on the press spring.
 struct LgrPress: ButtonStyle {

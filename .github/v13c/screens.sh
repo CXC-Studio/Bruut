@@ -147,6 +147,20 @@ plain ob-5-home "${ob[@]}" -obStep 5 -kitPlace 1 -gymKind 1
 plain ob-7-large "${ob[@]}" "${large[@]}" -obStep 7
 shoot units "^root prfUnits" "${fresh[@]}" -screen prfUnits
 shoot units-large "^root prfUnits" "${fresh[@]}" "${large[@]}" -screen prfUnits
+# Build 29, part 2: the set pad on weight (loggerPad, above) and reps, in
+# kilograms and at a large text size; rest running under the pad, rest over
+# (Go) in the dock and on the pill beside the nav; a superset; a bodyweight
+# lift; the body-weight pad; and the set table in each kit.
+shoot pad-reps "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen loggerPadReps
+shoot pad-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerKgPad
+shoot pad-large "^ready" "${fresh[@]}" "${large[@]}" -screen loggerPad
+shoot pad-rest "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen loggerRestPad
+shoot rest-go "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen loggerGo
+shoot home-go "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen homeGo
+shoot table-superset "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen loggerSuperset
+shoot table-bodyweight "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen loggerBodyweight
+shoot table-kg "^ready" "${fresh[@]}" -weightUnit kg -screen logger
+shoot body-pad "^root logSheet" "${fresh[@]}" -screen logSheet
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null

@@ -1,0 +1,319 @@
+import SwiftUI
+
+/// The set pad (build 29, keypad C): one pad for every number typed in the
+/// app: the logger, Calculators, Body weight and Measurements.
+///
+/// - The top row shows every field of what is being typed, large ("LB 230",
+///   "REPS 6"), the one being typed with a white ring and a caret. A field
+///   is a button: tap it to type into it.
+/// - Under the fields, one line the caller owns: the plates of a bar, the
+///   rack of a dumbbell, the effort chips, a range warning.
+/// - Then a 4 × 4 grid with one map for every field: digits 1–9 in three
+///   columns; down the right ⌫, −step, +step and Next; along the bottom
+///   ".", 0, hide and Next. Next is white with ink words and says where it
+///   goes under its name ("Reps", "Set 4").
+///
+/// Keys are 56 pt tall (50 on the SE). While a pad is on screen the
+/// floating nav steps aside (`PadPresence`).
+struct SetPad<Line: View>: View {
+    typealias Field = PadField
+
+    /// The column before the fields: "SET" over "3". Nil: no column.
+    var lead: (label: String, value: String)? = nil
+    let fields: [Field]
+    /// A field was tapped.
+    var pick: (String) -> Void = { _ in }
+    /// The "." key; nil leaves its place blank (pounds, reps, whole numbers).
+    var decimal = false
+    /// The step keys' faces ("−5", "+5"); nil leaves them blank.
+    var steps: (down: String, up: String)? = nil
+    var stepsSpoken: (down: String, up: String)? = nil
+    /// Next's name and the line under it ("Reps", "Set 4", "Next lift").
+    let next: (title: String, detail: String?)
+    var nextID = "key-next"
+    /// The hide key's identifier; nil draws no hide key.
+    var hideID: String? = "key-hide"
+    var small = false
+    /// "0"…"9", ".", "⌫", "down", "up", "hide" or "next".
+    let tap: (String) -> Void
+    let line: () -> Line
+
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(lead: (label: String, value: String)? = nil, fields: [Field], pick: @escaping (String) -> Void = { _ in },
+         decimal: Bool = false, steps: (down: String, up: String)? = nil,
+         stepsSpoken: (down: String, up: String)? = nil,
+         next: (title: String, detail: String?), nextID: String = "key-next", hideID: String? = "key-hide",
+         small: Bool = false, tap: @escaping (String) -> Void, @ViewBuilder line: @escaping () -> Line) {
+        self.lead = lead
+        self.fields = fields
+        self.pick = pick
+        self.decimal = decimal
+        self.steps = steps
+        self.stepsSpoken = stepsSpoken
+        self.next = next
+        self.nextID = nextID
+        self.hideID = hideID
+        self.small = small
+        self.tap = tap
+        self.line = line
+    }
+
+    /// Key and row sizes (notes §2 layout): 17 Pro, then SE.
+    private var keyHeight: CGFloat { small ? 50 : 56 }
+    private var gap: CGFloat { small ? 6 : 8 }
+    private var fieldHeight: CGFloat { small ? 54 : 62 }
+
+    var body: some View {
+        VStack(spacing: small ? 6 : 8) {
+            fieldRow
+            line()
+            grid
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .onAppear { PadPresence.shared.shown() }
+        .onDisappear { PadPresence.shared.hidden() }
+    }
+
+    // MARK: Fields
+
+    private var fieldRow: some View {
+        HStack(spacing: 8) {
+            if let lead {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lead.label)
+                        .font(BruutFont.text(11, .semibold, type)).tracking(BruutFont.capsTracking)
+                        .foregroundStyle(BruutColor.grey2)
+                    Text(lead.value)
+                        .font(BruutFont.wide(20, type)).monospacedDigit()
+                        .foregroundStyle(BruutColor.text)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .frame(width: 44, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+            ForEach(fields) { field in
+                fieldButton(field)
+            }
+        }
+        .frame(height: fieldHeight)
+    }
+
+    private func fieldButton(_ field: Field) -> some View {
+        Button { pick(field.id) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(field.label)
+                    .font(BruutFont.text(11, .semibold, type)).tracking(BruutFont.capsTracking)
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1)
+                HStack(spacing: 2) {
+                    Text(field.value)
+                        .font(BruutFont.wide(small ? 22 : 26, type)).tracking(-0.8)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(field.active ? BruutColor.text : BruutColor.grey2)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if field.active {
+                        Capsule().fill(BruutColor.text)
+                            .frame(width: 2.5, height: small ? 22 : 26)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(field.active ? BruutColor.heroKey : BruutColor.raised,
+                        in: .rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                if field.active {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(BruutColor.text, lineWidth: 2)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(field.spoken ?? "\(field.label.capitalized) \(field.value)")
+        .accessibilityAddTraits(field.active ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(field.identifier ?? "padField-\(field.id)")
+    }
+
+    // MARK: Keys
+
+    private var grid: some View {
+        Grid(horizontalSpacing: gap, verticalSpacing: gap) {
+            GridRow {
+                digit("1"); digit("2"); digit("3")
+                fn("⌫", glyph: "delete.left", spoken: "Delete")
+            }
+            GridRow {
+                digit("4"); digit("5"); digit("6")
+                if let steps { fn("down", text: steps.down, spoken: stepsSpoken?.down ?? steps.down) } else { blank }
+            }
+            GridRow {
+                digit("7"); digit("8"); digit("9")
+                if let steps { fn("up", text: steps.up, spoken: stepsSpoken?.up ?? steps.up) } else { blank }
+            }
+            GridRow {
+                if decimal { digit(".", spoken: "Point") } else { blank }
+                digit("0")
+                if let hideID {
+                    fn("hide", glyph: "keyboard.chevron.compact.down", spoken: "Hide number pad", id: hideID)
+                } else { blank }
+                nextKey
+            }
+        }
+    }
+
+    private var blank: some View {
+        Color.clear.frame(maxWidth: .infinity).frame(height: keyHeight).accessibilityHidden(true)
+    }
+
+    private func digit(_ d: String, spoken: String? = nil) -> some View {
+        Button { tap(d) } label: {
+            Text(d)
+                .font(BruutFont.wide(24, type)).monospacedDigit()
+                .foregroundStyle(BruutColor.text)
+                .frame(maxWidth: .infinity).frame(height: keyHeight)
+                .background(BruutColor.key, in: .rect(cornerRadius: 16, style: .continuous))
+                .contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+        .accessibilityLabel(spoken ?? d)
+        .accessibilityIdentifier("key-\(d)")
+    }
+
+    private func fn(_ id: String, text: String? = nil, glyph: String? = nil, spoken: String, id custom: String? = nil) -> some View {
+        Button { tap(id) } label: {
+            Group {
+                if let glyph {
+                    Image(systemName: glyph).font(BruutFont.text(17, .semibold, type))
+                } else {
+                    Text(text ?? id).font(BruutFont.text(17, .semibold, type)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .foregroundStyle(BruutColor.text)
+            .frame(maxWidth: .infinity).frame(height: keyHeight)
+            .background(BruutColor.raised, in: .rect(cornerRadius: 16, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier(custom ?? "key-\(id == "down" ? "−5" : id == "up" ? "+5" : id)")
+    }
+
+    private var nextKey: some View {
+        Button { tap("next") } label: {
+            VStack(spacing: 0) {
+                Text(next.title)
+                    .font(BruutFont.text(17, .bold, type))
+                    .foregroundStyle(BruutColor.ink)
+                if let detail = next.detail {
+                    Text(detail)
+                        .font(BruutFont.text(11, .semibold, type))
+                        .foregroundStyle(BruutColor.grey3)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity).frame(height: keyHeight)
+            .background(BruutColor.text, in: .rect(cornerRadius: 16, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+        .accessibilityLabel(next.detail.map { "\(next.title), \($0)" } ?? next.title)
+        .accessibilityIdentifier(nextID)
+    }
+}
+
+extension SetPad where Line == EmptyView {
+    init(lead: (label: String, value: String)? = nil, fields: [Field], pick: @escaping (String) -> Void = { _ in },
+         decimal: Bool = false, steps: (down: String, up: String)? = nil,
+         stepsSpoken: (down: String, up: String)? = nil,
+         next: (title: String, detail: String?), nextID: String = "key-next", hideID: String? = "key-hide",
+         small: Bool = false, tap: @escaping (String) -> Void) {
+        self.init(lead: lead, fields: fields, pick: pick, decimal: decimal, steps: steps, stepsSpoken: stepsSpoken,
+                  next: next, nextID: nextID, hideID: hideID, small: small, tap: tap) { EmptyView() }
+    }
+}
+
+/// One field on the set pad's top row.
+struct PadField: Identifiable, Equatable {
+    let id: String
+    /// Caps over the value: "LB", "KG", "LB EACH", "REPS", "TIME".
+    let label: String
+    let value: String
+    var active = false
+    /// What VoiceOver reads for the field.
+    var spoken: String? = nil
+    /// The field's identifier, for UI tests.
+    var identifier: String? = nil
+}
+
+extension WorkoutSession.Field {
+    /// The pad's field ids: "weight", "reps", "repsRight".
+    init?(padID: String) {
+        switch padID {
+        case "weight": self = .weight
+        case "reps": self = .reps
+        case "repsRight": self = .repsRight
+        default: return nil
+        }
+    }
+}
+
+/// Pure rules the pad follows, kept apart so they can be tested.
+enum SetPadRules {
+    /// The "." key shows only for a weight typed in kilograms: pounds are
+    /// stored whole, and reps are whole.
+    static func decimal(weight: Bool, unit: WeightUnit) -> Bool { weight && unit == .kg }
+
+    /// Where Next goes from a field: weight, then reps (then right reps on
+    /// a one-side lift), then the next set's weight. Nil: past the set.
+    static func next(after field: WorkoutSession.Field, oneSide: Bool, hasWeight: Bool) -> WorkoutSession.Field? {
+        switch field {
+        case .weight: .reps
+        case .reps: oneSide ? .repsRight : nil
+        case .repsRight: nil
+        }
+    }
+
+    struct Spot: Equatable {
+        let lift: Int
+        let set: Int
+    }
+
+    /// Where Next goes after a set's last field. `done` holds each lift's
+    /// rows, ticked or not (empty for a lift that can't be logged now).
+    /// - In a superset, A1's set n goes to A2's set n, and A2's set n to
+    ///   A1's set n + 1, while those are open.
+    /// - Else the lift's next open set below this one,
+    /// - else the first open set of the lifts after it, then before it.
+    /// Nil when nothing else is open.
+    static func nextSpot(done: [[Bool]], from: Spot, partner: (index: Int, isFirst: Bool)?) -> Spot? {
+        func open(_ l: Int, _ n: Int) -> Bool { done.indices.contains(l) && done[l].indices.contains(n) && !done[l][n] }
+        if let partner {
+            let n = partner.isFirst ? from.set : from.set + 1
+            if open(partner.index, n) { return Spot(lift: partner.index, set: n) }
+        }
+        if done.indices.contains(from.lift),
+           let n = done[from.lift].indices.first(where: { $0 > from.set && !done[from.lift][$0] }) {
+            return Spot(lift: from.lift, set: n)
+        }
+        if let partner, let n = done[safe: partner.index]?.firstIndex(of: false) {
+            return Spot(lift: partner.index, set: n)
+        }
+        let order = Array(done.indices.dropFirst(from.lift + 1)) + Array(done.indices.prefix(from.lift))
+        for l in order {
+            if let n = done[l].firstIndex(of: false) { return Spot(lift: l, set: n) }
+        }
+        return nil
+    }
+
+    /// The smallest step a barbell can move by: a pair of the smallest
+    /// plates owned (2 × 2.5 lb = 5 lb, 2 × 1.25 kg = 2.5 kg).
+    static func barStep(smallestPlate: Double) -> Double { smallestPlate * 2 }
+
+    /// The step a body weight moves by.
+    static let bodyWeightStep = 0.2
+}

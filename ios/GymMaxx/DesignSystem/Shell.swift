@@ -36,7 +36,7 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 // MARK: - Bottom nav
 
 /// Build 29: the floating nav steps aside while a number pad is up, as it
-/// does for the keyboard. Every `NumberPad` counts itself in and out.
+/// does for the keyboard. Every `SetPad` counts itself in and out.
 @Observable
 final class PadPresence {
     static let shared = PadPresence()
@@ -171,6 +171,8 @@ struct BottomNav: View {
     /// gap between them.
     static let accessory: CGFloat = 50
     static let accessoryGap: CGFloat = Space.g2
+    /// Build 29: the rest pill's gap to the tabs, in the nav's own row.
+    static func pillGap(small: Bool) -> CGFloat { small ? 8 : 10 }
 
     /// What floats over the bottom safe area: the nav, and the workout bar
     /// when one is under way.

@@ -278,17 +278,7 @@ struct TrainView: View {
                 HStack(spacing: 10) {
                     BruutGlyphView(glyph: .play, size: 14, color: BruutColor.ink)
                     Text("Resume")
-                    if let rest = session.restEndsAt, rest > .now {
-                        Rectangle().fill(BruutColor.ink.opacity(0.35)).frame(width: 1.5, height: 22)
-                        HStack(spacing: 4) {
-                            Text("rest")
-                            Countdown(start: .now, end: rest)
-                        }
-                        .font(BruutFont.text(16, .semibold, type))
-                        .monospacedDigit()
-                        .tracking(0)
-                        .textCase(nil)
-                    }
+                    // Build 29: the rest pill beside the nav keeps the time.
                 }
             }
             .buttonStyle(BruutPrimaryStyle(height: BruutButton.primaryHeight))
