@@ -119,10 +119,11 @@ shoot refresh-ready "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YE
 shoot refresh-loading "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage loading -refreshAge 0.8 -screen home
 shoot refresh-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage done -screen home
 shoot refresh-ready-rm "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -reduceMotion YES -refreshStage threshold -screen home
-# Build 29: the finish receipt's first-ever state (a fresh log: Workout 1),
+# Build 29: the finish receipt's first-ever state (a fresh log: Workout 1,
+# today's plan: a program day needs a program run to open),
 # and the receipt and Share at a large text size.
 shoot done-first "^ready" -uiTesting -onboarded YES -firstWorkoutDone NO -waterOz 58 -userName Sam -stepsToday 7412 \
-  -homeNow 2026-12-07T07:42 -homeWeek ------- -demoAtHomeNow "${ppl[@]}" -screen doneFirst
+  -homeNow 2026-12-07T07:42 -homeWeek ------- -demoAtHomeNow -screen doneFirst
 shoot done-large "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday "${large[@]}" -screen done
 shoot share-large "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday "${large[@]}" -screen share
 # Build 29: onboarding, step by step (it has no stage note: a fixed wait),
