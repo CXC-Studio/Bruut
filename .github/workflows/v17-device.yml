@@ -1,8 +1,8 @@
-name: BRUUT Build 29 screens, performance and device archive
-run-name: BRUUT 29 · device archive and UI checks
+name: BRUUT Build 30 screens, performance and device archive
+run-name: BRUUT 30 · device archive and UI checks
 on:
   push:
-    branches: ['review/bruut-29']
+    branches: ['review/bruut-30']
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,8 +17,9 @@ jobs:
         suite: [screens-Debug, compact-Debug, performance-Debug]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    # Build 24's walk of about 70 screens took 26 minutes; build 25 adds 20.
-    timeout-minutes: 60
+    # Build 29's compact job (the set table tests, then a walk of 139 screens)
+    # took 57 minutes on a slow runner; leave room.
+    timeout-minutes: 90
     env:
       SUITE: ${{ matrix.suite }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -43,10 +44,10 @@ jobs:
         run: bash .github/v13c/run.sh
 
       - name: Save synthetic simulator screens
-        if: success() && (matrix.suite == 'screens-Debug' || matrix.suite == 'compact-Debug')
+        if: ${{ !cancelled() && (matrix.suite == 'screens-Debug' || matrix.suite == 'compact-Debug') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: bruut-29-${{ matrix.suite }}
+          name: bruut-30-${{ matrix.suite }}
           path: ${{ runner.temp }}/screens/*.png
           retention-days: 7
           if-no-files-found: error

@@ -128,6 +128,8 @@ shoot done-large "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday "
 shoot share-large "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday "${large[@]}" -screen share
 # Build 29: onboarding, step by step (it has no stage note: a fixed wait),
 # unanswered, with the keyboard, the home gym's stations, and the Units page.
+# The days answer is a plist integer: a bare 6 arrives as a string, which the
+# plan and the week's target read as no answer (4 days).
 plain() {
   local name=$1
   shift
@@ -138,7 +140,7 @@ plain() {
   test -s "$dir/$name.png"
   echo "Captured $name"
 }
-ob=(-uiTesting -onboarded NO -firstWorkoutDone NO -userName Sam -goal 1 -experience 1 -daysPerWeek 6 -kitPlace 0 -gymKind 0 -homeNow 2026-12-07T07:42 -demoAtHomeNow)
+ob=(-uiTesting -onboarded NO -firstWorkoutDone NO -userName Sam -goal 1 -experience 1 -daysPerWeek '<integer>6</integer>' -kitPlace 0 -gymKind 0 -homeNow 2026-12-07T07:42 -demoAtHomeNow)
 for n in 1 2 3 4 5 6 7; do
   plain "ob-$n" "${ob[@]}" -obStep "$n"
 done

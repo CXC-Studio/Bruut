@@ -66,13 +66,13 @@ review branches, and changing `project.yml` changes the pinned tree. The number 
 
 ## CI
 
-Both workflows run on push to `review/bruut-29` only, and only while the repository is public. Pushing a `claude/*`
+Both workflows run on push to `review/bruut-30` only, and only while the repository is public. Pushing a `claude/*`
 branch runs nothing. The branch, run and artifact names are edited for each build.
 
 - `v13c-apple.yml`: simulator tests in four suites (standard and manual, Debug and Release). It has a path filter:
   `ios/**` and, in `.github/v13c/`, `reconcile.py`, `stage.py` and `candidate.sha256`.
 - `v17-device.yml`: every push. Screenshot walks on a regular iPhone and an iPhone SE, a performance suite, and an
-  unsigned Release device archive. Screenshots are artifacts named `bruut-29-…`, kept 7 days.
+  unsigned Release device archive. Screenshots are artifacts named `bruut-30-…`, kept 7 days.
 
 ### Pins
 
@@ -81,7 +81,7 @@ regenerated. From the repository root, after committing the source:
 
 1. `git ls-files ios | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > .github/v13c/candidate.sha256`
 2. Put `sha256sum .github/v13c/candidate.sha256` in the digest assert in `.github/v13c/stage.py`. If files were added
-   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 731 at 6f0f1a9).
+   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 736 at build 30).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
@@ -112,8 +112,8 @@ The READMEs in both folders start with this warning.
 This goes out of date quickly. Check `git branch -r`, the pin commits and the Actions runs before relying on it.
 
 - Build 30 is in progress on `claude/nice-allen-m6ecnh`. None of it has been compiled: CI runs only on
-  `review/bruut-N`. The Linux check of 2026-12-22 found no errors, which does not stand in for that. Build 30 adds
-  files, and the pins in `.github/` were still build 29's (719 files) at 6f0f1a9.
+  `review/bruut-N`. The Linux check of 2026-12-22 found no errors, which does not stand in for that. The pins in
+  `.github/` are for the `ios/` tree of 0579f0d (736 files).
 - Latest uploaded to TestFlight: 0.2.0 (28), from 97f9c6e, on 2026-12-18. Apple had processed it (`VALID`,
   `READY_FOR_BETA_TESTING`), but at the 12:06 UTC check that day (run 50291755425) it was not in the internal tester
   group, and at 16:20 it was still not `IN_BETA_TESTING`. The upload does not add a build to the group; that appears to
