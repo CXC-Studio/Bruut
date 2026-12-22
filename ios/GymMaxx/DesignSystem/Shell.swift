@@ -110,6 +110,9 @@ struct NavEdgeFade: View {
     static let reach: CGFloat = 28
     /// How far it runs on below the nav's foot (over the home indicator).
     static let below: CGFloat = 44
+    /// Where the fade is nearly solid (its 40% stop, 97%), measured down
+    /// from the pill's top: words resting lower than this don't show.
+    static let solid: CGFloat = 26
 
     var body: some View {
         // Nearly solid by the pill's middle, so no half-dimmed words show
@@ -122,6 +125,19 @@ struct NavEdgeFade: View {
             .frame(height: BottomNav.height + BottomNav.lift + Self.reach + Self.below)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// Keeps a section's head from resting half behind the nav when its page
+/// is at the top.
+nonisolated enum NavFold {
+    /// The extra space over a head that would rest from `top` for `height`
+    /// points, in the page's own points: nothing when all of it is above
+    /// the pill (`navTop`) or so low that the nav's fade hides it, else
+    /// enough to take it down to where the fade does (`solid`).
+    static func extra(top: CGFloat, height: CGFloat, navTop: CGFloat, solid: CGFloat) -> CGFloat {
+        guard navTop > 0, top + height > navTop, top < navTop + solid else { return 0 }
+        return navTop + solid - top
     }
 }
 

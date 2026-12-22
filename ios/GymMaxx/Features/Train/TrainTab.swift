@@ -450,10 +450,14 @@ struct TrainView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Polish notes §5 (at rest): a wider gap over Coming up puts
                 // the nav's top edge above its first row's letters rather
-                // than through them. The SE's own geometry needs less. The
-                // head sits close over its rows, as every head does.
+                // than through them. The SE's own geometry needs less.
+                // On a 402 × 874 phone the head itself ends about 24 pt
+                // above the nav's edge with five lifts on the card, and
+                // starts about 6 pt below it, under the fade, with six (45
+                // to 70 clears both). What `top` gives up the rows' own
+                // padding takes, so the rows stay where they are.
                 TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
-                           onLink: { openProgram(model) }, top: m.small ? 46 : 62)
+                           onLink: { openProgram(model) }, top: m.small ? 46 : 50)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
                         if i > 0 {
@@ -463,7 +467,7 @@ struct TrainView: View {
                     }
                 }
                 .padding(.horizontal, m.gutter)
-                .padding(.top, m.small ? 4 : 12)
+                .padding(.top, m.small ? 4 : 24)
             }
         }
     }

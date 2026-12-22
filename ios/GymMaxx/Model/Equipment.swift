@@ -740,12 +740,36 @@ enum ExerciseLibrary {
     private static let byName: [String: Exercise] =
         Dictionary(all.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
 
-    /// Lifts that train the same thing with other kit, dumbbells first.
-    static func alternatives(to name: String, limit: Int = 4) -> [Exercise] {
+    /// Kit in the order alternatives are offered.
+    private static let swapOrder: [Equipment] =
+        [.dumbbell, .kettlebell, .cable, .machine, .barbell, .weighted, .bodyweight, .assisted, .band]
+
+    /// The same movement on other kit: what to do when the bench or the
+    /// machine is taken. The closest lifts come first (the same muscle, then
+    /// both sides or one as the lift is), and each kit gives one lift before
+    /// any gives a second, dumbbells first. `kit` is what the lifter can
+    /// use; `taken` names lifts to leave out.
+    static func alternatives(to name: String, limit: Int = 4, kit: ProgramKit = .gym,
+                             without taken: [String] = []) -> [Exercise] {
         guard let e = named(name) else { return [] }
-        let same = all.filter { $0.pattern == e.pattern && $0.id != e.id && $0.equipment != e.equipment }
-        let order: [Equipment] = [.dumbbell, .kettlebell, .cable, .machine, .barbell, .weighted, .bodyweight, .assisted]
-        return Array(same.sorted { (order.firstIndex(of: $0.equipment) ?? 9) < (order.firstIndex(of: $1.equipment) ?? 9) }.prefix(limit))
+        let out = Set(taken.map { $0.lowercased() })
+        // A curl for the forearms is no stand-in for one for the biceps.
+        let sameMuscleOnly = [Exercise.Pattern.biceps, .triceps, .legIso].contains(e.pattern)
+        let same = all.filter {
+            $0.pattern == e.pattern && $0.id != e.id && $0.equipment != e.equipment && kit.allows($0)
+                && (!sameMuscleOnly || $0.muscle == e.muscle) && !out.contains($0.name.lowercased())
+        }
+        var list: [Exercise] = []
+        for closeness in 0...3 {
+            let tier = same.filter {
+                ($0.muscle == e.muscle ? 0 : 2) + ($0.unilateral == e.unilateral ? 0 : 1) == closeness
+            }
+            let byKit = swapOrder.map { k in tier.filter { $0.equipment == k } }
+            for turn in 0..<(byKit.map(\.count).max() ?? 0) {
+                list += byKit.compactMap { $0[safe: turn] }
+            }
+        }
+        return Array(list.prefix(limit))
     }
 }
 

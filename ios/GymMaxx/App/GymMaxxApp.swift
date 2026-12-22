@@ -251,7 +251,8 @@ private struct TrainingRoot: View {
         .preferredColorScheme(.dark)
         // Selection is white, never red (red is the brand and the nav's
         // pill): back chevrons, ProgressView and alert buttons.
-        // Toggles are the one exception: on reads green (BruutToggleStyle).
+        // Toggles are the one exception: on is a neutral grey, so the white
+        // knob still shows (BruutToggleStyle).
         .tint(.white)
         .toggleStyle(.bruut)
         // UI tests: nothing animates, so queries never wait on motion.

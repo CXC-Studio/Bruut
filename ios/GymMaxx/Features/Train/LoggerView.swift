@@ -71,6 +71,8 @@ struct LoggerView: View {
     @State private var countingDown = false
     /// Bumped to make the next set's tick breathe once (LgrTick).
     @State private var breathe = 0
+    /// The row the pad's wide key logged last (`PadLog`).
+    @State private var padLog: PadLog?
     /// The note being written: on a set (its hold menu, or its note line)
     /// or on the whole workout (a lift's ••• menu, or its note line).
     @State private var noteTarget: NoteTarget?
@@ -198,6 +200,7 @@ struct LoggerView: View {
             }
         }
         .environment(\.lgrBreathe, breathe)
+        .environment(\.padLog, padLog)
         .bruutBackground(BruutColor.page)
         .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
             screenHeight = $0
@@ -219,7 +222,8 @@ struct LoggerView: View {
         workoutSurface
         .fullScreenCover(isPresented: $showsLive) { LiveWorkoutView().bruutSheet() }
         .fullScreenCover(isPresented: $showsLibrary, onDismiss: { librarySwap = nil }) {
-            ExerciseLibraryView(onPick: { e in pickFromLibrary(e) }, title: libraryTitle, swapping: librarySwap != nil, startKit: libraryKit)
+            ExerciseLibraryView(onPick: { e in pickFromLibrary(e) }, title: libraryTitle, swapping: librarySwap != nil,
+                                suggested: swapSuggestions, startKit: libraryKit)
         }
         .fullScreenCover(item: $detailLift) { lift in
             LiftDetailSheet(lift: lift, restEndsAt: session.restEndsAt, startPane: detailPane)
@@ -254,6 +258,7 @@ struct LoggerView: View {
 
     private var workoutLifecycle: some View {
         workoutCovers
+        .modifier(KeepsScreenAwake())
         .onDisappear { ScreenStage.coverUp = false }
         .onAppear {
             ScreenStage.coverUp = true
@@ -978,12 +983,19 @@ struct LoggerView: View {
         showsLibrary = true
     }
 
-    /// The library, on the lift's kit, to swap it for another (its ••• menu).
+    /// The library, to swap the lift for another (its ••• menu). Every kit
+    /// is listed: the lift's own is likely the one that's taken.
     private func openSwap(_ lift: Lift) {
         hidePad()
         librarySwap = lift.id
-        libraryKit = lift.equipment
+        libraryKit = nil
         showsLibrary = true
+    }
+
+    /// The same movement on kit the lifter has, not already in the workout.
+    private var swapSuggestions: [Exercise] {
+        guard let id = librarySwap, let lift = session.lifts.first(where: { $0.id == id }) else { return [] }
+        return ExerciseLibrary.alternatives(to: lift.name, kit: KitFit.kit, without: session.lifts.map(\.name))
     }
 
     private var libraryTitle: String {
@@ -1482,13 +1494,18 @@ struct LoggerView: View {
 
     /// The wide key walks the row's fields, then logs the row (a working
     /// set, a warm-up or a drop set) and puts the pad away; the rest starts
-    /// as it does from the tick. The green tick undoes it.
+    /// as it does from the tick. The green tick undoes it, but not in the
+    /// first moment (`PadLog`).
     private func padKey(_ key: String) {
         switch key {
         case "hide": hidePad()
         case "next":
+            let row = focusTarget
             switch session.padAdvance() {
-            case .logged, .closed: hidePad()
+            case .logged:
+                padLog = row.map { PadLog(row: $0) }
+                hidePad()
+            case .closed: hidePad()
             case .moved, .waiting: break
             }
         default: session.key(key)
@@ -2239,6 +2256,7 @@ private struct SetRow: View {
     /// Press and hold the weight to see it as a percent of your max.
     @State private var percentShown = false
     @Environment(\.lgrBreathe) private var breathe
+    @Environment(\.padLog) private var padLog
     /// Last time's weight while the raised set-1 weight rolls up (S6).
     @State private var rollFrom: Int?
 
@@ -2500,6 +2518,7 @@ private struct SetRow: View {
         Button {
             guard session.canLog(lift.id), let live = session.sets[lift.id]?[safe: index],
                   live.id == set.id, live.done == set.done else { return }
+            if set.done, padLog?.ignoresUntick(of: LoggerID.row(lift.id, index)) == true { return }
             // An open set above the one that's next (another row was tapped
             // before it was logged) logs on its first tick; only a later set
             // waits for a second one.
@@ -2678,6 +2697,7 @@ private struct WarmupSection: View {
 /// one-side lift's warm-up has one reps number for both sides.
 private struct WarmupSetRow: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.padLog) private var padLog
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     let lift: Lift
@@ -2735,6 +2755,7 @@ private struct WarmupSetRow: View {
             }
             Button {
                 guard session.canLog(lift.id) else { return }
+                if done, padLog?.ignoresUntick(of: LoggerID.warmup(lift.id, index)) == true { return }
                 session.toggleWarmup(index, lift: lift.id)
             } label: {
                 LgrTick(done: done, next: false)
@@ -3096,6 +3117,7 @@ private struct SetDrag: ViewModifier {
 /// left to remove it.
 private struct DropRow: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.padLog) private var padLog
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     let lift: Lift
@@ -3177,6 +3199,7 @@ private struct DropRow: View {
     private var check: some View {
         Button {
             guard session.canLog(lift.id) else { return }
+            if drop.done, padLog?.ignoresUntick(of: LoggerID.drop(lift.id, drop.id)) == true { return }
             Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.toggleDrop(drop.id, lift: lift.id) }
         } label: {
             LgrTick(done: drop.done, next: false)

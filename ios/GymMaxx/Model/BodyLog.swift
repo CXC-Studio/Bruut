@@ -22,7 +22,7 @@ nonisolated enum BodyUnits: String, Codable, CaseIterable, Sendable {
     var massSymbol: String { self == .metric ? "kg" : "lb" }
     var lengthSymbol: String { self == .metric ? "cm" : "in" }
     var massSpoken: String { self == .metric ? "kilograms" : "pounds" }
-    var lengthSpoken: String { self == .metric ? "centimetres" : "inches" }
+    var lengthSpoken: String { self == .metric ? "centimeters" : "inches" }
 
     /// Kilograms to what you see.
     func mass(_ kg: Double) -> Double { self == .metric ? kg : kg / Self.kgPerLb }

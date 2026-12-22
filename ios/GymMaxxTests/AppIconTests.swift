@@ -248,8 +248,8 @@ struct AppIconTests {
         let lines = AppIconChoice.allCases.map(\.line)
         #expect(Set(lines).count == lines.count)
         #expect(lines == [
-            "Red on black. The house colours.",
-            "Grey on black. Says nothing, lifts anyway.",
+            "Red on black. The house colors.",
+            "Gray on black. Says nothing, lifts anyway.",
             "Black on red. Same mark, louder.",
             "Gold is for records. You know the rule.",
             "Bare metal, nothing polished.",

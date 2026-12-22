@@ -1,0 +1,41 @@
+@_exported import Foundation
+public class HKObjectType: NSObject, @unchecked Sendable { public var identifier: String {""}; public static func workoutType() -> HKWorkoutType { HKWorkoutType() } }
+public class HKSampleType: HKObjectType, @unchecked Sendable {}
+public class HKWorkoutType: HKSampleType, @unchecked Sendable {}
+public struct HKQuantityTypeIdentifier: Hashable, Sendable { let n: Int; public static let bodyMass=Self(n:0), height=Self(n:1), bodyFatPercentage=Self(n:2), stepCount=Self(n:3), distanceWalkingRunning=Self(n:4), flightsClimbed=Self(n:5), waistCircumference=Self(n:6), dietaryWater=Self(n:7) }
+public struct HKCharacteristicTypeIdentifier: Hashable, Sendable { public static let biologicalSex=Self(), dateOfBirth=Self() }
+public class HKQuantityType: HKSampleType, @unchecked Sendable { public init(_ i: HKQuantityTypeIdentifier){} }
+public class HKCharacteristicType: HKObjectType, @unchecked Sendable { public init(_ i: HKCharacteristicTypeIdentifier){} }
+public enum HKMetricPrefix: Sendable { case none, centi, milli, kilo }
+public class HKUnit: NSObject, @unchecked Sendable { public static func pound() -> HKUnit {HKUnit()}; public static func mile() -> HKUnit {HKUnit()}; public static func count() -> HKUnit {HKUnit()}; public static func percent() -> HKUnit {HKUnit()}; public static func inch() -> HKUnit {HKUnit()}; public static func meter() -> HKUnit {HKUnit()}; public static func gram() -> HKUnit {HKUnit()}; public static func meterUnit(with: HKMetricPrefix) -> HKUnit {HKUnit()}; public static func literUnit(with: HKMetricPrefix) -> HKUnit {HKUnit()}; public static func gramUnit(with: HKMetricPrefix) -> HKUnit {HKUnit()} }
+public class HKQuantity: NSObject, @unchecked Sendable { public init(unit: HKUnit, doubleValue: Double){}; public func doubleValue(for: HKUnit) -> Double {0} }
+public class HKDevice: NSObject, @unchecked Sendable { public static func local() -> HKDevice {HKDevice()} }
+public class HKSource: NSObject, @unchecked Sendable { public static func `default`() -> HKSource {HKSource()}; public var bundleIdentifier: String {""}; public var name: String {""} }
+public class HKSourceRevision: NSObject, @unchecked Sendable { public var source: HKSource {HKSource()} }
+public class HKObject: NSObject, @unchecked Sendable { public var uuid: UUID {UUID()}; public var metadata: [String: Any]? {nil}; public var sourceRevision: HKSourceRevision {HKSourceRevision()} }
+public class HKSample: HKObject, @unchecked Sendable { public var startDate: Date {Date()}; public var endDate: Date {Date()} }
+public class HKQuantitySample: HKSample, @unchecked Sendable { public init(type: HKQuantityType, quantity: HKQuantity, start: Date, end: Date, metadata: [String: Any]?){}; public var quantity: HKQuantity {HKQuantity(unit:HKUnit(),doubleValue:0)} }
+public class HKWorkout: HKSample, @unchecked Sendable {}
+public let HKMetadataKeySyncIdentifier="a", HKMetadataKeySyncVersion="b", HKMetadataKeyWasUserEntered="c"
+public struct HKQueryOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt){self.rawValue=rawValue}; public static let strictStartDate=HKQueryOptions(rawValue:1), strictEndDate=HKQueryOptions(rawValue:2) }
+public class HKQuery: NSObject, @unchecked Sendable { public static func predicateForSamples(withStart: Date?, end: Date?, options: HKQueryOptions = []) -> NSPredicate {NSPredicate(value:true)}; public static func predicateForObject(with: UUID) -> NSPredicate {NSPredicate(value:true)}; public static func predicateForObjects(withMetadataKey: String, allowedValues: [Any]) -> NSPredicate {NSPredicate(value:true)}; public static func predicateForObjects(from: HKSource) -> NSPredicate {NSPredicate(value:true)} }
+public class HKObserverQuery: HKQuery, @unchecked Sendable { public init(sampleType: HKSampleType, predicate: NSPredicate?, updateHandler: @escaping @Sendable (HKObserverQuery, @escaping () -> Void, (any Error)?) -> Void){} }
+public struct HKSamplePredicate<S>: @unchecked Sendable {}
+extension HKSamplePredicate where S == HKQuantitySample { public static func quantitySample(type: HKQuantityType, predicate: NSPredicate? = nil) -> HKSamplePredicate<HKQuantitySample> {.init()} }
+public struct HKSampleQueryDescriptor<S>: Sendable { public init(predicates: [HKSamplePredicate<S>], sortDescriptors: [SortDescriptor<S>], limit: Int? = nil){}; public func result(for: HKHealthStore) async throws -> [S] {[]} }
+public struct HKStatisticsOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt){self.rawValue=rawValue}; public static let cumulativeSum=HKStatisticsOptions(rawValue:1), discreteAverage=HKStatisticsOptions(rawValue:2) }
+public class HKStatistics: NSObject, @unchecked Sendable { public func sumQuantity() -> HKQuantity? {nil}; public var startDate: Date {Date()}; public var endDate: Date {Date()} }
+public class HKStatisticsCollection: NSObject, @unchecked Sendable { public func enumerateStatistics(from: Date, to: Date, with: @escaping (HKStatistics, UnsafeMutablePointer<Bool>) -> Void){}; public func statistics() -> [HKStatistics] {[]}; public func statistics(for: Date) -> HKStatistics? {nil} }
+public struct HKStatisticsQueryDescriptor: Sendable { public init(predicate: HKSamplePredicate<HKQuantitySample>, options: HKStatisticsOptions){}; public func result(for: HKHealthStore) async throws -> HKStatistics? {nil} }
+public struct HKStatisticsCollectionQueryDescriptor: Sendable { public init(predicate: HKSamplePredicate<HKQuantitySample>, options: HKStatisticsOptions, anchorDate: Date, intervalComponents: DateComponents){}; public func result(for: HKHealthStore) async throws -> HKStatisticsCollection {HKStatisticsCollection()} }
+public enum HKAuthorizationStatus: Int, Sendable { case notDetermined, sharingDenied, sharingAuthorized }
+public enum HKBiologicalSex: Int, Sendable { case notSet, female, male, other }
+public class HKBiologicalSexObject: NSObject { public var biologicalSex: HKBiologicalSex {.notSet} }
+public enum HKUpdateFrequency: Int, Sendable { case immediate, hourly }
+public enum HKAuthorizationRequestStatus: Int, Sendable { case unknown, shouldRequest, unnecessary }
+public class HKHealthStore: NSObject, @unchecked Sendable { public func statusForAuthorizationRequest(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus {.unknown}; public static func isHealthDataAvailable() -> Bool {false}; public func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws {}; public func authorizationStatus(for: HKObjectType) -> HKAuthorizationStatus {.notDetermined}; public func save(_ o: HKObject) async throws {}; public func delete(_ o: HKObject) async throws {}; public func delete(_ o: [HKObject]) async throws {}; public func deleteObjects(of: HKObjectType, predicate: NSPredicate, withCompletion: @escaping @Sendable (Bool, Int, (any Error)?) -> Void){}; public func execute(_ q: HKQuery){}; public func stop(_ q: HKQuery){}; public func biologicalSex() throws -> HKBiologicalSexObject {HKBiologicalSexObject()}; public func enableBackgroundDelivery(for: HKObjectType, frequency: HKUpdateFrequency) async throws {}; public func enableBackgroundDelivery(for: HKObjectType, frequency: HKUpdateFrequency, withCompletion: @escaping @Sendable (Bool, (any Error)?) -> Void){}; public func disableBackgroundDelivery(for: HKObjectType) async throws {} }
+public enum HKWorkoutActivityType: UInt, Sendable { case traditionalStrengthTraining }
+public enum HKWorkoutSessionLocationType: Int, Sendable { case indoor }
+public class HKWorkoutConfiguration: NSObject { public var activityType: HKWorkoutActivityType = .traditionalStrengthTraining; public var locationType: HKWorkoutSessionLocationType = .indoor }
+public class HKWorkoutBuilder: NSObject, @unchecked Sendable { public init(healthStore: HKHealthStore, configuration: HKWorkoutConfiguration, device: HKDevice?){}; public func beginCollection(at: Date) async throws {}; public func endCollection(at: Date) async throws {}; public func discardWorkout(){}; public func addMetadata(_ m: [String: Any]) async throws {}; public func finishWorkout() async throws -> HKWorkout? {nil} }
+extension NSPredicate { public convenience init(value: Bool){self.init(block:{_,_ in value})} }

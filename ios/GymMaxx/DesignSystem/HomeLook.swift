@@ -571,7 +571,7 @@ enum HalftoneDots {
 
 /// The halftone body as a heat map (Progress › Muscles): each muscle's
 /// dots brighter and bigger with its level (17%, 42%, 70%, 100%). With a
-/// muscle picked, the rest dim to 45%. Tap or drag to pick.
+/// muscle picked, the rest dim to 45%. Tap or drag sideways to pick.
 struct HalftoneHeat: View {
     let side: MuscleSide
     let levels: [Muscle: Int]
@@ -598,9 +598,16 @@ struct HalftoneHeat: View {
                 }
             }
             .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 0)
+            // A tap picks the muscle under it; a sideways drag runs across
+            // the figure, and an up or down drag scrolls the page, as on
+            // the lift chart (PrgLiftChart).
+            .onTapGesture(coordinateSpace: .local) { point in
+                if let m = HalftoneDots.muscle(at: point, side: side, size: geo.size) { pick?(m) }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10)
                     .onChanged { v in
+                        guard abs(v.translation.width) > abs(v.translation.height) else { return }
                         if let m = HalftoneDots.muscle(at: v.location, side: side, size: geo.size) { pick?(m) }
                     }
             )

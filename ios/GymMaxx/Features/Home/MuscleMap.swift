@@ -900,7 +900,7 @@ struct MusclesView: View {
     }
 
     /// Front and back side by side, "FRONT" and "BACK" under them, and the
-    /// picked muscle's callout above. Tap or drag across a figure to pick.
+    /// picked muscle's callout above. Tap, or drag sideways across a figure, to pick.
     private func figures(_ s: MuscleSummary, pick: Muscle?) -> some View {
         var levels: [Muscle: Int] = [:]
         for m in Muscle.allCases { levels[m] = level(m, s) }

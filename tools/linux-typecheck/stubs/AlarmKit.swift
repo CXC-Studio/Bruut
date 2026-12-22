@@ -1,0 +1,7 @@
+@_exported import ActivityKit
+public protocol AlarmMetadata: Codable, Hashable, Sendable {}
+public struct AlarmButton: Sendable { public init(text: LocalizedStringResource, textColor: Color, systemImageName: String){} }
+public struct AlarmPresentation: Sendable { public struct Alert: Sendable { public init(title: LocalizedStringResource){}; public init(title: LocalizedStringResource, stopButton: AlarmButton){} }; public init(alert: Alert){} }
+public struct AlarmAttributes<M: AlarmMetadata>: Sendable { public init(presentation: AlarmPresentation, metadata: M? = nil, tintColor: Color){} }
+public struct Alarm { public enum Schedule: Sendable { case fixed(Date) } }
+public final class AlarmManager: @unchecked Sendable { public static let shared=AlarmManager(); public enum AuthorizationState: Sendable { case notDetermined, authorized, denied }; public var authorizationState: AuthorizationState {.denied}; public func requestAuthorization() async throws -> AuthorizationState {.denied}; public struct AlarmConfiguration<M: AlarmMetadata>: Sendable { public init(schedule: Alarm.Schedule? = nil, attributes: AlarmAttributes<M>, sound: Int = 0){}; public static func alarm(schedule: Alarm.Schedule?, attributes: AlarmAttributes<M>) -> Self {.init(attributes:attributes)} }; public func schedule<M>(id: UUID, configuration: AlarmConfiguration<M>) async throws -> Int {0}; public func cancel(id: UUID) throws {} }

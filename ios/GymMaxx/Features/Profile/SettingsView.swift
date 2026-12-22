@@ -29,13 +29,16 @@ struct SettingsView: View {
 // MARK: - Workout
 
 /// Rest, logging and the coach (p-workout): the rest timer, start rest on
-/// a tick, the countdown, warm-ups, effort, coach hints and the voice. Then
-/// the coach's lessons and the two answers program suggestions use.
+/// a tick, the screen kept on, the countdown, warm-ups, effort, coach hints
+/// and the voice. Then the coach's lessons and the two answers program
+/// suggestions use.
 struct PrfWorkoutPage: View {
     @AppStorage("restMain") private var restMain = 150
     @AppStorage("autoRest") private var autoRest = true
     /// Read by the logger: a short count before a workout opens. Off by default.
     @AppStorage("startCountdown") private var startCountdown = false
+    /// Read by the logger (`KeepsScreenAwake`). On by default.
+    @AppStorage(ScreenAwake.key) private var keepScreenOn = true
     @AppStorage(WorkoutSession.warmupsKey) private var warmupsOn = false
     @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
     @AppStorage("coachHintsV1") private var coachHints = true
@@ -73,6 +76,7 @@ struct PrfWorkoutPage: View {
     private var logging: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Logging")
+            PrfSwitchRow(title: "Keep screen on", isOn: $keepScreenOn, id: "settingsKeepScreenOn")
             PrfSwitchRow(title: "Countdown at Start", isOn: $startCountdown, id: "settingsStartCountdown")
             PrfSwitchRow(title: "Offer warm-up sets", isOn: $warmupsOn, id: "settingsWarmups")
             PrfSwitchRow(title: "Log effort (RPE)", isOn: $rpeOn, last: true, id: "settingsRPE")

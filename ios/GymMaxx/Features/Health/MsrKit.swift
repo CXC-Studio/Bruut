@@ -34,7 +34,7 @@ nonisolated enum MsrWords {
         return first.hasSuffix(".") ? String(first.dropLast()) : first
     }
 
-    /// "inches", "centimetres" or "percent".
+    /// "inches", "centimeters" or "percent".
     static func spokenUnit(_ site: BodySite, _ units: BodyUnits) -> String {
         site.isPercent ? "percent" : units.lengthSpoken
     }

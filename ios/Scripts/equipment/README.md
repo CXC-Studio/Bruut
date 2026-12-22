@@ -1,5 +1,11 @@
 # Rendered equipment
 
+> **`render_all.sh` deletes art the app uses.** Its `export.py` removes the whole of `Equipment.xcassets` before it writes
+> its own images, a draft run included. Fifteen image sets in use have no generator in this repository and would be lost:
+> `TodayHeroBar`, `RefreshLatBar`, `RefreshCable` and `RefreshPulley00` to `RefreshPulley11`. (`MachineStack` would go too;
+> nothing uses it.) Commit first, and afterwards restore those folders with
+> `git checkout -- <folder>`. `export_bars.py` on its own is safe: it only writes its own ten image sets.
+
 Bruut's physical equipment art: a hex dumbbell, an Olympic bar end with
 colour-coded bumper plates and a collar, and the gold record award. Everything comes from one
 Blender scene setup (same materials, same studio lights, same colour
@@ -9,7 +15,7 @@ in: the Swift views draw them, so any weight works.
 | Swift view (`GymMaxx/DesignSystem/EquipmentArt.swift`) | Images | Drawn live |
 | --- | --- | --- |
 | `DumbbellArtView(weight:unit:pair:compact:)` | `DumbbellHero*`, `DumbbellPair*`, `DumbbellRack*`, each Light / Medium / Heavy | the weight, engraved on the near head's end face in perspective |
-| `BarbellLoadView(perSide:barWeight:bar:animated:)` | `BarEnd`, `BarEndShort/EZ/Trap`, `BarCollar`, `BarPlate45/35/25/10/5/TwoAndHalf`, `BarKilo*` (25 to 1.25 kg) | the stack: plates slide along the sleeve axis, the collar follows, the sleeve tip is redrawn in front |
+| `BarbellLoadView(perSide:barWeight:bar:animated:)` | `BarEnd`, `BarEndShort`, `BarEndEZ`, `BarEndTrap`, `BarCollar`, `BarPlate45/35/25/10/5/TwoAndHalf`, `BarKilo*` (25 to 1.25 kg) | the stack: plates slide along the sleeve axis, the collar follows, the sleeve tip is redrawn in front |
 | `GoldPlateView(title:detail:compact:)` | `GoldPlate`, `GoldPlateSmall` | "NEW RECORD", the set and the lift, straight and centred in the enamel field |
 
 Images live in `GymMaxx/Resources/Equipment.xcassets` at @2x and @3x for the
@@ -23,7 +29,7 @@ views need is generated into `GymMaxx/DesignSystem/EquipmentGeometry.swift`.
 | --- | --- |
 | `kit.py` | Shared materials, the studio light rig, camera fitting, render settings. **Tune the look here.** |
 | `equipment.py` | Builds and renders each piece (modes `dumbbell`, `bar`, `gold`), and writes a `.json` beside each PNG with projected geometry in render pixels. |
-| `export.py` | Crops, downsamples (premultiplied, Lanczos) and writes the image sets, `EquipmentGeometry.swift` and `geometry.json`. |
+| `export.py` | **Deletes the whole catalogue it is given**, then crops, downsamples (premultiplied, Lanczos) and writes the image sets, `EquipmentGeometry.swift` and `geometry.json`. |
 | `export_bars.py` | Adds the short, EZ and trap bars and the kilogram plates, with `EquipmentBars.swift`, and touches nothing else. |
 | `render_all.sh` | Runs all of the above. |
 | `palette.py` | 8-bit palette PNGs with alpha (Pillow and numpy only), about 40% of the lossless size. |
@@ -36,6 +42,9 @@ OpenImageDenoise), and Pillow for `export.py` (plain `python3`). No network:
 models are procedural, lights are area lights on a procedural world, and the
 only font is Blender's built-in one.
 
+Read the warning at the top first: both commands below write into the app, and
+the draft replaces the shipped images with small, rough ones.
+
 ```sh
 cd ios/Scripts/equipment
 BPY=/opt/bpyenv/bin/python sh render_all.sh /tmp/equipment-raw
@@ -43,10 +52,11 @@ BPY=/opt/bpyenv/bin/python sh render_all.sh /tmp/equipment-raw
 DRAFT=1 sh render_all.sh /tmp/equipment-draft
 ```
 
-The full run renders 19 layers at twice their @3x size (64 samples by
+The full run renders 29 layers (19 for `export.py`, 10 for `export_bars.py`) at twice their @3x size (64 samples by
 default, `SAMPLES=` to change, denoised) and takes roughly 20-40 minutes on
-4 CPU cores. It overwrites `Equipment.xcassets` and
-`EquipmentGeometry.swift` in the app; review the diff of the Swift file (the
+4 CPU cores. It deletes and rewrites
+`Equipment.xcassets`, and overwrites `EquipmentGeometry.swift` and
+`EquipmentBars.swift` in the app; review the diff of the Swift files (the
 constants move a little whenever a camera or a size changes).
 
 Then check the composite:

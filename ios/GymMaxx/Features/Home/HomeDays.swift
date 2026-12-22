@@ -692,3 +692,26 @@ enum HomeBuild {
         return m
     }
 }
+
+// MARK: - The newest tap
+
+/// One change waiting a moment before it is made. A newer one, or
+/// `cancel`, drops it, so a quick second tap is never undone by the first.
+@MainActor
+final class LatestChange {
+    private(set) var waiting: Task<Void, Never>?
+
+    func cancel() {
+        waiting?.cancel()
+        waiting = nil
+    }
+
+    func after(_ delay: Duration, _ change: @escaping @MainActor () -> Void) {
+        cancel()
+        waiting = Task { @MainActor in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            change()
+        }
+    }
+}

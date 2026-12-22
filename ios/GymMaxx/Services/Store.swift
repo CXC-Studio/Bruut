@@ -133,8 +133,23 @@ final class Store {
         return Int(((1 - ratio) * 100).rounded())
     }
 
+    /// Whether iOS will show the reminder. Someone who has never been asked
+    /// about notifications is asked now, right after buying.
+    private func mayRemind() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined:
+            return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        case .denied:
+            return false
+        default:
+            return true
+        }
+    }
+
     /// The reminder the paywall promises: two days before the trial ends.
     private func remindBeforeTrialEnds(from start: Date) async {
+        guard await mayRemind() else { return }
         let content = UNMutableNotificationContent()
         content.title = "Your free week ends in 2 days"
         content.body = "Then \(price(.yearly)) a year. Cancel in Settings if it's not for you."

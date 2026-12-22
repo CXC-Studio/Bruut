@@ -39,7 +39,7 @@ enum ProfileLessons {
         .init(id: 5, title: "Missed a rep", explanation: "Enter the reps you actually finished. A shorter set still belongs in your log and can help explain why a weight repeats."),
         .init(id: 6, title: "Your first record", explanation: "Your first session gives you a starting point. Compare later sets of the same lift by both the weight and the reps."),
         .init(id: 7, title: "Why rest matters", explanation: "A break between hard sets helps you repeat the movement with control. Use the timer as a guide and take longer if you need it."),
-        .init(id: 8, title: "A lighter week", explanation: "Some programs include an easier week. You can keep practising the same lifts with less work."),
+        .init(id: 8, title: "A lighter week", explanation: "Some programs include an easier week. You can keep practicing the same lifts with less work."),
         .init(id: 9, title: "More warm-up sets", explanation: "For heavier lifts, build up in smaller steps. Keep those sets short so you have energy for the working sets."),
         .init(id: 10, title: "When a lift stops going up", explanation: "Look at several sessions together. More reps at the same weight can be progress, even if the weight hasn’t changed."),
         .init(id: 11, title: "A missed week", explanation: "Resume with a manageable session. There’s no need to fit two weeks of work into one."),

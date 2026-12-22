@@ -26,7 +26,7 @@ enum YearBookPage: Int, CaseIterable {
         case .topLift: "Most-trained lift"
         case .records: "Records"
         case .streak: "Longest streak"
-        case .habits: "Favourite day"
+        case .habits: "Favorite day"
         case .days: "Days trained"
         }
     }

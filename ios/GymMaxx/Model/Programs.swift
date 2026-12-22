@@ -71,7 +71,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               week: "UL-UL--", kind: .powerUL),
         .init(id: "novice", name: "Barbell Foundations", words: ["Barbell", "Foundations"],
               who: "Your first months under a bar",
-              blurb: "Practise five barbell lifts. New plans split 12 sets across two or three days.",
+              blurb: "Practice five barbell lifts. New plans split 12 sets across two or three days.",
               daysText: "2 to 3 days", days: 2...3, cycle: "Ongoing", level: "Beginner", minutes: 45,
               rules: ["New plans start with 2 sets of 5 per lift each workout. Extra sets are optional.",
                       "Finish every set to earn the next weight step.",

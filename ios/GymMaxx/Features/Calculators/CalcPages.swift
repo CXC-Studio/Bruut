@@ -292,7 +292,7 @@ struct BMICalcPage: View {
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
-            CalcHow(text: "Kilograms ÷ metres²")
+            CalcHow(text: "Kilograms ÷ meters²")
         }
     }
 }
@@ -449,7 +449,7 @@ struct FFMICalcPage: View {
             CalcFields(fields: Self.fields, input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
             CalcSexChoice(input: $input, m: m)
-            CalcHow(text: "Lean mass for your height: lean kilograms ÷ metres², adjusted to 1.8 m tall. Sex only changes the usual range.")
+            CalcHow(text: "Lean mass for your height: lean kilograms ÷ meters², adjusted to 1.8 m tall. Sex only changes the usual range.")
         }
     }
 

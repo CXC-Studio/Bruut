@@ -1,0 +1,18 @@
+# Unit tests that fail here because of a stand-in, not the app. Suite/test, or
+# Suite/* when the stand-in stops the whole suite. A failure not listed here is
+# worth reading; one listed here says nothing either way.
+
+AppIconTests/builtAppListsEveryAlternateIcon            # reads the built app's Info.plist
+AppIconTests/everyPreviewImageShips                     # loads images from the asset catalogue
+BodyPhotoStoreTests/aPhotoIsKeptForItsDayAndOutOfBackups # draws and encodes a picture
+BodyPhotoStoreTests/aPhotoIsMadeSmallerAndCarriesNoPlace # draws and encodes a picture
+BodyPhotoStoreTests/oneADayReplacedRemovedAndErased     # draws and encodes a picture
+BodyPhotoStoreTests/testRunsKeepPhotosInMemory          # Linux has no Application Support folder
+HomeHeaderTests/aNameTooLongForTheLineShrinksTheGreetingNotTheDate # measures text
+HomeHeaderTests/theLongestDateAndALongNameFitOnTheSmallestPhone    # measures text
+OnboardingTests/theRequestOmitsUnusedActiveEnergy       # HealthKit types have no identifiers
+OnboardingTopTests/theBarsSitAtOneHeightOnEveryStep     # lays out a view
+ProfilePhotoTests/itLivesInApplicationSupportNotUserDefaults # Linux has no Application Support folder
+ProfilePhotoTests/theCropIsA512PixelJPEG                # draws and encodes a picture
+RetainedNavigationV9Tests/repeatedStepsRequestNeverStacksOrDropsTrain # NavigationPath keeps no count
+StoryShareTests/cardsRenderAt1080By1920AndTheStickerAt1080Wide # renders a view

@@ -1,0 +1,12 @@
+public struct VStack<Content: View>: View { public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct HStack<Content: View>: View { public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct ZStack<Content: View>: View { public init(alignment: Alignment = .center, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct LazyVStack<Content: View>: View { public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct LazyHStack<Content: View>: View { public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct LazyVGrid<Content: View>: View { public init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct LazyHGrid<Content: View>: View { public init(rows: [GridItem], alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct Grid<Content: View>: View { public init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct GridRow<Content: View>: View { public init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct ViewThatFits<Content: View>: View { public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct ScrollView<Content: View>: View { public init(_ axes: Axis.Set = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }
+public struct GlassEffectContainer<Content: View>: View { public init(spacing: CGFloat? = nil, @ViewBuilder content: () -> Content){}; public var body: Never { nb() } }

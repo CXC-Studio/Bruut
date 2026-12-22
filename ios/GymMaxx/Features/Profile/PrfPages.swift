@@ -220,7 +220,7 @@ struct PrfLegalPage: View {
                     (.shield, "No ads, no tracking", "Nothing is sold"),
                     (.heart, "Apple Health", "Only what you allow")]
         case .terms:
-            var rows: [(PrfGlyph, String, String)] = [(.doc, "Apple’s standard terms", "App Store licence")]
+            var rows: [(PrfGlyph, String, String)] = [(.doc, "Apple’s standard terms", "App Store license")]
             if store.isPro { rows.append((.star, "Subscriptions", "Cancel any time in Settings")) }
             rows.append((.restore, "Refunds", "Through Apple"))
             return rows

@@ -1,6 +1,6 @@
 # Water bottle shell
 
-The water tracker's bottle (`WaterSceneView`, in
+The app's water bottle (`WaterSceneView`, in
 `GymMaxx/DesignSystem/WaterBottle.swift`) is the gym bottle with its lid
 off, drawn as two still images with water drawn live in SwiftUI between
 and over them:
@@ -12,14 +12,20 @@ and over them:
 | `WaterBottleFront` | near half of the glass, its lip and the etched scale | Cycles render, this folder |
 | spill | the film over the lip and the runs down the outside | `WaterSpillRenderer` + `WaterPhysics` |
 
-The bottle is drawn as the background of the card that holds the numbers
-(`WaterSceneView`), and the card is its container: past the goal the
-overflow floods the card from the bottom up, behind the text and buttons
-(`WaterPool` in `GymMaxx/DesignSystem/WaterPool.swift`), on the tracker
-and on the Home card.
+It shows in one place: the water card on the Health tab, 96 pt wide (84 on the
+small iPhone). That card uses `WaterBottleView`, the bottle on its own, in its
+compact style with tilt off. The Water page draws a row of glasses instead.
+
+The places it was first made for are gone: the card on Home and the large
+bottle in the tracker. Their code is still in the source but no screen shows
+it: `WaterCard` (`Features/Water/WaterCard.swift`), `HomeTilePair`
+(`Features/Home/HomeTiles.swift`) and the empty bottle in
+`GymMaxx/DesignSystem/EmptyState.swift`. There the bottle was the card's background
+and the overflow past the goal flooded the card from the bottom up, behind the
+text (`WaterPool` in `GymMaxx/DesignSystem/WaterPool.swift`).
 
 The images live in `GymMaxx/Resources/WaterBottle.xcassets` at @2x (720 px
-tall) and @3x (1080 px tall). The Home card's small bottle reuses them.
+tall) and @3x (1080 px tall).
 
 ## The bottle
 

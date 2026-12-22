@@ -2,7 +2,7 @@ import SwiftUI
 
 // "Your drink" (design/bruut-ahead/DESIGN.md, "Water", "Quick-add size"):
 // one saved size that every one-tap add uses, the Water page's white
-// button, Home's tile, the widgets, Lock Screen and Control Centre. Set
+// button, Home's tile, the widgets, Lock Screen and Control Center. Set
 // here, from Water settings or by touch and hold on the add. "Other" adds a
 // different amount once without changing it.
 
@@ -50,7 +50,7 @@ struct YourDrinkSheet: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            Text("What you usually drink at once. One tap adds it on Water, Home, your widgets, the Lock Screen and Control Centre.")
+            Text("What you usually drink at once. One tap adds it on Water, Home, your widgets, the Lock Screen and Control Center.")
                 .font(HealthLook.why)
                 .foregroundStyle(Sprint.faint)
                 .lineSpacing(2)

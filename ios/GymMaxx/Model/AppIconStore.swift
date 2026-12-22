@@ -247,8 +247,8 @@ nonisolated enum AppIconChoice: String, CaseIterable, Identifiable, Hashable, Se
     /// One line of character under the name, in Bruut's dry voice.
     var line: String {
         switch self {
-        case .bruut: "Red on black. The house colours."
-        case .blackout: "Grey on black. Says nothing, lifts anyway."
+        case .bruut: "Red on black. The house colors."
+        case .blackout: "Gray on black. Says nothing, lifts anyway."
         case .inverse: "Black on red. Same mark, louder."
         case .gold: "Gold is for records. You know the rule."
         case .iron: "Bare metal, nothing polished."

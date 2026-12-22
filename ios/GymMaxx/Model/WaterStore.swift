@@ -61,7 +61,7 @@ nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendabl
     var presetNames: [String] {
         switch self {
         case .ounces: ["Cup", "Can", "Glass", "Bottle", "Big bottle", "Jug"]
-        case .milliliters: ["Cup", "Can", "Bottle", "Tall bottle", "Big bottle", "Litre"]
+        case .milliliters: ["Cup", "Can", "Bottle", "Tall bottle", "Big bottle", "Liter"]
         }
     }
 

@@ -297,7 +297,7 @@ struct ProfilePhotoCropper: View {
                 @unknown default: break
                 }
             }
-            .accessibilityAction(named: "Centre the photo") {
+            .accessibilityAction(named: "Center the photo") {
                 offset = .zero
                 startOffset = .zero
             }

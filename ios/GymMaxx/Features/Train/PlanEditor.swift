@@ -329,7 +329,11 @@ struct PlanEditorSheet: View {
 
     /// The library for a swap: one pick, then back.
     private func swapLibrary(_ pick: Pick) -> some View {
-        ExerciseLibraryView(onPick: { e in
+        var suggested: [Exercise] = []
+        if case .replace(let id) = pick, let old = draft.first(where: { $0.id == id }) {
+            suggested = ExerciseLibrary.alternatives(to: old.name, kit: KitFit.kit, without: draft.map(\.name))
+        }
+        return ExerciseLibraryView(onPick: { e in
             guard case .replace(let id) = pick, let i = draft.firstIndex(where: { $0.id == id }) else { return }
             let old = draft[i]
             var fresh = replacement(e, for: old)
@@ -338,7 +342,7 @@ struct PlanEditorSheet: View {
             ranges[old.id] = nil
             renamePair(old.id, to: fresh.id)
             savedRoutine = false
-        }, title: "Swap a lift", swapping: true, pushed: true)
+        }, title: "Swap a lift", swapping: true, suggested: suggested, pushed: true)
     }
 
     /// Add lifts' tap: in, or out again (a routine can lose its last lift

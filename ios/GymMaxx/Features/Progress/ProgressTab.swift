@@ -17,6 +17,11 @@ struct ProgressTab: View {
     /// Build 29: last week's recap, moved here from Home.
     @State private var showsRecap = false
     @State private var m = BruutMetrics.phone
+    /// Where the records card ends in the page, and the page's height above
+    /// the home indicator: what `trainingTop` needs.
+    @State private var recordsEnd: CGFloat = 0
+    @State private var pageHeight: CGFloat = 0
+    @Environment(\.navRoom) private var navRoom
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.zoomNamespace) private var stackZoom
 
@@ -37,8 +42,10 @@ struct ProgressTab: View {
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 4)
+            .coordinateSpace(.named(Self.pageSpace))
             .clearsNav()
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pageHeight = $0 }
         .scrollIndicators(.hidden)
         .tabTop(.progress)
         .defaultScrollAnchor(Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "progressDoors" ? .bottom : .top)
@@ -70,6 +77,18 @@ struct ProgressTab: View {
 
     // MARK: With history
 
+    nonisolated private static let pageSpace = "progressPage"
+
+    /// The space over Training. Two records on most iPhones would leave the
+    /// head half behind the nav, so there it starts a little lower; with
+    /// none or one it rests above the nav, with three below it.
+    private var trainingTop: CGFloat {
+        guard navRoom > 0, recordsEnd > 0, pageHeight > 0 else { return m.prgSectionTop }
+        return m.prgSectionTop + NavFold.extra(top: recordsEnd + m.prgSectionTop, height: 22 * HomeType.factor(type),
+                                               navTop: pageHeight - BottomNav.floating(workout: false),
+                                               solid: NavEdgeFade.solid)
+    }
+
     @ViewBuilder
     private func filled(_ s: PrgSummary, now: Date) -> some View {
         PrgSegment(options: PrgRange.allCases.map { ($0, $0.label) }, selected: $range,
@@ -88,9 +107,12 @@ struct ProgressTab: View {
         PrgSection(title: "Records", link: "All", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
             .padding(.top, m.prgSectionTop)
         recordsCard(s)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.pageSpace)).maxY
+            } action: { recordsEnd = $0 }
             .padding(.top, 8)
         PrgSection(title: "Training")
-            .padding(.top, m.prgSectionTop)
+            .padding(.top, trainingTop)
         workoutsCard(s)
             .padding(.top, 8)
         volumeCard(s)

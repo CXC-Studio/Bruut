@@ -9,6 +9,10 @@ struct ExerciseLibraryView: View {
     var title: String?
     /// Picking a lift to swap in for one in the workout, not to add.
     var swapping = false
+    /// Swapping: the same movement on other kit, over the rest of the list
+    /// until something is searched or filtered. Kept as it opened, so the
+    /// pick doesn't redraw the page as it closes.
+    @State private var suggested: [Exercise]
     /// A page in a tab's stack (Train's Exercises), not a sheet.
     var pushed = false
     /// The tool pills' switch (TrainTools), on that page.
@@ -40,7 +44,8 @@ struct ExerciseLibraryView: View {
         var id: String { editing?.id ?? "new-\(name)" }
     }
 
-    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil,
+    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false,
+         suggested: [Exercise] = [], startKit: Equipment? = nil,
          pushed: Bool = false, switchTo: ((Route) -> Void)? = nil,
          isAdded: ((Exercise) -> Bool)? = nil, onToggle: ((Exercise) -> Bool)? = nil) {
         self.onPick = onPick
@@ -49,6 +54,7 @@ struct ExerciseLibraryView: View {
         self.switchTo = switchTo
         self.title = title
         self.swapping = swapping
+        _suggested = State(initialValue: suggested)
         self.pushed = pushed
         _kit = State(initialValue: startKit)
         _making = State(initialValue: ScreenStage.screen == "customExercise" ? Making(name: "Landmine Row") : nil)
@@ -63,15 +69,15 @@ struct ExerciseLibraryView: View {
     ]
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
-    /// Every lift the search, kit and station allow, before the muscle chip.
+    /// Every lift the search, kit and station allow, before the muscle chip,
+    /// the best match to the search first.
     private var matching: [Exercise] {
-        let q = trimmed.lowercased()
         _ = customData
-        return ExerciseLibrary.everything.filter { e in
+        let allowed = ExerciseLibrary.everything.filter { e in
             (kit == nil || e.equipment.filterGroup == kit)
                 && (station.map { e.stations.contains($0) } ?? true)
-                && (q.isEmpty || e.name.lowercased().contains(q) || e.muscle.lowercased().contains(q))
         }
+        return ExerciseSearch.results(trimmed, in: allowed)
     }
 
     private var found: [Exercise] {
@@ -132,9 +138,15 @@ struct ExerciseLibraryView: View {
     @ViewBuilder
     private var content: some View {
         let results = found
-        let trained = results.filter { last[$0.name.lowercased()] != nil }
-            .sorted { (last[$0.name.lowercased()]?.date ?? .distantPast) > (last[$1.name.lowercased()]?.date ?? .distantPast) }
-        let untrained = results.filter { last[$0.name.lowercased()] == nil }
+        let plain = trimmed.isEmpty && kit == nil && station == nil && muscle == nil
+        let first = plain ? suggested : []
+        let rest = first.isEmpty ? results : results.filter { e in !first.contains { $0.id == e.id } }
+        let done = rest.filter { last[$0.name.lowercased()] != nil }
+        // Newest first; a search keeps its best match first.
+        let trained = trimmed.isEmpty
+            ? done.sorted { (last[$0.name.lowercased()]?.date ?? .distantPast) > (last[$1.name.lowercased()]?.date ?? .distantPast) }
+            : done
+        let untrained = rest.filter { last[$0.name.lowercased()] == nil }
         VStack(alignment: .leading, spacing: 0) {
             if pushed {
                 TrnTitle(label: multi ? addedLabel : onPick == nil ? "\(ExerciseLibrary.everything.count) lifts · \(trained.count) done" : "Pick one",
@@ -149,13 +161,18 @@ struct ExerciseLibraryView: View {
                     .padding(.top, 4)
                     .accessibilityIdentifier("librarySearchLine")
             }
+            if !first.isEmpty {
+                // The machine is taken: the same movement on other kit.
+                TrnSection(title: "Same movement", top: 16)
+                rows(first)
+            }
             if !trained.isEmpty {
                 TrnSection(title: "Done before", note: "\(trained.count)", top: 16)
                 rows(trained)
             }
             if !untrained.isEmpty {
-                TrnSection(title: onPick == nil ? "Not tried" : (trained.isEmpty ? "Lifts" : "More"), note: "\(untrained.count)",
-                           top: trained.isEmpty ? 16 : nil)
+                TrnSection(title: onPick == nil ? "Not tried" : (trained.isEmpty && first.isEmpty ? "Lifts" : "More"), note: "\(untrained.count)",
+                           top: trained.isEmpty && first.isEmpty ? 16 : nil)
                 rows(untrained)
             }
             if results.isEmpty {

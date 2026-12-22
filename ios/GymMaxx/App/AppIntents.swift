@@ -16,7 +16,7 @@ struct LogWaterIntent: AppIntent {
         IntentDescription("Adds a drink to today's water. Leave the amount empty for your usual glass.")
     }
 
-    @Parameter(title: "Amount", description: "In the unit Bruut shows water in: ounces or millilitres.")
+    @Parameter(title: "Amount", description: "In the unit Bruut shows water in: ounces or milliliters.")
     var amount: Double?
 
     init() {}
@@ -82,7 +82,7 @@ nonisolated enum LogWaterError: Error, CustomLocalizedStringResourceConvertible 
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .invalidAmount: "Bruut can log 1 ml to 5 litres at a time. Try another amount."
+        case .invalidAmount: "Bruut can log 1 ml to 5 liters at a time. Try another amount."
         }
     }
 }

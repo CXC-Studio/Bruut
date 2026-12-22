@@ -181,6 +181,8 @@ struct HomeView: View {
     @State private var picked: Int?
     /// The side the picked day's card comes in from (`HomeDayCard.slide`).
     @State private var slide: CGFloat = 0
+    /// The day waiting for its card to turn round (`select`).
+    @State private var turning = LatestChange()
     @State private var why: [HomeWhyLine] = []
     @State private var showsWhy = false
     @State private var visit: Date?
@@ -308,7 +310,10 @@ struct HomeView: View {
             SplashStage.shared.noteHome(state)
         }
         // Another tab and back: Home opens on today.
-        .onChange(of: tops.home) { _, _ in picked = nil }
+        .onChange(of: tops.home) { _, _ in
+            turning.cancel()
+            picked = nil
+        }
         .onGeometryChange(for: CGSize.self) { proxy in
             CGSize(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
                    height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
@@ -360,6 +365,8 @@ struct HomeView: View {
     /// back to today.
     private func select(_ index: Int, today: Int) {
         let next: Int? = index == today ? nil : index
+        // The newest tap wins: a day still waiting is dropped.
+        turning.cancel()
         guard next != picked else { return }
         Feel.selection()
         let side: CGFloat = index > (picked ?? today) ? 24 : -24
@@ -369,10 +376,7 @@ struct HomeView: View {
         }
         // The day on screen has to know which way to leave before it goes.
         slide = side
-        Task {
-            try? await Task.sleep(for: .milliseconds(20))
-            show(next)
-        }
+        turning.after(.milliseconds(20)) { show(next) }
     }
 
     private func show(_ day: Int?) {

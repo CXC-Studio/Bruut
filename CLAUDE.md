@@ -1,7 +1,8 @@
 # BRUUT
 
 BRUUT is a lifting log for iPhone (iOS 26, SwiftUI, Swift 6) with a widget extension and a Watch app (watchOS 26).
-This file was checked against commit 60b1b50 (build 29). If it disagrees with the code, the code is right; fix this file.
+This file was checked against commit 60b1b50 (build 29), and what it says of build 30 against 6f0f1a9. If it disagrees
+with the code, the code is right; fix this file.
 
 ## Names and layout
 
@@ -45,8 +46,10 @@ The product is BRUUT; the Xcode project, scheme and folders kept the old name Gy
 ## Build and test
 
 - On a Mac with Xcode 26 or later: `cd ios && xcodegen generate`, then the `GymMaxx` or `BruutWatch` scheme.
-- On Linux there is no Swift compiler for this app. CI is the only compile check, so say that a change is uncompiled
-  until a run has passed.
+- Linux cannot build this app. CI is the only compile check, so say that a change is uncompiled until a run has passed.
+- `tools/linux-typecheck/run.sh` checks the app and widgets on Linux with Swift 6.2.3 and hand-written stand-ins for
+  Apple's frameworks (`check`), and runs about 1,500 of the unit tests (`test`). It finds mistakes between the app's own
+  files. It cannot vouch for Apple's API, layout or drawing, so a pass there is not a compile. See its README.
 - Unit tests need a Debug build (`@testable`). `DesignLintTests` also runs in Release.
 - `ios/Scripts/verify-results.py` works out the expected tests by parsing the test sources and fails on a missing,
   skipped or duplicate one. It accepts only the `@Test` forms it knows; a parameterised test has to be added to its
@@ -78,11 +81,11 @@ regenerated. From the repository root, after committing the source:
 
 1. `git ls-files ios | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > .github/v13c/candidate.sha256`
 2. Put `sha256sum .github/v13c/candidate.sha256` in the digest assert in `.github/v13c/stage.py`. If files were added
-   or removed, also update the file count there (719 at build 29).
+   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 731 at 6f0f1a9).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
-`CLAUDE.md` and `design/` are outside the pinned tree.
+`CLAUDE.md`, `design/`, `docs/` and `tools/` are outside the pinned tree.
 
 ### TestFlight
 
@@ -94,26 +97,23 @@ A run cannot be re-run, only started again, and it stops if Apple already has bu
 
 ## Two documented procedures that destroy current art
 
-- `ios/Scripts/app-icon/README.md`, "Rebuilding the shipped icon": the scripts draw the retired coral icon with a
-  smaller mark and know only five of the app's styles. The `cp -R` steps would replace the shipped red icons.
+- `ios/Scripts/app-icon/owner/refine.py` draws the retired coral icon with a wider mark, in five of the app's nine
+  styles. Its README used to say to copy the result into the app with `cp -R`. That replaces shipped red icons which no
+  script here can draw again. `build.py --retired-b-ring` in the same folder writes an even older icon straight into the
+  app.
 - `ios/Scripts/equipment/render_all.sh`: its `export.py` deletes all of `Equipment.xcassets` first. Fifteen image sets in
   use have no generator in the repository and would be lost: `TodayHeroBar`, `RefreshLatBar`, `RefreshCable` and
   `RefreshPulley00` to `RefreshPulley11`. `export_bars.py` alone does not clear the catalogue.
 
-## Stale READMEs under ios/
-
-Fix these with the next source change, so the pins are regenerated once.
-
-- `ios/README.md`: describes build 17, including a CI workflow that no longer exists.
-- `ios/Scripts/app-icon/README.md`: the rebuild steps above, and a cited `design/bruut-ahead` that is not here.
-- `ios/Scripts/equipment/README.md`: does not warn about the deleted image sets; says 19 layers, there are 29.
-- `ios/Scripts/water-bottle/README.md`: the geometry is right; the Home card and tracker bottle it describes are gone.
+The READMEs in both folders start with this warning.
 
 ## Status on 2026-12-22
 
 This goes out of date quickly. Check `git branch -r`, the pin commits and the Actions runs before relying on it.
 
-- Build 30 is in progress on `claude/nice-allen-m6ecnh`. None of it has been compiled: CI runs only on `review/bruut-N`.
+- Build 30 is in progress on `claude/nice-allen-m6ecnh`. None of it has been compiled: CI runs only on
+  `review/bruut-N`. The Linux check of 2026-12-22 found no errors, which does not stand in for that. Build 30 adds
+  files, and the pins in `.github/` were still build 29's (719 files) at 6f0f1a9.
 - Latest uploaded to TestFlight: 0.2.0 (28), from 97f9c6e, on 2026-12-18. Apple had processed it (`VALID`,
   `READY_FOR_BETA_TESTING`), but at the 12:06 UTC check that day (run 50291755425) it was not in the internal tester
   group, and at 16:20 it was still not `IN_BETA_TESTING`. The upload does not add a build to the group; that appears to
