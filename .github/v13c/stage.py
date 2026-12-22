@@ -1,4 +1,5 @@
 """Verify and stage the development snapshot without other repository assets."""
+# Pinned for build 30 (ios tree f612066).
 import hashlib,csv,sys,shutil
 from pathlib import Path
 base=Path(__file__).resolve().parent
