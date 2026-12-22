@@ -136,7 +136,7 @@ struct HltSupplementCard: View {
                                 .tracking(-0.03 * m.tileNumber)
                                 .foregroundStyle(BruutColor.text)
                                 .contentTransition(.numericText(value: Double(taken)))
-                                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: taken)
+                                .animation(Motion.animation(Motion.roll, reduceMotion: reduceMotion), value: taken)
                             Text("of \(items.count) supplements taken")
                                 .font(BruutFont.text(14, .medium, type))
                                 .foregroundStyle(BruutColor.grey1)
@@ -330,9 +330,9 @@ struct HltSupplementCard: View {
         let calm = reduceMotion
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.3))
-            withAnimation(calm ? nil : .easeOut(duration: 0.2)) { _ = lagging.remove(slot) }
+            withAnimation(calm ? nil : Motion.fade) { _ = lagging.remove(slot) }
             try? await Task.sleep(for: .seconds(0.4))
-            withAnimation(calm ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.34)) {
+            withAnimation(calm ? Motion.fade : Motion.travel) {
                 _ = holding.remove(slot)
                 _ = opened.remove(slot)
                 _ = shut.remove(slot)
@@ -357,7 +357,7 @@ extension EnvironmentValues {
 }
 
 /// A 36 pt square, radius 11: raised with a rim and a grey check, or solid
-/// emerald with the dark check stroked in over 0.24 s.
+/// emerald with the dark check stroked in over 0.2 s.
 struct SuppTick: View {
     let on: Bool
     @Environment(\.suppPressed) private var pressed
@@ -377,8 +377,8 @@ struct SuppTick: View {
         }
         .frame(width: 36, height: 36)
         .scaleEffect(pressed && !reduceMotion ? 0.86 : 1)
-        .animation(reduceMotion ? nil : .spring(response: 0.18, dampingFraction: 0.8), value: pressed)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: on)
+        .animation(reduceMotion ? nil : Motion.press, value: pressed)
+        .animation(reduceMotion ? nil : Motion.fade, value: on)
         .frame(width: 44, height: 44)
         .accessibilityHidden(true)
     }

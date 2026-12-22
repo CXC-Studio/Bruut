@@ -19,7 +19,7 @@ struct PlansView: View {
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         let recent = PastWorkout.recent(limit: 3, sets: PlateWall.currentSets())
         TrnPage(title: "Routines", action: "New", actionID: "newPlan", onAction: {
-            Feel.play(.tick)
+            Feel.selection()
             creating = true
         }) {
             TrnTitle(label: plans.isEmpty ? "None saved yet" : "\(plans.count) saved", title: "Routines")
@@ -28,7 +28,7 @@ struct PlansView: View {
                     let lifts = plan.liftList
                     let last = TrainKit.last(plan.name, logs: logs)
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         open = plan.reference
                     } label: {
                         TrnRow(title: plan.name, sub: TrnWords.liftsAndMinutes(lifts),
@@ -46,7 +46,7 @@ struct PlansView: View {
                 }
                 if plans.isEmpty {
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         creating = true
                     } label: {
                         TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
@@ -200,7 +200,7 @@ struct LibraryWorkout: View {
         let label = isProgram ? "Your program" : (matches.first.map { "Routine · last done " + TrainKit.date($0.date) } ?? "Routine")
         let onEdit: () -> Void = {
             guard let saved, SavedRoutines.resolve(saved.reference) != nil else { failed = true; return }
-            Feel.play(.tick)
+            Feel.selection()
             editing = true
         }
         TrnPage(title: name, action: isProgram ? nil : "Edit", actionEnabled: available, actionID: "routineEdit",
@@ -209,7 +209,7 @@ struct LibraryWorkout: View {
             if available {
                 if let saved {
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         routineSetup = true
                     } label: {
                         TrnRow(title: "Progression", sub: saved.progression.map { TrnWords.rule($0) } ?? "Each lift sets its own",
@@ -288,7 +288,7 @@ struct LibraryWorkout: View {
             if !NotificationPlanner.isSuppressed && !session.hasStoppedWork {
                 Button {
                     if session.isActive {
-                        Feel.play(.tick)
+                        Feel.selection()
                         session.showsLogger = true
                     } else if let saved {
                         guard let fresh = SavedRoutines.resolve(saved.reference) else { failed = true; return }
@@ -326,7 +326,7 @@ struct LibraryWorkout: View {
                              pen: pen, penPlays: penPlays)
         if saved != nil, TrainingMode.canTrain {
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 liftSetup = i
             } label: { row }
                 .buttonStyle(BruutPressStyle())
@@ -377,7 +377,7 @@ struct LibraryWorkout: View {
             VStack(spacing: 0) {
                 ForEach(Array(matches.prefix(4).enumerated()), id: \.offset) { i, log in
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         visit = log.date
                     } label: {
                         TrnRow(title: TrainKit.date(log.date), value: "\(Units.total(log.volume)) \(Units.current.symbol)",

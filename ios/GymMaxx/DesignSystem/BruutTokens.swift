@@ -179,29 +179,25 @@ enum BruutRadius {
 
 // MARK: - Motion
 
-/// The motion spec's springs (mockups/app-v1/motion-spec.txt, section 1),
-/// as response and damping. Every one becomes a 200 ms cross-fade under
-/// Reduce Motion, and nothing animates in UI tests.
+/// Older names for the motion tokens (`Motion`, Motion.swift), kept so the
+/// screens that use them move with the same set. New code uses `Motion`.
 enum BruutSpring {
-    static let press = Animation.spring(response: 0.20, dampingFraction: 1)
-    static let settle = Animation.spring(response: 0.30, dampingFraction: 1)
-    static let page = Animation.spring(response: 0.32, dampingFraction: 1)
-    static let sheet = Animation.spring(response: 0.35, dampingFraction: 1)
-    static let roll = Animation.spring(response: 0.32, dampingFraction: 1)
-    static let rollFast = Animation.spring(response: 0.14, dampingFraction: 1)
-    static let fill = Animation.spring(response: 0.40, dampingFraction: 1)
-    static let confirm = Animation.spring(response: 0.30, dampingFraction: 1)
-    static let seat = Animation.spring(response: 0.26, dampingFraction: 0.72)
-    static let swing = Animation.spring(response: 0.62, dampingFraction: 0.30)
-    static let thrown = Animation.spring(response: 0.35, dampingFraction: 0.82)
-    /// Reduce Motion's cross-fade, and small exits.
-    static let fade = Animation.easeOut(duration: 0.2)
-    /// Between siblings that arrive together.
-    static let stagger: Double = 0.024
+    static let press = Motion.press
+    static let settle = Motion.change
+    static let page = Motion.travel
+    static let sheet = Motion.travel
+    static let roll = Motion.roll
+    static let rollFast = Motion.rollFast
+    static let fill = Motion.fill
+    static let confirm = Motion.change
+    static let seat = Motion.land
+    static let swing = Motion.swing
+    static let thrown = Motion.land
+    static let fade = Motion.fade
+    static let stagger: Double = Motion.stagger
 
-    /// The animation to run: none in UI tests, the fade under Reduce Motion.
+    /// Same as `Motion.animation(_:reduceMotion:)`.
     static func pick(_ animation: Animation, reduceMotion: Bool) -> Animation? {
-        if Motion.uiTesting { return nil }
-        return reduceMotion ? fade : animation
+        Motion.animation(animation, reduceMotion: reduceMotion)
     }
 }

@@ -172,7 +172,7 @@ struct HomeDayCardBody: View {
     /// A tap on a glyph previews it; a second tap, or a tap on the lift
     /// already in focus, goes back to the next.
     private func tapped(_ id: Int) {
-        Feel.play(.tick)
+        Feel.selection()
         let next: Int? = preview == id ? nil : id
         withAnimation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion)) { preview = next }
     }
@@ -351,8 +351,8 @@ struct HomeDayCardBody: View {
         }
     }
 
-    /// S9: the line writes in from the left over 0.4 s, once a launch, and
-    /// Raise lands as it finishes.
+    /// S9: the line writes in from the left over 0.4 s, once a launch.
+    /// Silent: nobody has touched anything yet.
     private func write() {
         guard pen, !Self.penPlayed, !Motion.uiTesting else { return }
         Self.penPlayed = true
@@ -361,10 +361,6 @@ struct HomeDayCardBody: View {
         }
         written = 0
         withAnimation(.easeOut(duration: 0.4)) { written = 1 }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(410))
-            Feel.play(.raise, ownTap: false)
-        }
     }
 
     private var hasKey: Bool {

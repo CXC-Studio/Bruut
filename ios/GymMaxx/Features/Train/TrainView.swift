@@ -53,7 +53,7 @@ struct WorkoutPreview: View {
         let groups = Self.groups(lifts, pairs: day?.pairs ?? session.pairs, rest: day?.pairRest ?? session.pairRest)
         let share = RoutineShareSelection(preview: preview, session: session)
         let onEdit: () -> Void = {
-            Feel.play(.tick)
+            Feel.selection()
             editing = true
         }
         TrnPage(title: reviewing ? "Review" : session.isActive ? "Under way" : "Today",
@@ -80,7 +80,7 @@ struct WorkoutPreview: View {
             }
             TrnSection(title: "More")
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 sharing = share
             } label: {
                 TrnRow(title: "Share this workout", sub: "A link or a code a friend can scan", last: true) {
@@ -130,7 +130,7 @@ struct WorkoutPreview: View {
         let label = reviewing ? "Review log" : session.isActive ? "Resume workout" : "Start " + (preview?.title ?? session.title)
         if reviewing || NotificationPlanner.isSuppressed {
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 if session.isActive { session.showsLogger = true } else { session.start() }
             } label: { Text(reviewing ? "Review log" : session.isActive ? "Resume" : "Start") }
                 .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
@@ -179,7 +179,7 @@ struct WorkoutPreview: View {
             }
             if !readOnly {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     adding = true
                 } label: {
                     TrnRow(title: "Add a lift", value: "\(ExerciseLibrary.everything.count)", valueColor: BruutColor.grey2,
@@ -240,7 +240,7 @@ struct WorkoutPreview: View {
         let large = type.isAccessibilitySize
         return HStack(spacing: 8) {
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 detail = lift
             } label: {
                 HStack(spacing: 12) {
@@ -284,7 +284,7 @@ struct WorkoutPreview: View {
             .accessibilityIdentifier(lift.id == "bb-bench-p0" ? "lift-bench" : "lift-\(lift.id)")
             if linkable {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     pairing = lift
                 } label: {
                     BruutGlyphShape(d: "M6 8.5a3 3 0 0 1 3-3h1.5M8 5.5h-1a3 3 0 0 0 0 6h1M12.5 5.5h1a3 3 0 0 1 0 6h-1M9 8.5h4")
@@ -315,7 +315,7 @@ struct WorkoutPreview: View {
                 Spacer(minLength: 8)
                 if !readOnly {
                     Button("Break") {
-                        Feel.play(.tick)
+                        Feel.selection()
                         Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.breakSuperset(a.id) }
                         keepPlan()
                     }

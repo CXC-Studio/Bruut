@@ -418,63 +418,54 @@ extension PrgRow where Leading == PrgGlyphView {
     }
 }
 
-/// A row that is the whole button.
+/// A row that is the whole button, and a switch's words: it dims under the
+/// finger. Nothing moves, so Reduce Motion needs nothing else.
 struct PrgRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(Motion.uiTesting ? nil : Motion.press, value: configuration.isPressed)
     }
 }
 
 // MARK: - The range switch
 
-/// The segmented switch (ui.js UI.SEG): a 32 pt track on the raised fill,
-/// the picked option on the key fill. The pick slides; a tick is felt.
+/// The segmented switch (ui.js UI.SEG), drawn as `MiniTrack` is: a 32 pt
+/// track in a 44 pt target, the picked one white with ink words. The pick
+/// slides; a tick is felt. The change under it animates too.
 struct PrgSegment<Option: Hashable>: View {
     let options: [(Option, String)]
     @Binding var selected: Option
     var identifier: (Option) -> String = { _ in "" }
     var label = ""
-    @Namespace private var slide
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(options.indices, id: \.self) { i in
                 let option = options[i].0
                 let on = option == selected
                 Button {
                     guard !on else { return }
-                    Feel.play(.tick)
+                    Feel.selection()
                     withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { selected = option }
                 } label: {
                     Text(options[i].1)
                         .font(BruutFont.text(13, .semibold, type))
-                        .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
+                        .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .padding(.horizontal, 4)
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(BruutColor.key)
-                                    .matchedGeometryEffect(id: "pick", in: slide)
-                            }
-                        }
-                        .frame(minHeight: 44)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: max(SwitchTrack.height(type), Space.minHit))
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier(identifier(option))
             }
         }
-        .padding(2)
-        .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised))
-        .frame(minHeight: 44)
+        .background { SwitchTrack(count: options.count, picked: options.firstIndex { $0.0 == selected }) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -702,7 +693,7 @@ struct PrgStepper: View {
     var body: some View {
         HStack(spacing: 0) {
             PrgRoundKey(systemName: "minus", label: "Less", disabled: !canDown) {
-                Feel.play(.tick)
+                Feel.selection()
                 down()
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -720,7 +711,7 @@ struct PrgStepper: View {
             .lineLimit(1)
             .frame(minWidth: minWidth)
             PrgRoundKey(systemName: "plus", label: "More", disabled: !canUp) {
-                Feel.play(.tick)
+                Feel.selection()
                 up()
             }
         }
@@ -766,7 +757,7 @@ struct PrgPage<Content: View, Action: View>: View {
             .clearsNav(else: 28)
             .onPreferenceChange(PrgTitleGone.self) { gone in
                 if gone != titleShown {
-                    withAnimation(.easeOut(duration: 0.18)) { titleShown = gone }
+                    withAnimation(Motion.fade) { titleShown = gone }
                 }
             }
         }
@@ -804,7 +795,7 @@ struct PrgPage<Content: View, Action: View>: View {
                 BruutColor.page
                     .opacity(scrolled ? 1 : 0)
                     .ignoresSafeArea(edges: .top)
-                    .animation(.easeOut(duration: 0.18), value: scrolled)
+                    .animation(Motion.fade, value: scrolled)
             }
         }
         .background(BruutColor.page.ignoresSafeArea())

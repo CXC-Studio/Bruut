@@ -22,7 +22,7 @@ struct HomeQuietLine: View {
     var body: some View {
         let reading = Reading(steps: steps, water: water, supplements: supplements)
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             open()
         } label: {
             Group {
@@ -160,7 +160,7 @@ struct HomeWeekRow: View {
         let unit = Units.current.symbol
         VStack(alignment: .leading, spacing: 10) {
             BruutSectionHeader(title: "This week", link: "Progress", linkIdentifier: "homeProgress") {
-                Feel.play(.tick)
+                Feel.selection()
                 open()
             }
             ViewThatFits(in: .horizontal) {

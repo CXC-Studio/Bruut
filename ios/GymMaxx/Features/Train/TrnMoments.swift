@@ -186,7 +186,7 @@ struct TrnEmptyWorkout: View {
                                 TrnLiftGlyph(name: e.name, record: false)
                             }
                             TrnRemoveKey(label: "Remove \(e.name)") {
-                                Feel.play(.tick)
+                                Feel.selection()
                                 withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
                                     picked.removeAll { $0.id == e.id }
                                 }
@@ -198,7 +198,7 @@ struct TrnEmptyWorkout: View {
                 .trnCard()
             }
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 adding = true
             } label: {
                 TrnRow(title: "Add lifts", last: true) { TrnGlyph(kind: .plus) }
@@ -209,7 +209,7 @@ struct TrnEmptyWorkout: View {
         } foot: {
             if picked.isEmpty {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     adding = true
                 } label: { Text("Add a lift to start") }
                     .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.grey1))

@@ -243,7 +243,7 @@ struct ExerciseLibraryView: View {
         let words = CustomExercises.clean(trimmed).capitalized
         let plain = trimmed.isEmpty || ExerciseLibrary.named(trimmed) != nil
         return Button {
-            Feel.play(.tick)
+            Feel.selection()
             making = Making(name: words)
         } label: {
             TrnRow(title: plain ? "Make your own lift" : "Make \u{201C}\(words)\u{201D}", last: true) { TrnGlyph(kind: .plus) }
@@ -311,7 +311,7 @@ struct ExerciseLibraryView: View {
             } else {
                 Button {
                     if let onPick {
-                        Feel.play(.tick)
+                        Feel.selection()
                         onPick(e)
                         dismiss()
                     } else {

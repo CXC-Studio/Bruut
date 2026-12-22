@@ -158,7 +158,7 @@ struct TrainView: View {
     // MARK: The program card
 
     private func openProgram(_ model: TrnTabModel) {
-        Feel.play(.tick)
+        Feel.selection()
         if let name = model.program { path.append(Route.program(name)) } else { path.append(Route.programs) }
     }
 
@@ -228,7 +228,7 @@ struct TrainView: View {
         let next: Int? = index == today ? nil : index
         guard next != picked else { return }
         Feel.selection()
-        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { picked = next }
+        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) { picked = next }
     }
 
     private func lineAction(_ line: TrnDayLine, model: TrnTabModel, shown: Int) -> (() -> Void)? {
@@ -237,19 +237,19 @@ struct TrainView: View {
             return nil
         case .preview:
             return {
-                Feel.play(.tick)
+                Feel.selection()
                 if shown == model.ctx.today, let routine = model.routine { preview = routine.reference }
                 else { path.append(Route.workout) }
             }
         case .logger:
             return {
-                Feel.play(.tick)
+                Feel.selection()
                 if session.isActive { session.showsLogger = true } else { path.append(CalendarLink()) }
             }
         case .calendar:
-            return { Feel.play(.tick); path.append(CalendarLink()) }
+            return { Feel.selection(); path.append(CalendarLink()) }
         case .visit(let date):
-            return { Feel.play(.tick); visit = date }
+            return { Feel.selection(); visit = date }
         case .day(let i):
             return { select(i, today: model.ctx.today) }
         }
@@ -274,7 +274,7 @@ struct TrainView: View {
                 .padding(.top, keyGap(card, m))
         case .resume:
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 session.showsLogger = true
             } label: {
                 // Build 29: the rest pill beside the nav keeps the time.
@@ -313,7 +313,7 @@ struct TrainView: View {
                 .padding(.top, keyGap(card, m))
         case .view:
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 visit = model.ctx.date(shown)
             } label: { Text("See workout") }
             .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight, onHero: true))
@@ -321,7 +321,7 @@ struct TrainView: View {
             .padding(.top, keyGap(card, m))
         case .program:
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 path.append(Route.program(model.program ?? ""))
             } label: { Text("View program") }
                 .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight, onHero: true))
@@ -329,7 +329,7 @@ struct TrainView: View {
                 .padding(.top, keyGap(card, m))
         case .review(let active):
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 if active { session.showsLogger = true } else { path.append(CalendarLink()) }
             } label: { Text(active ? "Review log" : "History") }
                 .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.text))
@@ -387,7 +387,7 @@ struct TrainView: View {
 
     private func noticeRow(_ n: TrainNotice, m: BruutMetrics) -> some View {
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             path.append(n)
         } label: {
             HStack(spacing: 8) {
@@ -520,7 +520,7 @@ struct TrainView: View {
         VStack(alignment: .leading, spacing: 0) {
             TrnSection(title: "Your routines", note: plans.isEmpty ? "" : "\(plans.count) saved",
                        link: plans.isEmpty ? (logs.isEmpty ? nil : "Recent") : "All", linkID: "trainPlans",
-                       onLink: { Feel.play(.tick); path.append(Route.plans) })
+                       onLink: { Feel.selection(); path.append(Route.plans) })
             VStack(alignment: .leading, spacing: 0) {
                 if plans.isEmpty {
                     TrnNote(text: "None yet")
@@ -529,7 +529,7 @@ struct TrainView: View {
                 ForEach(Array(plans.enumerated()), id: \.offset) { i, plan in
                     let lifts = plan.liftList
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         preview = plan.reference
                     } label: {
                         TrnRow(title: plan.name, sub: TrnWords.liftsAndMinutes(lifts)) {
@@ -545,7 +545,7 @@ struct TrainView: View {
                     }
                 }
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     creating = true
                 } label: {
                     TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
@@ -566,7 +566,7 @@ struct TrainView: View {
             TrnSection(title: "Library")
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     path.append(Route.programs)
                 } label: {
                     TrnRow(title: "Programs", value: "\(TrainingProgram.all.count)") { TrnGlyph(kind: .program) }
@@ -574,7 +574,7 @@ struct TrainView: View {
                 .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("trainPrograms")
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     path.append(Route.library(dumbbells: false))
                 } label: {
                     TrnRow(title: "Exercises", value: "\(ExerciseLibrary.everything.count)", last: !ready) {
@@ -587,10 +587,10 @@ struct TrainView: View {
                     Button {
                         // Under way: back to it. Otherwise pick lifts, then START.
                         if session.isActive {
-                            Feel.play(.tick)
+                            Feel.selection()
                             session.showsLogger = true
                         } else {
-                            Feel.play(.tick)
+                            Feel.selection()
                             emptyPage = true
                         }
                     } label: {
@@ -600,7 +600,7 @@ struct TrainView: View {
                     .workoutZoomSource(workoutZoom)
                     .accessibilityIdentifier("trainEmpty")
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         quickLog = true
                     } label: {
                         TrnRow(title: "Quick log", sub: "A set done without the logger", last: true) { TrnGlyph(kind: .log) }

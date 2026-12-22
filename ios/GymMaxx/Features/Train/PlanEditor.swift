@@ -171,7 +171,7 @@ struct PlanEditorSheet: View {
                         .padding(.top, 10)
                 }
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     picking = .add
                 } label: {
                     TrnRow(title: draft.isEmpty ? "Add lifts" : "Add a lift", value: "\(ExerciseLibrary.everything.count)",
@@ -415,7 +415,7 @@ struct PlanEditorSheet: View {
     /// unless it has its own.
     private var routineSetupRow: some View {
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             editingRoutineSetup = true
         } label: {
             TrnRow(title: "Progression", sub: progression.map { TrnWords.rule($0) } ?? "Each lift sets its own", last: true) {
@@ -472,7 +472,7 @@ struct PlanEditorSheet: View {
                     Spacer(minLength: 8)
                     if pairsEditable {
                         Button("Break") {
-                            Feel.play(.tick)
+                            Feel.selection()
                             unlink(lift.id)
                         }
                         .font(BruutFont.text(13, .semibold, type))
@@ -487,7 +487,7 @@ struct PlanEditorSheet: View {
             HStack(spacing: 8) {
                 Button {
                     guard TrainingMode.canTrain else { return }
-                    Feel.play(.tick)
+                    Feel.selection()
                     if programDay != nil { editingProgramStyle = lift } else { editingStyle = lift }
                 } label: {
                     HStack(spacing: 12) {
@@ -653,7 +653,7 @@ struct PlanEditorSheet: View {
                     TrnRow(title: savedRoutine ? "Saved to your routines" : "Also save as a routine", chevron: false, last: true,
                            dim: savedRoutine) { TrnGlyph(kind: .plus) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle(dimsDisabled: true))
                 .disabled(!canSave || savedRoutine || !TrainKit.valid(routineTitle))
                 .accessibilityHint("Your routines sit on Train, ready for another day.")
                 .accessibilityIdentifier("planSaveRoutine")
@@ -673,7 +673,7 @@ struct PlanEditorSheet: View {
                             .accessibilityIdentifier("deleteRoutineConfirm")
                     } else {
                         Button {
-                            Feel.play(.tick)
+                            Feel.selection()
                             deleting = true
                         } label: { Text("Delete routine") }
                             .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.grey1))
@@ -772,7 +772,7 @@ struct PlanEditorSheet: View {
 
     /// The toast's Undo: the draft, its supersets and ranges as they were.
     private func putBack(_ u: Undo) {
-        Feel.play(.tick)
+        Feel.selection()
         draft = u.draft
         pairs = u.pairs
         pairRest = u.pairRest
@@ -1230,7 +1230,7 @@ private struct RepStyleSheet: View {
             }
             .frame(minHeight: 60)
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 draft.restOrigin = draft.restOrigin == .plan ? .suggested : .plan
             } label: {
                 Text(draft.restOrigin == .plan ? "Use the suggested timer" : "Use exactly \(TimeInterval(draft.rest).clock)")
@@ -1282,7 +1282,7 @@ private struct RepStyleSheet: View {
     /// A quiet text button under a card.
     private func quiet(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             action()
         } label: {
             Text(title)

@@ -370,7 +370,7 @@ struct ProgressTab: View {
             // Build 29: Home's weekly recap card lives here now.
             if recap.sessions > 0 {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     showsRecap = true
                 } label: {
                     PrgRow(glyph: .podium, title: "Last week", value: "\(recap.sessions) of \(recap.target)",

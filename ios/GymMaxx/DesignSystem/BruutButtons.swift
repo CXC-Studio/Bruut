@@ -85,13 +85,15 @@ struct BruutPlayLabel: View {
 
 /// For a tappable thing that draws its own face (a day tile, a lift in the
 /// lineup, an answer, a row): it dips to 0.97 under the finger. Under
-/// Reduce Motion it only dims. It never dims a disabled one; the face says
-/// that itself.
+/// Reduce Motion it only dims. A disabled one looks as its face draws it;
+/// `dimsDisabled` is for a face that doesn't say so itself.
 struct BruutPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
+    var dimsDisabled = false
 
     func makeBody(configuration: Configuration) -> some View {
-        BruutPressFace(label: configuration.label, pressed: configuration.isPressed, scale: scale)
+        BruutPressFace(label: configuration.label, pressed: configuration.isPressed, scale: scale,
+                       dimsDisabled: dimsDisabled)
     }
 }
 
@@ -99,6 +101,8 @@ struct BruutPressFace<Label: View>: View {
     let label: Label
     let pressed: Bool
     let scale: CGFloat
+    var dimsDisabled = false
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -106,6 +110,7 @@ struct BruutPressFace<Label: View>: View {
             .scaleEffect(pressed && !reduceMotion ? scale : 1)
             .opacity(pressed && reduceMotion ? 0.6 : 1)
             .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
+            .opacity(dimsDisabled && !isEnabled ? 0.45 : 1)
     }
 }
 
@@ -174,6 +179,7 @@ struct BruutTertiaryFace<Label: View>: View {
     let pressed: Bool
     var chevron = true
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
@@ -188,6 +194,7 @@ struct BruutTertiaryFace<Label: View>: View {
         .frame(minHeight: 44)
         .contentShape(.rect)
         .opacity(pressed ? 0.6 : 1)
+        .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
     }
 }
 
@@ -222,6 +229,7 @@ struct BruutChipFace<Label: View>: View {
     var tone: BruutChipStyle.Tone = .plain
     var ink: Color? = nil
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var fill: Color {
         switch tone {
@@ -250,6 +258,7 @@ struct BruutChipFace<Label: View>: View {
             .frame(minHeight: BruutButton.chipHeight)
             .background(Capsule().fill(fill))
             .opacity(pressed ? 0.75 : 1)
+            .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
             .contentShape(.capsule)
             .hitSlop44()
     }

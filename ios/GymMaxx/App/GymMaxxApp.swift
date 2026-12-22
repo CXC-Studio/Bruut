@@ -468,6 +468,10 @@ struct RootView: View {
     private var footArrival: AnyTransition {
         reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
     }
+    /// The rest pill grows in beside the tabs; under Reduce Motion it fades.
+    private var pillArrival: AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity)
+    }
     /// Out of the keyboard's way at once: the foot rides up with the
     /// keyboard, so a slow exit would show over its keys.
     private var asideTravel: Animation? {
@@ -522,7 +526,7 @@ struct RootView: View {
                     HStack(spacing: BottomNav.pillGap(small: smallScreen)) {
                         if showsRestPill {
                             RestPill(size: smallScreen ? 52 : 58)
-                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                                .transition(pillArrival)
                         }
                     BottomNav(selection: $tab, reselect: { again in
                         // The current tab tapped again goes back to its
@@ -531,7 +535,7 @@ struct RootView: View {
                             tops.animated = true
                             showTop(again)
                         } else {
-                            withAnimation(Motion.snap) { setPath(again, NavigationPath()) }
+                            Motion.perform(Motion.change, reduceMotion: reduceMotion) { setPath(again, NavigationPath()) }
                         }
                     }, switched: { next in
                         // Another tab always opens at its root and its top,
@@ -546,7 +550,7 @@ struct RootView: View {
                         }
                     })
                     }
-                    .animation(Motion.snap, value: showsRestPill)
+                    .animation(Motion.animation(Motion.change, reduceMotion: reduceMotion), value: showsRestPill)
                 }
                 .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: session.deletedWorkout?.id)
                 .padding(.bottom, BottomNav.lift)

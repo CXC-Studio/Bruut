@@ -346,7 +346,7 @@ struct PrfWho: View {
                 ProfileAvatar(size: m.avatar)
                     .contentShape(.circle)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel("Edit photo and name")
             .accessibilityIdentifier("profilePhoto")
             VStack(alignment: .leading, spacing: 6) {

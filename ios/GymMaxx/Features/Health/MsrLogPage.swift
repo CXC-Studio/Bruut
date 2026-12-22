@@ -271,7 +271,7 @@ struct MsrLogPage: View {
 
     private var photoCard: some View {
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             editing = nil
             choosing = true
         } label: {
@@ -368,7 +368,7 @@ struct MsrLogPage: View {
         let bad = form.isBad(row) && !on
         let symbol = row.symbol(form.units)
         return Button {
-            Feel.play(.tick)
+            Feel.selection()
             show(on ? nil : row)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -454,7 +454,7 @@ struct MsrLogPage: View {
         }
         return SetPad(fields: fields, pick: { id in
                           if let to = MsrRow.all.first(where: { $0.id == id }), to != row {
-                              Feel.play(.tick)
+                              Feel.selection()
                               show(to)
                           }
                       },
@@ -466,10 +466,10 @@ struct MsrLogPage: View {
                       small: m.small, tap: { key in
                           switch key {
                           case "next":
-                              Feel.play(.tick)
+                              Feel.selection()
                               show(row.next)
                           case "hide":
-                              Feel.play(.tick)
+                              Feel.selection()
                               show(nil)
                           case "down", "up":
                               form.nudge(key == "up" ? step : -step, in: row, from: last(row).flatMap { Double($0.text) })

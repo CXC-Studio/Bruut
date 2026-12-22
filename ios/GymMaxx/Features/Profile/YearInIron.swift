@@ -194,7 +194,7 @@ struct YearInIronPage: View {
                     .frame(minHeight: Space.minHit)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("yearNext")
             }
         }
@@ -214,7 +214,7 @@ struct YearInIronPage: View {
         guard pages.indices.contains(next), next != page else { return }
         direction = next > page ? 1 : -1
         Feel.selection()
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : (Motion.uiTesting ? nil : Motion.glide)) { page = next }
+        Motion.perform(Motion.travel, reduceMotion: reduceMotion) { page = next }
     }
 
     // MARK: Pages
@@ -251,7 +251,7 @@ struct YearInIronPage: View {
                 ShareLink(item: shareText(recap)) { label }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel("Share your \(String(recap.year))")
         .accessibilityIdentifier("yearShare")
     }
@@ -370,7 +370,7 @@ private struct YearMonthsPage: View {
                         Button { open(r.page.rawValue) } label: {
                             BookRow(lead: "\(r.page.rawValue + 1)", title: r.page.title, value: r.value, gold: r.page == .records)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(BruutPressStyle())
                         .overlay(alignment: .top) { if i > 0 { TrainRule() } }
                     }
                 }

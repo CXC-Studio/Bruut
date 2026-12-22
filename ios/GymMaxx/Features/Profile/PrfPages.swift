@@ -347,7 +347,7 @@ struct PrfEditProfilePage: View {
                     .frame(width: side, height: side)
                     .contentShape(.circle)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .disabled(loading)
                 .accessibilityLabel(shown == nil ? "Profile photo, none" : "Profile photo")
                 .accessibilityHint("Choose a photo")

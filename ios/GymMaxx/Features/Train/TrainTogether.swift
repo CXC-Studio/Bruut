@@ -76,7 +76,7 @@ struct TrainTogetherView: View {
                 }
             }
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 adding.toggle()
             } label: {
                 TrnGlyph(kind: .plus, size: 18, color: BruutColor.ink)

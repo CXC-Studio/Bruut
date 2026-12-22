@@ -367,7 +367,7 @@ struct MonthlyRecapView: View {
             ShareLink(item: shareText) {
                 WashPill(title: "Share", symbol: "square.and.arrow.up")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel("Share \(month.name)")
             .accessibilityIdentifier("recapShare")
         }
@@ -383,7 +383,7 @@ struct MonthlyRecapView: View {
                 .overlay { Circle().strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
                 .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
@@ -511,7 +511,7 @@ struct MonthlyRecapView: View {
                     .frame(minHeight: Space.minHit)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
             }
             .frame(height: 20)
             if month.recordList.isEmpty {

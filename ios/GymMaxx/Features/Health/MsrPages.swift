@@ -57,7 +57,7 @@ struct MsrHealthCard: View {
         .accessibilityIdentifier("healthMeasurements")
         .overlay(alignment: .topTrailing) {
             Button("Measure") {
-                Feel.play(.tick)
+                Feel.selection()
                 measure()
             }
             .buttonStyle(.bruutChip)

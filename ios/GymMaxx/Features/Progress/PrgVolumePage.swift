@@ -94,7 +94,7 @@ struct PrgVolumePage: View {
         guard weeks.indices.contains(i) else { return }
         let start = weeks[i].start
         guard start != (selected ?? weeks.last?.start) else { return }
-        Feel.play(.tick)
+        Feel.selection()
         withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { selected = start }
     }
 

@@ -118,14 +118,14 @@ struct HomeEditSheet: View {
                         Toggle(kind.title, isOn: Binding(
                             get: { store.layout.isShown(kind) },
                             set: { on in
-                                Feel.play(.tick)
+                                Feel.selection()
                                 store.update { $0.set(kind, shown: on) }
                             }))
                         .tint(BruutToggleStyle.on)
                         .accessibilityIdentifier("homeEdit.\(kind.rawValue)")
                     }
                     .onMove { from, to in
-                        Feel.play(.tick)
+                        Feel.selection()
                         store.update { $0.move(from: from, to: to) }
                     }
                 } header: {
@@ -145,7 +145,7 @@ struct HomeEditSheet: View {
                 }
                 Section {
                     Button("Reset Home") {
-                        Feel.play(.tick)
+                        Feel.selection()
                         store.reset()
                     }
                     .foregroundStyle(BruutColor.text)

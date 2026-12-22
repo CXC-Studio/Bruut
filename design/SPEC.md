@@ -91,22 +91,35 @@ Primary and secondary buttons scale to 0.97 while pressed.
 
 ## Motion
 
-Source: `DesignSystem/BruutTokens.swift` (`BruutSpring`), `DesignSystem/Motion.swift` (`Motion`).
+Source: `DesignSystem/Motion.swift` (`Motion`). One set of tokens, picked by what the thing is doing.
 
-| `BruutSpring` | Response / damping |
-|---|---|
-| `press` | 0.20 / 1 |
-| `settle`, `confirm` | 0.30 / 1 |
-| `page`, `roll` | 0.32 / 1 |
-| `sheet` | 0.35 / 1 |
-| `fill` | 0.40 / 1 |
-| `rollFast` | 0.14 / 1 |
-| `seat` | 0.26 / 0.72 |
-| `swing` | 0.62 / 0.30 |
-| `thrown` | 0.35 / 0.82 |
+| Token | Value | For |
+|---|---|---|
+| `press` | Spring 0.20 s | A finger going down on a control and lifting |
+| `change` | Spring 0.30 s | A row, chip, toggle or switch changing in place |
+| `travel` | Spring 0.35 s | A page, pad, rest bar or list crossing the screen |
+| `roll` | Spring 0.32 s | A number rolling to its new value |
+| `rollFast` | Spring 0.14 s | A number stepped by a key; a rest's last three seconds |
+| `sweep` | Spring 0.26 s | The green band across a set as it's logged |
+| `fill` | Spring 0.40 s | Meters, bars and segments |
+| `land` | Spring 0.30 s, bounce 0.25 | A plate or medal set down; the nav's pill |
+| `celebrate` | Spring 0.60 s, bounce 0.30 | A record or a goal met, never UI |
+| `swing` | Response 0.62, damping 0.30 | The hanging medal only |
+| `draw` | Ease out 0.60 s | One-time draws: a chart line, a count-up |
+| `fade` | Ease out 0.20 s | Small appear and disappear; the Reduce Motion stand-in |
+| `drain` | Linear 1 s | A rest's line and ring, one second at a time |
+| `stagger` | 0.04 s | The gap between items that arrive together |
 
-Under Reduce Motion each becomes a 0.2 s fade, and nothing animates in UI tests. `Motion` is the older set of named
-springs; the nav and other screens still use it.
+- Springs with no bounce listed don't overshoot.
+- The names in `BruutSpring` (`DesignSystem/BruutTokens.swift`), `EquipmentMotion` (`DesignSystem/EquipmentArt.swift`)
+  and the older ones in `Motion` (`snap`, `settle`, `glide`, `reveal` and others) forward to these. New code uses the
+  names in the table.
+- Named sequences keep their own timings: the record moment, the medal's fall, the pull-to-refresh pulley, the water
+  bottle, the exercise demo and the set tick's swell.
+- Under Reduce Motion a token becomes `fade`, and nothing animates in UI tests. Views use `Motion.animation`,
+  `Motion.perform` or `.sprintAnimation`; the model uses `Motion.run`, which asks the system itself.
+- A switch between a few choices is drawn one way everywhere (`SwitchTrack` in `DesignSystem/ProgressKit.swift`): a
+  32 pt track with one white pick, ink words on it, sliding on `change`.
 
 ## Navigation bar
 

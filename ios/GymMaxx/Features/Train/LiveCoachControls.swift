@@ -148,7 +148,7 @@ struct LiveDecisionRow: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel(message + " Details")
             .accessibilityIdentifier("liveWhy")
             Button { session.reply(.dismissed, to: decision) } label: {
@@ -157,7 +157,7 @@ struct LiveDecisionRow: View {
                     .foregroundStyle(BruutColor.grey2)
                     .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel("Dismiss for this exercise")
             .accessibilityIdentifier("declineLiveHint")
         }

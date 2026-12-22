@@ -424,7 +424,7 @@ struct ProgramsView: View {
                         TrnGlyph(kind: .minus)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle(dimsDisabled: true))
                 .accessibilityHint(Voice.programLeave(current: current))
                 .disabled(session.isActive)
                 .accessibilityIdentifier("programsLeave")
@@ -451,7 +451,7 @@ struct ProgramsView: View {
                 } label: {
                     TrnRow(title: "Use my own plan", chevron: false, last: true) { TrnGlyph(kind: .minus) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle(dimsDisabled: true))
                 .disabled(session.isActive)
             }
             .padding(.top, 4)
@@ -491,6 +491,7 @@ struct ProgramsView: View {
 struct ProgramDetailView: View {
     @State private var scrolled = false
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let program: TrainingProgram
     var onFinish: () -> Void = {}
     @Environment(WorkoutSession.self) private var session
@@ -1012,7 +1013,8 @@ struct ProgramDetailView: View {
                 }
                 Button {
                     Feel.selection()
-                    withAnimation(Motion.uiTesting ? nil : Motion.glide) { proxy.scrollTo(Self.howItMovesID, anchor: .top) }
+                    // A scroll can't fade: under Reduce Motion it jumps.
+                    withAnimation(reduceMotion || Motion.uiTesting ? nil : Motion.travel) { proxy.scrollTo(Self.howItMovesID, anchor: .top) }
                 } label: {
                     TrnRow(title: "How it moves", chevron: false, inset: true) { TrnGlyph(kind: .program) }
                 }
@@ -1026,7 +1028,7 @@ struct ProgramDetailView: View {
                     TrnRow(title: "Own plan", sub: "Leave the program; Start opens your own plan", chevron: false,
                            last: true, dim: session.isActive, inset: true) { TrnGlyph(kind: .log) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityHint(Voice.programLeave(current: current))
                 .disabled(session.isActive)
                 .accessibilityIdentifier("leaveProgram")
@@ -1070,8 +1072,8 @@ struct ProgramDetailView: View {
             TrnSection(title: "Bench at a \(Units.number(tm)) max", note: "Your weights")
             TrnSegmented(options: [0, 1, 2, 3].map { (value: $0, title: $0 == 3 ? "Deload" : "W\($0 + 1)") },
                          selected: week, id: "programWeek") { pick in
-                Feel.selection()
-                withAnimation(Motion.uiTesting ? nil : Motion.glide) { week = pick }
+                // The switch plays its own tick.
+                Motion.run(Motion.change) { week = pick }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("programWeek")
@@ -1378,8 +1380,7 @@ struct TrainingMaxView: View {
             .trnCard(top: 2, bottom: 2)
             TrnSection(title: "New estimates")
             TrnSegmented(options: [85, 90].map { (value: $0, title: "\($0)%") }, selected: percent, id: "tmPercent") { pick in
-                Feel.selection()
-                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { percent = pick }
+                Motion.perform(Motion.change, reduceMotion: reduceMotion) { percent = pick }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("tmPercent")
@@ -1787,8 +1788,7 @@ struct WelcomeBackCard: View {
         VStack(alignment: .leading, spacing: 12) {
             TrnSub(text: "Your place is saved. Pick a temporary load for this session.")
             TrnSegmented(options: [100, 90, 80].map { (value: $0, title: "\($0)%") }, selected: percent, id: "welcomePercent") { pick in
-                Feel.selection()
-                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { percent = pick }
+                Motion.perform(Motion.change, reduceMotion: reduceMotion) { percent = pick }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("welcomePercent")

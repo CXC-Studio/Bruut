@@ -460,7 +460,7 @@ struct TrnToggleRow: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Toggle(isOn: Binding(get: { isOn }, set: { Feel.play(.tick); isOn = $0 })) {
+        Toggle(isOn: Binding(get: { isOn }, set: { Feel.selection(); isOn = $0 })) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(BruutFont.text(15, .semibold, type))
@@ -572,7 +572,7 @@ struct ProgressionSheet: View {
                     .accessibilityIdentifier("setupFollowsRoutine")
             } else {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     draft.follows = true
                 } label: {
                     Text("Use the routine’s setting")
@@ -605,7 +605,7 @@ struct ProgressionSheet: View {
                     .foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Use it") {
-                    Feel.play(.tick)
+                    Feel.selection()
                     draft.useSuggestion()
                 }
                 .buttonStyle(BruutPillStyle())
@@ -662,7 +662,7 @@ struct ProgressionSheet: View {
             }
             .frame(minHeight: TrnMetrics(m: .phone).row2)
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 draft.restOrigin = draft.restOrigin == .plan ? .suggested : .plan
             } label: {
                 Text(draft.restOrigin == .plan ? "Use the suggested timer" : "Use exactly \(TimeInterval(draft.rest).clock)")
@@ -742,7 +742,7 @@ struct RoutineProgressionSheet: View {
                 }
                 .padding(.top, 4)
                 Button("Use these") {
-                    Feel.play(.tick)
+                    Feel.selection()
                     useSuggestions()
                     dismiss()
                 }

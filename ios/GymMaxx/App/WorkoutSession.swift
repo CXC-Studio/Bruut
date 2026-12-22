@@ -1732,7 +1732,7 @@ final class WorkoutSession {
         undoOfferTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(WorkoutSession.undoSeconds))
             guard !Task.isCancelled else { return }
-            withAnimation(Motion.calm) { self?.undoOffer = nil }
+            Motion.run(Motion.travel) { self?.undoOffer = nil }
         }
     }
 
@@ -1758,11 +1758,11 @@ final class WorkoutSession {
     }
 
     private func showLayoutNotice(_ message: String) {
-        layoutUndoNotice = message
+        Motion.run(Motion.change) { layoutUndoNotice = message }
         undoOfferTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(WorkoutSession.undoSeconds))
             guard !Task.isCancelled else { return }
-            self?.layoutUndoNotice = nil
+            Motion.run(Motion.fade) { self?.layoutUndoNotice = nil }
         }
     }
 
@@ -4492,7 +4492,7 @@ final class WorkoutSession {
         undoTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            withAnimation(Motion.calm) { self?.undoable = nil }
+            Motion.run(Motion.travel) { self?.undoable = nil }
         }
     }
 
@@ -4723,12 +4723,12 @@ final class WorkoutSession {
         let trend = CompletionReport.trend(set, lift: lift)
         guard trend.kind == .up else { return }
         upNoted.insert(lift.id)
-        withAnimation(Motion.brisk) { upNote = UpNote(text: "Up on last time · \(trend.short)", rowID: set.id, detail: "\(lift.name) · set \(number)") }
+        Motion.run(Motion.change) { upNote = UpNote(text: "Up on last time · \(trend.short)", rowID: set.id, detail: "\(lift.name) · set \(number)") }
         upNoteTask?.cancel()
         upNoteTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(Motion.calm) { self?.upNote = nil }
+            Motion.run(Motion.travel) { self?.upNote = nil }
         }
     }
 
@@ -4740,7 +4740,7 @@ final class WorkoutSession {
         // A bit shorter when another is waiting, so they queue briefly. UI
         // tests keep it up long enough to screenshot and tap.
         let hold: Duration = Motion.uiTesting ? .seconds(20) : (recordQueue.isEmpty ? .seconds(5) : .milliseconds(3500))
-        withAnimation(Motion.brisk) { recordBanner = next }
+        Motion.run(Motion.change) { recordBanner = next }
         let id = next.id
         bannerTask?.cancel()
         bannerTask = Task { [weak self] in
@@ -4752,7 +4752,7 @@ final class WorkoutSession {
 
     private func endBanner(_ id: UUID) {
         guard recordBanner?.id == id else { return }
-        withAnimation(Motion.calm) { recordBanner = nil }
+        Motion.run(Motion.travel) { recordBanner = nil }
         nextRecordSoon()
     }
 
@@ -4773,7 +4773,7 @@ final class WorkoutSession {
         guard let moment = recordBanner else { return nil }
         bannerTask?.cancel()
         recordsHeld = true
-        withAnimation(Motion.calm) { recordBanner = nil }
+        Motion.run(Motion.travel) { recordBanner = nil }
         return moment
     }
 
@@ -4797,7 +4797,7 @@ final class WorkoutSession {
         }
         if recordBanner?.setID == setID {
             bannerTask?.cancel()
-            withAnimation(Motion.calm) { recordBanner = nil }
+            Motion.run(Motion.travel) { recordBanner = nil }
             nextRecordSoon()
         }
     }

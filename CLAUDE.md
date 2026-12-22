@@ -34,7 +34,7 @@ The product is BRUUT; the Xcode project, scheme and folders kept the old name Gy
 
 ## Design
 
-- `ios/GymMaxx/DesignSystem/BruutTokens.swift` (colour, type, sizes, springs), `BruutKit.swift` (surfaces, labels) and
+- `ios/GymMaxx/DesignSystem/BruutTokens.swift` (colour, type, sizes), `Motion.swift` (the one set of animation tokens; `BruutSpring` and `EquipmentMotion` forward to it), `BruutKit.swift` (surfaces, labels) and
   `BruutButtons.swift` (buttons, chips) are the source of truth for new work. `Sprint`, `HomeOpen` and `LiftTile`
   are older kits still in use on some screens.
 - `design/SPEC.md` describes the app in words and names the file behind each section.

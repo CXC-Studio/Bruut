@@ -282,7 +282,7 @@ struct LiftHowToView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(alternatives.enumerated()), id: \.element.id) { i, e in
                         Button {
-                            Feel.play(.tick)
+                            Feel.selection()
                             openSwap(e)
                         } label: {
                             HStack(spacing: 12) {
@@ -305,7 +305,7 @@ struct LiftHowToView: View {
                             .frame(minHeight: 56)
                             .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(BruutPressStyle())
                         .overlay(alignment: .bottom) { if i < alternatives.count - 1 { rule.padding(.leading, 50) } }
                         .accessibilityHint("Opens its history and how to")
                         .accessibilityIdentifier("swap-\(e.id)")

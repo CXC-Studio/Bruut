@@ -391,8 +391,8 @@ extension Feel {
         guard hapticsOn, !Motion.uiTesting else { return }
         switch haptic {
         case .tick:
-            selectionGenerator.selectionChanged()
-            selectionGenerator.prepare()
+            // One tap, one name: call sites use `selection()`.
+            selection()
             return
         case .done:
             notify.notificationOccurred(.success)

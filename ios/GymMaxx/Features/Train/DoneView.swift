@@ -666,7 +666,8 @@ struct DoneView: View {
             if discs { Feel.lgrDone() }
             return
         }
-        withAnimation(gold ? Motion.reveal : .easeOut(duration: 0.6)) { rolled = true }
+        // With a record the count-up lasts as long as the plate's sequence.
+        withAnimation(gold ? Animation.easeOut(duration: 0.9) : Motion.draw) { rolled = true }
         if gold {
             try? await Task.sleep(for: .milliseconds(450))
             if Task.isCancelled { settle(); return }
@@ -679,7 +680,7 @@ struct DoneView: View {
             try? await Task.sleep(for: .milliseconds(230))
             if Task.isCancelled { settle(); return }
             Feel.lgrMedalCatch(ownTap: false)
-            withAnimation(Motion.snap) { landed = true }
+            withAnimation(Motion.change) { landed = true }
             try? await Task.sleep(for: .milliseconds(220))
         } else {
             try? await Task.sleep(for: .milliseconds(300))
@@ -783,7 +784,7 @@ struct DoneWeekRow: View {
                                   record: d.isToday && medal, selected: d.isToday,
                                   side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
                                   behind: BruutColor.page)
-                        .animation(Motion.snap, value: medal)
+                        .sprintAnimation(Motion.change, value: medal)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)

@@ -243,11 +243,6 @@ struct MiniTrack<Option: Hashable>: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The track grows with its words at the accessibility sizes.
-    private var height: CGFloat {
-        type.isAccessibilitySize ? max(32, HomeType.size(13, type) * 1.2 + 10) : 32
-    }
-
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.self) { o in
@@ -263,7 +258,7 @@ struct MiniTrack<Option: Hashable>: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .padding(.horizontal, 6)
-                        .frame(maxWidth: .infinity, minHeight: max(height, Space.minHit))
+                        .frame(maxWidth: .infinity, minHeight: max(SwitchTrack.height(type), Space.minHit))
                         .contentShape(.rect)
                 }
                 .buttonStyle(PrgRowButtonStyle())
@@ -272,21 +267,35 @@ struct MiniTrack<Option: Hashable>: View {
                 .accessibilityIdentifier(identifier(o))
             }
         }
-        .background { track }
-        .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: selected)
+        .background { SwitchTrack(count: options.count, picked: options.firstIndex(of: selected)) }
+        .animation(Motion.animation(Motion.change, reduceMotion: reduceMotion), value: selected)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
+}
 
-    /// The track and its one white pick, 2 pt inside it. One shape that
-    /// moves, so it never fades on the way.
-    private var track: some View {
+/// What every switch is drawn on (`MiniTrack`, `PrgSegment`,
+/// `PrfSegmented`, `TrnSegmented`): the track and its one white pick, 2 pt
+/// inside it, for equal choices side by side. One shape that moves, so it
+/// never fades on the way. The switch animates it and draws the words.
+struct SwitchTrack: View {
+    let count: Int
+    let picked: Int?
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 32, growing with the words at the accessibility sizes.
+    static func height(_ type: DynamicTypeSize) -> CGFloat {
+        type.isAccessibilitySize ? max(32, HomeType.size(13, type) * 1.2 + 10) : 32
+    }
+
+    var body: some View {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(BruutColor.raised)
             .overlay {
                 GeometryReader { g in
-                    if let at = options.firstIndex(of: selected) {
-                        let cell = g.size.width / CGFloat(max(1, options.count))
+                    if let at = picked {
+                        let cell = g.size.width / CGFloat(max(1, count))
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(BruutColor.text)
                             .frame(width: max(0, cell - 4), height: max(0, g.size.height - 4))
@@ -297,7 +306,7 @@ struct MiniTrack<Option: Hashable>: View {
                     }
                 }
             }
-            .frame(height: height)
+            .frame(height: Self.height(type))
     }
 }
 

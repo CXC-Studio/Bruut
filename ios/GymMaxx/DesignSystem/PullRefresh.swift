@@ -363,7 +363,8 @@ struct BruutRefresh: ViewModifier {
         slot.opacity = 0
         if Self.tracing { RefreshTrace.shared.started += 1 }
         // The finger is off: the hold opens under a page nobody is holding.
-        withAnimation(.spring(response: RefreshWalk.settleResponse, dampingFraction: RefreshWalk.settleDamping)) {
+        let open = Animation.spring(response: RefreshWalk.settleResponse, dampingFraction: RefreshWalk.settleDamping)
+        Motion.perform(open, reduceMotion: reduceMotion) {
             refreshing = true
         }
         let words: String = "Refreshing"
@@ -379,12 +380,13 @@ struct BruutRefresh: ViewModifier {
             // Never shut under a finger: a page grabbed while loading stays
             // where the finger has it until it lets go.
             while dragging { try? await Task.sleep(for: .milliseconds(50)) }
-            withAnimation(.spring(response: RefreshWalk.closeResponse, dampingFraction: 1)) { refreshing = false }
+            let shut = Animation.spring(response: RefreshWalk.closeResponse, dampingFraction: 1)
+            Motion.perform(shut, reduceMotion: reduceMotion) { refreshing = false }
             // The page settling: the slot fades back in once the closing gap
             // is under its 24 pt (0.15 s into the close), so it never shows
             // pushed down beside the nav.
             try? await Task.sleep(for: .milliseconds(RefreshWalk.slotBackAfter))
-            withAnimation(.easeOut(duration: 0.2)) { slot.opacity = 1 }
+            withAnimation(Motion.fade) { slot.opacity = 1 }
             try? await Task.sleep(for: .milliseconds(700 - RefreshWalk.slotBackAfter))
             loadingSince = nil
             doneSince = nil

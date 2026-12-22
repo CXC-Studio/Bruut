@@ -137,7 +137,7 @@ struct MaxCalcPage: View {
         let reps = BodyMath.reps(atPercent: Double(p))
         return Button {
             guard !on else { return }
-            Feel.play(.tick)
+            Feel.selection()
             withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { percent = p }
         } label: {
             VStack(spacing: 1) {

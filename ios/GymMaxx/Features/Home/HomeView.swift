@@ -361,7 +361,7 @@ struct HomeView: View {
     private func select(_ index: Int, today: Int) {
         let next: Int? = index == today ? nil : index
         guard next != picked else { return }
-        Feel.play(.tick)
+        Feel.selection()
         let side: CGFloat = index > (picked ?? today) ? 24 : -24
         guard side != slide, !reduceMotion, !Motion.uiTesting else {
             slide = side
@@ -400,7 +400,7 @@ struct HomeView: View {
             }
         }
         a.resume = {
-            Feel.play(.tick)
+            Feel.selection()
             session.showsLogger = true
         }
         a.anyway = {
@@ -410,17 +410,17 @@ struct HomeView: View {
         }
         a.openRecords = { path.wrappedValue.append(Route.records) }
         a.pickProgram = {
-            Feel.play(.tick)
+            Feel.selection()
             path.wrappedValue.append(Route.programs)
         }
         a.openRoutines = {
-            Feel.play(.tick)
+            Feel.selection()
             path.wrappedValue.append(Route.plans)
         }
         a.openNext = { i in select(i, today: HomeWeek.dayIndex(HomeDemo.now, calendar: TrainingLog.calendar)) }
         let lines = card.why
         a.why = {
-            Feel.play(.tick)
+            Feel.selection()
             why = lines
             showsWhy = true
         }

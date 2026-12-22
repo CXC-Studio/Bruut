@@ -55,7 +55,7 @@ struct WorkoutDetailView: View {
                         .foregroundStyle(BruutColor.text)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(.rect)
-                        .buttonStyle(.plain)
+                        .buttonStyle(BruutPressStyle())
                         .accessibilityHint("Correct or delete this workout")
                         .accessibilityIdentifier("editWorkout")
                 }
@@ -128,7 +128,7 @@ struct WorkoutDetailView: View {
 
     private func openEditor(at date: Date) {
         guard let lists = WorkoutEdit.current(), let receipt = WorkoutEdit.receipt(at: date) else { return }
-        Feel.play(.tick)
+        Feel.selection()
         correcting = Correcting(receipt: receipt, draft: WorkoutEdit.draft(receipt, sets: lists.sets, drops: lists.drops))
     }
 

@@ -27,7 +27,7 @@ struct LiftHowToPage: View {
         let mainWords = guide?.main ?? lift.primary
         let helperWords = guide?.helpers ?? (lift.secondary == "nothing else" ? "" : lift.secondary)
         let onHistory: () -> Void = {
-            Feel.play(.tick)
+            Feel.selection()
             history = lift
         }
         TrnPage(title: "How to", action: "History", actionID: "howToHistory", onAction: onHistory) {

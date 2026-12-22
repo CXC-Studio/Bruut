@@ -240,7 +240,7 @@ private struct IconGrid: View {
             .frame(maxWidth: .infinity, minHeight: 112)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel("\(choice.title), \(state)")
         .accessibilityAddTraits(choice == picked ? .isSelected : [])
         .accessibilityIdentifier("appIconCell-\(choice.rawValue)")

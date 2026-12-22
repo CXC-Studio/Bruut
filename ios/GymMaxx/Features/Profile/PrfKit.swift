@@ -114,7 +114,7 @@ struct PrfPage<Content: View, Action: View>: View {
             } label: {
                 PrfBackCircle()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel(backLabel)
             .accessibilityIdentifier(backID)
             Spacer(minLength: 8)
@@ -180,7 +180,7 @@ struct PrfTextAction: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
     }
 }
 
@@ -565,8 +565,8 @@ struct PrfStepper: View {
     }
 }
 
-/// The range / mode switch: a segmented control on the raised fill, 32
-/// tall, the picked one on the key fill. The pick slides; it plays Tick.
+/// The range / mode switch, drawn as `MiniTrack` is: a 32 pt track, the
+/// picked one white with ink words. The pick slides; it plays Tick.
 struct PrfSegmented<Value: Hashable>: View {
     let options: [Value]
     let selected: Value
@@ -576,18 +576,16 @@ struct PrfSegmented<Value: Hashable>: View {
     var enabled = true
     var ident: ((Value) -> String)? = nil
     let pick: (Value) -> Void
-    @Namespace private var ns
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(options, id: \.self) { v in
                 segment(v)
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised))
+        .background { SwitchTrack(count: options.count, picked: options.firstIndex(of: selected)) }
         .frame(width: type.isAccessibilitySize ? nil : width)
         .opacity(enabled ? 1 : 0.45)
         .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: selected)
@@ -604,21 +602,14 @@ struct PrfSegmented<Value: Hashable>: View {
         } label: {
             Text(title(v))
                 .font(BruutFont.text(13, .semibold, type))
-                .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
+                .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 28)
-                .background {
-                    if on {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(BruutColor.key)
-                            .matchedGeometryEffect(id: "pick", in: ns)
-                    }
-                }
+                .frame(maxWidth: .infinity, minHeight: SwitchTrack.height(type))
                 .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrgRowButtonStyle())
         .disabled(!enabled)
         .accessibilityLabel(title(v))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -788,7 +779,7 @@ struct PrfConfirmSheet: View {
                     .background(Capsule().fill(armed ? BruutColor.red : BruutColor.raised))
                     .contentShape(.capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityIdentifier(id)
             .padding(.bottom, 12)
         }

@@ -96,10 +96,9 @@ struct QuietButton: View {
 
 // MARK: - Segmented track
 
-/// A value switch inside a board: equal segments on one dark track, the
-/// picked one a white pill. 36 drawn, 44 to tap, a selection tick on each
-/// change. `select` runs only for a segment that isn't already picked; the
-/// caller animates its own change.
+/// A value switch inside a board: `MiniTrack` under its older name.
+/// `select` runs only for a segment that isn't already picked; the caller
+/// animates its own change.
 struct SegmentedTrack<Option: Hashable>: View {
     let options: [Option]
     let selected: Option
@@ -111,32 +110,8 @@ struct SegmentedTrack<Option: Hashable>: View {
     let select: (Option) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.self) { option in
-                let on = option == selected
-                Button {
-                    guard option != selected else { return }
-                    Feel.selection()
-                    select(option)
-                } label: {
-                    Text(title(option))
-                        .font(.subheadline.weight(on ? .bold : .semibold))
-                        .foregroundStyle(on ? Color.black : Sprint.muted)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(on ? Color.white : Color.clear, in: .capsule)
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .frame(minHeight: Space.minHit)
-                .contentShape(.rect)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier(identifier(option))
-            }
-        }
-        .padding(.horizontal, 4)
-        .background(Color.white.opacity(0.08), in: .capsule)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
+        MiniTrack(options: options, selected: selected, title: title, identifier: identifier, label: label,
+                  select: select)
     }
 }
 

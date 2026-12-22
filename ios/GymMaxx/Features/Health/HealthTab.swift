@@ -65,14 +65,14 @@ struct HealthTab: View {
             if let toast {
                 UndoToast(message: toast) {
                     _ = WaterMoments.shared.perform { WaterStore.shared.undo() }
-                    withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { self.toast = nil }
+                    withAnimation(Motion.uiTesting ? nil : Motion.fade) { self.toast = nil }
                 }
                 .clearsNav()
                 .transition(.opacity)
                 .task(id: toastToken) {
                     try? await Task.sleep(for: .seconds(5))
                     guard !Task.isCancelled else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { self.toast = nil }
+                    withAnimation(Motion.fade) { self.toast = nil }
                 }
             }
         }
@@ -105,7 +105,7 @@ struct HealthTab: View {
                                 .tracking(-0.03 * m.tileNumber)
                                 .foregroundStyle(has ? BruutColor.text : BruutColor.grey2)
                                 .contentTransition(.numericText(value: Double(count)))
-                                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: count)
+                                .animation(Motion.animation(Motion.roll, reduceMotion: reduceMotion), value: count)
                             Text("steps")
                                 .font(BruutFont.text(14, .medium, type))
                                 .foregroundStyle(BruutColor.grey1)
@@ -116,7 +116,7 @@ struct HealthTab: View {
                         BruutMeter(fraction: goal > 0 ? min(1, Double(count) / Double(goal)) : 0,
                                    color: met ? BruutColor.green : BruutColor.text)
                             .padding(.top, 10)
-                            .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: count)
+                            .animation(Motion.animation(Motion.roll, reduceMotion: reduceMotion), value: count)
                         if large, !connect {
                             stepsWords(has: has, count: count, goal: goal, met: met)
                                 .padding(.top, 8)
@@ -144,7 +144,7 @@ struct HealthTab: View {
         .overlay(alignment: .topTrailing) {
             if connect {
                 Button("Connect") {
-                    Feel.play(.tick)
+                    Feel.selection()
                     asksHealth = true
                 }
                 .buttonStyle(.bruutChip)
@@ -268,7 +268,7 @@ struct HealthTab: View {
         Button {
             let entry: WaterEntry? = moments.perform { water.add(ml, unit: .milliliters) }
             if let entry {
-                withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) {
+                withAnimation(Motion.uiTesting ? nil : Motion.fade) {
                     toast = "Added " + water.unit.drinkLabel(entry.milliliters)
                 }
                 toastToken += 1

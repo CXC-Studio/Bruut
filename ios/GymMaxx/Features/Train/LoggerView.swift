@@ -1243,7 +1243,7 @@ struct LoggerView: View {
                     .frame(height: small ? 36 : 42)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityHint("Opens the plate panel")
             .accessibilityIdentifier("platesKey")
         } else if let line = session.editComparison {
@@ -1282,7 +1282,7 @@ struct LoggerView: View {
             }
             .id(offer.id)
             .alignmentGuide(.top) { [gap = Space.g2] d in d[.bottom] + gap }
-            .transition(AnyTransition.opacity.combined(with: AnyTransition.offset(y: 6)))
+            .transition(toastArrival)
         } else if let message = session.layoutUndoNotice {
             Text(message)
                 .font(.footnote.weight(.semibold))
@@ -1295,7 +1295,12 @@ struct LoggerView: View {
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("layoutUndoNotice")
                 .onAppear { AccessibilityNotification.Announcement(message).post() }
+                .transition(toastArrival)
         }
+    }
+
+    private var toastArrival: AnyTransition {
+        still ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.offset(y: 6))
     }
 
     /// The plates panel takes the pad's place while a bar's or dumbbell's
@@ -2057,7 +2062,7 @@ private struct LoggedBand: View {
             // The solid band runs half a point over the row below, so no
             // seam can show. Two tints on each other would draw one.
             .padding(.bottom, edge.below ? (quiet ? 0 : -0.5) : 1)
-            .animation(BruutSpring.pick(.spring(response: 0.26, dampingFraction: 1), reduceMotion: reduceMotion), value: done)
+            .animation(Motion.animation(Motion.sweep, reduceMotion: reduceMotion), value: done)
             .allowsHitTesting(false)
             .task(id: done) { await settle() }
     }

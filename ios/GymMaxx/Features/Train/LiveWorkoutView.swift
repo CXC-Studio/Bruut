@@ -145,7 +145,7 @@ private struct LiveBoard: View {
             Button { adding = true } label: {
                 QuietButton(title: "Add a lift", icon: "plus")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .padding(.horizontal, 14)
             .padding(.vertical, Space.g2)
             .accessibilityIdentifier("addLift")
@@ -175,7 +175,7 @@ private struct LiftSegments: View {
                 .frame(height: 6)
             }
         }
-        .animation(Motion.glide, value: session.setsDone)
+        .sprintAnimation(Motion.travel, value: session.setsDone)
         .accessibilityElement()
         .accessibilityLabel("Lift \(session.liftIndex + 1) of \(session.lifts.count)")
     }

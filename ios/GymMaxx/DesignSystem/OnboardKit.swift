@@ -199,7 +199,7 @@ struct ObBars: View {
 }
 
 /// A picked answer's white disc with a black tick, or an empty white 18%
-/// ring. It draws in with `Motion.snap`.
+/// ring. It draws in with `Motion.change`.
 struct ObTick: View {
     let on: Bool
     var size: CGFloat = 24
@@ -214,7 +214,7 @@ struct ObTick: View {
                 Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 2)
             }
         }
-        .animation(Motion.snap, value: on)
+        .sprintAnimation(Motion.change, value: on)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
@@ -274,7 +274,7 @@ struct ObTile: View {
             .overlay {
                 shape.strokeBorder(BruutColor.text, lineWidth: 1.5)
                     .opacity(on ? 1 : 0)
-                    .animation(Motion.snap, value: on)
+                    .sprintAnimation(Motion.change, value: on)
             }
             .contentShape(shape)
         }
@@ -302,7 +302,7 @@ struct ObDayKey: View {
                 .foregroundStyle(on ? BruutColor.ink : BruutColor.grey2)
                 .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .background(on ? BruutColor.text : BruutColor.surface, in: shape)
-                .animation(Motion.snap, value: on)
+                .sprintAnimation(Motion.change, value: on)
                 .contentShape(shape)
         }
         .buttonStyle(BruutPressStyle())
@@ -334,7 +334,7 @@ struct ObWashChip: View {
                 .padding(.vertical, type.isAccessibilitySize ? 6 : 0)
                 .frame(minHeight: height)
                 .background(on ? BruutColor.text : BruutColor.chip, in: .capsule)
-                .animation(Motion.snap, value: on)
+                .sprintAnimation(Motion.change, value: on)
                 .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(BruutPressStyle())
@@ -377,7 +377,7 @@ struct ObGo<Lead: View>: View {
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(enabled ? BruutColor.text : BruutColor.chip, in: .capsule)
-            .animation(Motion.fade, value: enabled)
+            .sprintAnimation(Motion.fade, value: enabled)
             .contentShape(.capsule)
         }
         .buttonStyle(BruutPressStyle())

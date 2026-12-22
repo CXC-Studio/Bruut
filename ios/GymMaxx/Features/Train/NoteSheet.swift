@@ -173,7 +173,7 @@ struct NoteLine: View {
         .accessibilityLabel("Note: \(text)")
         if let action {
             Button(action: action) { line.contentShape(.rect) }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityHint("Edits the note")
         } else {
             line

@@ -70,7 +70,7 @@ struct DumbbellSelector: View {
                 // action is "Use 55 lb" at its foot.
                 QuietButton(title: "Edit my dumbbells", icon: "pencil")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityIdentifier("editDumbbells")
         }
         .onChange(of: centered) { _, new in

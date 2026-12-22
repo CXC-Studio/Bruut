@@ -13,28 +13,27 @@ import UIKit
 
 // MARK: - Motion
 
-/// Shared timing and feel for physical equipment. Mechanical, not bouncy:
-/// short travel, a small damped stop, one light haptic on the user's action.
+/// Shared timing and feel for physical equipment: short travel, a small
+/// damped stop, one light haptic on the user's action. The timings are the
+/// app's own tokens (`Motion`) under their older names here.
 enum EquipmentMotion {
-    /// A plate sliding on or off the sleeve, about 0.3 s, settling with a
-    /// small damped stop.
-    static let plateSlide = Animation.spring(duration: 0.3, bounce: 0.12)
+    /// A plate sliding on or off the sleeve, with a small damped stop.
+    static let plateSlide = Motion.land
     /// A dumbbell lifting forward out of the rack when picked.
-    static let select = Animation.spring(duration: 0.32, bounce: 0.1)
-    /// The gold plate arriving: heavier, a little longer, one soft settle.
-    static let award = Animation.spring(duration: 0.55, bounce: 0.18)
+    static let select = Motion.change
+    /// The gold plate arriving.
+    static let award = Motion.land
     /// Reduce Motion: a short cross-fade in place of travel.
-    static let fade = Animation.easeOut(duration: 0.2)
+    static let fade = Motion.fade
 
     /// How far a plate travels on or off, as a fraction of the sleeve axis.
     static let plateTravel: CGFloat = 0.3
     /// How far a picked dumbbell lifts in a rack selector, in points.
     static let lift: CGFloat = 6
 
-    /// The animation to run: none under UI tests, a fade under Reduce Motion.
+    /// Same as `Motion.animation(_:reduceMotion:)`.
     static func animation(_ base: Animation, reduceMotion: Bool) -> Animation? {
-        if Motion.uiTesting { return nil }
-        return reduceMotion ? fade : base
+        Motion.animation(base, reduceMotion: reduceMotion)
     }
 
     /// The light mechanical haptic: one rigid tap, a little firmer for a

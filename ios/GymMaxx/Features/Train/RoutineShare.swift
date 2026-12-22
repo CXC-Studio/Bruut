@@ -199,7 +199,7 @@ struct ShareRoutineSheet: View {
                 // Maximum byte payload for a version 40 QR code at level M.
                 if link.absoluteString.utf8.count <= 2331 {
                     Button {
-                        Feel.play(.tick)
+                        Feel.selection()
                         showingCode.toggle()
                     } label: {
                         TrnRow(title: showingCode ? "Hide QR code" : "Show QR code", sub: "Scan with the iPhone camera",

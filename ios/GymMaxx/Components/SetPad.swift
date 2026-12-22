@@ -40,6 +40,9 @@ struct SetPad<Line: View>: View {
     let line: () -> Line
 
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The white ring slides from one field to the next.
+    @Namespace private var fieldSpace
 
     init(lead: (label: String, value: String)? = nil, fields: [Field], pick: @escaping (String) -> Void = { _ in },
          decimal: Bool = false, steps: (down: String, up: String)? = nil,
@@ -100,6 +103,8 @@ struct SetPad<Line: View>: View {
         // At least `fieldHeight` tall (each field's own frame), and taller
         // when large text needs it.
         .fixedSize(horizontal: false, vertical: true)
+        // Only a move to another field: digits land the moment they're typed.
+        .animation(Motion.animation(Motion.press, reduceMotion: reduceMotion), value: fields.first { $0.active }?.id)
     }
 
     /// The small words (a field's caps, the line under Next) stop growing
@@ -135,6 +140,9 @@ struct SetPad<Line: View>: View {
                 if field.active {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(BruutColor.text, lineWidth: 2)
+                        // Under Reduce Motion each field has its own ring,
+                        // so it fades instead of sliding.
+                        .matchedGeometryEffect(id: reduceMotion ? "ring-\(field.id)" : "ring", in: fieldSpace)
                 }
             }
             .contentShape(.rect)
@@ -193,8 +201,17 @@ struct SetPad<Line: View>: View {
         .accessibilityIdentifier("key-\(d)")
     }
 
+    /// A step rolls the number to its new value; every other key acts at once.
+    private func press(_ id: String) {
+        if id == "down" || id == "up" {
+            Motion.perform(Motion.rollFast, reduceMotion: reduceMotion) { tap(id) }
+        } else {
+            tap(id)
+        }
+    }
+
     private func fn(_ id: String, text: String? = nil, glyph: String? = nil, spoken: String, id custom: String? = nil) -> some View {
-        Button { tap(id) } label: {
+        Button { press(id) } label: {
             Group {
                 if let glyph {
                     Image(systemName: glyph).font(BruutFont.text(17, .semibold, type))

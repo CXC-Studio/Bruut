@@ -1,75 +1,101 @@
 import SwiftUI
+import UIKit
 
 // MARK: - The motion vocabulary
 //
-// Every animation in the app should be one of these, so the whole app moves
-// with one hand. Pick by what the thing is doing, not by how it looks:
+// The app's one set of springs and timings. Pick by what the thing is
+// doing, not by how it looks:
 //
-// | Token    | Spring (duration, bounce) | For                                                        |
-// |----------|---------------------------|------------------------------------------------------------|
-// | `snap`   | 0.25 s, 0.12              | Taps and toggles: press states, chips, ticks, scrubbing.   |
-// | `settle` | 0.35 s, 0.15              | Something changing in place: a row growing, a value, a set |
-// |          |                           | turning done, plates on the bar, a card reflowing.         |
-// | `glide`  | 0.45 s, 0                 | Something travelling: pages, panels, a tray, a screen-     |
-// |          |                           | level reveal, a staggered launch rise.                     |
-// | `drop`   | 0.34 s, 0.22              | A heavy thing landing: a stamped headline, a weight or a   |
-// |          |                           | plate set down. One small settle, about a pixel.           |
-// | `bounce` | 0.6 s, 0.3                | Celebrations only: a record, a goal met. Never for UI.     |
+// | Token       | Value                  | For                                             |
+// |-------------|------------------------|-------------------------------------------------|
+// | `press`     | spring 0.20 s          | A finger going down on a control and lifting.   |
+// | `change`    | spring 0.30 s          | Something changing in place: a row, a chip, a   |
+// |             |                        | toggle, a switch's pick.                        |
+// | `travel`    | spring 0.35 s          | Something crossing the screen: a page, a pad,   |
+// |             |                        | the rest bar, a list scrolled to its place.     |
+// | `roll`      | spring 0.32 s          | A number rolling to its new value.              |
+// | `rollFast`  | spring 0.14 s          | A number stepped by a key, a rest's last three. |
+// | `sweep`     | spring 0.26 s          | The green band across a set as it's logged.     |
+// | `fill`      | spring 0.40 s          | Meters, bars and segments filling.              |
+// | `land`      | spring 0.30 s, 0.25    | A plate or a medal set down: one small settle.  |
+// | `celebrate` | spring 0.60 s, 0.30    | A record or a goal met. Never for UI.           |
+// | `swing`     | response 0.62,         | The hanging medal, and nothing else.            |
+// |             | damping 0.30           |                                                 |
+// | `draw`      | ease out, 0.60 s       | One-time draws: a chart line, a count-up.       |
+// | `fade`      | ease out, 0.20 s       | Small appear and disappear, and the Reduce      |
+// |             |                        | Motion stand-in for every token above.          |
+// | `drain`     | linear, 1 s            | A rest's line and ring, one second at a time.   |
 //
-// Not springs, because a fill or a draw must never overshoot:
-//
-// | `reveal` | ease out, 0.9 s           | One-time draws: a chart line, a ring filling, a count-up.  |
-// | `fade`   | ease out, 0.2 s           | Small appear and disappear, and the Reduce Motion stand-in |
-// |          |                           | for every token above.                                     |
-// | `pulse`  | ease in-out 0.45 s, loops | Loaders only, while work is running. Stops under Reduce    |
-// |          |                           | Motion.                                                    |
-//
-// All the springs can be interrupted: retargeting one mid-flight keeps its
+// The second figure is the bounce; a spring without one doesn't overshoot.
+// The springs can be interrupted: retargeting one mid-flight keeps its
 // velocity, so a quick second tap never jumps.
 //
-// Reduce Motion: run tokens through `Motion.animation(_:reduceMotion:)`,
-// `Motion.perform(_:reduceMotion:_:)` or `.sprintAnimation(_:value:)`, which
-// swap any travel for `fade` and give UI tests (-uiTesting) no animation.
+// Not here, because each is one sequence timed as a whole: the record
+// moment, the medal's fall, the pull-to-refresh pulley, the water bottle,
+// the exercise demo and the set tick's swell. They keep their own timings.
 //
-// The older names stay as exact aliases: `calm` is `glide`, `brisk` is
-// `settle`, `celebrate` is `bounce`. EquipmentMotion keeps its own, slightly
-// heavier, physical timings for the rendered gear.
+// Reduce Motion: a view runs tokens through
+// `Motion.animation(_:reduceMotion:)`, `Motion.perform(_:reduceMotion:_:)`
+// or `.sprintAnimation(_:value:)`; the model, and a view without the
+// environment value, through `Motion.run(_:_:)`. All four swap the token
+// for `fade` and give UI tests (-uiTesting) no animation.
+//
+// The older names (here, `BruutSpring` and `EquipmentMotion`) forward to
+// these. New code uses the names in the table.
 
 /// The app's named springs and timings. See the table above.
 enum Motion {
-    /// Taps and toggles. 0.25 s, a touch of bounce.
-    static let snap = Animation.spring(duration: 0.25, bounce: 0.12)
-    /// Something changing in place. 0.35 s, a little bounce.
-    static let settle = Animation.spring(duration: 0.35, bounce: 0.15)
-    /// Something travelling across the screen. 0.45 s, no bounce.
-    static let glide = Animation.spring(duration: 0.45, bounce: 0)
-    /// A heavy thing landing: quick, with one tiny damped settle.
-    static let drop = Animation.spring(duration: 0.34, bounce: 0.22)
-    /// Celebrations only (a record, a goal met).
-    static let bounce = Animation.spring(duration: 0.6, bounce: 0.3)
+    /// A finger going down on a control, and lifting.
+    static let press = Animation.spring(duration: 0.20, bounce: 0)
+    /// Something changing in place: a row, a chip, a toggle, a pick.
+    static let change = Animation.spring(duration: 0.30, bounce: 0)
+    /// Something crossing the screen: a page, a pad, the rest bar.
+    static let travel = Animation.spring(duration: 0.35, bounce: 0)
+    /// A number rolling to its new value.
+    static let roll = Animation.spring(duration: 0.32, bounce: 0)
+    /// A number stepped by a key, and a rest's last three seconds.
+    static let rollFast = Animation.spring(duration: 0.14, bounce: 0)
+    /// The green band across a set as it's logged.
+    static let sweep = Animation.spring(duration: 0.26, bounce: 0)
+    /// Meters, bars and segments filling.
+    static let fill = Animation.spring(duration: 0.40, bounce: 0)
+    /// A plate or a medal set down: quick, with one small settle.
+    static let land = Animation.spring(duration: 0.30, bounce: 0.25)
+    /// A record or a goal met. Never for UI.
+    static let celebrate = Animation.spring(duration: 0.60, bounce: 0.30)
+    /// The hanging medal, and nothing else.
+    static let swing = Animation.spring(response: 0.62, dampingFraction: 0.30)
 
-    /// One-time draws and fills that must not overshoot.
-    static let reveal = Animation.easeOut(duration: 0.9)
+    /// One-time draws that must not overshoot.
+    static let draw = Animation.easeOut(duration: 0.60)
     /// Small appear and disappear; the Reduce Motion stand-in for everything.
-    static let fade = Animation.easeOut(duration: 0.2)
+    static let fade = Animation.easeOut(duration: 0.20)
+    /// A rest's line and ring, one second at a time.
+    static let drain = Animation.linear(duration: 1)
     /// A loader's breathing, while work runs. Never decorative.
     static let pulse = Animation.easeInOut(duration: 0.45).repeatForever(autoreverses: true)
 
-    /// Gap between items in a staggered entrance (the launch rise).
-    static let stagger: Double = 0.055
+    /// Gap in seconds between items that arrive together.
+    static let stagger: Double = 0.04
 
-    /// The press-down dip on anything tappable (`PressFeel`): quicker and a
-    /// touch springier than `snap`.
-    static let press = Animation.spring(duration: 0.22, bounce: 0.25)
+    // MARK: Older names
 
-    // MARK: Older names, kept as exact aliases
-
-    /// Same as `glide`.
-    static let calm = glide
-    /// Same as `settle`.
-    static let brisk = settle
-    /// Same as `bounce`.
-    static let celebrate = bounce
+    /// Same as `change`.
+    static let snap = change
+    /// Same as `change`.
+    static let settle = change
+    /// Same as `change`.
+    static let brisk = change
+    /// Same as `travel`.
+    static let glide = travel
+    /// Same as `travel`.
+    static let calm = travel
+    /// Same as `land`.
+    static let drop = land
+    /// Same as `celebrate`.
+    static let bounce = celebrate
+    /// Same as `draw`.
+    static let reveal = draw
 
     /// UI tests pass -uiTesting so nothing animates while queries run.
     #if DEBUG || targetEnvironment(simulator)
@@ -93,6 +119,14 @@ enum Motion {
     static func perform<Result>(_ base: Animation, reduceMotion: Bool, _ body: () throws -> Result) rethrows -> Result {
         try withAnimation(animation(base, reduceMotion: reduceMotion), body)
     }
+
+    /// `perform` for code with no environment: the workout's model, a store,
+    /// or a view that doesn't read Reduce Motion for anything else. It asks
+    /// the system at the moment it runs.
+    @discardableResult
+    static func run<Result>(_ base: Animation, _ body: () throws -> Result) rethrows -> Result {
+        try perform(base, reduceMotion: UIAccessibility.isReduceMotionEnabled, body)
+    }
 }
 
 /// Applies a motion token to changes of `value`, reading Reduce Motion
@@ -111,7 +145,7 @@ extension View {
     /// `.animation(_:value:)` with a motion token, swapped for a fade under
     /// Reduce Motion and dropped under UI tests.
     ///
-    ///     .sprintAnimation(Motion.snap, value: isOn)
+    ///     .sprintAnimation(Motion.change, value: isOn)
     func sprintAnimation<Value: Equatable>(_ token: Animation, value: Value) -> some View {
         modifier(SprintAnimation(base: token, value: value))
     }

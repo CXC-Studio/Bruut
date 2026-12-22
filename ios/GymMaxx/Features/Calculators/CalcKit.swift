@@ -319,7 +319,7 @@ struct CalcFieldRow: View {
     private func stepKey(up: Bool) -> some View {
         PrgRoundKey(systemName: up ? "plus" : "minus", label: "\(up ? "More" : "Less"), \(field.title)",
                     disabled: !input.canStep(field, up: up)) {
-            Feel.play(.tick)
+            Feel.selection()
             input.move(field, up: up)
         }
         .buttonRepeatBehavior(.enabled)
@@ -330,7 +330,7 @@ struct CalcFieldRow: View {
         let on = editing == field
         let shown = input.text(field)
         return Button {
-            Feel.play(.tick)
+            Feel.selection()
             withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { editing = field }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -612,7 +612,7 @@ struct CalcPad: View {
             input.values[field] = opened
             Feel.error()
         } else {
-            Feel.play(.tick)
+            Feel.selection()
         }
         withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { editing = next }
     }

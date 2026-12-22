@@ -100,7 +100,7 @@ struct WorkoutEditPage: View {
                 .padding(.top, 12)
         }
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             picking = true
         } label: {
             TrnRow(title: "Add a lift", last: true) { TrnGlyph(kind: .plus) }
@@ -220,7 +220,7 @@ struct WorkoutEditPage: View {
                 setRow(set, lift: lift, l: l, s: s)
             }
             Button {
-                Feel.play(.tick)
+                Feel.selection()
                 WorkoutEdit.addSet(to: &draft.lifts[l])
             } label: {
                 HStack(spacing: 6) {
@@ -246,7 +246,7 @@ struct WorkoutEditPage: View {
         let enabled = up ? l > 0 : l < draft.lifts.count - 1
         return Button {
             guard enabled else { return }
-            Feel.play(.tick)
+            Feel.selection()
             withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.swapAt(l, up ? l - 1 : l + 1) }
         } label: {
             BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey1)
@@ -306,7 +306,7 @@ struct WorkoutEditPage: View {
             .accessibilityValue(set.done ? "Done" : "Not done")
             .accessibilityIdentifier("editDone-\(l)-\(s)")
             TrnRemoveKey(label: "Delete set \(s + 1)") {
-                Feel.play(.tick)
+                Feel.selection()
                 _ = withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts[l].sets.remove(at: s) }
             }
             .accessibilityIdentifier("editDeleteSet-\(l)-\(s)")
@@ -342,7 +342,7 @@ struct WorkoutEditPage: View {
     }
 
     private func removeLift(at l: Int) {
-        Feel.play(.tick)
+        Feel.selection()
         _ = withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.remove(at: l) }
     }
 
@@ -350,7 +350,7 @@ struct WorkoutEditPage: View {
         switch WorkoutEdit.save(draft, over: original) {
         case .failure(let p):
             problem = p
-            Feel.play(.tick)
+            Feel.selection()
         case .success(let change):
             problem = nil
             session.historyChanged()

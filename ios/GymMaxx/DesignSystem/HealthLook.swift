@@ -216,7 +216,7 @@ struct PinnedBackHeader<Trailing: View>: View {
                 .opacity(scrolled ? 1 : 0)
                 .ignoresSafeArea(edges: .top)
         }
-        .animation(.easeOut(duration: 0.18), value: scrolled)
+        .animation(Motion.fade, value: scrolled)
     }
 }
 

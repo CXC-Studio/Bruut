@@ -262,7 +262,7 @@ private struct RestDrain: ViewModifier {
     func body(content: Content) -> some View {
         content
             .animation(still ? nil : BruutSpring.settle, value: end)
-            .animation(still ? nil : .linear(duration: 1), value: fraction)
+            .animation(still ? nil : Motion.drain, value: fraction)
     }
 }
 
@@ -525,7 +525,7 @@ struct RestPill: View {
     }
 
     private func open() {
-        Feel.play(.tick)
+        Feel.selection()
         if session.restOver, let next = session.upNext, next.liftIndex != session.liftIndex {
             session.makeCurrent(next.liftIndex)
         }
@@ -621,7 +621,7 @@ struct LiftRestPage: View {
                     .font(BruutFont.wide(72, type)).tracking(-2.5)
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .animation(BruutSpring.roll, value: seconds)
+                    .sprintAnimation(Motion.roll, value: seconds)
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityIdentifier("liftRestTime")
                 Text("between sets").font(BruutFont.text(15, .regular, type)).foregroundStyle(BruutColor.grey2)

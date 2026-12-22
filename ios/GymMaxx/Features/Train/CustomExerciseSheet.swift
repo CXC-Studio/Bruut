@@ -196,7 +196,7 @@ struct CustomExerciseSheet: View {
                     .accessibilityIdentifier("customDeleteCancel")
             } else {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     confirmDelete = true
                 } label: { Text("Delete lift") }
                     .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.grey1))

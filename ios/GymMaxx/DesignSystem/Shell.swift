@@ -285,7 +285,7 @@ struct BottomNav: View {
         let on = tab == selection
         return Button {
             guard tab != selection else { reselect(tab); return }
-            Feel.play(.tick)
+            Feel.selection()
             switched(tab)
             withAnimation(BruutSpring.pick(BruutSpring.seat, reduceMotion: reduceMotion)) { selection = tab }
         } label: {

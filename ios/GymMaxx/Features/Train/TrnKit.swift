@@ -155,7 +155,7 @@ struct TrnHeaderBar: View {
                 .accessibilityHidden(!scrolled)
             HStack {
                 Button {
-                    Feel.play(.tick)
+                    Feel.selection()
                     if let onBack { onBack() } else { dismiss() }
                 } label: {
                     Circle().fill(BruutColor.raised)
@@ -181,7 +181,7 @@ struct TrnHeaderBar: View {
                             .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                             .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .disabled(!actionEnabled)
                     .accessibilityIdentifier(actionID ?? "pageAction")
                 }
@@ -556,7 +556,7 @@ struct TrnStepper: View {
     private func key(minus: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
             guard enabled else { return }
-            Feel.play(.tick)
+            Feel.selection()
             action()
         } label: {
             Circle().fill(BruutColor.raised)
@@ -590,7 +590,7 @@ struct TrnChip: View {
 
     var body: some View {
         Button {
-            Feel.play(.tick)
+            Feel.selection()
             action()
         } label: {
             Text(text)
@@ -612,13 +612,13 @@ struct TrnChip: View {
     }
 }
 
-/// The segmented switch (UI.SEG): a raised thumb that slides to the choice.
+/// The segmented switch (UI.SEG), drawn as `MiniTrack` is: the picked one
+/// white with ink words, sliding to the next choice.
 struct TrnSegmented<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     let selected: Value
     var id: String = "segment"
     let select: (Value) -> Void
-    @Namespace private var space
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -628,38 +628,25 @@ struct TrnSegmented<Value: Hashable>: View {
                 let on = option.value == selected
                 Button {
                     guard !on else { return }
-                    Feel.play(.tick)
+                    Feel.selection()
                     withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { select(option.value) }
                 } label: {
                     Text(option.title)
-                        .font(BruutFont.text(13, on ? .bold : .semibold, type))
-                        .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(BruutColor.key)
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .strokeBorder(BruutColor.rim2, lineWidth: 1)
-                                    }
-                                    .matchedGeometryEffect(id: "thumb", in: space)
-                            }
-                        }
-                        .frame(minHeight: 44)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(BruutPressStyle())
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("\(id)-\(i)")
             }
         }
-        .padding(.horizontal, 3)
-        .frame(height: 36)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BruutColor.surface))
-        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
+        .frame(height: max(36, SwitchTrack.height(type)))
+        .background { SwitchTrack(count: options.count, picked: options.firstIndex { $0.value == selected }) }
     }
 }
 

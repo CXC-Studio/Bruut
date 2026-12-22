@@ -493,7 +493,7 @@ struct BodyWeightChart: View {
         }
         .task {
             guard !drawn else { return }
-            if reduceMotion { drawn = true } else { withAnimation(.easeOut(duration: 0.8)) { drawn = true } }
+            if reduceMotion { drawn = true } else { withAnimation(Motion.draw) { drawn = true } }
         }
     }
 

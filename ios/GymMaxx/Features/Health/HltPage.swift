@@ -25,7 +25,7 @@ struct HltRefreshPage<Content: View, Action: View>: View {
             .clearsNav(else: 28)
             .onPreferenceChange(PrgTitleGone.self) { gone in
                 if gone != titleShown {
-                    withAnimation(.easeOut(duration: 0.18)) { titleShown = gone }
+                    withAnimation(Motion.fade) { titleShown = gone }
                 }
             }
         }
@@ -68,7 +68,7 @@ struct HltRefreshPage<Content: View, Action: View>: View {
             BruutColor.page
                 .opacity(scrolled ? 1 : 0)
                 .ignoresSafeArea(edges: .top)
-                .animation(.easeOut(duration: 0.18), value: scrolled)
+                .animation(Motion.fade, value: scrolled)
         }
     }
 }
