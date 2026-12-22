@@ -229,8 +229,9 @@ struct RoundArrow: View {
 
 // MARK: - The small switch
 
-/// A small switch, "1M 3M 1Y All" or "7 days 4 wks": caption type, the
-/// picked one white with black words on a #1D1D20 track, 30 tall, 44 to tap.
+/// A switch between a few equal choices, "1M 3M 1Y All" or "Cut Maintain
+/// Lean bulk": as wide as its row, a 32 pt track in a 44 pt target. The
+/// picked one is white with ink words, and the white slides to the next.
 struct MiniTrack<Option: Hashable>: View {
     let options: [Option]
     let selected: Option
@@ -239,6 +240,13 @@ struct MiniTrack<Option: Hashable>: View {
     var label = ""
     var spokenTitle: ((Option) -> String)? = nil
     let select: (Option) -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The track grows with its words at the accessibility sizes.
+    private var height: CGFloat {
+        type.isAccessibilitySize ? max(32, HomeType.size(13, type) * 1.2 + 10) : 32
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -250,26 +258,46 @@ struct MiniTrack<Option: Hashable>: View {
                     select(o)
                 } label: {
                     Text(title(o))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(on ? Color.black : Sprint.muted)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                         .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 26)
-                        .background(on ? Color.white : Color.clear, in: .capsule)
-                        .frame(minWidth: Space.minHit, minHeight: Space.minHit)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: max(height, Space.minHit))
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityLabel(spokenTitle?(o) ?? title(o))
                 .accessibilityIdentifier(identifier(o))
             }
         }
-        .padding(.horizontal, 2)
-        .background(Sprint.s2, in: .capsule)
-        .frame(minHeight: Space.minHit)
+        .background { track }
+        .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: selected)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+    }
+
+    /// The track and its one white pick, 2 pt inside it. One shape that
+    /// moves, so it never fades on the way.
+    private var track: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(BruutColor.raised)
+            .overlay {
+                GeometryReader { g in
+                    if let at = options.firstIndex(of: selected) {
+                        let cell = g.size.width / CGFloat(max(1, options.count))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(BruutColor.text)
+                            .frame(width: max(0, cell - 4), height: max(0, g.size.height - 4))
+                            .offset(x: cell * CGFloat(at) + 2, y: 2)
+                            // With Reduce Motion it fades across instead.
+                            .id(reduceMotion ? at : 0)
+                            .transition(.opacity)
+                    }
+                }
+            }
+            .frame(height: height)
     }
 }
 

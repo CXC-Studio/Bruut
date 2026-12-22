@@ -16,6 +16,7 @@ struct YourDrinkSheet: View {
     /// The size picked, in the display unit.
     @State private var amount: Double
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init() {
         let w = WaterStore.shared
@@ -87,7 +88,7 @@ struct YourDrinkSheet: View {
     private func preset(_ i: Int, _ p: Double) -> some View {
         let on = abs(p - amount) < 0.01
         return Button {
-            amount = p
+            withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { amount = p }
             Feel.selection()
         } label: {
             VStack(spacing: 4) {
@@ -126,8 +127,7 @@ struct YourDrinkSheet: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .pressFeel()
+        .buttonStyle(WaterPress())
         .accessibilityLabel("\(unit.presetNames[i]), \(unit.spoken(unit.inMilliliters(p), style: .preset))")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("drinkPreset-\(i)")
@@ -165,6 +165,7 @@ struct OtherAmountSheet: View {
     @State private var water = WaterStore.shared
     @State private var amount: Double
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(onAdd: @escaping (Double) -> Void) {
         self.onAdd = onAdd
@@ -219,13 +220,13 @@ struct OtherAmountSheet: View {
             HStack(spacing: Space.g2) {
                 ForEach(quick, id: \.self) { q in
                     Button {
-                        amount = q
+                        withAnimation(BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion)) { amount = q }
                         Feel.selection()
                     } label: {
                         AheadChip(title: unit == .milliliters && q >= 1_000 ? "1 L" : unit.number(unit.inMilliliters(q), style: .preset),
                                   picked: abs(q - amount) < 0.01)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WaterPress())
                     .accessibilityLabel(unit.spoken(unit.inMilliliters(q), style: .preset))
                 }
             }
@@ -250,7 +251,7 @@ struct OtherAmountSheet: View {
                     .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity, minHeight: Space.minHit)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WaterPress())
             .accessibilityIdentifier("makeMyDrink")
         }
         .padding(.horizontal, Space.gutter)
@@ -265,7 +266,7 @@ struct OtherAmountSheet: View {
     private func change(_ by: Double) {
         let next = min(max(amount + by, unit.drinkRange.lowerBound), unit.drinkRange.upperBound)
         guard next != amount else { Feel.error(); return }
-        amount = next
+        withAnimation(BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion)) { amount = next }
         Feel.selection()
     }
 
@@ -278,8 +279,7 @@ struct OtherAmountSheet: View {
                 .background(HealthLook.drinkButton, in: .circle)
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
-        .pressFeel()
+        .buttonStyle(WaterPress())
         .accessibilityLabel(label)
     }
 }
@@ -292,6 +292,7 @@ struct DrinkStepper: View {
     let range: ClosedRange<Double>
     let step: Double
     let label: (Double) -> String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Space.g2) {
@@ -319,7 +320,7 @@ struct DrinkStepper: View {
                 .background(HealthLook.drinkButton, in: .circle)
                 .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WaterPress())
         .accessibilityLabel(by > 0 ? "More" : "Less")
     }
 
@@ -328,7 +329,7 @@ struct DrinkStepper: View {
         let snapped = (by > 0 ? (amount / step).rounded(.down) : (amount / step).rounded(.up)) * step
         let next = min(max(snapped + by, range.lowerBound), range.upperBound)
         guard next != amount else { Feel.error(); return }
-        amount = next
+        withAnimation(BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion)) { amount = next }
         Feel.selection()
     }
 }

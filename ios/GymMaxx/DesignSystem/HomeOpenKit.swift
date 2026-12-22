@@ -604,7 +604,7 @@ struct HomeStepsRow: View {
             parts.append("goal \(goal.formatted())")
             if !NotificationPlanner.isSuppressed { parts.append(count >= goal ? "goal reached" : "\((goal - count).formatted()) to go") }
         } else { parts.append("Goal paused") }
-        if steps.today.miles != nil { parts.append(miles.replacingOccurrences(of: " mi", with: " miles")) }
+        if let walked = steps.today.miles { parts.append(DistanceWords.spoken(walked)) }
         return parts.joined(separator: ", ")
     }
 }

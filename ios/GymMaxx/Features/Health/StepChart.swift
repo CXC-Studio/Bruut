@@ -90,7 +90,7 @@ enum StepScrubFeel {
 
 // MARK: - The chart
 
-/// The range switch (D, W, M, Y as a white pill), the period's caps and,
+/// The range switch (Day, Week, Month, Year), the period's caps and,
 /// for a week or longer, its average a day with one sentence; then the
 /// bars to drag along with a callout over the one under the finger, and
 /// three insights over a hairline: the best, the streak, and the newest
@@ -136,16 +136,24 @@ struct StepChartCard: View {
         VStack(alignment: .leading, spacing: Space.g3) {
             VStack(alignment: .leading, spacing: Space.g2) {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: Space.g1) {
+                    HStack(spacing: 8) {
                         ViewThatFits(in: .horizontal) {
                             BruutEyebrow(text: title(p), color: BruutColor.grey2).fixedSize()
                             BruutEyebrow(text: range == .day ? "By hour" : "A day", color: BruutColor.grey2).fixedSize()
                         }
                             .contentTransition(.opacity)
                             .accessibilityAddTraits(.isHeader)
+                            // The title takes the row, so the arrows stay put
+                            // at the right whatever it says.
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         if canGoBack(p) || offset < 0 {
-                            arrow(-1, enabled: canGoBack(p))
-                            arrow(1, enabled: offset < 0)
+                            // Two 44 pt targets side by side; the second
+                            // circle ends on the card's text edge.
+                            HStack(spacing: 0) {
+                                arrow(-1, enabled: canGoBack(p))
+                                arrow(1, enabled: offset < 0)
+                            }
+                            .padding(.trailing, -6)
                         }
                     }
                     if range != .day {
@@ -157,8 +165,8 @@ struct StepChartCard: View {
                             .contentTransition(.numericText())
                     }
                 }
-                MiniTrack(options: StepRange.allCases, selected: range, title: { String($0.rawValue.prefix(1)) },
-                          identifier: { "stepRange-\($0.rawValue)" }, label: "Range", spokenTitle: { $0.rawValue }) { r in
+                MiniTrack(options: StepRange.allCases, selected: range, title: { $0.rawValue },
+                          identifier: { "stepRange-\($0.rawValue)" }, label: "Range") { r in
                     Motion.perform(Motion.snap, reduceMotion: reduceMotion) {
                         rangeRaw = r.rawValue
                         offset = 0
@@ -167,13 +175,12 @@ struct StepChartCard: View {
             }
             if range != .day, p.counted > 0 {
                 weekLine(p, previous: previous)
-                HealthFootnote(text: "\(p.total.formatted()) steps across \(p.counted) days with readings. Missing days are excluded.")
+                HealthFootnote(text: "\(p.total.formatted()) steps over \(countLabel(p.counted, "day")). Days with no reading don’t count.")
             }
             if p.counted > 0, range != .day || hasHourlyData {
+                // The callout says the held bar; words under the chart would
+                // push the rest of the card down as you drag.
                 chart(p)
-                if let selected, p.bars.indices.contains(selected) {
-                    HealthFootnote(text: spoken(p.bars[selected]))
-                }
             } else {
                 HealthFootnote(text: range == .day ? "No hourly readings for this day. Try Week for daily totals."
                                : "No step readings for this period.")
@@ -236,14 +243,14 @@ struct StepChartCard: View {
         Button {
             Motion.perform(Motion.snap, reduceMotion: reduceMotion) { offset += step }
         } label: {
-            BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.text)
+            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.text)
                 .scaleEffect(x: step < 0 ? -1 : 1, y: 1)
-                .frame(width: 24, height: 24)
+                .frame(width: 32, height: 32)
                 .background(Circle().fill(BruutColor.raised))
                 .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
                 .hitArea44()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .opacity(enabled ? 1 : 0.3)
         .disabled(!enabled)
         .accessibilityLabel(step < 0 ? "Previous \(range.rawValue.lowercased())" : "Next \(range.rawValue.lowercased())")
@@ -407,8 +414,10 @@ struct StepChartCard: View {
             AxisMarks(values: labelKeys) { v in
                 AxisValueLabel {
                     if let k = v.as(String.self) {
+                        // Wider than one hour's slot: never cut to "…".
                         Text(labels[k] ?? "")
                             .foregroundStyle(k == currentKey ? Color.white : faint)
+                            .fixedSize()
                     }
                 }
                 .font(.caption2.weight(.semibold))
@@ -448,19 +457,19 @@ struct StepChartCard: View {
         return max(3, min(26, plotWidth / CGFloat(count) * 0.62))
     }
 
+    /// "12a", "6a", "12p", "6p": short enough to sit under one hour's bar.
+    nonisolated static func hourMark(_ h: Int) -> String {
+        let clock = h % 12 == 0 ? 12 : h % 12
+        return "\(clock)\(h % 24 < 12 ? "a" : "p")"
+    }
+
     /// The bars that get an axis label, and what it says.
     private func axisLabels(_ p: StepPeriod) -> [String: String] {
         var out: [String: String] = [:]
         for b in p.bars {
             switch range {
             case .day:
-                if b.index % 6 == 0 {
-                    let h = b.index
-                    out["\(h)"] = h == 0 ? "12 AM" : h == 12 ? "12 PM" : h < 12 ? "\(h) AM" : "\(h - 12) PM"
-                } else if b.index == 23 {
-                    // The day's end, under the last slot.
-                    out["23"] = "12 AM"
-                }
+                if b.index % 6 == 0 { out["\(b.index)"] = Self.hourMark(b.index) }
             case .week:
                 out["\(b.index)"] = b.start.formatted(.dateTime.weekday(.narrow))
             case .month:

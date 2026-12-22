@@ -186,62 +186,48 @@ struct PrfTextAction: View {
 
 // MARK: - Words
 
-/// A page's title block: an 11 pt caps label over the title in Unbounded.
-/// It wraps, keeping its size.
+/// A page's title block: the title in Unbounded, then one line of facts
+/// under it (Progress's `PrgPageTitle`). It wraps, keeping its size.
 struct PrfTitle: View {
-    let label: String
+    var facts = ""
     let title: String
-    var labelColor: Color = BruutColor.grey2
     @Environment(\.prfMetrics) private var m
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // Build 29: no filler label over a page title.
-            if !label.isEmpty {
-                BruutEyebrow(text: label, color: labelColor)
-                    .frame(minHeight: 16)
-            }
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(BruutFont.wide(m.title, type))
                 .tracking(-0.04 * m.title)
                 .foregroundStyle(BruutColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+            if !facts.isEmpty {
+                Text(facts)
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, m.gutter)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// A section head (Home's "This week"): 17 semibold, a quiet note on the
-/// right.
+/// The shared section head with the profile's own space round it.
 struct PrfSection: View {
     let title: String
     var note: String? = nil
     var top: CGFloat? = nil
     @Environment(\.prfMetrics) private var m
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title)
-                .font(BruutFont.text(17, .semibold, type))
-                .foregroundStyle(BruutColor.text)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let note {
-                Text(note)
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey2)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-        }
-        .frame(minHeight: 22)
-        .padding(.top, top ?? m.sectionTop)
-        .padding(.bottom, 4)
-        .padding(.horizontal, m.gutter)
+        BruutSectionHeader(title: title, note: note)
+            .padding(.top, top ?? m.sectionTop)
+            .padding(.bottom, 4)
+            .padding(.horizontal, m.gutter)
     }
 }
 
@@ -261,6 +247,16 @@ struct PrfNote: View {
             .padding(.top, top)
             .padding(.horizontal, m.gutter)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The page's side margin, for a piece written in a page's own body: the
+/// page hands its measures only to the views inside it.
+struct PrfGutter: ViewModifier {
+    @Environment(\.prfMetrics) private var m
+
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, m.gutter)
     }
 }
 
@@ -326,7 +322,7 @@ struct PrfRowLabel: View {
                         .minimumScaleFactor(0.85)
                 }
                 if chevron {
-                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                    BruutEndChevron()
                 }
             }
         }
@@ -447,7 +443,7 @@ struct PrfControlRow<Control: View>: View {
     }
 }
 
-/// A row with a switch (the system switch, emerald when on). A switch
+/// A row with a switch (the system switch, neutral when on). A switch
 /// plays Tick.
 struct PrfSwitchRow: View {
     let title: String
@@ -471,6 +467,8 @@ struct PrfSwitchRow: View {
         }
         .tint(BruutToggleStyle.on)
         .disabled(!enabled)
+        // The system switch draws 2 pt past its frame, over the gutter.
+        .padding(.trailing, 2)
         .padding(.vertical, 4)
         .frame(minHeight: m.row1)
         .overlay(alignment: .bottom) { if !last { PrfHair() } }
@@ -563,7 +561,7 @@ struct PrfStepper: View {
                 .opacity(enabled ? 1 : 0.38)
                 .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
     }
 }
 
@@ -628,12 +626,14 @@ struct PrfSegmented<Value: Hashable>: View {
     }
 }
 
-/// A chip you own or don't: white with ink when picked, the raised fill
-/// with an outline when not. 36 tall, 44 to tap.
+/// A chip: white with ink when it's the one picked, the raised fill when
+/// not. With `owns`, for kit you have or don't: the key fill, or a dashed
+/// outline. 36 tall, 44 to tap.
 struct PrfChip: View {
     let title: String
     let on: Bool
     var dim = false
+    var owns = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var type
 
@@ -642,15 +642,26 @@ struct PrfChip: View {
             Text(title)
                 .font(BruutFont.text(15, .semibold, type))
                 .monospacedDigit()
-                .foregroundStyle(on ? BruutColor.ink : (dim ? BruutColor.grey2 : BruutColor.text))
+                .foregroundStyle(ink)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(minWidth: 52, minHeight: 36)
-                .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
+                .background {
+                    if owns && !on {
+                        Capsule().strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    } else {
+                        Capsule().fill(on ? (owns ? BruutColor.key : BruutColor.text) : BruutColor.raised)
+                    }
+                }
                 .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrfPress())
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var ink: Color {
+        if owns { return on ? BruutColor.text : BruutColor.grey2 }
+        return on ? BruutColor.ink : (dim ? BruutColor.grey2 : BruutColor.text)
     }
 }
 
@@ -666,7 +677,7 @@ struct PrfValue: View {
                 .foregroundStyle(BruutColor.grey1)
                 .monospacedDigit()
                 .lineLimit(1)
-            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+            BruutEndChevron()
         }
     }
 }
@@ -720,6 +731,10 @@ struct PrfConfirmSheet: View {
     let key: String
     let armedKey: String
     var id: String = "confirmSheet"
+    /// A safer thing to do first, on a grey key over the red one.
+    var firstKey: String? = nil
+    var firstID = "confirmFirst"
+    var first: () -> Void = {}
     let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -749,6 +764,12 @@ struct PrfConfirmSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
             Spacer(minLength: 20)
+            if let firstKey {
+                Button(action: first) { PrfGreyKeyLabel(title: firstKey) }
+                    .buttonStyle(PrfPress())
+                    .accessibilityIdentifier(firstID)
+                    .padding(.bottom, 8)
+            }
             Button {
                 if armed {
                     Feel.play(.lock)
@@ -772,7 +793,7 @@ struct PrfConfirmSheet: View {
             .padding(.bottom, 12)
         }
         .padding(.horizontal, 20)
-        .presentationDetents([.height(type.isAccessibilitySize ? 420 : 280), .large])
+        .presentationDetents([.height(type.isAccessibilitySize ? (firstKey == nil ? 420 : 600) : (firstKey == nil ? 280 : 360)), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(BruutColor.surface)
     }
@@ -796,7 +817,7 @@ nonisolated enum PrfGlyphPart: Sendable {
 
 enum PrfGlyph: String, CaseIterable {
     case weight, target, timer, ramp, barbell, person, heart, bell, speaker, lock, appIcon, home, export, shield, doc
-    case restore, trash, star, check, minus, plus, book, tape, calculator
+    case restore, trash, star, check, minus, plus, book, tape, calculator, drop
 
     var parts: [PrfGlyphPart] {
         switch self {
@@ -839,6 +860,8 @@ enum PrfGlyph: String, CaseIterable {
         case .doc:
             return [.fill("M6 2.2h8.4l4.8 4.8V20a1.8 1.8 0 0 1-1.8 1.8H6A1.8 1.8 0 0 1 4.2 20V4A1.8 1.8 0 0 1 6 2.2z"),
                     .cutStroke("M8 12.2h8M8 16.2h5.6", 1.9)]
+        case .drop:
+            return [.fill("M12 2.6C12 2.6 5.4 9.8 5.4 14.4a6.6 6.6 0 0 0 13.2 0C18.6 9.8 12 2.6 12 2.6Z")]
         case .restore:
             return [.stroke("M12.2 3.4a8.6 8.6 0 1 1-8.5 10.2", 2.7), .fill("M1.9 4.2l1.5 7.2 6.6-3z")]
         case .trash:

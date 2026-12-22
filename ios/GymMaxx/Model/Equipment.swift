@@ -43,8 +43,10 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .weighted: "Weighted bodyweight"
-        case .assisted: "Assisted bodyweight"
+        // The words only: the saved kit stays "Bodyweight".
+        case .bodyweight: "Body weight"
+        case .weighted: "Weighted body weight"
+        case .assisted: "Assisted body weight"
         case .band: "Resistance band"
         default: rawValue
         }

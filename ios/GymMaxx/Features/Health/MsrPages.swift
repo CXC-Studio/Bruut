@@ -31,7 +31,7 @@ struct MsrHealthCard: View {
                                 .minimumScaleFactor(0.8)
                             PrgNumberRow(value: fact.number, unit: fact.symbol, size: m.tileNumber) {
                                 if !type.isAccessibilitySize {
-                                    PrgSpark(points: MsrFacts.line(fact.site.part, store))
+                                    MsrSpark(part: fact.site.part, points: MsrFacts.line(fact.site.part, store))
                                         .frame(width: m.small ? 72 : 84, height: 28)
                                 }
                             }
@@ -48,7 +48,7 @@ struct MsrHealthCard: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Measurements")
         .accessibilityValue(fact.map { "\($0.title), \($0.spoken(store.calendar))" } ?? "Nothing measured yet")
@@ -146,7 +146,7 @@ struct MsrTile: View {
                 HStack(spacing: 6) {
                     BruutEyebrow(text: MsrWords.title(part))
                     Spacer(minLength: 2)
-                    if !facts.isEmpty { BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3) }
+                    if !facts.isEmpty { BruutEndChevron(size: 9) }
                 }
                 .frame(minHeight: 16)
                 if facts.isEmpty {
@@ -165,14 +165,14 @@ struct MsrTile: View {
                         .padding(.top, 6)
                     PrgCaption(caption(facts))
                         .padding(.top, 1)
-                    PrgSpark(points: MsrFacts.line(part, store))
+                    MsrSpark(part: part, points: MsrFacts.line(part, store))
                         .frame(height: 24)
                         .padding(.top, 10)
                 }
             }
             .padding(.top, m.pad - 2)
             .padding([.horizontal, .bottom], m.pad)
-            .frame(maxWidth: .infinity, minHeight: m.small ? 119 : 121, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: m.small ? 128 : 130, alignment: .topLeading)
             .bruutSurface()
             .contentShape(.rect)
         }
@@ -227,6 +227,7 @@ struct MsrPartPage: View {
     @State private var failedDelete: BodyDeleteAttempt?
     @State private var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct EditTarget: Identifiable { let id: UUID }
 
@@ -243,8 +244,10 @@ struct MsrPartPage: View {
             PrgTitleBlock(label: "", title: MsrWords.title(part), m: m)
                 .padding(.horizontal, m.gutter)
             if part.isPair {
-                PrgSegment(options: part.sites.map { ($0, $0.side == .left ? "Left" : "Right") }, selected: $site,
-                           identifier: { "measureSide-\($0.rawValue)" }, label: "Side")
+                MiniTrack(options: part.sites, selected: site, title: { $0.side == .left ? "Left" : "Right" },
+                          identifier: { "measureSide-\($0.rawValue)" }, label: "Side") { side in
+                    withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { site = side }
+                }
                     .padding(.horizontal, m.gutter)
                     .padding(.top, 8)
             }
@@ -257,7 +260,8 @@ struct MsrPartPage: View {
                     Text("Measure")
                 }
             }
-            .buttonStyle(BruutKeyStyle(height: m.key))
+            // The same key as on the page before.
+            .buttonStyle(BruutSecondaryStyle(height: BruutButton.secondaryHeight))
             .accessibilityIdentifier("partMeasure")
             .padding(.horizontal, m.gutter)
             .padding(.top, 14)
@@ -294,6 +298,7 @@ struct MsrPartPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 BruutNumber(value: fact?.number ?? "–", unit: units.symbol(for: site), size: m.small ? 34 : 40,
                             color: fact == nil ? BruutColor.grey2 : BruutColor.text, unitSize: 15)
+                    .contentTransition(.numericText())
                 PrgCaption(fact?.changeText(store.calendar) ?? "Not measured yet")
                 PrgNote(text: MsrWords.tip(part))
                     .padding(.top, 2)
@@ -354,7 +359,7 @@ struct MsrPartPage: View {
                 Spacer(minLength: 8)
                 BruutNumber(value: BodyFormat.one(units.shown(r.value, site: site)), unit: units.symbol(for: site),
                             size: m.small ? 16 : 17, unitSize: 11)
-                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
+                BruutEndChevron(size: 9)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 48)

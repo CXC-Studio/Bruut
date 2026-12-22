@@ -42,6 +42,8 @@ struct ShareCardView: View {
     /// Motion start with them all on.
     @State private var seated: Int? = Motion.uiTesting ? nil : 0
     @Environment(\.dynamicTypeSize) private var type
+    /// The small iPhone, where the switch keeps to one line.
+    @State private var compact = false
 
     // Build 29: a full page with back, not a sheet. The card (276 × 490,
     // the very one shared), Story / Square / Text, then Save and Share.
@@ -61,25 +63,38 @@ struct ShareCardView: View {
             .frame(height: 44)
             .padding(.horizontal, 16)
             .padding(.top, 4)
-            pane
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            formats
-                .padding(.top, 12)
-            VStack(spacing: Space.g3) {
-                if format != .text { weightsToggle }
-                if let note {
-                    Text(note)
-                        .font(BruutFont.text(13, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("storyNote")
+            // The card takes the height the controls leave, so Save and
+            // Share are on screen on every phone. At the accessibility sizes
+            // the controls are too tall for that: they scroll with the card
+            // and only the two keys stay docked.
+            if type.isAccessibilitySize {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        pane
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 360)
+                        formats
+                            .padding(.top, 12)
+                        controls
+                            .padding(.horizontal, Space.gutter)
+                            .padding(.vertical, 14)
+                    }
                 }
-                actions
+                .scrollIndicators(.hidden)
+            } else {
+                pane
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                formats
+                    .padding(.top, 12)
+                controls
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.top, 14)
             }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, 14)
-            .padding(.bottom, Space.g3)
+            actions
+                .padding(.horizontal, Space.gutter)
+                .padding(.vertical, Space.g3)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { compact = $0 }
         .background(BruutColor.page.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
@@ -89,19 +104,40 @@ struct ShareCardView: View {
         .task { await seat() }
     }
 
+    /// The weights switch and the note about the last save.
+    @ViewBuilder private var controls: some View {
+        if format != .text || note != nil {
+            VStack(spacing: Space.g3) {
+                if format != .text { weightsToggle }
+                if let note {
+                    Text(note)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("storyNote")
+                }
+            }
+        }
+    }
+
     /// Story, Square, Text: chips under the card, white when picked.
     private var formats: some View {
         HStack(spacing: 8) {
             ForEach(Format.allCases, id: \.self) { f in
-                Button(f.title) {
+                Button {
                     withAnimation(reduceMotion ? nil : Motion.fade) { format = f }
                     note = nil
+                } label: {
+                    Text(f.title)
+                        .minimumScaleFactor(0.6)
+                        .padding(.vertical, 6)
                 }
                 .buttonStyle(BruutChipStyle(tone: f == format ? .picked : .plain))
                 .accessibilityAddTraits(f == format ? .isSelected : [])
                 .accessibilityIdentifier("shareFormat-\(f.rawValue)")
             }
         }
+        .padding(.horizontal, Space.gutter)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shareFormats")
     }
@@ -134,10 +170,24 @@ struct ShareCardView: View {
         }
     }
 
-    /// The receipt card, drawn live at 276 × 490 so its plates can seat;
-    /// what's shared is the same card rendered at 1080 × 1920.
+    /// The receipt card, drawn live at up to 276 × 490 so its plates can
+    /// seat, and smaller where the pane is shorter than that; what's shared
+    /// is the same card rendered at 1080 × 1920.
     private var storyPane: some View {
-        let width: CGFloat = 276
+        GeometryReader { geo in
+            storyCard(width: Self.storyWidth(pane: geo.size.height))
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .padding(.top, 8)
+    }
+
+    /// The card's width on the page: 276, or the widest 9:16 card a shorter
+    /// pane can hold with 4 pt clear above and below.
+    static func storyWidth(pane height: CGFloat) -> CGFloat {
+        min(276, max(1, (height - 8) * StoryCanvas.size.width / StoryCanvas.size.height))
+    }
+
+    private func storyCard(width: CGFloat) -> some View {
         let scale = width / StoryCanvas.size.width
         return StoryCard(style: .summary, workout: workout, showsWeights: showsWeights)
             .environment(\.storySeated, seated)
@@ -146,8 +196,6 @@ struct ShareCardView: View {
             .frame(width: width, height: StoryCanvas.size.height * scale)
             .clipShape(.rect(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(BruutColor.hair, lineWidth: 1))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.top, 8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(workout.spoken(.summary, showsWeights: showsWeights))
             .accessibilityAddTraits(.isImage)
@@ -217,7 +265,9 @@ struct ShareCardView: View {
         Toggle(isOn: $showsWeights) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Show weights").lgrTitle().foregroundStyle(Color.white)
-                Text(showsWeights ? "Lifts show their sets and weights." : "Lifts show sets only.").lgrSub()
+                if !compact && !type.isAccessibilitySize {
+                    Text(showsWeights ? "Lifts show their sets and weights." : "Lifts show sets only.").lgrSub()
+                }
             }
         }
         .tint(BruutToggleStyle.on)
@@ -236,14 +286,27 @@ struct ShareCardView: View {
     /// Save (128 wide) and Share (the rest, the brighter quiet pill): the
     /// system share sheet reaches Instagram and the rest. The text pane
     /// copies or shares the words. No red here.
-    private var actions: some View {
-        HStack(spacing: 10) {
-            if format == .text {
-                copyButton.frame(width: 128)
-                textShareButton
-            } else {
-                if StorySaver.canSave { saveButton.frame(width: 128) }
-                shareButton(primary: true)
+    /// At the accessibility sizes they stack, Share first.
+    @ViewBuilder private var actions: some View {
+        if type.isAccessibilitySize {
+            VStack(spacing: 10) {
+                if format == .text {
+                    textShareButton
+                    copyButton
+                } else {
+                    shareButton(primary: true)
+                    if StorySaver.canSave { saveButton }
+                }
+            }
+        } else {
+            HStack(spacing: 10) {
+                if format == .text {
+                    copyButton.frame(width: 128)
+                    textShareButton
+                } else {
+                    if StorySaver.canSave { saveButton.frame(width: 128) }
+                    shareButton(primary: true)
+                }
             }
         }
     }

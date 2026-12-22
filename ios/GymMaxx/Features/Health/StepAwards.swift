@@ -206,7 +206,7 @@ enum StepAwards {
     static func best(_ days: [Day]) -> StepAward {
         var a = StepAward(id: "steps-best", name: "Best day", mark: "0", family: .rosette, section: .stepDays,
                           ladder: "best", caption: "BEST DAY", record: true,
-                          rule: "Your most steps in one day. It moves every time you beat it, so it's always your record.",
+                          rule: "Your most steps in one day. It moves every time you beat it, so it’s always your record.",
                           source: healthSource)
         if let top = days.max(by: { $0.steps < $1.steps }), top.steps > 0 {
             a.mark = compact(top.steps)
@@ -386,7 +386,7 @@ enum StepAwards {
         let target = 100.0
         var a = StepAward(id: "steps-century", name: "Century month", mark: "100", family: .marker, section: .distance,
                           ladder: "distance", caption: "MILES", rung: 2, rungs: 3,
-                          rule: "Cover \(asked(target, unit)) on foot in one calendar month. That's about 7,000 steps every day of it.",
+                          rule: "Cover \(asked(target, unit)) on foot in one calendar month. That’s about 7,000 steps every day of it.",
                           source: distanceSource(unit))
         let cal = Calendar.current
         var months: [(start: Date, miles: Double, last: Date)] = []
@@ -507,7 +507,7 @@ struct StepAwardsSection: View {
                     }
                     .hitArea44()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrgRowButtonStyle())
                 .accessibilityLabel("All badges. \(earned) of \(awards.count) step awards earned.")
                 .accessibilityIdentifier("allStepAwards")
             }

@@ -26,12 +26,11 @@ struct CalcFacts {
 
     init(input: CalcInput, lifts: [BodyNumbers.BestSet], scoreGoal: String = "") {
         var out: [CalcKind: CalcFact] = [:]
-        let basis = "Age \(input.age ?? CalcInput.startAge) · \(input.activity.title.lowercased())"
         // Build 29 (owner rule): calories, protein and macros are rough
         // ranges, never a target to hit.
         if let energy = input.energy {
             let kcal = CalcRange.kcal(energy.kcal(.maintain))
-            out[.maintenance] = CalcFact(value: CalcRange.text(kcal), unit: "kcal", caption: "Rough · " + basis.lowercased(),
+            out[.maintenance] = CalcFact(value: CalcRange.text(kcal), unit: "kcal", caption: "A day · " + input.activity.title.lowercased(),
                                          spoken: "roughly \(kcal.lowerBound.formatted()) to \(kcal.upperBound.formatted()) calories a day",
                                          long: true)
         } else {

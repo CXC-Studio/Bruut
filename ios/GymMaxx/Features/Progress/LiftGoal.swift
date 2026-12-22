@@ -80,7 +80,7 @@ struct LiftGoalFrame<Content: View>: View {
                 Text(action)
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(BruutColor.text)
-                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey2)
+                BruutEndChevron(size: 9)
             }
             .frame(minHeight: 16)
             content

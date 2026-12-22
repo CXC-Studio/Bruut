@@ -492,7 +492,7 @@ struct RecordBanner: View {
                         .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 8)
-                BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+                BruutEndChevron(size: 10, color: BruutColor.grey2)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)

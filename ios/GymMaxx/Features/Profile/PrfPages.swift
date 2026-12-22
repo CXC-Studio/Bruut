@@ -6,25 +6,31 @@ import SwiftUI
 
 // MARK: - Apple Health
 
-/// Saving workouts to Apple Health, water, and a way to the Health app,
-/// where access is reviewed. What the old Settings held under Health
-/// permissions and Water.
+/// Saving workouts and water to Apple Health, and a way to the Health app,
+/// where access is reviewed. Water's goal and sizes are on its own page.
 struct PrfHealthPage: View {
     @State private var access = HealthAccess.shared
     @State private var requesting = false
+    @State private var water = WaterStore.shared
+    /// Waiting on Apple's permission sheet for water.
+    @State private var waterRequesting = false
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         PrfPage(title: "Apple Health", id: "healthSettings") {
-            PrfTitle(label: on ? "On" : "Off", title: "Apple Health")
+            PrfTitle(facts: on ? "On" : "Off", title: "Apple Health")
             if access.healthAvailable {
                 PrfSwitchRow(title: "Save workouts to Apple Health", isOn: workoutsBinding, enabled: !requesting,
                              last: true, id: "workoutHealthSync")
                     .padding(.top, 12)
                 PrfNote(text: workoutNote)
-                PrfSection(title: "Water")
-                WaterSettingsRows()
-                    .padding(.horizontal, 20)
+                if connected {
+                    PrfSwitchRow(title: "Save water to Apple Health", isOn: waterBinding,
+                                 enabled: water.healthStatus != .unavailable && !waterRequesting, last: true, id: "waterHealth")
+                        .padding(.top, 12)
+                    PrfNote(text: waterNote)
+                }
                 PrfSection(title: "Access")
                 PrfActionRow(glyph: .heart, glyphColor: BruutColor.red, title: "Open Health", sub: "Choose what Bruut reads",
                              last: true, id: "openHealth") {
@@ -52,6 +58,35 @@ struct PrfHealthPage: View {
         })
     }
 
+    private var connected: Bool {
+        _ = accessChoice
+        return ExternalAccess.featuresOn
+    }
+
+    private var waterBinding: Binding<Bool> {
+        Binding(get: { waterRequesting || water.healthStatus == .on || water.healthStatus == .denied }, set: { on in
+            if on {
+                waterRequesting = true
+                Task {
+                    await water.enableHealthSync()
+                    waterRequesting = false
+                }
+            } else {
+                water.disableHealthSync()
+            }
+        })
+    }
+
+    private var waterNote: String {
+        if waterRequesting { return "Waiting for Apple Health" }
+        switch water.healthStatus {
+        case .off: return "Turning it on can also send the water you logged today"
+        case .on: return "If you edit or delete a drink, check it in Health too"
+        case .denied: return "Apple Health isn’t taking water. Check access in Health"
+        case .unavailable: return "Not on this device. Water stays in Bruut"
+        }
+    }
+
     private var workoutNote: String {
         if requesting { return "Waiting for Apple Health" }
         if access.workoutsAsked && !access.workoutsAllowed { return "Apple Health isn’t taking workouts. Check access in Health" }
@@ -59,10 +94,80 @@ struct PrfHealthPage: View {
     }
 }
 
+// MARK: - Water
+
+/// The daily goal, the unit and your drink: what the Water page counts
+/// against and what one tap adds.
+struct PrfWaterPage: View {
+    @State private var water = WaterStore.shared
+    @State private var typingGoal = false
+    @State private var goalDraft = ""
+    @State private var choosingDrink = false
+
+    var body: some View {
+        PrfPage(title: "Water", id: "waterSettingsPage") {
+            PrfTitle(title: "Water")
+            VStack(spacing: 0) {
+                if water.hasGoal {
+                    PrfControlRow(title: "Daily goal") {
+                        PrfStepper(value: WaterEntrySheet.text(for: goal, unit: water.unit), unit: water.unit.label,
+                                   label: "Daily goal", canDown: goal > range.lowerBound, canUp: goal < range.upperBound,
+                                   width: 72, id: "waterGoalStepper",
+                                   down: { water.setGoal(max(range.lowerBound, goal - step)) },
+                                   up: { water.setGoal(min(range.upperBound, goal + step)) })
+                    }
+                    PrfActionRow(title: "Type a goal", id: "waterGoalField") { typeGoal() }
+                } else {
+                    PrfActionRow(title: "Daily goal", value: "Off", id: "waterGoalField") { typeGoal() }
+                }
+                PrfControlRow(title: "Unit") {
+                    PrfSegmented(options: WaterUnit.allCases, selected: water.unit, title: { $0.label }, label: "Unit",
+                                 width: 120, ident: { "waterUnit-\($0.rawValue)" }) { water.setUnit($0) }
+                }
+                PrfActionRow(title: "Your drink", sub: "What one tap adds", value: water.drinkText, last: true,
+                             id: "waterQuickAdd") { choosingDrink = true }
+            }
+            .padding(.top, 12)
+        }
+        .sheet(isPresented: $choosingDrink) { YourDrinkSheet() }
+        .alert("Daily goal", isPresented: $typingGoal) {
+            TextField(water.unit.label, text: $goalDraft)
+                .keyboardType(.decimalPad)
+            Button("Save") {
+                if let value = WaterEntrySheet.parse(goalDraft), range.contains(value) { water.setGoal(value) }
+            }
+            .disabled(!range.contains(WaterEntrySheet.parse(goalDraft) ?? 0))
+            if water.hasGoal {
+                Button("Turn off goal") { water.clearGoal() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("From \(Int(range.lowerBound)) to \(Int(range.upperBound)) \(water.unit.label). These are the app’s limits, not advice on how much to drink.")
+        }
+    }
+
+    private var goal: Double { water.unit.rounded(water.goalMilliliters) }
+
+    /// The goal's limits in the display unit, inside `WaterStore.goalRange`.
+    private var range: ClosedRange<Double> {
+        let low = water.unit.amount(fromMilliliters: WaterStore.goalRange.lowerBound).rounded(.up)
+        let high = water.unit.amount(fromMilliliters: WaterStore.goalRange.upperBound).rounded(.down)
+        return low...max(low, high)
+    }
+
+    private var step: Double { water.unit == .ounces ? 4 : 100 }
+
+    private func typeGoal() {
+        goalDraft = water.hasGoal ? WaterEntrySheet.text(for: goal, unit: water.unit) : ""
+        typingGoal = true
+    }
+}
+
 // MARK: - Body
 
-/// Height, weight and measurements, and the calculators that use them.
-/// Weight opens Body; height comes from Apple Health or the calculators.
+/// Height and weight, named as its row on the profile is; Measurements and
+/// Calculators are that row's neighbours, not repeated here. Weight opens
+/// Body; height comes from Apple Health or the calculators.
 struct PrfBodyPage: View {
     @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
@@ -70,8 +175,8 @@ struct PrfBodyPage: View {
 
     var body: some View {
         let unit = WeightUnit(rawValue: unitRaw) ?? .lb
-        PrfPage(title: "Body", id: "bodySettings") {
-            PrfTitle(label: "", title: "Body")
+        PrfPage(title: "Height and weight", id: "bodySettings") {
+            PrfTitle(title: "Height and weight")
             VStack(spacing: 0) {
                 if connected {
                     PrfLinkRow(title: "Weight", value: PrfBodyText.weightLb(numbers).map { PrfBodyText.weight($0, unit: unit) } ?? "Add",
@@ -80,17 +185,11 @@ struct PrfBodyPage: View {
                     }
                 }
                 PrfRowLabel(title: "Height", value: PrfBodyText.heightCm(numbers).map { PrfBodyText.height($0, unit: unit) } ?? "Not set",
-                            chevron: false)
+                            chevron: false, last: true)
                     .accessibilityIdentifier("bodyHeight")
-                PrfLinkRow(title: "Measurements", value: MsrFacts.newest(BodyStore.shared).map { "\($0.title) \($0.text)" } ?? "Add",
-                           id: "bodyMeasurements") {
-                    MsrPage()
-                }
-                PrfLinkRow(title: "Calculators", last: true, id: "yourNumbers") {
-                    YourNumbersView()
-                }
             }
             .padding(.top, 12)
+            PrfNote(text: "Height comes from Apple Health or the calculators")
         }
         .task {
             guard connected else { return }
@@ -132,7 +231,7 @@ struct PrfLegalPage: View {
         let privacy = kind == .privacy
         let rows = facts
         PrfPage(title: privacy ? "Privacy" : "Terms of use", id: privacy ? "privacyPolicyView" : "termsPage") {
-            PrfTitle(label: privacy ? "Privacy" : "Terms", title: privacy ? "Your data" : "Terms of use")
+            PrfTitle(title: privacy ? "Privacy" : "Terms of use")
             VStack(spacing: 0) {
                 ForEach(rows.indices, id: \.self) { i in
                     PrfRowLabel(glyph: rows[i].0, title: rows[i].1, sub: rows[i].2, chevron: false, last: i == rows.count - 1)
@@ -154,7 +253,7 @@ struct PrfLegalPage: View {
                 }
             }
             .accessibilityIdentifier("legalDocument")
-            .padding(.horizontal, 20)
+            .modifier(PrfGutter())
             .padding(.top, 20)
         }
     }

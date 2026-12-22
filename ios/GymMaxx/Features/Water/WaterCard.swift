@@ -348,7 +348,7 @@ struct WaterCard: View {
             .disabled(!water.canRemove)
             .opacity(water.canRemove ? 1 : 0.4)
             .accessibilityLabel("Remove \(water.unit.spoken(water.quickAddMilliliters, style: .preset)) of water")
-            .accessibilityHint("Takes it off today's newest drinks")
+            .accessibilityHint("Takes it off today’s newest drinks")
             .accessibilityIdentifier("removeWater")
 
             Button(action: open) {

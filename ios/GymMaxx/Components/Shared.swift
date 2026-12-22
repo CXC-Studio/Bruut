@@ -91,8 +91,10 @@ struct Countdown: View {
             } else {
                 // Build 29: once a second, only the digits that change roll
                 // down (numericText, countsDown); no haptic, it isn't a tap.
-                TimelineView(.periodic(from: start, by: 1)) { context in
-                    let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
+                // The ticks count back from the end, so the digits change on
+                // the same instant as every other rest timer and its haptics.
+                TimelineView(RestFaces.ticks(end)) { context in
+                    let left = RestFaces.seconds(end: end, at: context.date)
                     Text(TimeInterval(left).clock)
                         .contentTransition(.numericText(countsDown: true))
                         .animation(reduceMotion ? nil : BruutSpring.rollFast, value: left)

@@ -4,10 +4,63 @@ import SwiftUI
 // first and moves as you change a value. Rough estimates to read: nothing
 // here is a target, and nothing is saved unless you tap to save it.
 
+/// Words more than one calculator uses. Pure, for the tests.
+nonisolated enum CalcWords {
+    /// The three goals in the order and the words every calculator shows
+    /// them in: "Cut", "Maintain", "Lean bulk".
+    static let proteinGoals: [ProteinEstimate.Goal] = [.cut, .maintain, .leanBulk]
+
+    static func goal(_ goal: TDEE.Goal) -> String { ProteinEstimate.Goal(goal).rawValue }
+
+    /// The single figure behind the range, always second to it.
+    static func protein(_ goal: ProteinEstimate.Goal, grams: Int) -> String {
+        switch goal {
+        case .leanBulk: "About \(grams) g for a lean bulk, the top end"
+        case .maintain: "About \(grams) g to maintain"
+        case .cut: "About \(grams) g on a cut"
+        }
+    }
+
+    /// "About 2,880 in the middle · 1,860 at rest".
+    static func energy(middle: Int, rest: Int) -> String {
+        "About \(middle.formatted()) in the middle · \(rest.formatted()) at rest"
+    }
+
+    /// "About 2,380 · 500 under maintenance".
+    static func macros(_ goal: TDEE.Goal, kcal: Int) -> String {
+        let about = "About \(kcal.formatted()) · "
+        switch goal {
+        case .lose: return about + "500 under maintenance"
+        case .maintain: return about + "your maintenance"
+        case .gain: return about + "300 over maintenance"
+        }
+    }
+
+    /// "2,700 to 3,100", for VoiceOver.
+    static func spoken(_ range: ClosedRange<Int>) -> String {
+        CalcRange.text(range).replacingOccurrences(of: "–", with: " to ")
+    }
+
+    /// Where most people are, for the sex picked: "Most men are 17–20.
+    /// Over 25 is rare."
+    static func ffmi(_ sex: TDEE.Sex?) -> String {
+        guard let sex else { return "Pick a sex to see the usual range" }
+        let scale = CalcScaleMarks.ffmi(sex)
+        let most = "\(Units.trim(scale.usual.lowerBound))–\(Units.trim(scale.usual.upperBound))"
+        return "Most \(sex == .male ? "men" : "women") are \(most). Over \(Units.trim(scale.marks.last ?? 0)) is rare."
+    }
+
+    /// The tape's method, and the number the hub shows when there is one.
+    static func bodyFat(logged: Double?) -> String {
+        let method = "US Navy tape method"
+        return logged.map { "\(method) · last logged \(Units.trim($0))%" } ?? method
+    }
+}
+
 // MARK: - Maintenance
 
-/// How many calories a day keep your weight, the resting figure behind it,
-/// and the usual lose and gain figures either side.
+/// How many calories a day keep your weight: a rough range, the middle and
+/// the resting figure behind it, and the ranges for a cut and a lean bulk.
 struct EnergyCalcPage: View {
     @State private var input = CalcInput.known()
     /// The screenshot walk's look at the number pad (-screen calcPad).
@@ -18,36 +71,48 @@ struct EnergyCalcPage: View {
 
     var body: some View {
         let energy = input.energy
-        CalcPage(kind: .maintenance, fields: Self.fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(note: "a day", value: energy.map { $0.kcal(.maintain).formatted() }, unit: "kcal",
-                       caption: energy.map { "\($0.restingKcal.formatted()) at rest · \($0.formula.plain)" }
+        let range = energy.map { CalcRange.kcal($0.kcal(.maintain)) }
+        CalcPage(kind: .maintenance, result: range.map { "\(CalcRange.text($0)) kcal a day" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
+            // A rough range first, never one number to hit.
+            CalcResult(note: "a day", value: range.map { CalcRange.text($0) }, unit: "kcal",
+                       caption: energy.map { CalcWords.energy(middle: $0.kcal(.maintain), rest: $0.restingKcal) }
                            ?? input.missing(Self.fields.filter { $0 != .bodyFat }) ?? "Check your numbers",
-                       identifier: "energyResult", m: m) {
+                       identifier: "energyResult", spoken: range.map { "\(CalcWords.spoken($0)) calories" },
+                       bottom: energy == nil ? nil : 4, m: m) {
                 if let energy {
-                    CalcSplit(parts: TDEE.Goal.allCases.map { goal in
-                        CalcSplit.Part(label: goal.rawValue, value: energy.kcal(goal).formatted(), strong: goal == .maintain)
-                    }, m: m)
+                    VStack(spacing: 0) {
+                        BruutColor.hair.frame(height: 1)
+                        CalcValueRow(title: CalcWords.goal(.lose), value: goalText(energy, .lose), m: m)
+                        CalcValueRow(title: CalcWords.goal(.gain), value: goalText(energy, .gain), last: true, m: m)
+                    }
+                    .padding(.top, 12)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("energyGoals")
                 }
             }
-            PrgSection(title: "About you")
+            BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, optional: [.bodyFat], m: m)
                 .padding(.top, 4)
             CalcSexChoice(input: $input, m: m)
             CalcActivityChoice(input: $input, m: m)
-            CalcHow(text: "Resting calories × \(Units.trim(input.activity.factor)). With body fat it counts your lean mass, without it your height, weight and age. Lose is 500 under, gain 300 over.")
+            CalcHow(text: "Resting calories × \(Units.trim(input.activity.factor)). With body fat it counts your lean mass, without it your height, weight and age. The range is 7% either side. Cut is 500 under, lean bulk 300 over.")
             CalcRemember(input: input, m: m)
         }
+    }
+
+    /// "2,200–2,550 kcal".
+    private func goalText(_ energy: TDEE, _ goal: TDEE.Goal) -> String {
+        "\(CalcRange.text(CalcRange.kcal(energy.kcal(goal)))) kcal"
     }
 }
 
 // MARK: - Protein
 
-/// Protein a day from lean mass (`ProteinEstimate`): one big number, the
-/// range under it and a line on what it means. Lean bulk shows the top of
-/// the range; Maintain and Cut the middle figure.
+/// Protein a day from lean mass (`ProteinEstimate`): the range, the figure
+/// for your goal under it and a line on what that means. Lean bulk's figure
+/// is the top of the range; Maintain's and Cut's sit inside it. It opens on
+/// Maintain, as Macros does.
 struct ProteinCalcPage: View {
     @State private var input = CalcInput.known()
     @State private var editing: CalcField?
@@ -56,27 +121,28 @@ struct ProteinCalcPage: View {
 
     private static let fields: [CalcField] = [.weight, .height, .bodyFat, .age]
 
-    /// The screenshot walk opens it on Cut with -proteinGoal cut.
+    /// The screenshot walk opens it on Cut with -proteinGoal cut, on Lean
+    /// bulk with -proteinGoal bulk.
     private static var startGoal: ProteinEstimate.Goal {
-        guard Motion.uiTesting, let raw = UserDefaults.standard.string(forKey: "proteinGoal") else { return .leanBulk }
-        return raw == "cut" ? .cut : raw == "maintain" ? .maintain : .leanBulk
+        guard Motion.uiTesting, let raw = UserDefaults.standard.string(forKey: "proteinGoal") else { return .maintain }
+        return raw == "cut" ? .cut : raw == "bulk" ? .leanBulk : .maintain
     }
 
     var body: some View {
         let protein = input.protein(goal)
-        CalcPage(kind: .protein, fields: Self.fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(note: "a day", value: protein.map { "\($0.grams)" }, unit: "g",
-                       caption: protein.map { "Range \($0.range.lowerBound)–\($0.range.upperBound) g" }
+        CalcPage(kind: .protein, result: protein.map { "Protein \(CalcRange.text($0.range)) g" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
+            CalcResult(note: "a day", value: protein.map { CalcRange.text($0.range) }, unit: "g",
+                       caption: protein.map { CalcWords.protein(goal, grams: $0.grams) }
                            ?? input.missing([.weight, .height]) ?? "Check your numbers",
                        identifier: "proteinRange",
-                       spoken: protein.map { "\($0.grams) grams" }, m: m) {
+                       spoken: protein.map { "\(CalcWords.spoken($0.range)) grams" }, m: m) {
                 if let protein, let weight = input.weightKg {
                     PrgNote(text: line(protein, weightLb: weight / ProteinEstimate.kgPerLb), size: 15, color: BruutColor.grey1)
                         .padding(.top, 10)
                         .accessibilityIdentifier("proteinLine")
                 }
             }
-            CalcChoice(label: "Goal", options: ProteinEstimate.Goal.allCases.map { ($0, $0.rawValue) }, selected: $goal,
+            CalcChoice(label: "Goal", options: CalcWords.proteinGoals.map { ($0, $0.rawValue) }, selected: $goal,
                        identifier: { "proteinGoal-\(Self.key($0))" }, m: m)
             if let protein {
                 VStack(alignment: .leading, spacing: 8) {
@@ -94,7 +160,7 @@ struct ProteinCalcPage: View {
                 }
                 .padding(.top, 14)
             }
-            PrgSection(title: "About you")
+            BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, optional: [.bodyFat, .age], m: m)
                 .padding(.top, 4)
@@ -120,11 +186,11 @@ struct ProteinCalcPage: View {
         }
     }
 
-    /// "About 1 g per lb. Most of the gain comes by 0.7–0.9." In g per kg
+    /// "That’s 1 g per lb. Most of the gain comes by 0.7–0.9." In g per kg
     /// for kilogram users.
     private func line(_ protein: ProteinEstimate, weightLb: Double) -> String {
         let kg = input.units == .metric
-        let about = "About \(protein.perBodyWeight(weightLb: weightLb, kilograms: kg)) g per \(kg ? "kg" : "lb")."
+        let about = "That’s \(protein.perBodyWeight(weightLb: weightLb, kilograms: kg)) g per \(kg ? "kg" : "lb")."
         switch protein.goal {
         case .leanBulk: return about + " Most of the gain comes by \(kg ? "1.6–2.0" : "0.7–0.9")."
         case .maintain: return about + " Enough to keep your muscle."
@@ -135,7 +201,7 @@ struct ProteinCalcPage: View {
 
 // MARK: - Macros
 
-/// A day's calories as protein, fat and carbs.
+/// A day's calories as protein, fat and carbs, each a rough range.
 struct MacroCalcPage: View {
     @State private var input = CalcInput.known()
     @State private var editing: CalcField?
@@ -146,23 +212,27 @@ struct MacroCalcPage: View {
 
     var body: some View {
         let macros = input.macros(goal)
-        CalcPage(kind: .macros, fields: Self.fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(note: "a day", value: macros.map { $0.kcal.formatted() }, unit: "kcal",
-                       caption: macros == nil ? (input.missing(Self.fields.filter { $0 != .bodyFat }) ?? "Check your numbers") : caption,
-                       identifier: "macroResult", m: m) {
-                if let macros {
+        let protein = input.protein(ProteinEstimate.Goal(goal))
+        let range = macros.map { CalcRange.kcal($0.kcal) }
+        CalcPage(kind: .macros, result: range.map { "Macros \(CalcRange.text($0)) kcal" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
+            CalcResult(note: "a day", value: range.map { CalcRange.text($0) }, unit: "kcal",
+                       caption: macros.map { CalcWords.macros(goal, kcal: $0.kcal) }
+                           ?? input.missing(Self.fields.filter { $0 != .bodyFat }) ?? "Check your numbers",
+                       identifier: "macroResult", spoken: range.map { "\(CalcWords.spoken($0)) calories" }, m: m) {
+                if let macros, let protein, let range {
+                    let split = CalcRange.macros(kcal: range, protein: protein.range)
                     CalcShareBar(shares: macros.shares)
                         .padding(.top, 12)
-                    CalcSplit(parts: [.init(label: "Protein", value: "\(macros.protein)", unit: "g"),
-                                      .init(label: "Fat", value: "\(macros.fat)", unit: "g"),
-                                      .init(label: "Carbs", value: "\(macros.carbs)", unit: "g")], m: m)
+                    CalcSplit(parts: [.init(label: "Protein", value: CalcRange.text(protein.range), unit: "g"),
+                                      .init(label: "Fat", value: CalcRange.text(split.fat), unit: "g"),
+                                      .init(label: "Carbs", value: CalcRange.text(split.carbs), unit: "g")], m: m)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("macroGrams")
                 }
             }
-            CalcChoice(label: "Goal", options: TDEE.Goal.allCases.map { ($0, $0.rawValue) }, selected: $goal,
+            CalcChoice(label: "Goal", options: TDEE.Goal.allCases.map { ($0, CalcWords.goal($0)) }, selected: $goal,
                        identifier: { "macroGoal-\($0.rawValue.lowercased())" }, m: m)
-            PrgSection(title: "About you")
+            BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, optional: [.bodyFat], m: m)
                 .padding(.top, 4)
@@ -172,19 +242,12 @@ struct MacroCalcPage: View {
             CalcRemember(input: input, m: m)
         }
     }
-
-    private var caption: String {
-        switch goal {
-        case .lose: "500 under maintenance"
-        case .maintain: "Your maintenance"
-        case .gain: "300 over maintenance"
-        }
-    }
 }
 
 /// Protein, fat and carbs as shares of one bar, white to grey.
 struct CalcShareBar: View {
     let shares: [Double]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let inks = [BruutColor.text, BruutColor.grey1, BruutColor.grey3]
@@ -199,6 +262,7 @@ struct CalcShareBar: View {
             }
         }
         .frame(height: 8)
+        .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: shares)
         .accessibilityHidden(true)
     }
 }
@@ -215,16 +279,16 @@ struct BMICalcPage: View {
 
     var body: some View {
         let bmi = input.bmi
-        CalcPage(kind: .bmi, fields: Self.fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(label: "BMI", value: bmi.map { BodyFormat.one($0) },
-                       caption: bmi == nil ? (input.missing(Self.fields) ?? "Check your numbers") : "Reads high on muscle",
+        CalcPage(kind: .bmi, result: bmi.map { "BMI \(BodyFormat.one($0))" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
+            CalcResult(label: "Your BMI", value: bmi.map { BodyFormat.one($0) },
+                       caption: bmi == nil ? (input.missing(Self.fields) ?? "Check your numbers") : "Usual range 18.5–25. Muscle reads high.",
                        identifier: "bmiResult", m: m) {
                 if let bmi {
-                    CalcScale(value: bmi)
+                    CalcScale(value: bmi, scale: .bmi)
                         .padding(.top, 14)
                 }
             }
-            PrgSection(title: "About you")
+            BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
@@ -233,48 +297,81 @@ struct BMICalcPage: View {
     }
 }
 
-/// BMI's scale from 15 to 40, its three usual marks, and where you are.
+/// A scale's ends, the marks written under it, and the usual range between
+/// two of them.
+nonisolated struct CalcScaleMarks: Equatable, Sendable {
+    let span: ClosedRange<Double>
+    let marks: [Double]
+    let usual: ClosedRange<Double>
+
+    static let bmi = CalcScaleMarks(span: 15...40, marks: [18.5, 25, 30], usual: 18.5...25)
+
+    /// Lean mass for height. The usual range is the middle of healthy
+    /// adults (Kyle 2003, Schutz 2002: about 17–20 for men, 15–17 for
+    /// women); the last mark is where few get without drugs (Kouri 1995 for
+    /// men) and the lean cap the protein calculator uses.
+    static func ffmi(_ sex: TDEE.Sex) -> CalcScaleMarks {
+        switch sex {
+        case .male: CalcScaleMarks(span: 14...28, marks: [17, 20, 25], usual: 17...20)
+        case .female: CalcScaleMarks(span: 12...24, marks: [15, 17, 21], usual: 15...17)
+        }
+    }
+
+    /// Where a value sits, 0 to 1, held at the ends.
+    func share(_ value: Double) -> Double {
+        let held = min(span.upperBound, max(span.lowerBound, value))
+        return (held - span.lowerBound) / (span.upperBound - span.lowerBound)
+    }
+}
+
+/// The scale drawn: its marks, the usual range filled in between two of
+/// them, and where you are.
 struct CalcScale: View {
     let value: Double
-    static let span: ClosedRange<Double> = 15...40
-    static let marks: [Double] = [18.5, 25, 30]
+    let scale: CalcScaleMarks
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static func share(_ v: Double) -> CGFloat {
-        CGFloat((min(span.upperBound, max(span.lowerBound, v)) - span.lowerBound) / (span.upperBound - span.lowerBound))
-    }
+    private func share(_ v: Double) -> CGFloat { CGFloat(scale.share(v)) }
 
     var body: some View {
         VStack(spacing: 6) {
             GeometryReader { g in
                 let w = g.size.width
+                let from = share(scale.usual.lowerBound) * w
+                let to = share(scale.usual.upperBound) * w
                 ZStack(alignment: .leading) {
                     Capsule().fill(BruutColor.track).frame(height: 6)
-                    ForEach(Self.marks, id: \.self) { mark in
+                    Rectangle().fill(BruutColor.key)
+                        .frame(width: max(0, to - from), height: 6)
+                        .position(x: (from + to) / 2, y: 8)
+                    ForEach(scale.marks, id: \.self) { mark in
                         Rectangle().fill(BruutColor.surface)
                             .frame(width: 3, height: 6)
-                            .position(x: Self.share(mark) * w, y: 8)
+                            .position(x: share(mark) * w, y: 8)
                     }
                     Circle().fill(BruutColor.text)
                         .frame(width: 14, height: 14)
                         .overlay { Circle().strokeBorder(BruutColor.surface, lineWidth: 2) }
-                        .position(x: min(w - 7, max(7, Self.share(value) * w)), y: 8)
+                        .position(x: min(w - 7, max(7, share(value) * w)), y: 8)
                 }
             }
             .frame(height: 16)
             GeometryReader { g in
-                ForEach(Self.marks, id: \.self) { mark in
+                ForEach(scale.marks, id: \.self) { mark in
                     Text(Units.trim(mark))
-                        .font(BruutFont.text(11, .semibold, type))
+                        // On a scale of fixed marks, so it stops growing.
+                        .font(BruutFont.text(11, .semibold, min(type, .xxLarge)))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
                         .fixedSize()
-                        .position(x: Self.share(mark) * g.size.width, y: 7)
+                        .position(x: share(mark) * g.size.width, y: 7)
                 }
             }
             .frame(height: 14)
         }
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
+        .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: scale)
         .accessibilityHidden(true)
     }
 }
@@ -296,12 +393,12 @@ struct BodyFatCalcPage: View {
 
     var body: some View {
         let fat = input.tapeBodyFat
-        CalcPage(kind: .bodyFat, fields: fields, input: $input, editing: $editing, m: $m) {
+        CalcPage(kind: .bodyFat, result: fat.map { "Body fat \(BodyFormat.one($0))%" }, fields: fields, input: $input, editing: $editing, m: $m) {
             CalcResult(value: fat.map { BodyFormat.one($0) }, unit: "%",
-                       caption: fat == nil ? (input.missing(fields) ?? "Check your numbers") : "US Navy tape method",
+                       caption: fat == nil ? (input.missing(fields) ?? "Check your numbers") : CalcWords.bodyFat(logged: saved ?? input.bodyFat),
                        identifier: "bodyFatResult", m: m)
             CalcSexChoice(input: $input, m: m)
-            PrgSection(title: "Your tape")
+            BruutSectionHeader(title: "Your tape")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: fields, input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
@@ -334,20 +431,30 @@ struct FFMICalcPage: View {
 
     var body: some View {
         let lean = input.lean
-        CalcPage(kind: .ffmi, fields: Self.fields, input: $input, editing: $editing, m: $m) {
+        CalcPage(kind: .ffmi, result: lean.map { "FFMI \(BodyFormat.one($0.adjusted))" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
             CalcResult(value: lean.map { BodyFormat.one($0.adjusted) },
-                       caption: lean == nil ? (input.missing(Self.fields) ?? "Check your numbers") : "Adjusted to 1.8 m tall",
+                       caption: lean == nil ? (input.missing(Self.fields) ?? "Check your numbers") : CalcWords.ffmi(input.sex.sex),
                        identifier: "ffmiResult", m: m) {
                 if let lean {
+                    if let sex = input.sex.sex {
+                        CalcScale(value: lean.adjusted, scale: .ffmi(sex))
+                            .padding(.top, 14)
+                    }
                     CalcSplit(parts: [.init(label: "Lean mass", value: BodyFormat.one(input.units.mass(lean.leanKg)), unit: input.units.massSymbol),
-                                      .init(label: "Unadjusted", value: BodyFormat.one(lean.raw))], m: m)
+                                      .init(label: "Fat", value: BodyFormat.one(input.units.mass(fatKg(lean))), unit: input.units.massSymbol)], m: m)
                 }
             }
-            PrgSection(title: "About you")
+            BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
-            CalcHow(text: "Lean kilograms ÷ metres², then adjusted for height")
+            CalcSexChoice(input: $input, m: m)
+            CalcHow(text: "Lean mass for your height: lean kilograms ÷ metres², adjusted to 1.8 m tall. Sex only changes the usual range.")
         }
+    }
+
+    /// What the lean mass leaves of the weight.
+    private func fatKg(_ lean: LeanIndex) -> Double {
+        max(0, (input.weightKg ?? lean.leanKg) - lean.leanKg)
     }
 }

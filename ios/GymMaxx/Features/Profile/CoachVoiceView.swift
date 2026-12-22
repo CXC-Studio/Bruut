@@ -12,7 +12,7 @@ struct CoachVoiceView: View {
 
     var body: some View {
         PrfPage(title: "Coach voice", id: "coachVoicePage") {
-            PrfTitle(label: "", title: "Coach voice")
+            PrfTitle(title: "Coach voice")
             PrfVoiceCards(current: current, pick: pick)
                 .padding(.top, 16)
             PrfVoiceSamples(voice: current)
@@ -176,7 +176,7 @@ struct ProfileLessonLibrary: View {
         let lessons = ProfileLessons.all
         let count = lessons.filter { $0.read(in: read) }.count
         PrfPage(title: "Lessons", id: "lessonsPage") {
-            PrfTitle(label: "\(count) of \(lessons.count) read", title: "Lessons")
+            PrfTitle(facts: "\(count) of \(lessons.count) read", title: "Lessons")
             VStack(spacing: 0) {
                 ForEach(lessons) { lesson in
                     PrfLessonRow(lesson: lesson, done: lesson.read(in: read), open: open == lesson.id,

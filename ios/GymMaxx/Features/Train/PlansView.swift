@@ -37,7 +37,7 @@ struct PlansView: View {
                             BruutLiftIcon(key: BruutIcons.key(lift: lifts.first?.name ?? plan.name), size: 22, color: BruutColor.grey1)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("routine-\(i)")
                     .contextMenu {
                         if i > 0 { Button("Move up") { failed = !SavedRoutines.move(plan, by: -1) } }
@@ -51,7 +51,7 @@ struct PlansView: View {
                     } label: {
                         TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                 }
             }
             .padding(.top, 8)
@@ -127,7 +127,7 @@ struct RoutinesList: View {
                 Spacer()
                 if let create {
                     Button("+ New routine", action: create).font(TrainKit.chip).textCase(.uppercase)
-                        .frame(minHeight: 44).buttonStyle(.plain)
+                        .frame(minHeight: 44).buttonStyle(BruutPressStyle())
                 } else { Text("Last done").trainCaps() }
             }
             if plans.isEmpty {
@@ -152,7 +152,7 @@ struct RoutinesList: View {
                             .foregroundStyle(TrainKit.muted).fixedSize()
                         Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(TrainKit.label)
                     }.font(TrainKit.row).padding(.vertical, 10).frame(minHeight: 63).contentShape(.rect)
-                }.buttonStyle(.plain).accessibilityIdentifier("routine-\(i)")
+                }.buttonStyle(BruutPressStyle()).accessibilityIdentifier("routine-\(i)")
                     .overlay(alignment: .top) { if i > 0 { TrainRule() } }
                     .contextMenu {
                         if i > 0 { Button("Move up") { failed = !SavedRoutines.move(plan, by: -1) } }
@@ -215,7 +215,7 @@ struct LibraryWorkout: View {
                         TrnRow(title: "Progression", sub: saved.progression.map { TrnWords.rule($0) } ?? "Each lift sets its own",
                                last: true) { TrnGlyph(kind: .ramp) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("routineProgression")
                     .padding(.top, 8)
                 }
@@ -299,7 +299,7 @@ struct LibraryWorkout: View {
                         session.start(session.today)
                     }
                 } label: {
-                    TrnStartLabel(text: session.isActive ? "RESUME" : "START")
+                    BruutPlayLabel(session.isActive ? "Resume" : "Start")
                 }
                 .buttonStyle(BruutRedKeyStyle(height: TrnMetrics(m: .phone).key))
                 .workoutZoomSource(workoutZoom)
@@ -329,12 +329,12 @@ struct LibraryWorkout: View {
                 Feel.play(.tick)
                 liftSetup = i
             } label: { row }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityHint("Its progression")
                 .accessibilityIdentifier("lift-\(BruutIcons.key(lift: item.lift.name))")
         } else {
             NavigationLink(value: Route.lift(item.lift.name)) { row }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("lift-\(BruutIcons.key(lift: item.lift.name))")
         }
     }
@@ -385,7 +385,7 @@ struct LibraryWorkout: View {
                             TrnGlyph(kind: .calendar)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                 }
             }
             .padding(.top, 4)
@@ -399,17 +399,17 @@ struct LibraryWorkout: View {
             NavigationLink(value: Route.program(title)) {
                 TrnRow(title: "Program details", sub: session.today.weekText ?? "") { TrnGlyph(kind: .program) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             NavigationLink {
                 TrainingWeeksPage(board: Dashboard(now: HomeDemo.now), time: false)
             } label: {
                 TrnRow(title: "All weeks") { TrnGlyph(kind: .calendar) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             NavigationLink(value: Route.workout) {
                 TrnRow(title: "Preview and edit", last: true) { TrnGlyph(kind: .log) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
         }
     }
 }

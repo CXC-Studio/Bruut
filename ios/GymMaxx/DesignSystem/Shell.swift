@@ -57,6 +57,50 @@ final class TrainResumeShown {
     var visible = false
 }
 
+/// The pages on screen whose own key is docked over the nav (`docksKey`).
+/// They have a solid foot already, so the nav's fade steps away there
+/// instead of dimming the key.
+@Observable
+final class DockedKeys {
+    static let shared = DockedKeys()
+    private var pages: Set<UUID> = []
+    var up: Bool { !pages.isEmpty }
+
+    func set(_ page: UUID, docked: Bool) {
+        if docked {
+            if !pages.contains(page) { pages.insert(page) }
+        } else if pages.contains(page) {
+            pages.remove(page)
+        }
+    }
+}
+
+/// Counts a page's docked foot in while the page and its tab are showing.
+struct DocksKey: ViewModifier {
+    @Environment(\.tabShown) private var tabShown
+    @State private var id = UUID()
+    @State private var here = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                here = true
+                DockedKeys.shared.set(id, docked: tabShown)
+            }
+            .onDisappear {
+                here = false
+                DockedKeys.shared.set(id, docked: false)
+            }
+            .onChange(of: tabShown) { _, shown in DockedKeys.shared.set(id, docked: here && shown) }
+    }
+}
+
+extension View {
+    /// On what a page docks at its foot above the nav, over the page's own
+    /// solid background: the nav's fade isn't drawn over it.
+    func docksKey() -> some View { modifier(DocksKey()) }
+}
+
 /// The fade under the floating nav (build 29): the page dims into the
 /// black over the last few points above the pill, so a line passing under
 /// the glass fades instead of being cut. Drawn under the nav, never over
@@ -68,9 +112,12 @@ struct NavEdgeFade: View {
     static let below: CGFloat = 44
 
     var body: some View {
+        // Nearly solid by the pill's middle, so no half-dimmed words show
+        // on either side of it.
         LinearGradient(stops: [.init(color: BruutColor.page.opacity(0), location: 0),
-                               .init(color: BruutColor.page.opacity(0.72), location: 0.55),
-                               .init(color: BruutColor.page.opacity(0.92), location: 1)],
+                               .init(color: BruutColor.page.opacity(0.80), location: 0.22),
+                               .init(color: BruutColor.page.opacity(0.97), location: 0.40),
+                               .init(color: BruutColor.page, location: 1)],
                        startPoint: .top, endPoint: .bottom)
             .frame(height: BottomNav.height + BottomNav.lift + Self.reach + Self.below)
             .allowsHitTesting(false)
@@ -85,6 +132,9 @@ nonisolated struct TabTops: Equatable, Sendable {
     var train = 0
     var progress = 0
     var health = 0
+    /// The current tab tapped again scrolls up; another tab opened is
+    /// already at its top.
+    var animated = true
 }
 
 extension EnvironmentValues {
@@ -146,8 +196,14 @@ struct TabTopScroll: ViewModifier {
         content
             .scrollPosition($position)
             .onChange(of: count) { _, _ in
-                withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
-                    position.scrollTo(edge: .top)
+                if tops.animated {
+                    withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+                        position.scrollTo(edge: .top)
+                    }
+                } else {
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { position.scrollTo(edge: .top) }
                 }
             }
     }
@@ -160,13 +216,18 @@ extension View {
 
 /// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully
 /// rounded, the system's glass tinted dark (#1C1C20 at 46%). The current tab
-/// is a solid brand red pill (44 tall, never tinted glass) with a black icon
-/// and its name; the others are icons only in white 90%, 50 × 44. The pill
+/// is a solid brand red pill (112 × 44, never tinted glass) with a black icon
+/// and its name; the others are icons only in white 90%, 52 × 44. The two
+/// widths are fixed, so the bar is the same size on every tab. The pill
 /// slides between tabs. Reduce Transparency is the glass's own.
 struct BottomNav: View {
     /// The pill's height, and the space under it above the home indicator.
     static let height: CGFloat = 58
     static let lift: CGFloat = Space.g1
+    /// The current tab's cell ("Progress", the longest name, with room
+    /// each side) and the others'.
+    static let wideCell: CGFloat = 112
+    static let cell: CGFloat = 52
     /// The workout bar over the nav while a workout is under way, and the
     /// gap between them.
     static let accessory: CGFloat = 50
@@ -226,7 +287,7 @@ struct BottomNav: View {
             guard tab != selection else { reselect(tab); return }
             Feel.play(.tick)
             switched(tab)
-            Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = tab }
+            withAnimation(BruutSpring.pick(BruutSpring.seat, reduceMotion: reduceMotion)) { selection = tab }
         } label: {
             HStack(spacing: 7) {
                 NavGlyph(tab: tab, ink: on ? Sprint.onRed : Self.idle)
@@ -239,8 +300,7 @@ struct BottomNav: View {
                 }
             }
             .foregroundStyle(on ? Sprint.onRed : Self.idle)
-            .padding(.horizontal, on ? 16 : 0)
-            .frame(minWidth: 50, minHeight: 44)
+            .frame(width: on ? Self.wideCell : Self.cell, height: 44)
             .background {
                 if on {
                     Capsule()
@@ -250,7 +310,10 @@ struct BottomNav: View {
             }
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle(scale: 0.92))
+        // The bar keeps its size at the large text sizes: a long press
+        // shows the tab's name big instead.
+        .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.symbol) }
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("tab.\(tab.title)")

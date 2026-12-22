@@ -11,10 +11,11 @@ struct HomeQuietLine: View {
     @State private var water = WaterStore.shared
     @State private var supplements = SupplementStore.shared
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The columns' widths on the 402 pt iPhone (steps, water, supplements)
     /// and the gap between them; a narrower phone shares what's left.
-    static let widths: [CGFloat] = [98, 72, 124]
+    static let widths: [CGFloat] = [104, 84, 104]
     static let gap: CGFloat = 16
     static let height: CGFloat = 52
 
@@ -45,11 +46,10 @@ struct HomeQuietLine: View {
                     .frame(minHeight: Self.height)
                 }
             }
-            .padding(.horizontal, 2)
             .overlay(alignment: .bottom) { BruutColor.hair.frame(height: 1) }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Today")
         .accessibilityValue(reading.spoken)
@@ -59,9 +59,7 @@ struct HomeQuietLine: View {
     }
 
     private var chevron: some View {
-        BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
-            .frame(width: 10)
-            .accessibilityHidden(true)
+        BruutEndChevron()
     }
 
     private func number(_ value: Int, shown: String, word: String) -> some View {
@@ -71,20 +69,21 @@ struct HomeQuietLine: View {
                 .tracking(-0.64)
                 .foregroundStyle(BruutColor.text)
                 .contentTransition(.numericText(value: Double(value)))
-                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: value)
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
             Text(word)
                 .font(BruutFont.text(13, .medium, type))
                 .foregroundStyle(BruutColor.grey2)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        // One size at the usual text sizes; larger ones may shrink to fit.
+        .minimumScaleFactor(type > .large ? 0.75 : 1)
     }
 
     private func stepsColumn(_ r: Reading) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             number(r.steps, shown: r.hasSteps ? r.steps.formatted() : "–", word: "steps")
             BruutMeter(fraction: r.stepGoal > 0 ? Double(r.steps) / Double(r.stepGoal) : 0, height: 4)
-                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: r.steps)
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: r.steps)
         }
     }
 
@@ -93,18 +92,20 @@ struct HomeQuietLine: View {
             number(r.water, shown: r.water.formatted(), word: r.waterUnit)
             BruutSegments(count: 8, filled: r.waterFilled, color: r.waterMet ? BruutColor.green : BruutColor.blue,
                           height: 4, gap: 3)
+                .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: r.waterFilled)
         }
     }
 
     private func supplementsColumn(_ r: Reading) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             if r.supplementTotal == 0 {
-                number(0, shown: "–", word: "supplements")
+                number(0, shown: "–", word: "none added")
             } else {
-                number(r.taken, shown: "\(r.taken)", word: "of \(r.supplementTotal) supplements")
+                number(r.taken, shown: "\(r.taken)", word: "of \(r.supplementTotal) taken")
             }
             BruutSegments(count: max(1, min(r.supplementTotal, 8)), filled: min(r.taken, 8),
                           color: BruutColor.green, height: 4, gap: 3)
+                .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: r.taken)
         }
     }
 
@@ -144,7 +145,7 @@ struct HomeQuietLine: View {
     }
 }
 
-/// Build 29: This week in one row, "55.0k lb lifted" and "3 of 6 done",
+/// Build 29: This week in one row, "55k lb lifted" and "3 of 6 done",
 /// with a tertiary "Progress ›". The strip above already shows which days
 /// are done; the pounds lifted are the one thing it can't.
 struct HomeWeekRow: View {
@@ -153,22 +154,14 @@ struct HomeWeekRow: View {
     let target: Int
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let unit = Units.current.symbol
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("This week")
-                    .font(BruutFont.text(20, .semibold, type))
-                    .foregroundStyle(BruutColor.text)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                Button("Progress") {
-                    Feel.play(.tick)
-                    open()
-                }
-                .buttonStyle(.bruutTertiary)
-                .accessibilityIdentifier("homeProgress")
+            BruutSectionHeader(title: "This week", link: "Progress", linkIdentifier: "homeProgress") {
+                Feel.play(.tick)
+                open()
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
@@ -203,7 +196,7 @@ struct HomeWeekRow: View {
                 .tracking(-0.04 * 26)
                 .foregroundStyle(BruutColor.text)
                 .contentTransition(.numericText(value: Double(volume)))
-                .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: volume)
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: volume)
             Text("\(unit) lifted")
                 .font(BruutFont.text(14, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
@@ -217,6 +210,7 @@ struct HomeWeekRow: View {
             .foregroundStyle(target > 0 && done >= target ? BruutColor.green : BruutColor.grey1)
             .monospacedDigit()
             .contentTransition(.numericText(value: Double(done)))
+            .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: done)
             .lineLimit(1)
     }
 }

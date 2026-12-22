@@ -68,9 +68,11 @@ struct TrainView: View {
                 // Build 29: the week strip sits on the page; today's card
                 // under it is the tab's one hero.
                 if model.program != nil {
-                    TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
+                    TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill,
+                                behind: BruutColor.homePage) { i in select(i, today: model.ctx.today) }
                         .padding(.horizontal, m.gutter)
-                        .padding(.top, 6)
+                        // Home's strip sits this far under its header too.
+                        .padding(.top, 10)
                 }
                 programCard(model, line: line, key: key, card: card, shown: shown, m: m)
                     .padding(.top, model.program == nil ? (m.small ? 12 : 16) : 20)
@@ -185,7 +187,7 @@ struct TrainView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(model.program == nil ? "Choose a program" : "Open your program")
                 .accessibilityIdentifier("changeProgram")
@@ -264,7 +266,7 @@ struct TrainView: View {
         case .none:
             Color.clear.frame(height: 2)
         case .start(let id):
-            Button { start(model) } label: { TrnStartLabel() }
+            Button { start(model) } label: { BruutPlayLabel("Start") }
                 .buttonStyle(BruutPrimaryStyle(height: BruutButton.primaryHeight))
                 .accessibilityLabel("Start \(card.title)")
                 .workoutZoomSource(workoutZoom)
@@ -275,11 +277,8 @@ struct TrainView: View {
                 Feel.play(.tick)
                 session.showsLogger = true
             } label: {
-                HStack(spacing: 10) {
-                    BruutGlyphView(glyph: .play, size: 14, color: BruutColor.ink)
-                    Text("Resume")
-                    // Build 29: the rest pill beside the nav keeps the time.
-                }
+                // Build 29: the rest pill beside the nav keeps the time.
+                BruutPlayLabel("Resume")
             }
             .buttonStyle(BruutPrimaryStyle(height: BruutButton.primaryHeight))
             .accessibilityLabel("Resume workout")
@@ -394,14 +393,14 @@ struct TrainView: View {
             HStack(spacing: 8) {
                 Text("\(Text(n.title + ".").font(BruutFont.text(15, .semibold, type)).foregroundStyle(BruutColor.text)) \(Text(n.detail).font(BruutFont.text(15, .medium, type)).foregroundStyle(BruutColor.grey1))")
                 Spacer(minLength: 4)
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron(size: 11, color: BruutColor.grey3)
             }
             .lineLimit(type.isAccessibilitySize ? 4 : 2)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .padding(.horizontal, m.gutter)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityIdentifier(n.id)
         .padding(.top, 8)
     }
@@ -451,9 +450,10 @@ struct TrainView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Polish notes §5 (at rest): a wider gap over Coming up puts
                 // the nav's top edge above its first row's letters rather
-                // than through them. The SE's own geometry needs none.
+                // than through them. The SE's own geometry needs less. The
+                // head sits close over its rows, as every head does.
                 TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
-                           onLink: { openProgram(model) }, top: m.small ? nil : 40)
+                           onLink: { openProgram(model) }, top: m.small ? 46 : 62)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
                         if i > 0 {
@@ -504,12 +504,12 @@ struct TrainView: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron(size: 11, color: BruutColor.grey3)
             }
             .frame(minHeight: 52)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("trainComing\(c.index)")
     }
@@ -537,7 +537,7 @@ struct TrainView: View {
                                           color: BruutColor.grey1)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("routine-\(i)")
                     .contextMenu {
                         if i > 0 { Button("Move up") { reorderFailed = !SavedRoutines.move(plan, by: -1) } }
@@ -550,7 +550,7 @@ struct TrainView: View {
                 } label: {
                     TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("newRoutine")
             }
             .padding(.top, 4)
@@ -571,7 +571,7 @@ struct TrainView: View {
                 } label: {
                     TrnRow(title: "Programs", value: "\(TrainingProgram.all.count)") { TrnGlyph(kind: .program) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("trainPrograms")
                 Button {
                     Feel.play(.tick)
@@ -581,7 +581,7 @@ struct TrainView: View {
                         BruutLiftIcon(key: "bench", size: 22, color: BruutColor.grey1)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("exerciseLibrary")
                 if ready {
                     Button {
@@ -596,7 +596,7 @@ struct TrainView: View {
                     } label: {
                         TrnRow(title: "Empty workout") { TrnGlyph(kind: .watch) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .workoutZoomSource(workoutZoom)
                     .accessibilityIdentifier("trainEmpty")
                     Button {
@@ -605,7 +605,7 @@ struct TrainView: View {
                     } label: {
                         TrnRow(title: "Quick log", sub: "A set done without the logger", last: true) { TrnGlyph(kind: .log) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("quickLog")
                 }
             }

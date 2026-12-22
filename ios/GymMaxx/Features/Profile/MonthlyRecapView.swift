@@ -583,7 +583,7 @@ private struct BodyweightBoard: View {
     let index: Int
 
     var body: some View {
-        Board("Bodyweight") {
+        Board("Body weight") {
             Text(month.name).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(alignment: .leading, spacing: Space.g3) {

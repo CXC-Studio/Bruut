@@ -1,6 +1,6 @@
 import Foundation
 
-/// Use the same Monday, distinct days and streak rules as Progress.
+/// Use the same Monday and distinct-days rules as Progress.
 extension TrainingCalendar {
     struct ProfileWeek: Identifiable {
         let start: Date

@@ -87,7 +87,7 @@ struct WorkoutPreview: View {
                     TrnGlyph(kind: .share)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityIdentifier("shareRoutineButton")
         } foot: {
             startKey(preview)
@@ -140,7 +140,7 @@ struct WorkoutPreview: View {
             Button {
                 Feel.play(.start)
                 if session.isActive { session.showsLogger = true } else { session.start() }
-            } label: { TrnStartLabel(text: session.isActive ? "RESUME" : "START") }
+            } label: { BruutPlayLabel(session.isActive ? "Resume" : "Start") }
                 .buttonStyle(BruutRedKeyStyle(height: 54))
                 .workoutZoomSource(workoutZoom)
                 .accessibilityLabel(label)
@@ -185,7 +185,7 @@ struct WorkoutPreview: View {
                     TrnRow(title: "Add a lift", value: "\(ExerciseLibrary.everything.count)", valueColor: BruutColor.grey2,
                            last: true, inset: true) { TrnGlyph(kind: .plus) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("previewAddLift")
             } else if let day, day.isProgramDay {
                 Text(day.editable ? "The program's day. Edit changes it each time it comes round."
@@ -278,7 +278,7 @@ struct WorkoutPreview: View {
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .matchedTransitionSource(id: lift.id, in: zoom)
             .accessibilityHint("History, records and how to")
             .accessibilityIdentifier(lift.id == "bb-bench-p0" ? "lift-bench" : "lift-\(lift.id)")
@@ -296,7 +296,7 @@ struct WorkoutPreview: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .padding(.trailing, -8)
                 .accessibilityLabel("Superset \(lift.name) with another lift")
                 .accessibilityIdentifier("pair-\(lift.id)")
@@ -322,7 +322,7 @@ struct WorkoutPreview: View {
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(BruutColor.grey1)
                     .frame(minHeight: 44)
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("break-\(a.id)")
                 }
             }
@@ -333,20 +333,14 @@ struct WorkoutPreview: View {
         }
     }
 
-    /// "About 49 min · done by 5:35 PM · Deadlift first": the minutes from
-    /// your pace (`TrainPace`), done by now plus them (`TrainFinish`).
+    /// "Done by 5:35 PM": now plus the minutes your pace gives (`TrainPace`,
+    /// `TrainFinish`). The minutes and the first lift are already above.
     private func mathsLine(now: Date) -> String? {
         guard !session.isActive else { return nil }
         let minutes = programDay.flatMap { TrainPace.estimate($0) } ?? TrainPace.estimate(session.lifts)
-        let first = programDay?.items.first?.lift.name ?? session.lifts.first?.name
-        var parts: [String] = []
-        if let minutes, minutes > 0 {
-            let end = TrainFinish.doneBy(now: now, minutes: minutes)
-            parts.append("About \(minutes) min")
-            parts.append("done by " + end.formatted(date: .omitted, time: .shortened))
-        }
-        if let first { parts.append("\(first) first") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        guard let minutes, minutes > 0 else { return nil }
+        let end = TrainFinish.doneBy(now: now, minutes: minutes)
+        return "Done by " + end.formatted(date: .omitted, time: .shortened)
     }
 }
 

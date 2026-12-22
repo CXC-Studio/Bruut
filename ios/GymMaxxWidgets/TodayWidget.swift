@@ -81,15 +81,18 @@ func planTrack(_ lifts: [TodaySnapshot.PlanLift]) -> String {
 
 /// A small stat: a muted glyph, a white numeral, an 11 pt caps unit.
 struct InlineStat: View {
-    let glyph: String
+    /// Nil where three stats share a medium card with a mark.
+    let glyph: String?
     let value: String
     let unit: String
 
     var body: some View {
         HStack(spacing: 5) {
-            Glyph(glyph, size: 14, color: WS.muted)
-            NumberText(value, size: 20).fixedSize()
-            LabelText(unit)
+            if let glyph { Glyph(glyph, size: 14, color: WS.muted) }
+            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                NumberText(value, size: glyph == nil ? WS.numberAccessory : WS.numberStat).fixedSize()
+                LabelText(unit)
+            }
         }
     }
 }
@@ -133,7 +136,14 @@ private struct TodayView: View {
     var body: some View {
         Group {
             if let live = liveSession(entry.session, at: entry.date) {
-                underWay(live)
+                if large {
+                    ViewThatFits(in: .vertical) {
+                        underWay(live, rows: 4)
+                        underWay(live, rows: 3)
+                    }
+                } else {
+                    underWay(live, rows: 0)
+                }
             } else if let r = snap?.todaysRecord(on: entry.date, calendar: cal) {
                 recordDay(r, trained: snap?.todaysTrained(on: entry.date, calendar: cal))
             } else if let t = snap?.todaysTrained(on: entry.date, calendar: cal) {
@@ -144,8 +154,14 @@ private struct TodayView: View {
                     LabelText("Today")
                     BodyText("No workout summary available", color: .white)
                 }
+            } else if large {
+                // One lift fewer where four don't fit (the small iPhone).
+                ViewThatFits(in: .vertical) {
+                    planned(rows: 4)
+                    planned(rows: 3)
+                }
             } else {
-                planned
+                planned(rows: 0)
             }
         }
         .accessibilityElement(children: .combine)
@@ -158,41 +174,49 @@ private struct TodayView: View {
         return "\(first.name) first"
     }
 
-    private var planned: some View {
+    /// A medium card's ring is too small for its unit, so the header says it.
+    private var plannedTag: String {
+        large || setCount == 0 ? weekTag : "\(weekTag) · \(setCount) sets"
+    }
+
+    private func planned(rows: Int) -> some View {
         VStack(spacing: 0) {
-            CardHeader { TagText(text: weekTag) }
+            CardHeader { TagText(text: plannedTag) }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        DisplayText(name, size: WS.d44)
-                        if large { BodyText(snap?.sizeLine ?? entry.widget.workoutDetail) }
+                    VStack(alignment: .leading, spacing: large ? 4 : 6) {
+                        DisplayText(name, size: large ? WS.titleLarge : WS.titleMedium)
+                        if large {
+                            BodyText(snap?.sizeLine ?? entry.widget.workoutDetail)
+                        } else if let lifts = snap?.lifts, !lifts.isEmpty {
+                            // Medium: the track under the title, beside the ring.
+                            SetTrackView(track: planTrack(lifts))
+                        }
                     }
+                    .layoutPriority(1)
                     Spacer(minLength: 4)
                     SlotMarkView(mark: .ring(progress: 0, value: setCount > 0 ? "\(setCount)" : "–", unit: "sets"),
-                                 diameter: WS.slotHero)
+                                 diameter: large ? WS.slotHero : WS.slotMedium)
                 }
-                .padding(.top, large ? 6 : 8)
+                .padding(.top, 6)
                 if large, let lifts = snap?.lifts, !lifts.isEmpty {
                     VStack(spacing: 0) {
-                        ForEach(Array(lifts.prefix(4).enumerated()), id: \.offset) { _, lift in
+                        ForEach(Array(lifts.prefix(rows).enumerated()), id: \.offset) { _, lift in
                             PlanRow(lift: lift, status: nil)
                         }
                     }
                     .padding(.top, 10)
                 }
-                Spacer(minLength: 6)
-                if let lifts = snap?.lifts, !lifts.isEmpty {
+                Spacer(minLength: large ? 6 : 0)
+                if large, let lifts = snap?.lifts, !lifts.isEmpty {
                     SetTrackView(track: planTrack(lifts))
-                        .frame(maxWidth: large ? .infinity : 254, alignment: .leading)
-                    if large {
-                        SetTrackFoot(leading: lifts.count > 4 ? "+\(lifts.count - 4) more \(lifts.count - 4 == 1 ? "lift" : "lifts")" : "\(lifts.count) lifts",
-                                     trailing: "\(setCount) sets")
-                            .padding(.top, 6)
-                    }
+                    SetTrackFoot(leading: lifts.count > rows ? "+\(lifts.count - rows) more \(lifts.count - rows == 1 ? "lift" : "lifts")" : "\(lifts.count) lifts",
+                                 trailing: "\(setCount) sets")
+                        .padding(.top, 6)
                 }
             }
             .padding(.horizontal, WS.margin)
-            .padding(.bottom, 8)
+            .padding(.bottom, large ? 8 : 6)
             Button(intent: StartWorkoutIntent()) {
                 ActionButtonFace(title: "Start", note: firstNote, trailing: .play, size: large ? .large : .medium)
             }
@@ -204,38 +228,41 @@ private struct TodayView: View {
 
     // MARK: Under way
 
-    private func underWay(_ live: SessionSnapshot) -> some View {
+    private func underWay(_ live: SessionSnapshot, rows: Int) -> some View {
         let s = live.state
         let groups = WorkoutTrack.parse(s.track ?? "")
         let current = groups.firstIndex { $0.contains(.current) }
         return VStack(spacing: 0) {
-            CardHeader { TagText(text: "Under way") }
+            CardHeader { TagText(text: large ? "Under way" : "\(s.done) of \(s.total) sets") }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        DisplayText(live.name, size: WS.d44)
+                    VStack(alignment: .leading, spacing: large ? 4 : 6) {
+                        DisplayText(live.name, size: large ? WS.titleLarge : WS.titleMedium)
                         if large {
                             BodyText("\(s.done) of \(s.total) sets · next \(s.lift) \(s.labeledLoad)")
+                        } else if let t = s.track {
+                            SetTrackView(track: t)
                         }
                     }
+                    .layoutPriority(1)
                     Spacer(minLength: 4)
                     SlotMarkView(mark: .ring(progress: Double(s.done) / Double(max(1, s.total)), value: "\(s.done)",
-                                             unit: "of \(s.total)"), diameter: WS.slotHero)
+                                             unit: "of \(s.total)"), diameter: large ? WS.slotHero : WS.slotMedium)
                 }
-                .padding(.top, large ? 6 : 8)
+                .padding(.top, 6)
                 if large, let lifts = snap?.lifts, !lifts.isEmpty {
                     VStack(spacing: 0) {
-                        ForEach(Array(lifts.prefix(4).enumerated()), id: \.offset) { i, lift in
+                        ForEach(Array(lifts.prefix(rows).enumerated()), id: \.offset) { i, lift in
                             PlanRow(lift: lift, status: rowStatus(i, groups: groups, current: current, state: s))
                         }
                     }
                     .padding(.top, 10)
                 }
-                Spacer(minLength: 6)
-                if let t = s.track { SetTrackView(track: t).frame(maxWidth: large ? .infinity : 254, alignment: .leading) }
+                Spacer(minLength: large ? 6 : 0)
+                if large, let t = s.track { SetTrackView(track: t) }
             }
             .padding(.horizontal, WS.margin)
-            .padding(.bottom, 8)
+            .padding(.bottom, large ? 8 : 6)
             if let url = URL(string: "bruut://resume") {
                 Link(destination: url) {
                     ActionButtonFace(title: "Resume", trailing: .resume(live.start), size: large ? .large : .medium)
@@ -259,10 +286,10 @@ private struct TodayView: View {
     // MARK: Trained and record
 
     private func stats(_ t: TodaySnapshot.Trained) -> some View {
-        HStack(spacing: 16) {
-            if let sec = t.seconds { InlineStat(glyph: "clock", value: "\(max(1, Int((Double(sec) / 60).rounded())))", unit: "min") }
-            InlineStat(glyph: "stack", value: "\(t.sets)", unit: "sets")
-            if t.volume > 0 { InlineStat(glyph: "barbell", value: WidgetText.number(Units.whole(t.volume)), unit: Units.current.symbol) }
+        HStack(spacing: large ? 14 : 12) {
+            if let sec = t.seconds { InlineStat(glyph: large ? "clock" : nil, value: "\(max(1, Int((Double(sec) / 60).rounded())))", unit: "min") }
+            InlineStat(glyph: large ? "stack" : nil, value: "\(t.sets)", unit: "sets")
+            if t.volume > 0 { InlineStat(glyph: large ? "barbell" : nil, value: WidgetText.number(Units.whole(t.volume)), unit: Units.current.symbol) }
         }
     }
 
@@ -282,10 +309,14 @@ private struct TodayView: View {
         VStack(spacing: 0) {
             CardHeader { TagText(text: "Today") }
             VStack(alignment: .leading, spacing: 0) {
-                StateHeadline(kind: .trained, words: ["Trained"], line: nil, size: WS.d44,
-                              mark: .ring(progress: 1), diameter: WS.slotHero)
-                    .padding(.top, 6)
-                stats(t).padding(.top, 2)
+                if large {
+                    StateHeadline(kind: .trained, words: ["Trained"], line: nil,
+                                  mark: .ring(progress: 1), diameter: WS.slotHero)
+                        .padding(.top, 6)
+                    stats(t).padding(.top, 2)
+                } else {
+                    compactState("Trained", kind: .trained, line: nil, stats: t, mark: .ring(progress: 1))
+                }
                 Spacer(minLength: 0)
                 if large, let lifts = snap?.lifts, !lifts.isEmpty {
                     VStack(spacing: 0) {
@@ -298,22 +329,43 @@ private struct TodayView: View {
                 nextFoot
             }
             .padding(.horizontal, WS.margin)
-            .padding(.bottom, 14)
+            .padding(.bottom, large ? 14 : 12)
         }
+    }
+
+    /// A medium card's state: the word, its line and the day's stats,
+    /// beside the mark.
+    private func compactState(_ word: String, kind: WidgetStateKind, line: String?, stats t: TodaySnapshot.Trained?,
+                              mark: SlotMark) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                StateWord(text: word, kind: kind, size: WS.titleMedium)
+                if let line { StateLineText(text: line) }
+                if let t { stats(t) }
+            }
+            Spacer(minLength: 0)
+            SlotMarkView(mark: mark, diameter: WS.slotMedium)
+        }
+        .padding(.top, 4)
     }
 
     private func recordDay(_ line: String, trained t: TodaySnapshot.Trained?) -> some View {
         VStack(spacing: 0) {
             CardHeader { TagText(text: "Today") }
             VStack(alignment: .leading, spacing: 0) {
-                StateHeadline(kind: .record, words: ["New record"], line: line, size: WS.d44, mark: .plate, diameter: 64)
-                    .padding(.top, 4)
-                if let t { stats(t).padding(.top, 10) }
+                if large {
+                    StateHeadline(kind: .record, words: ["New record"], line: line, mark: .plate, diameter: 64)
+                        .padding(.top, 4)
+                    if let t { stats(t).padding(.top, 10) }
+                } else {
+                    compactState("New record", kind: .record, line: line, stats: t, mark: .plate)
+                }
                 Spacer(minLength: 0)
-                nextFoot
+                // With a record's line and the day's stats, a medium card is full.
+                if large || t == nil { nextFoot }
             }
             .padding(.horizontal, WS.margin)
-            .padding(.bottom, 14)
+            .padding(.bottom, large ? 14 : 12)
         }
     }
 
@@ -349,7 +401,7 @@ private struct PlanRow: View {
             }
         }
         .opacity(dim ? 0.55 : 1)
-        .frame(height: 37)
+        .frame(height: WS.rowToday)
         .overlay(alignment: .top) { WS.hairline.frame(height: 0.5) }
     }
 }
@@ -362,8 +414,8 @@ struct StateWidget: Widget {
             StateView(entry: entry)
                 .containerBackground(for: .widget) { CardBackground() }
         }
-        .configurationDisplayName("State")
-        .description("See your latest record, workout or streak.")
+        .configurationDisplayName("Latest")
+        .description("Your latest record, workout or streak.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
@@ -380,7 +432,7 @@ private struct StateView: View {
 }
 
 /// One state as a card: the header, the word in its colour with its line,
-/// and the mark in the slot. Shared by State and the Lock Screen's older
+/// and the mark in the slot. Shared by Latest and the Lock Screen's older
 /// Steps shortcut and Streak kinds.
 struct StateCard: View {
     let state: DayState
@@ -405,14 +457,20 @@ struct StateCard: View {
         return .ring(progress: Double(done) / Double(max(1, week.count)), value: "\(done)", unit: "of \(week.count)")
     }
 
+    /// "62 min · 18 sets": what fits a small card.
+    private static func shortLine(_ t: TodaySnapshot.Trained) -> String {
+        let sets = "\(t.sets) \(t.sets == 1 ? "set" : "sets")"
+        return t.seconds.map { "\(WidgetText.minutes($0)) · \(sets)" } ?? sets
+    }
+
     private var look: Look {
         switch state {
         case .record(let line):
-            return Look(tag: "Record", kind: .record, words: small ? ["New", "record"] : ["New record"],
+            return Look(tag: "Record", kind: .record, words: ["New record"],
                         line: small ? line.replacingOccurrences(of: " Press", with: "") : line, mark: .plate,
                         url: BruutScreen.calendar.url)
         case .trained(let t):
-            return Look(tag: "Today", kind: .trained, words: ["Trained"], line: TodaySnapshot.trainedLine(t),
+            return Look(tag: "Today", kind: .trained, words: ["Trained"], line: small ? Self.shortLine(t) : TodaySnapshot.trainedLine(t),
                         mark: .ring(progress: 1), url: BruutScreen.calendar.url)
         case .streak:
             let left = max(0, week.count - week.filter { $0 }.count)
@@ -424,7 +482,7 @@ struct StateCard: View {
         case .upNext(let name, let detail):
             let sets = today?.lifts.reduce(0) { $0 + $1.sets } ?? 0
             return Look(tag: "Up next", kind: .open, words: [name.isEmpty ? "Open Bruut" : name],
-                        line: detail.isEmpty ? "Your plan shows here once the app has it." : detail,
+                        line: detail.isEmpty ? "Your plan shows here" : (small ? today?.sizeLine ?? detail : detail),
                         mark: .ring(progress: 0, value: sets > 0 ? "\(sets)" : "–", unit: "sets"), url: today == nil ? BruutScreen.home.url : BruutScreen.plan.url)
         }
     }
@@ -439,20 +497,20 @@ struct StateCard: View {
                         SlotMarkView(mark: l.mark, diameter: WS.slotSmall)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                             .padding(.top, 8)
-                        block(l, size: WS.d32)
+                        block(l, size: WS.titleSmall)
                     }
                     .padding(.horizontal, WS.margin)
                     .padding(.bottom, 14)
                 } else if case .streak = state {
                     HStack {
-                        block(l, size: WS.d44)
+                        block(l, size: WS.titleLarge)
                         Spacer(minLength: 6)
                         SlotMarkView(mark: l.mark, diameter: WS.slotHero)
                     }
                     .padding(.horizontal, WS.margin)
                     .frame(maxHeight: .infinity)
                 } else {
-                    StateHeadline(kind: l.kind, words: l.words, line: l.line, size: WS.d44, mark: l.mark,
+                    StateHeadline(kind: l.kind, words: l.words, line: l.line, mark: l.mark,
                                   diameter: l.kind == .record ? 64 : WS.slotHero)
                         .padding(.horizontal, WS.margin)
                         .frame(maxHeight: .infinity)
@@ -464,18 +522,14 @@ struct StateCard: View {
     }
 
     /// The word block: the state word(s) in its colour and the line; for
-    /// the streak, the numeral and WEEKS / IN A ROW.
+    /// the streak, the number and "weeks in a row".
     @ViewBuilder
     private func block(_ l: Look, size: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: small ? 4 : 6) {
             if case .streak(let weeks) = state {
-                HStack(alignment: .bottom, spacing: 8) {
-                    NumberText("\(weeks)", size: WS.d64).fixedSize()
-                    VStack(alignment: .leading, spacing: 2) {
-                        StateWord(text: weeks == 1 ? "Week" : "Weeks", kind: .streak, size: WS.d22)
-                        StateWord(text: "In a row", kind: .streak, size: WS.d22)
-                    }
-                    .padding(.bottom, 6)
+                HStack(alignment: .lastTextBaseline, spacing: 6) {
+                    NumberText("\(weeks)", size: small ? WS.numberSmall : WS.numberHero).fixedSize()
+                    StateWord(text: (weeks == 1 ? "week" : "weeks") + (small ? "" : " in a row"), kind: .streak, size: WS.name)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 2) {

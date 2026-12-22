@@ -2029,6 +2029,13 @@ final class WorkoutSession {
         return "\(Units.number(b.weight)) × \(b.reps)"
     }
 
+    /// What a record set beat, in the banner's own words: "est. max 276,
+    /// was 270", "was 225 × 6". Empty when history can't say.
+    func recordWords(_ n: Int, lift: Lift) -> String {
+        guard mayCompare(lift), let list = sets[lift.id], list.indices.contains(n) else { return "" }
+        return RecordWording.describe(set: list[n], lift: lift, over: Self.bestBefore(n, in: list, lift: lift)).was
+    }
+
     /// What a set of this lift has to beat right now.
     func best(for lift: Lift) -> LiftBest {
         guard mayCompare(lift) else { return .empty }
@@ -4374,6 +4381,8 @@ final class WorkoutSession {
                 noteIfUp(list[n], number: n + 1)
             }
         } else {
+            // Taking a set back answers the tap too, softly.
+            Feel.skip()
             previousLog = nil
             list[n].timing = nil
             list[n].isRecord = false

@@ -64,8 +64,9 @@ struct BodyValueChart: View {
         let shown = held ?? pts.last
         let ink: Color = Color.white
         let ring: Color = Sprint.s1
-        let grid: Color = Color.white.opacity(0.14)
+        let grid: Color = BruutColor.hair
         let axisInk: Color = Sprint.faint
+        let dayFormat = Self.dayFormat(from: pts.first?.date, to: pts.last?.date)
         let vs = pts.map { u.shown($0.value, site: s) }
         let lo = vs.min() ?? 0, hi = vs.max() ?? 1
         let pad = max(hi - lo, 0.5) * 0.2
@@ -98,11 +99,13 @@ struct BodyValueChart: View {
                         .symbolSize(64).foregroundStyle(ink)
                 }
             }
+            // Room at both ends: the last dot stands clear of the scale.
+            .chartXScale(range: .plotDimension(padding: 8))
             .chartYScale(domain: (lo - pad)...(hi + pad))
             .chartXSelection(value: $picked)
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(grid)
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(grid)
                     AxisValueLabel {
                         if let d = v.as(Double.self) { Text(BodyFormat.one(d)) }
                     }
@@ -112,7 +115,7 @@ struct BodyValueChart: View {
             }
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                    AxisValueLabel(format: dayFormat)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(axisInk)
                 }
@@ -135,6 +138,15 @@ struct BodyValueChart: View {
                 if j != i { selected = j }
             }
         }
+    }
+
+    /// "Oct", as Body weight says it; "Oct 14" while the readings cover too
+    /// few months for that to tell the marks apart, "Oct 25" over a year.
+    private static func dayFormat(from first: Date?, to last: Date?) -> Date.FormatStyle {
+        let span = first.flatMap { a in last.map { $0.timeIntervalSince(a) } } ?? 0
+        if span < 100 * 86_400 { return Date.FormatStyle().month(.abbreviated).day() }
+        if span < 300 * 86_400 { return Date.FormatStyle().month(.abbreviated) }
+        return Date.FormatStyle().month(.abbreviated).year(.twoDigits)
     }
 }
 

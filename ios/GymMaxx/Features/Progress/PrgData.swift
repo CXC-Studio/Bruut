@@ -196,7 +196,13 @@ struct PrgLift: Identifiable {
     let change: Int?
     /// Each workout's best estimate in the range, in the display unit.
     let points: [Double]
+    /// The best before the first of `points`, in the display unit; nil with
+    /// nothing earlier.
+    var from: Double? = nil
     var id: String { lift.rawValue }
+
+    /// Up over the range, as the row's change says it.
+    var rose: Bool { (change ?? 0) > 0 && changeText != "0" }
 
     /// "Bench Press", "Overhead Press".
     var name: String { lift == .press ? "Overhead Press" : lift.exercise }
@@ -225,9 +231,13 @@ struct PrgLift: Identifiable {
             let before = StrengthTrend.best(sets, through: from.addingTimeInterval(-1))?.e1rm
                 ?? days.keys.min().flatMap { StrengthTrend.best(days[$0] ?? [], through: now)?.e1rm }
             let change: Int? = value.flatMap { v in before.map { v - $0 } }
+            let shown = Array(points.suffix(24))
+            // The best so far when the drawn points begin.
+            var from: Double? = before.map { Units.value($0) }
+            if let dropped = points.dropLast(shown.count).max() { from = max(from ?? dropped, dropped) }
             return PrgLift(lift: lift, value: value,
                            set: behind.map { "\(Units.number($0.weight)) × \($0.reps)" },
-                           change: change, points: Array(points.suffix(24)))
+                           change: change, points: shown, from: from)
         }
     }
 

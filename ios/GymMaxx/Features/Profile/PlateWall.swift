@@ -36,8 +36,7 @@ struct PlateWallView: View {
         let label = first.map { "\(countLabel(plates.count, "record")) since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
             ?? "No records yet"
         PrgPage(title: "Records", identifier: "plateWallView") {
-            PrgTitleBlock(label: label, title: "Records", m: m)
-                .padding(.horizontal, m.gutter)
+            PrgPageTitle(title: "Records", facts: label, m: m)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("plateWallHero")
             if plates.isEmpty {
@@ -105,8 +104,8 @@ struct PlateWallView: View {
 
     private func recordRow(_ p: RecordPlate, last: Bool) -> some View {
         let fell = beaten[p.id]
-        let day = p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-        let sub = fell.map { "\(day) · \(RecordStanding.beatenText($0))" } ?? "\(day) · \(p.kindTitle)"
+        let day = p.date.formatted(.dateTime.month(.abbreviated).day())
+        let sub = fell.map { "\(day) · \(RecordStanding.beatenText($0))" } ?? "\(day) · \(p.rowKind)"
         return NavigationLink { LiftPage(name: p.lift) } label: {
             PrgRow(title: ProgressInk.name(p.lift), sub: sub, value: p.setText,
                    valueColor: fell == nil ? BruutColor.gold : BruutColor.text, last: last, m: m) {
@@ -740,6 +739,14 @@ struct PlateShareCard: View {
 }
 
 // MARK: - Spoken
+
+private extension RecordPlate {
+    /// The row's words for what made it a record. The estimate's are the
+    /// lift page's own, so the date and the reason fit an SE's row.
+    var rowKind: String {
+        kindTitle == RecordWording.Kind.estimatedMax.title ? "Best est. max" : kindTitle
+    }
+}
 
 extension PlateWall {
     /// What VoiceOver says for a hung plate: "Bench Press, 235 pounds for

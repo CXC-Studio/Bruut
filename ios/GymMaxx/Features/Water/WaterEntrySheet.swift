@@ -84,7 +84,7 @@ struct WaterEntrySheet: View {
     /// Why the confirm button is off, in plain words. Nil while the field
     /// is empty: an empty field just isn't ready yet.
     private var problem: String? {
-        if failed { return "That didn't save. Check the amount and the time." }
+        if failed { return "That didn’t save. Check the amount and the time." }
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return nil }
         guard let value = amount else { return "Enter a number, like 12." }
@@ -125,7 +125,7 @@ struct WaterEntrySheet: View {
                 amountRow
 
                 if removing {
-                    Text("Comes off today's newest drinks first, never below zero. \(water.todayText) \(water.unit.label) logged today.")
+                    Text("Comes off today’s newest drinks first, never below zero. \(water.todayText) \(water.unit.label) logged today.")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(BruutColor.grey1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,7 +155,7 @@ struct WaterEntrySheet: View {
                             .frame(maxWidth: .infinity, minHeight: Space.minHit)
                             .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WaterPress())
                     .accessibilityIdentifier("waterDelete")
                 }
 
@@ -238,7 +238,7 @@ struct WaterEntrySheet: View {
                 .background(Sprint.s2, in: .circle)
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WaterPress())
         .accessibilityLabel("\(label), \(water.unit.format(water.unit.inMilliliters(step)))")
         .accessibilityIdentifier("waterStep-\(symbol)")
     }

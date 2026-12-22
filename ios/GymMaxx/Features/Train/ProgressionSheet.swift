@@ -473,7 +473,6 @@ struct TrnToggleRow: View {
                 }
             }
         }
-        .tint(BruutColor.green)
         .frame(minHeight: k.row2)
         .padding(.vertical, 4)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(BruutColor.hair).frame(height: 1) } }
@@ -582,7 +581,7 @@ struct ProgressionSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("setupFollowsRoutine")
             }
         }
@@ -672,7 +671,7 @@ struct ProgressionSheet: View {
                     .frame(minHeight: 44)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
         }
         .padding(.horizontal, TrnMetrics(m: .phone).gutter)
     }

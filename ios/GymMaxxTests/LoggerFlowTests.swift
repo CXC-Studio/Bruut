@@ -91,7 +91,13 @@ struct LoggerFlowTests {
         }
         let logs = [visit(2), visit(8), visit(8, 16), visit(9), visit(9), visit(13)]
         let now = visit(10).date
-        let receipt = DoneSummary.week(logs: logs, now: now, calendar: calendar)
+        // The streak is weeks on target, as Progress and Profile count it:
+        // one day in each week reaches a target of one, not a target of two.
+        func streak(target: Int) -> Int {
+            TrainingLog.summary(logs: logs, restDays: [], target: target, now: now, weeksBack: 12).streak
+        }
+        #expect(streak(target: 2) == 0)
+        let receipt = DoneSummary.week(logs: logs, now: now, calendar: calendar, streak: streak(target: 1))
         #expect(receipt.streak == 2)
         #expect(receipt.done == 1)
         #expect(receipt.detail == "2 workouts · 1 day")

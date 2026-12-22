@@ -18,25 +18,21 @@ struct MaxCalcPage: View {
     @AppStorage(LiftGoal.key) private var savedGoal = Data()
     @State private var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let fields: [CalcField] = [.load, .reps]
 
     var body: some View {
         let max = input.oneRepMax
         let unit = input.liftUnit
-        CalcPage(kind: .max, fields: Self.fields, input: $input, editing: $editing, m: $m) {
+        CalcPage(kind: .max, result: max.map { "One-rep max \(CalcInput.lifted($0.epley, unit)) \(unit.symbol)" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
             CalcResult(value: max.map { CalcInput.lifted($0.epley, unit) }, unit: unit.symbol, caption: caption(max),
-                       identifier: "maxResult", m: m) {
-                if let max {
-                    CalcSplit(parts: [.init(label: "Epley", value: CalcInput.lifted(max.epley, unit), unit: unit.symbol),
-                                      .init(label: "Brzycki", value: CalcInput.lifted(max.brzycki, unit), unit: unit.symbol, strong: false)], m: m)
-                }
-            }
+                       identifier: "maxResult", m: m)
             if lifts.count > 1 {
-                CalcChoice(label: "Your best set", options: lifts.map { ($0.lift, $0.lift.hasPrefix("Bench") ? "Bench" : $0.lift) },
+                CalcChoice(label: "Lift", options: lifts.map { ($0.lift, $0.lift.hasPrefix("Bench") ? "Bench" : $0.lift) },
                            selected: Binding(get: { lift }, set: { pick($0) }), identifier: { "maxLift-\($0)" }, m: m)
             }
-            PrgSection(title: "Your set")
+            BruutSectionHeader(title: "Your set")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
@@ -48,7 +44,7 @@ struct MaxCalcPage: View {
                         .padding(.top, m.gap)
                 }
             }
-            CalcHow(text: "Epley, weight × (1 + reps ÷ 30). Closest under 10 reps.")
+            CalcHow(text: "Epley: weight × (1 + reps ÷ 30). Brzycki is a second formula to compare. Closest under 10 reps.")
         }
         .onAppear {
             guard lifts.isEmpty else { return }
@@ -59,9 +55,11 @@ struct MaxCalcPage: View {
     }
 
     private func caption(_ max: OneRepMax?) -> String {
-        guard max != nil else { return "Add the weight you lifted" }
+        guard let max else { return "Add the weight you lifted" }
         guard let reps = input.reps else { return "" }
-        return reps == 1 ? "What you lifted" : "From \(input.text(.load) ?? "") × \(reps)"
+        if reps == 1 { return "What you lifted" }
+        let other = CalcInput.lifted(max.brzycki, input.liftUnit)
+        return "From \(input.text(.load) ?? "") × \(reps) · \(other) by Brzycki"
     }
 
     /// Opens on a lift's best recent set.
@@ -140,25 +138,25 @@ struct MaxCalcPage: View {
         return Button {
             guard !on else { return }
             Feel.play(.tick)
-            percent = p
+            withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { percent = p }
         } label: {
             VStack(spacing: 1) {
                 Text(weight)
                     .font(BruutFont.wide(m.small ? 15 : 17, type))
                     .tracking(-0.5)
-                    .foregroundStyle(BruutColor.text)
+                    .foregroundStyle(on ? BruutColor.ink : BruutColor.text)
                 Text("\(p)% · ×\(reps)")
                     .font(BruutFont.text(11, .semibold, type))
-                    .foregroundStyle(on ? BruutColor.text : BruutColor.grey2)
+                    .foregroundStyle(on ? BruutColor.grey3 : BruutColor.grey2)
                     .monospacedDigit()
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? BruutColor.key : BruutColor.raised))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? BruutColor.text : BruutColor.raised))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? BruutColor.rim3 : BruutColor.rim2, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? BruutColor.text : BruutColor.rim2, lineWidth: 1)
             }
             .contentShape(.rect)
         }
@@ -225,12 +223,12 @@ struct ScoreCalcPage: View {
 
     var body: some View {
         let score = CalcScore.points(kind, lifts: lifts, weightKg: input.weightKg, sex: input.sex.sex)
-        CalcPage(kind: .score, fields: [.weight], input: $input, editing: $editing, m: $m) {
+        CalcPage(kind: .score, result: score.map { "\(kind.rawValue) \(text($0))" }, fields: [.weight], input: $input, editing: $editing, m: $m) {
             CalcResult(value: score.map { text($0) }, unit: "points", caption: caption(score), identifier: "scoreResult", m: m)
             // `pane-` ids: the screenshot walk picks a score by them.
             CalcChoice(label: "Score", options: BodyNumbers.Score.allCases.map { ($0, $0.rawValue) }, selected: $kind,
                        identifier: { "pane-\($0.rawValue)" }, m: m)
-            PrgSection(title: "About you")
+            BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: [.weight], input: $input, editing: $editing, m: m)
                 .padding(.top, 4)
@@ -278,7 +276,7 @@ struct ScoreCalcPage: View {
                 ForEach(lifts, id: \.self) { best in
                     row(best.lift, Units.text(best.estimatedMax), last: false)
                 }
-                row("Total", Units.text(total), last: true)
+                row("Total", "\(Units.total(total)) \(Units.current.symbol)", last: true)
             }
             .padding(.top, 2)
             if history.count > 1 {
@@ -302,6 +300,7 @@ struct CalcValueRow: View {
     var last = false
     let m: BruutMetrics
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -313,6 +312,8 @@ struct CalcValueRow: View {
                 .font(BruutFont.text(15, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
                 .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)

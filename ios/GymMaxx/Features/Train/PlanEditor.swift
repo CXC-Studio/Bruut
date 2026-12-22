@@ -138,14 +138,10 @@ struct PlanEditorSheet: View {
         let k = TrnMetrics.pick(height: height)
         List {
             Group {
-                TrnTitle(label: label, note: draft.isEmpty ? "" : TrnWords.liftsAndMinutes(draft),
-                         title: name.isEmpty ? pageTitle : name)
+                nameTitle(k)
                     .padding(.top, 4)
-                nameField(k)
-                    .padding(.top, k.m.small ? 12 : 16)
                 if newPlan { routineSetupRow.padding(.top, 8) }
-                TrnSection(title: "Lifts", note: draft.isEmpty ? "" : "\(draft.count)", top: k.m.small ? 20 : 24)
-                    .padding(.bottom, 8)
+                TrnSection(title: "Lifts", note: draft.isEmpty ? "" : "\(draft.count)", top: k.m.small ? 20 : 24, bottom: 10)
                 if draft.isEmpty {
                     TrnNote(text: "No lifts yet")
                         .padding(.bottom, 6)
@@ -170,6 +166,10 @@ struct PlanEditorSheet: View {
                 prunePairs()
             }
             Group {
+                if draft.count > 1 {
+                    TrnNote(text: "Hold a lift to move it")
+                        .padding(.top, 10)
+                }
                 Button {
                     Feel.play(.tick)
                     picking = .add
@@ -177,7 +177,7 @@ struct PlanEditorSheet: View {
                     TrnRow(title: draft.isEmpty ? "Add lifts" : "Add a lift", value: "\(ExerciseLibrary.everything.count)",
                            valueColor: BruutColor.grey2, last: true) { TrnGlyph(kind: .plus) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .padding(.top, 6)
                 .accessibilityIdentifier("planAddLift")
                 foot(k)
@@ -359,22 +359,56 @@ struct PlanEditorSheet: View {
 
     // MARK: Pieces
 
-    /// The name in its field (planName).
-    private func nameField(_ k: TrnMetrics) -> some View {
-        TextField("Name it, like “Arms and abs”", text: $name)
-            .font(BruutFont.text(17, .semibold, type))
-            .foregroundStyle(BruutColor.text)
-            .tint(BruutColor.red)
-            .textInputAutocapitalization(.words)
-            .submitLabel(.done)
-            .focused($naming)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BruutColor.surface))
-            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
-            .padding(.horizontal, k.gutter)
-            .accessibilityLabel("Routine name")
-            .accessibilityIdentifier("planName")
+    /// The page's title is the name itself (planName): tap it, or the
+    /// pencil, and type. A long name wraps, as any title does.
+    private func nameTitle(_ k: TrnMetrics) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                BruutEyebrow(text: label, color: BruutColor.grey2)
+                Spacer(minLength: 8)
+                if !draft.isEmpty {
+                    Text(TrnWords.liftsAndMinutes(draft))
+                        .font(BruutFont.text(11, .semibold, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            .frame(minHeight: 16)
+            HStack(alignment: .center, spacing: 8) {
+                TextField("Name it", text: $name, axis: .vertical)
+                    .font(BruutFont.wide(k.title, type))
+                    .foregroundStyle(BruutColor.text)
+                    .tint(BruutColor.red)
+                    .lineLimit(1...3)
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                    .focused($naming)
+                    // A field that wraps takes Return as a new line: here
+                    // it means done.
+                    .onChange(of: name) { _, now in
+                        guard now.contains("\n") else { return }
+                        name = now.replacingOccurrences(of: "\n", with: "")
+                        naming = false
+                    }
+                    .accessibilityLabel("Routine name")
+                    .accessibilityIdentifier("planName")
+                if !naming {
+                    Button { naming = true } label: {
+                        Image(systemName: "pencil")
+                            .font(BruutFont.text(17, .semibold, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .frame(width: 44, height: 44, alignment: .trailing)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    // The field beside it already says it can be edited.
+                    .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+        }
+        .padding(.horizontal, k.gutter)
     }
 
     /// Progression for the whole routine: one setup every exercise follows
@@ -388,7 +422,7 @@ struct PlanEditorSheet: View {
                 TrnGlyph(kind: .ramp)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel("Progression for this routine")
         .accessibilityValue(progression?.summary ?? "Each exercise sets its own")
         .accessibilityIdentifier("routineProgression")
@@ -423,8 +457,8 @@ struct PlanEditorSheet: View {
     }
 
     /// A lift: its figure, name (A1 or A2 in a superset) over its sets and
-    /// rule (a tap opens its progression), the sets stepper and the remove
-    /// key. A superset's first row carries its label and Break.
+    /// rule (a tap opens its progression), the sets stepper and its
+    /// "···". A superset's first row carries its label and Break.
     private func row(_ lift: Lift, _ k: TrnMetrics) -> some View {
         let p = partner(of: lift.id)
         let index = draft.firstIndex(where: { $0.id == lift.id }) ?? 0
@@ -439,8 +473,7 @@ struct PlanEditorSheet: View {
                     if pairsEditable {
                         Button("Break") {
                             Feel.play(.tick)
-                            pairs[lift.id] = nil
-                            pairRest[lift.id] = nil
+                            unlink(lift.id)
                         }
                         .font(BruutFont.text(13, .semibold, type))
                         .foregroundStyle(BruutColor.grey1)
@@ -494,14 +527,19 @@ struct PlanEditorSheet: View {
                 .accessibilityHint(TrainingMode.canTrain ? "Reps and progression" : "")
                 .accessibilityIdentifier("planStyle-\(lift.id)")
                 setsStepper(lift)
-                if draft.count > 1 || newPlan {
-                    TrnRemoveKey(label: "Remove \(lift.name)") {
-                        Feel.play(.tick)
-                        remove(lift)
-                    }
-                    .buttonStyle(.borderless)
-                    .padding(.trailing, -8)
+                Menu {
+                    options(lift, partner: p, canLink: canLink, index: index)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(BruutFont.text(15, .bold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .contentShape(.rect)
                 }
+                .menuOrder(.fixed)
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Options for \(lift.name)")
+                .accessibilityIdentifier("planOptions-\(lift.id)")
             }
             .frame(minHeight: k.m.small ? 52 : 56)
         }
@@ -512,25 +550,27 @@ struct PlanEditorSheet: View {
             }
         }
         .contextMenu {
-            Button("Swap", systemImage: "arrow.left.arrow.right") { picking = .replace(lift.id) }
-            if canLink {
-                Button("Superset with the next lift", systemImage: "link") { link(lift, at: index) }
-            }
-            if pairsEditable, p != nil {
-                Button("Break the superset", systemImage: "link") {
-                    let first = (p?.isFirst ?? false) ? lift.id : (p?.other ?? "")
-                    pairs[first] = nil
-                    pairRest[first] = nil
-                }
-            }
-            if draft.count > 1 || newPlan {
-                Button("Remove", systemImage: "minus.circle", role: .destructive) { remove(lift) }
-            }
+            options(lift, partner: p, canLink: canLink, index: index)
         }
         .accessibilityElement(children: .contain)
         .accessibilityActions {
             if canLink { Button("Superset with the next lift") { link(lift, at: index) } }
             Button("Swap") { picking = .replace(lift.id) }
+        }
+    }
+
+    /// What a lift's "···" and a long press both offer.
+    @ViewBuilder
+    private func options(_ lift: Lift, partner p: (other: String, isFirst: Bool)?, canLink: Bool, index: Int) -> some View {
+        Button("Swap", systemImage: "arrow.left.arrow.right") { picking = .replace(lift.id) }
+        if canLink {
+            Button("Superset with the next lift", systemImage: "link") { link(lift, at: index) }
+        }
+        if pairsEditable, let p {
+            Button("Break the superset", systemImage: "link") { unlink(p.isFirst ? lift.id : p.other) }
+        }
+        if draft.count > 1 || newPlan {
+            Button("Remove", systemImage: "trash", role: .destructive) { remove(lift) }
         }
     }
 
@@ -721,9 +761,11 @@ struct PlanEditorSheet: View {
     private func remove(_ lift: Lift) {
         guard draft.count > 1 || newPlan else { return }
         let before = Undo(message: "\(lift.name) removed", draft: draft, pairs: pairs, pairRest: pairRest, ranges: ranges)
-        draft.removeAll { $0.id == lift.id }
-        ranges[lift.id] = nil
-        prunePairs()
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+            draft.removeAll { $0.id == lift.id }
+            ranges[lift.id] = nil
+            prunePairs()
+        }
         withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { undo = before }
         undoToken += 1
     }
@@ -743,8 +785,18 @@ struct PlanEditorSheet: View {
     private func link(_ lift: Lift, at index: Int) {
         guard index + 1 < draft.count else { return }
         Feel.selection()
-        pairs[lift.id] = draft[index + 1].id
-        pairRest[lift.id] = 90
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+            pairs[lift.id] = draft[index + 1].id
+            pairRest[lift.id] = 90
+        }
+    }
+
+    /// Breaks the superset that starts at `first`.
+    private func unlink(_ first: String) {
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+            pairs[first] = nil
+            pairRest[first] = nil
+        }
     }
 
     /// A swapped lift keeps its place in a superset.
@@ -1187,7 +1239,7 @@ private struct RepStyleSheet: View {
                     .frame(minHeight: 44)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
         }
         .trnGutter()
     }
@@ -1239,7 +1291,7 @@ private struct RepStyleSheet: View {
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityIdentifier(id)
         .trnGutter()
     }
@@ -1391,7 +1443,7 @@ struct RepStyleRouteSheet: View {
             TrnPage(title: "Reps and rest", backID: "close") {
                 TrnTitle(label: "Reps and rest", title: lift.name)
                 if let style = lift.repStyle {
-                    TrnSection(title: "Now")
+                    TrnSection(title: "Now", bottom: 10)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(style.summary)
                             .font(BruutFont.text(15, .semibold, type))

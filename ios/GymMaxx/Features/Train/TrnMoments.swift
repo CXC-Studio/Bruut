@@ -176,7 +176,7 @@ struct TrnEmptyWorkout: View {
     var body: some View {
         TrnPage(title: "Empty workout") {
             TrnTitle(label: "Counts for your week", title: "Empty workout")
-            TrnSection(title: "Lifts", note: picked.isEmpty ? "" : "\(picked.count)")
+            TrnSection(title: "Lifts", note: picked.isEmpty ? "" : "\(picked.count)", bottom: picked.isEmpty ? 0 : 10)
             if !picked.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(picked.enumerated()), id: \.element.id) { i, e in
@@ -203,7 +203,7 @@ struct TrnEmptyWorkout: View {
             } label: {
                 TrnRow(title: "Add lifts", last: true) { TrnGlyph(kind: .plus) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .padding(.top, 6)
             .accessibilityIdentifier("emptyAdd")
         } foot: {
@@ -215,7 +215,7 @@ struct TrnEmptyWorkout: View {
                     .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.grey1))
                     .accessibilityIdentifier("emptyStart")
             } else {
-                Button { start() } label: { TrnStartLabel(text: "START") }
+                Button { start() } label: { BruutPlayLabel("Start") }
                     .buttonStyle(BruutRedKeyStyle(height: 54))
                     .workoutZoomSource(workoutZoom)
                     .accessibilityLabel("Start with \(picked.count) \(picked.count == 1 ? "lift" : "lifts")")

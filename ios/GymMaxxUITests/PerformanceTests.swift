@@ -139,9 +139,10 @@ final class PerformanceTests: XCTestCase {
             // bring it to that row.
             tap("weight-0")
             // Enter a real set, 45 × 8. Six digits in the same weight
-            // cell would trip the independent load confirmation.
+            // cell would trip the independent load confirmation. The key
+            // on the last field logs the set (build 30), so its tick isn't
+            // tapped: that would take the set back.
             for k in ["key-4", "key-5", "key-next", "key-8", "key-next"] { tap(k) }
-            tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
             let completed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "1 of "), object: element("loggedSetCount"))
             wait(for: [completed], timeout: 10)

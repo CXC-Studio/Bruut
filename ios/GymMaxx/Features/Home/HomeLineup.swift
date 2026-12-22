@@ -34,7 +34,7 @@ nonisolated struct HomeLineupLift: Identifiable, Equatable, Sendable {
     var big: String
     /// After the big number: "lb", "kg", "s"; nil for none.
     var unit: String?
-    /// The focus line's small line: "1 × 5 · 45 + 45 + 25 + 5 a side".
+    /// The focus line's words: "1 × 5 · 2×45 + 25 + 5 a side".
     var detail: String
     var mark: Mark = .plain
     /// The lift under way: its sets, done or not, drawn as dots in place
@@ -42,6 +42,21 @@ nonisolated struct HomeLineupLift: Identifiable, Equatable, Sendable {
     var dots: [Bool] = []
     /// Neighbours with the same number are a superset: a short bar joins them.
     var pair: Int? = nil
+    /// A planned lift's sets ("1 × 5"), which start `detail`. The focus
+    /// line puts them beside the name; empty for a lift under way or done.
+    var scheme = ""
+
+    /// The focus line's name and the line under it: "Deadlift · 1 × 5"
+    /// over "2×45 + 25 + 5 a side". The sets hold together when the name
+    /// needs a second line. A detail that isn't the plan's own (a lift
+    /// under way, day one's "Start light") stays whole under the name.
+    var focusWords: (name: String, detail: String) {
+        guard !scheme.isEmpty, detail.hasPrefix(scheme) else { return (name, detail) }
+        let sets = scheme.replacingOccurrences(of: " ", with: "\u{A0}")
+        var rest = String(detail.dropFirst(scheme.count))
+        if rest.hasPrefix(" · ") { rest = String(rest.dropFirst(3)) }
+        return ("\(name)\u{A0}· \(sets)", rest)
+    }
 
     var isDone: Bool { mark == .done || mark == .record }
 
@@ -90,10 +105,20 @@ enum HomeLineupWords {
         name.lowercased().hasPrefix("single") ? "each arm" : "each hand"
     }
 
-    /// The plates on each side, joined: "45 + 45 + 25 + 5 a side", or
-    /// "just the bar".
+    /// The plates on each side, equal ones counted: "2×45 + 25 + 5 a side",
+    /// or "just the bar". "a side" never wraps away from the last plate.
     static func plates(_ perSide: [Double]) -> String {
-        perSide.isEmpty ? "just the bar" : perSide.map { Units.trim($0) }.joined(separator: " + ") + " a side"
+        guard !perSide.isEmpty else { return "just the bar" }
+        var runs: [(plate: Double, count: Int)] = []
+        for plate in perSide {
+            if let last = runs.last, last.plate == plate {
+                runs[runs.count - 1].count += 1
+            } else {
+                runs.append((plate: plate, count: 1))
+            }
+        }
+        let words = runs.map { run in (run.count > 1 ? "\(run.count)×" : "") + Units.trim(run.plate) }
+        return words.joined(separator: " + ") + "\u{A0}a\u{A0}side"
     }
 
     /// The scheme for a timed hold: "3 × 40 s".
@@ -102,6 +127,11 @@ enum HomeLineupWords {
     /// "Pull tomorrow · 29 min", "Push Thursday · 33 min".
     static func restMeta(name: String, when: String, minutes: Int?) -> String {
         "\(name) \(when)" + (minutes.map { " · \($0) min" } ?? "")
+    }
+
+    /// A rest day's sentence: "Next: Pull tomorrow, 29 min."
+    static func restNote(name: String, when: String, minutes: Int?) -> String {
+        "Next: \(name) \(when)" + (minutes.map { ", \($0) min" } ?? "") + "."
     }
 
     /// "5 lifts · 29 min".
@@ -116,6 +146,13 @@ enum HomeLineupWords {
 enum HomeLineupBuild {
     /// One planned lift: its weight under the glyph and its focus line.
     static func lift(_ id: Int, lift: Lift, sets: Int, reps: Int, top: Int, scheme: String) -> HomeLineupLift {
+        var out = planned(id, lift: lift, sets: sets, reps: reps, top: top, scheme: scheme)
+        out.scheme = FullBodyRules.timedLifts.contains(lift.name)
+            ? HomeLineupWords.holdScheme(sets: sets, seconds: max(reps, 1)) : scheme
+        return out
+    }
+
+    private static func planned(_ id: Int, lift: Lift, sets: Int, reps: Int, top: Int, scheme: String) -> HomeLineupLift {
         let icon = BruutIcons.key(lift: lift.name)
         let timed = FullBodyRules.timedLifts.contains(lift.name)
         if timed {
@@ -319,6 +356,8 @@ struct HomeLineup: View {
         let next = lifts.firstIndex(where: { $0.id == lift.id }).map { $0 + 1 < lifts.count ? lifts[$0 + 1] : nil } ?? nil
         let joins = lift.pair != nil && next?.pair == lift.pair
         return Button { tap(lift.id) } label: {
+            // No weights to show (day one, a rest day): no blank row.
+            let valued = lifts.contains { !$0.value.isEmpty || !$0.dots.isEmpty }
             VStack(spacing: 8) {
                 HomeLineupGlyph(lift: lift, previewed: preview == lift.id, circle: circle,
                                 glyph: HomeLineupFit.glyph(small: small))
@@ -333,13 +372,15 @@ struct HomeLineup: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                under(lift)
-                    .frame(height: 18)
+                if valued {
+                    under(lift)
+                        .frame(minHeight: 18)
+                }
             }
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(lift.spoken)
         .accessibilityHint(preview == lift.id ? "Shows the next lift again" : "Shows this lift")
@@ -455,6 +496,11 @@ struct HomeFocusLine: View {
         return lift.name
     }
 
+    /// The words as drawn: a planned lift's sets sit beside its name.
+    private var shown: (name: String, detail: String) {
+        title == nil && partner == nil && !record ? lift.focusWords : (name, detail)
+    }
+
     private var detail: String {
         guard let partner else { return lift.detail }
         let first = lift.detail.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? lift.detail
@@ -470,14 +516,22 @@ struct HomeFocusLine: View {
 
     private var unit: String? { lift.unit ?? partner?.unit }
 
+    /// The number's size. A superset shows two side by side, so they are
+    /// smaller and leave the names their room.
+    private var bigSize: CGFloat {
+        if partner != nil { return small ? 22 : 26 }
+        return small ? 38 : 44
+    }
+
     var body: some View {
         let large = type.isAccessibilitySize
+        let words = shown
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
         layout {
             VStack(alignment: .leading, spacing: 3) {
-                Text(name)
+                Text(words.name)
                     .font(BruutFont.text(17, .semibold, type))
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(large ? 3 : 2)
@@ -491,8 +545,8 @@ struct HomeFocusLine: View {
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(BruutColor.gold)
                     .lineLimit(1)
-                } else if !detail.isEmpty {
-                    Text(detail)
+                } else if !words.detail.isEmpty {
+                    Text(words.detail)
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey1)
                         .lineLimit(large ? 4 : 2)
@@ -507,8 +561,8 @@ struct HomeFocusLine: View {
             if !big.isEmpty, big != "–" {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(big)
-                        .font(BruutFont.wide(small ? 38 : 44, type))
-                        .tracking(-0.04 * (small ? 38 : 44))
+                        .font(BruutFont.wide(bigSize, type))
+                        .tracking(-0.04 * bigSize)
                         .foregroundStyle(record ? BruutColor.gold : BruutColor.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -519,7 +573,8 @@ struct HomeFocusLine: View {
                             .foregroundStyle(BruutColor.grey2)
                     }
                 }
-                .fixedSize()
+                // On its own line at the large sizes, it may shrink to fit.
+                .fixedSize(horizontal: !large, vertical: true)
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: big)
             }
         }

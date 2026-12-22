@@ -51,18 +51,20 @@ struct CustomExerciseSheet: View {
             TrnTitle(label: isNew ? "Your own lift" : "Yours", title: draft.name.isEmpty ? (isNew ? "New lift" : "Edit lift") : draft.name)
             nameField
                 .padding(.top, 14)
-            TrnSection(title: "Done with")
+            TrnSection(title: "Done with", bottom: 10)
             chips(Self.kits.map { (raw: $0.rawValue, title: $0.label) }, picked: [kit.rawValue], dimmed: [], id: { "customKit-\($0)" }) { raw in
                 guard kit.rawValue != raw else { return }
                 Feel.selection()
                 draft.kit = raw
             }
             TrnNote(text: kitNote)
-                .padding(.top, 8)
+                .padding(.top, 10)
             musclesSection(title: "Works most", primary: true)
             musclesSection(title: "Also works", primary: false)
-            TrnNote(text: "Optional. The muscle map counts a set as 1 for each muscle it works most and ½ for each it also works.")
-                .padding(.top, 8)
+            TrnNote(text: draft.primary.isEmpty ? "Optional." : "Optional. Dim ones are already in Works most. Tap to move one.")
+                .padding(.top, 10)
+            TrnNote(text: "The muscle map counts a set as 1 for each muscle it works most and ½ for each it also works.")
+                .padding(.top, 6)
             TrnSection(title: "How it's done")
             TrnToggleRow(title: "One side at a time", sub: "Logs left and right reps", isOn: $draft.unilateral,
                          id: "customUnilateral", last: !(kit == .dumbbell || kit == .kettlebell))
@@ -127,6 +129,8 @@ struct CustomExerciseSheet: View {
             ForEach(options, id: \.raw) { option in
                 TrnChip(text: option.title, on: picked.contains(option.raw), dim: dimmed.contains(option.raw),
                         id: id(option.raw)) { tap(option.raw) }
+                    // Rows sit 40 apart: the 44 pt taps overlap by a hair.
+                    .padding(.vertical, type.isAccessibilitySize ? 0 : -6)
             }
         }
         .padding(.horizontal, TrnMetrics(m: .phone).gutter)
@@ -148,7 +152,7 @@ struct CustomExerciseSheet: View {
         let picked = Set(primary ? draft.primary : draft.secondary)
         let other = Set(primary ? draft.secondary : draft.primary)
         return VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: title, note: picked.isEmpty ? "" : "\(picked.count)")
+            TrnSection(title: title, note: picked.isEmpty ? "" : "\(picked.count)", bottom: 10)
             chips(Muscle.allCases.map { (raw: $0.rawValue, title: $0.name) }, picked: picked, dimmed: other,
                   id: { "customMuscle-\(primary ? "main" : "also")-\($0)" }) { raw in
                 guard let m = Muscle(rawValue: raw) else { return }

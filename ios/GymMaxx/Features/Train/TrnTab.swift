@@ -328,7 +328,7 @@ struct TrnTabHeader: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHint("Open your program")
@@ -397,7 +397,6 @@ struct TrnDayStrip: View {
                             .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
                             .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
                         tile(d, side: side)
-                            .modifier(TrnDaySplash(index: d.index, on: splash))
                             .overlay {
                                 if d.index == selected {
                                     RoundedRectangle(cornerRadius: BruutRadius.tile(side) + 4, style: .continuous)
@@ -407,6 +406,10 @@ struct TrnDayStrip: View {
                                         .allowsHitTesting(false)
                                 }
                             }
+                            // Over the ring, so a record day chosen keeps
+                            // its medal whole. While today fills (S7) it waits.
+                            .modifier(TrnDayMedal(on: d.record && !(d.isToday && fill != nil), behind: behind))
+                            .modifier(TrnDaySplash(index: d.index, on: splash))
                         Text("\(Calendar.current.component(.day, from: d.date))")
                             .font(BruutFont.text(13, d.isToday ? .bold : .medium, type))
                             .monospacedDigit()
@@ -417,7 +420,7 @@ struct TrnDayStrip: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(d.spoken)
                 .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
@@ -431,7 +434,7 @@ struct TrnDayStrip: View {
 
     @ViewBuilder
     private func tile(_ d: HomeRowDay, side: CGFloat) -> some View {
-        let face = BruutWeekTile(look: d.look, iconKey: d.icon, record: d.record, selected: false,
+        let face = BruutWeekTile(look: d.look, iconKey: d.icon, record: false, selected: false,
                                  side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
                                  behind: behind)
         if d.isToday, let fill {
@@ -448,6 +451,28 @@ struct TrnDayStrip: View {
         } else {
             face
         }
+    }
+}
+
+/// A record day's medal on the corner of its tile.
+private struct TrnDayMedal: ViewModifier {
+    let on: Bool
+    let behind: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // Laid over the tile, so the tile and its ring stay one view as the
+        // medal comes.
+        content
+            .overlay {
+                if on {
+                    Color.clear.bruutMedalPin(size: 13, ring: behind)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: on)
     }
 }
 
@@ -512,7 +537,7 @@ struct TrnDayLifts: View {
             }
             if let action {
                 Button(action: action) { head(chevron: true) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityHint("Opens the workout")
                     .accessibilityIdentifier("trainPlan")
             } else {
@@ -556,7 +581,7 @@ struct TrnDayLifts: View {
                 .frame(minHeight: m.row)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel(words)
             .accessibilityHint(hint)
             .accessibilityIdentifier(id)
@@ -604,7 +629,7 @@ struct TrnDayLifts: View {
         }
         .padding(.trailing, type.isAccessibilitySize ? 0 : TrnHeroArt.clear)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 10)
+        .padding(.bottom, 6)
         .contentShape(.rect)
     }
 
@@ -651,7 +676,7 @@ struct TrnDayLifts: View {
                 }
             }
             if large { Spacer(minLength: 4) }
-            if chevron { BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3) }
+            if chevron { BruutEndChevron(size: 11, color: BruutColor.grey3) }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(.rect)
@@ -670,7 +695,7 @@ struct TrnDayLineView: View {
     var body: some View {
         if let action {
             Button(action: action) { face(chevron: true) }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("trainPlan")
         } else {
             face(chevron: false)
@@ -721,7 +746,7 @@ struct TrnDayLineView: View {
                 }
             }
             if chevron {
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron(size: 11, color: BruutColor.grey3)
             }
         }
         .frame(maxWidth: .infinity, minHeight: m.small ? 48 : 52, alignment: .leading)

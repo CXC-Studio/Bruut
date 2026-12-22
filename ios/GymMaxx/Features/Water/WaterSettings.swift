@@ -65,14 +65,14 @@ struct WaterSettingsRows: View {
         case .off: "Turning this on can send water logged earlier today to Apple Health. Check for duplicates after edits."
         case .on: "Bruut tries to sync drinks. Check edits and deletions in Apple Health."
         case .denied: "Water sharing is unavailable. Check write permissions in Apple Health."
-        case .unavailable: "Apple Health isn't available on this device. Water stays in Bruut."
+        case .unavailable: "Apple Health isn’t available on this device. Water stays in Bruut."
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Row {
-                TitleSub(title: "Daily goal", sub: "Optional personal setting")
+                Text("Daily goal").tTitle()
             } trailing: {
                 HStack(spacing: Space.g2) {
                     Button {
@@ -90,7 +90,7 @@ struct WaterSettingsRows: View {
                             .background(Sprint.s2, in: .capsule)
                             .hitSlop44()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PrgRowButtonStyle())
                     .accessibilityLabel(water.hasGoal ? "Daily goal, \(water.unit.spoken(water.goalMilliliters))" : "Daily goal off")
                     .accessibilityHint("Type a new goal")
                     .accessibilityIdentifier("waterGoalField")
@@ -107,8 +107,8 @@ struct WaterSettingsRows: View {
             Row {
                 Text("Unit").tTitle()
             } trailing: {
-                SegmentedTrack(options: WaterUnit.allCases, selected: water.unit, title: { $0.label },
-                               identifier: { "waterUnit-\($0.rawValue)" }, label: "Unit") { unit in
+                MiniTrack(options: WaterUnit.allCases, selected: water.unit, title: { $0.label },
+                          identifier: { "waterUnit-\($0.rawValue)" }, label: "Unit") { unit in
                     unitBinding.wrappedValue = unit
                 }
                 .frame(width: 128)
@@ -117,7 +117,7 @@ struct WaterSettingsRows: View {
 
             Button { choosingDrink = true } label: {
                 HStack(spacing: Space.g2) {
-                    TitleSub(title: "Your drink", sub: "What every one-tap add logs: Water, Home, widgets and Control Centre")
+                    TitleSub(title: "Your drink", sub: "What one tap adds")
                     Spacer(minLength: Space.g2)
                     Text(water.drinkText)
                         .font(.subheadline.weight(.semibold))
@@ -131,15 +131,15 @@ struct WaterSettingsRows: View {
                 .padding(.vertical, Space.g3)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrgRowButtonStyle())
             .overlay(alignment: .bottom) { BoardRule() }
             .accessibilityIdentifier("waterQuickAdd")
 
             Row {
                 TitleSub(title: "Home tile", sub: "How Water looks on Home")
             } trailing: {
-                SegmentedTrack(options: WaterTileStyle.allCases, selected: tileStyles.water, title: { $0.title },
-                               identifier: { "waterTile-\($0.rawValue)" }, label: "Home tile") { style in
+                MiniTrack(options: WaterTileStyle.allCases, selected: tileStyles.water, title: { $0.title },
+                          identifier: { "waterTile-\($0.rawValue)" }, label: "Home tile") { style in
                     tileStyles.setWater(style)
                 }
                 .frame(width: 196)
@@ -162,7 +162,6 @@ struct WaterSettingsRows: View {
                         }
                     }
                 }
-                .tint(Sprint.done)
                 .disabled(water.healthStatus == .unavailable || enabling)
                 .padding(.vertical, Space.g3)
                 .accessibilityIdentifier("waterHealth")
@@ -181,7 +180,7 @@ struct WaterSettingsRows: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Use your own value in \(water.unit == .ounces ? "ounces" : "milliliters"). The entry limits of \(Int(goalRange.lowerBound)) to \(Int(goalRange.upperBound)) are software limits, not a recommended intake.")
+            Text("From \(Int(goalRange.lowerBound)) to \(Int(goalRange.upperBound)) \(water.unit.label). These are the app’s limits, not advice on how much to drink.")
         }
     }
 }

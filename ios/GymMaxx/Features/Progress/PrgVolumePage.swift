@@ -26,8 +26,7 @@ struct PrgVolumePage: View {
         let index = weeks.lastIndex { $0.start == selected } ?? max(0, weeks.count - 1)
         let week = weeks.isEmpty ? nil : weeks[index]
         PrgPage(title: "Volume", identifier: "volumeWeeks") {
-            PrgTitleBlock(label: Units.current == .kg ? "Kilograms lifted" : "Pounds lifted", title: "Volume", m: m)
-                .padding(.horizontal, m.gutter)
+            PrgPageTitle(title: "Volume", facts: Units.current == .kg ? "Kilograms lifted" : "Pounds lifted", m: m)
             hero(model, weeks: weeks, index: index)
                 .padding(.horizontal, m.gutter)
                 .padding(.top, m.small ? 12 : 16)
@@ -68,7 +67,7 @@ struct PrgVolumePage: View {
                         pick(weeks, min(n - 1, max(0, i)))
                     }
                 BruutAxis(leading: weeks.first.map { $0.current ? "" : $0.start.formatted(.dateTime.month(.abbreviated).day()) } ?? "",
-                          trailing: "Now")
+                          trailing: "This week")
                     .padding(.top, 4)
             }
             .padding(.top, 12)
@@ -83,7 +82,7 @@ struct PrgVolumePage: View {
                 }
             }
             if model.all.count > 8 {
-                PrgSegment(options: [(false, "8 weeks"), (true, "All \(model.all.count)")], selected: $all,
+                PrgSegment(options: [(false, "8 weeks"), (true, "All weeks")], selected: $all,
                            identifier: { $0 ? "volumeAll" : "volumeEight" }, label: "Weeks shown")
                     .padding(.top, m.small ? 10 : 12)
                     .onChange(of: all) { selected = nil }
@@ -160,7 +159,7 @@ struct PrgVolumePage: View {
                         }
                     }
                 }
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron()
             }
             .frame(minHeight: m.prgRow2)
             .overlay(alignment: .bottom) {
@@ -260,13 +259,9 @@ struct PrgVolumeModel {
         let hasHistory = workouts.contains { $0.start < week.start }
         guard hasHistory else { return week.current ? "Your first week" : "Your first week on record" }
         let diff = week.volume - prior
-        let size = PrgVolume.short(abs(diff))
-        let text = diff == 0 ? "Same" : (diff > 0 ? "+" : "−") + size
-        if week.current {
-            let day = now.formatted(.dateTime.weekday(.abbreviated))
-            return "\(text) on last week by \(day)"
-        }
-        return "\(text) on the week before"
+        let other = week.current ? "last week by this point" : "the week before"
+        guard diff != 0 else { return "Same as \(other)" }
+        return "\(PrgVolume.short(abs(diff))) \(Units.current.symbol) \(diff > 0 ? "more" : "less") than \(other)"
     }
 
     /// "Dec 1 – 7", "Nov 24 – Dec 1".

@@ -14,9 +14,11 @@ import UIKit
 struct PressFeel: ButtonStyle {
     /// How far it dips: small controls less, big cards more.
     var scale: CGFloat = 0.97
+    /// False for a control whose own action has a haptic: one tap, one tick.
+    var ticks = true
 
     func makeBody(configuration: Configuration) -> some View {
-        PressFeelBody(configuration: configuration, scale: scale)
+        PressFeelBody(configuration: configuration, scale: scale, ticks: ticks)
     }
 
     private static let soft = UIImpactFeedbackGenerator(style: .soft)
@@ -34,6 +36,7 @@ private struct PressFeelBody: View {
     @Environment(\.isEnabled) private var isEnabled
     let configuration: ButtonStyleConfiguration
     let scale: CGFloat
+    let ticks: Bool
 
     private var dips: Bool { configuration.isPressed && !reduceMotion && !Motion.uiTesting }
 
@@ -42,7 +45,7 @@ private struct PressFeelBody: View {
             .scaleEffect(dips ? scale : 1)
             .animation(Motion.press, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
-                if pressed, isEnabled { PressFeel.tick() }
+                if pressed, isEnabled, ticks { PressFeel.tick() }
             }
     }
 }

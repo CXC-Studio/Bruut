@@ -389,7 +389,7 @@ private struct HourAxis: View {
 
     private func label(_ t: String) -> some View {
         Text(t)
-            .font(.system(size: 9, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(FaceInk.quiet)
             .lineLimit(1)
             .fixedSize()
@@ -534,7 +534,7 @@ private struct LargeWeekBars: View {
                         bar(d, height: d.state == .future ? 6 : max(6, base * CGFloat(Double(d.steps) / top)))
                             .frame(height: base, alignment: .bottom)
                         Text(d.letter)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(d.state == .today ? Color.white : FaceInk.quiet)
                             .frame(height: 12)
                     }

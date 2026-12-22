@@ -11,7 +11,8 @@ import SwiftUI
 /// - Then a 4 × 4 grid with one map for every field: digits 1–9 in three
 ///   columns; down the right ⌫, −step, +step and Next; along the bottom
 ///   ".", 0, hide and Next. Next is white with ink words and says where it
-///   goes under its name ("Reps", "Set 4").
+///   goes under its name ("Reps"). In the logger it logs the set from its
+///   last field, and says so: "Log" over "Set 2".
 ///
 /// Keys are 56 pt tall (50 on the SE). While a pad is on screen the
 /// floating nav steps aside (`PadPresence`).
@@ -28,7 +29,7 @@ struct SetPad<Line: View>: View {
     /// The step keys' faces ("−5", "+5"); nil leaves them blank.
     var steps: (down: String, up: String)? = nil
     var stepsSpoken: (down: String, up: String)? = nil
-    /// Next's name and the line under it ("Reps", "Set 4", "Next lift").
+    /// Next's name and the line under it ("Next / Reps", "Log / Set 2").
     let next: (title: String, detail: String?)
     var nextID = "key-next"
     /// The hide key's identifier; nil draws no hide key.
@@ -82,7 +83,7 @@ struct SetPad<Line: View>: View {
             if let lead {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(lead.label)
-                        .font(BruutFont.text(11, .semibold, type)).tracking(BruutFont.capsTracking)
+                        .font(BruutFont.text(11, .semibold, wordType)).tracking(BruutFont.capsTracking)
                         .foregroundStyle(BruutColor.grey2)
                     Text(lead.value)
                         .font(BruutFont.wide(20, type)).monospacedDigit()
@@ -96,14 +97,20 @@ struct SetPad<Line: View>: View {
                 fieldButton(field)
             }
         }
-        .frame(height: fieldHeight)
+        // At least `fieldHeight` tall (each field's own frame), and taller
+        // when large text needs it.
+        .fixedSize(horizontal: false, vertical: true)
     }
+
+    /// The small words (a field's caps, the line under Next) stop growing
+    /// before the numbers do: at the largest sizes they'd push them out.
+    private var wordType: DynamicTypeSize { min(type, .xLarge) }
 
     private func fieldButton(_ field: Field) -> some View {
         Button { pick(field.id) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(field.label)
-                    .font(BruutFont.text(11, .semibold, type)).tracking(BruutFont.capsTracking)
+                    .font(BruutFont.text(11, .semibold, wordType)).tracking(BruutFont.capsTracking)
                     .foregroundStyle(BruutColor.grey2)
                     .lineLimit(1)
                 HStack(spacing: 2) {
@@ -111,7 +118,7 @@ struct SetPad<Line: View>: View {
                         .font(BruutFont.wide(small ? 22 : 26, type)).tracking(-0.8)
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                        .foregroundStyle(field.active ? BruutColor.text : BruutColor.grey2)
+                        .foregroundStyle(field.active && !field.placeholder ? BruutColor.text : BruutColor.grey2)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if field.active {
                         Capsule().fill(BruutColor.text)
@@ -120,8 +127,8 @@ struct SetPad<Line: View>: View {
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: fieldHeight, alignment: .leading)
             .background(field.active ? BruutColor.heroKey : BruutColor.raised,
                         in: .rect(cornerRadius: 14, style: .continuous))
             .overlay {
@@ -132,7 +139,7 @@ struct SetPad<Line: View>: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LgrPress())
         .accessibilityLabel(field.spoken ?? "\(field.label.capitalized) \(field.value)")
         .accessibilityAddTraits(field.active ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(field.identifier ?? "padField-\(field.id)")
@@ -159,8 +166,11 @@ struct SetPad<Line: View>: View {
                 digit("0")
                 if let hideID {
                     fn("hide", glyph: "keyboard.chevron.compact.down", spoken: "Hide number pad", id: hideID)
-                } else { blank }
-                nextKey
+                    nextKey
+                } else {
+                    // Nothing to hide: the wide key takes both places.
+                    nextKey.gridCellColumns(2)
+                }
             }
         }
     }
@@ -211,7 +221,7 @@ struct SetPad<Line: View>: View {
                     .foregroundStyle(BruutColor.ink)
                 if let detail = next.detail {
                     Text(detail)
-                        .font(BruutFont.text(11, .semibold, type))
+                        .font(BruutFont.text(11, .semibold, wordType))
                         .foregroundStyle(BruutColor.grey3)
                 }
             }
@@ -244,6 +254,9 @@ struct PadField: Identifiable, Equatable {
     let label: String
     let value: String
     var active = false
+    /// The value is only a hint (last time's number) until something is
+    /// typed: it stays grey, even in the field being typed in.
+    var placeholder = false
     /// What VoiceOver reads for the field.
     var spoken: String? = nil
     /// The field's identifier, for UI tests.
@@ -262,6 +275,63 @@ extension WorkoutSession.Field {
     }
 }
 
+extension WorkoutSession {
+    /// What a press of the pad's wide key did.
+    enum PadStep: Equatable {
+        /// On to the row's next field.
+        case moved
+        /// The row is in: the pad goes away.
+        case logged
+        /// Nothing left to type here (the row was already in).
+        case closed
+        /// Not logged, and the pad stays: the weight needs a check first, or
+        /// this is the second tap of a double tap.
+        case waiting
+    }
+
+    /// The pad's wide key: weight, reps (then right reps on a one-side
+    /// lift), then the row is logged exactly as its own tick would log it. A
+    /// working set starts its rest and hands over to the next set, or to the
+    /// superset partner; a warm-up and a drop set are only ticked.
+    func padAdvance() -> PadStep {
+        if let warm = warmupFocus {
+            guard focusedWarmup?.done == false else { return .closed }
+            if warm.field == .weight {
+                Feel.entered()
+                focusWarmup(warm.index, .reps, lift: warm.lift)
+                return .moved
+            }
+            toggleWarmup(warm.index, lift: warm.lift)
+            guard focusedWarmup?.done == true else { return .waiting }
+            endWarmupEdit()
+            return .logged
+        }
+        if let drop = dropFocus {
+            guard focusedDrop?.done == false else { return .closed }
+            let oneSide = lifts.first { $0.id == drop.lift }?.unilateral == true
+            if let after = SetPadRules.next(after: drop.field, oneSide: oneSide, hasWeight: true) {
+                Feel.entered()
+                focusDrop(drop.id, after, lift: drop.lift)
+                return .moved
+            }
+            toggleDrop(drop.id, lift: drop.lift)
+            guard drops[drop.lift]?.first(where: { $0.id == drop.id })?.done == true else { return .waiting }
+            endDropEdit()
+            return .logged
+        }
+        let id = lift.id, n = activeSet
+        guard currentSets[safe: n]?.done == false else { return .closed }
+        if let after = SetPadRules.next(after: field, oneSide: lift.unilateral, hasWeight: lift.equipment.hasWeight) {
+            Feel.entered()
+            focus(n, after)
+            return .moved
+        }
+        guard !logLocked else { return .waiting }
+        _ = log(n)
+        return sets[id]?[safe: n]?.done == true ? .logged : .waiting
+    }
+}
+
 /// Pure rules the pad follows, kept apart so they can be tested.
 enum SetPadRules {
     /// The "." key shows only for a weight typed in kilograms: pounds are
@@ -269,7 +339,7 @@ enum SetPadRules {
     static func decimal(weight: Bool, unit: WeightUnit) -> Bool { weight && unit == .kg }
 
     /// Where Next goes from a field: weight, then reps (then right reps on
-    /// a one-side lift), then the next set's weight. Nil: past the set.
+    /// a one-side lift). Nil on the last one: there the key logs the set.
     static func next(after field: WorkoutSession.Field, oneSide: Bool, hasWeight: Bool) -> WorkoutSession.Field? {
         switch field {
         case .weight: .reps
@@ -283,7 +353,8 @@ enum SetPadRules {
         let set: Int
     }
 
-    /// Where Next goes after a set's last field. `done` holds each lift's
+    /// The open set after a set's last field, where Next went before the key
+    /// logged the set (build 30). `done` holds each lift's
     /// rows, ticked or not (empty for a lift that can't be logged now).
     /// - In a superset, A1's set n goes to A2's set n, and A2's set n to
     ///   A1's set n + 1, while those are open.

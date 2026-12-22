@@ -10,8 +10,13 @@ struct WorkoutCalendarView: View {
     @State private var month: Date?
     @State private var picked: Date?
     @State private var revision = 0
+    /// Which way the last month change went: the new month comes in from there.
+    @State private var forward = true
     @State private var m = BruutMetrics.phone
+    /// The picked day's ring, one view that moves from day to day.
+    @Namespace private var ring
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
 
     var body: some View {
@@ -19,6 +24,8 @@ struct WorkoutCalendarView: View {
         let _ = session.historyRevision
         let board = Dashboard(now: HomeDemo.now)
         let log = board.log
+        // The app's one streak: weeks on target, as Progress counts it.
+        let streak = TrainingLog.summary(now: HomeDemo.now).streak
         let start = log.month(month ?? min(focus ?? log.today, log.today))
         let prior = log.add(.month, -1, to: start)
         let workouts = board.weeks.flatMap(\.workouts)
@@ -32,19 +39,12 @@ struct WorkoutCalendarView: View {
         PrgPage(title: "History", identifier: "calendarView", action: {
             if start != log.month(log.today) {
                 PrgTextAction(title: "Today", identifier: "calendarToday") {
-                    month = log.today
-                    picked = log.today
+                    show(log.today, picking: log.today, forward: true)
                 }
             }
         }, content: {
-            PrgTitleBlock(label: "", title: "History", m: m)
-                .padding(.horizontal, m.gutter)
-            if !workouts.isEmpty && !m.small {
-                PrgNote(text: countLabel(workouts.count, "workout") + since + (log.streak > 0 ? " · \(log.streak)-week streak" : ""),
-                        size: 15, color: BruutColor.grey1)
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, 2)
-            }
+            PrgPageTitle(title: "History", facts: workouts.isEmpty ? ""
+                            : countLabel(workouts.count, "workout") + since + (streak > 0 ? " · \(streak)-week streak" : ""), m: m)
             hero(log, start: start, day: day, current: current, previous: previous, byDay: byDay, records: records,
                  gold: board.gold, empty: workouts.isEmpty)
                 .padding(.horizontal, m.gutter)
@@ -97,12 +97,15 @@ struct WorkoutCalendarView: View {
             }
             PrgCaption(facts(current.count, previous.count, prior: log.add(.month, -1, to: start),
                              closed: start < log.month(log.today), empty: empty))
-            grid(log, start: start, day: day, byDay: byDay, recordDays: recordDays)
-                .padding(.top, m.small ? 10 : 12)
+            // The old month fades under the new one, in the same place.
+            ZStack(alignment: .top) {
+                grid(log, start: start, day: day, byDay: byDay, recordDays: recordDays)
+                    .id(start)
+                    .transition(monthTurn)
+            }
+            .padding(.top, m.small ? 10 : 12)
             dayFoot(log, day: day, workouts: byDay[day] ?? [], recordDays: recordDays, empty: empty)
-                .padding(.top, m.small ? 6 : 12)
-                .padding(.horizontal, m.small ? -(m.pad - 10) : -(m.pad - 12))
-                .padding(.bottom, m.small ? 10 : 12)
+                .padding(.top, m.small ? 6 : 10)
         }
         .padding(.top, m.pad - 2)
         .padding(.horizontal, m.pad)
@@ -121,9 +124,23 @@ struct WorkoutCalendarView: View {
     private func move(_ log: TrainingCalendar, start: Date, step: Int) {
         let target = log.add(.month, step, to: start)
         guard target >= log.month(log.visits.first ?? log.today), target <= log.month(log.today) else { return }
-        month = target
-        picked = nil
+        show(target, picking: nil, forward: step > 0)
         Feel.selection()
+    }
+
+    private func show(_ target: Date, picking day: Date?, forward: Bool) {
+        self.forward = forward
+        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+            month = target
+            picked = day
+        }
+    }
+
+    /// A short slide in from the side it came from, over a fade; only the
+    /// fade under Reduce Motion.
+    private var monthTurn: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: AnyTransition.offset(x: forward ? 24 : -24, y: 0).combined(with: .opacity), removal: .opacity)
     }
 
     private func arrows(_ log: TrainingCalendar, start: Date) -> some View {
@@ -133,15 +150,15 @@ struct WorkoutCalendarView: View {
                 Button { move(log, start: start, step: step) } label: {
                     BruutGlyphView(glyph: .chevron, size: 11, color: disabled ? BruutColor.grey3 : BruutColor.text)
                         .scaleEffect(x: step < 0 ? -1 : 1, y: 1)
-                        .frame(width: 36, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .disabled(disabled)
                 .accessibilityLabel(step < 0 ? "Previous month" : "Next month")
             }
         }
-        .padding(.trailing, -10)
+        .padding(.trailing, -14)
     }
 
     /// The month in rows of weeks, Monday first, so the card always holds
@@ -190,8 +207,10 @@ struct WorkoutCalendarView: View {
         let shape = RoundedRectangle(cornerRadius: (size * 0.3).rounded(), style: .continuous)
         let number = log.calendar.component(.day, from: date)
         return Button {
-            picked = date
-            month = start
+            withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+                picked = date
+                month = start
+            }
             Feel.selection()
         } label: {
             VStack(spacing: m.small ? 2 : 6) {
@@ -200,15 +219,13 @@ struct WorkoutCalendarView: View {
                         shape.fill(BruutColor.green)
                         BruutLiftIcon(key: BruutIcons.key(workout: workouts[0].title), size: m.small ? 15 : 19,
                                       color: BruutColor.onGreen, centred: true)
-                    } else {
+                    } else if !future {
                         shape.strokeBorder(BruutColor.hair, lineWidth: 1)
-                    }
-                    if today && !trained {
-                        shape.strokeBorder(BruutColor.text, lineWidth: 1.5)
                     }
                     if on {
                         shape.stroke(BruutColor.text, lineWidth: 2)
                             .padding(-3)
+                            .matchedGeometryEffect(id: ringID(date, month: start), in: ring)
                     }
                 }
                 .frame(width: size, height: size)
@@ -224,16 +241,21 @@ struct WorkoutCalendarView: View {
                     .monospacedDigit()
                     .lineLimit(1)
             }
-            .opacity(here && !future ? 1 : 0.28)
+            // A day to come is only its number; another month's fall back.
+            .opacity(here ? (future ? 0.55 : 1) : 0.28)
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .disabled(!here || future)
         .accessibilityLabel(ProgressInk.day(date) + (trained ? ", \(workouts[0].title)" : "") + (record ? ", record" : "")
                             + (today ? ", today" : ""))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
+
+    /// One ring a month, so it travels between days but never between two
+    /// months' grids; a ring a day under Reduce Motion, so it only fades.
+    private func ringID(_ date: Date, month: Date) -> Date { reduceMotion ? date : month }
 
     // MARK: The picked day
 
@@ -254,7 +276,7 @@ struct WorkoutCalendarView: View {
                 Spacer(minLength: 0)
             }
         } else {
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 ForEach(workouts) { w in
                     NavigationLink { WorkoutDetailView(workout: w) } label: {
                         footFrame {
@@ -291,7 +313,7 @@ struct WorkoutCalendarView: View {
                             Spacer(minLength: 4)
                             HStack(spacing: 4) {
                                 Text("View")
-                                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey1)
+                                BruutEndChevron(color: BruutColor.grey1)
                             }
                             .font(BruutFont.text(13, .semibold, type))
                             .foregroundStyle(BruutColor.text)
@@ -304,15 +326,15 @@ struct WorkoutCalendarView: View {
         }
     }
 
+    /// The picked day's row: on the card itself, under a hairline.
     private func footFrame<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: m.small ? 10 : 12) {
             content()
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 14)
+        .padding(.vertical, 6)
         .frame(minHeight: m.small ? 50 : 60)
-        .background(BruutColor.raised, in: .rect(cornerRadius: 16, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1) }
+        .overlay(alignment: .top) { BruutColor.hair.frame(height: 1).allowsHitTesting(false) }
+        .contentShape(.rect)
     }
 
     private func relative(_ log: TrainingCalendar, _ day: Date) -> String? {

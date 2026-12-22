@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Step 7, "You're set" (build 29, notes §1): Back with every bar on,
+/// Step 7, "You're set" (build 29, notes §1): Back (no bars, setup is over),
 /// "You're set, Sam.", day one as Home's card F on the hero surface (the
 /// strip grows into it), then two rows on the page: the program (Change
 /// opens Programs) and Units (opens Settings › Units), both full pages.
@@ -44,7 +44,7 @@ struct OnboardingPayoff: View {
         let day: TodayWorkout? = p == nil ? session.today : p.flatMap(Self.firstDay)
         let m = compact ? BruutMetrics.compact : BruutMetrics.phone
         VStack(alignment: .leading, spacing: 0) {
-            ObTop(step: ObBars.steps + 1, compact: compact) {
+            ObTop(step: ObBars.steps + 1, compact: compact, bars: false) {
                 HStack(spacing: 0) {
                     ObBack(action: back)
                     Spacer(minLength: 0)
@@ -53,7 +53,7 @@ struct OnboardingPayoff: View {
             .padding(.top, Space.g1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ObQuestion(lines: [(Self.title(name: name), "")], tone: .plain(.white),
+                    ObQuestion(lines: Self.titleLines(name: name).map { ($0, "") }, tone: .plain(.white),
                                size: compact ? 25 : ObType.question)
                         .padding(.top, compact ? 16 : 22)
                     if let day {
@@ -76,9 +76,9 @@ struct OnboardingPayoff: View {
                         .frame(height: 28)
                 }
             }
-            VStack(spacing: 2) {
+            VStack(spacing: 8) {
                 Button(action: onStart) {
-                    Label("Start", systemImage: "play.fill")
+                    BruutPlayLabel("Start")
                 }
                 .buttonStyle(BruutPrimaryStyle())
                 .accessibilityLabel(Self.startTitle(day))
@@ -89,9 +89,10 @@ struct OnboardingPayoff: View {
                     .accessibilityIdentifier("obHome")
             }
             .padding(.top, 6)
-            .padding(.bottom, compact ? 4 : 22)
+            // Where Continue stood over its own quiet line.
+            .padding(.bottom, compact ? 14 : 8)
         }
-        .padding(.horizontal, Space.gutter)
+        .padding(.horizontal, m.gutter)
         .navigationDestination(isPresented: $showsPrograms) {
             ProgramsView { showsPrograms = false }
         }
@@ -102,6 +103,13 @@ struct OnboardingPayoff: View {
     static func title(name: String) -> String {
         let n = name.trimmingCharacters(in: .whitespaces)
         return n.isEmpty ? "You\u{2019}re set." : "You\u{2019}re set, \(n)."
+    }
+
+    /// The title on one line, or a name of more than eight letters on its
+    /// own second line, so it stays the question's size.
+    static func titleLines(name: String) -> [String] {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return n.count > 8 ? ["You\u{2019}re set,", "\(n)."] : [title(name: name)]
     }
 
     /// Day one as Home's card F: its lineup with the weights, the first
@@ -127,7 +135,7 @@ struct OnboardingPayoff: View {
 
     private var unitsRow: some View {
         let kg = unitRaw == WeightUnit.kg.rawValue
-        return row(title: "Units", sub: kg ? "Kilograms and centimetres" : "Pounds and inches",
+        return row(title: "Units", sub: kg ? "Kilograms and centimeters" : "Pounds and inches",
                    value: kg ? "kg, cm" : "lb, in", id: "obUnits") {
             showsUnits = true
         }
@@ -135,7 +143,8 @@ struct OnboardingPayoff: View {
 
     /// A 52 pt row on the page with a hairline under it.
     private func row(title: String, sub: String, value: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let large = type.isAccessibilitySize
+        return Button(action: action) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -144,22 +153,30 @@ struct OnboardingPayoff: View {
                     Text(sub)
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
+                    // At the accessibility sizes the value goes under the
+                    // words: beside them it left no room for either.
+                    if large { words(value) }
                 }
-                .lineLimit(2)
+                .lineLimit(large ? nil : 2)
                 .minimumScaleFactor(0.85)
                 Spacer(minLength: 8)
-                Text(value)
-                    .font(BruutFont.text(15, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey3)
+                if !large { words(value).lineLimit(1).fixedSize() }
+                BruutEndChevron()
             }
             .frame(minHeight: 52)
             .padding(.vertical, 6)
             .overlay(alignment: .bottom) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityIdentifier(id)
+    }
+
+    /// A row's value on the right ("Change", "lb, in").
+    private func words(_ value: String) -> some View {
+        Text(value)
+            .font(BruutFont.text(15, .medium, type))
+            .foregroundStyle(BruutColor.grey1)
     }
 
     // MARK: The card

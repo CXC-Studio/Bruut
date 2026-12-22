@@ -248,7 +248,7 @@ struct ExerciseLibraryView: View {
         } label: {
             TrnRow(title: plain ? "Make your own lift" : "Make \u{201C}\(words)\u{201D}", last: true) { TrnGlyph(kind: .plus) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityHint("Makes a lift of your own, with the muscles it works")
         .accessibilityIdentifier("createExercise")
     }
@@ -277,7 +277,7 @@ struct ExerciseLibraryView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityLabel("Clear search")
             }
         }
@@ -320,7 +320,7 @@ struct ExerciseLibraryView: View {
                 } label: { face }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .contextMenu {
             if e.isCustom, let mine = CustomExercises.with(id: e.id) {
                 Button("Edit lift", systemImage: "pencil") { making = Making(editing: mine) }

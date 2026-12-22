@@ -74,7 +74,7 @@ struct Build29Tests {
     }
 
     @Test func theLineupsWords() {
-        #expect(HomeLineupWords.plates([45, 45, 25, 5]) == "45 + 45 + 25 + 5 a side")
+        #expect(HomeLineupWords.plates([45, 45, 25, 5]) == "2×45 + 25 + 5\u{A0}a\u{A0}side")
         #expect(HomeLineupWords.plates([]) == "just the bar")
         #expect(HomeLineupWords.each("Single-Arm DB Row") == "each arm")
         #expect(HomeLineupWords.each("Dumbbell Curl") == "each hand")

@@ -30,9 +30,8 @@ final class ProfileB17UITests: XCTestCase {
 
     @MainActor func testProteinCalculatorAsksNoAge() {
         let app = openProfile()
-        // Your numbers sits on the profile's Body page (build 23).
-        tap("profileBody", in: app)
-        tap("yourNumbers", in: app)
+        // Calculators is a row on the profile.
+        tap("profileCalculators", in: app)
         tap("calcTile-protein", in: app)
         XCTAssertTrue(find("calc-height", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(find("proteinEligibility", in: app).exists)

@@ -67,6 +67,46 @@ struct HomeDayCard: View {
     var zoom: Namespace.ID? = nil
     /// The coach's pen writes the line once a launch (motion spec S9).
     var pen = false
+    /// The day on the card. When it changes the hero stays where it is and
+    /// only what is on it changes, as on Train.
+    var day = 0
+    /// How far to the side the new day comes in from: right for a later
+    /// day, left for an earlier one. The old day leaves the other way, so
+    /// set it a frame before `day` (`HomeView.select`).
+    var slide: CGFloat = 0
+    /// The logger covers Home: a lift done there has had its own haptic.
+    var covered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var arrival: AnyTransition {
+        guard !reduceMotion, slide != 0 else { return .opacity }
+        return .asymmetric(insertion: .offset(x: slide).combined(with: .opacity),
+                           removal: .offset(x: -slide).combined(with: .opacity))
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            HomeDayCardBody(model: model, m: m, actions: actions, zoom: zoom, pen: pen, covered: covered)
+                .id(day)
+                .transition(arrival)
+        }
+        .padding(.horizontal, m.small ? 16 : 20)
+        .padding(.top, m.small ? 18 : 22)
+        .padding(.bottom, m.small ? 16 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutHero()
+        .splashArrival(.card)
+    }
+}
+
+/// What is on the card for one day (`HomeDayCard` draws the hero).
+struct HomeDayCardBody: View {
+    let model: HomeCardModel
+    let m: BruutMetrics
+    let actions: HomeCardActions
+    var zoom: Namespace.ID? = nil
+    var pen = false
+    var covered = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tabShown) private var tabShown
@@ -82,15 +122,26 @@ struct HomeDayCard: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if !model.lineup.isEmpty {
+                if !model.restNote.isEmpty {
+                    Text(model.restNote)
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                        .accessibilityIdentifier("homeRestNote")
+                }
                 HomeLineup(lifts: model.lineup, preview: preview, small: m.small) { id in tapped(id) }
                     .padding(.top, 20)
-                Rectangle()
-                    .fill(BruutColor.hair)
-                    .frame(height: 1)
-                    .padding(.top, 16)
-                    .accessibilityHidden(true)
-                focusLine
-                    .padding(.top, 16)
+                // A rest day has no lift in focus until one is tapped.
+                if focusIndex != nil {
+                    Rectangle()
+                        .fill(BruutColor.hair)
+                        .frame(height: 1)
+                        .padding(.top, 16)
+                        .accessibilityHidden(true)
+                    focusLine
+                        .padding(.top, 16)
+                }
             } else if model.free {
                 HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count, m: m,
                              pickProgram: actions.pickProgram, openRoutines: actions.openRoutines)
@@ -100,12 +151,7 @@ struct HomeDayCard: View {
             }
             key
         }
-        .padding(.horizontal, m.small ? 16 : 20)
-        .padding(.top, m.small ? 18 : 22)
-        .padding(.bottom, m.small ? 16 : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .bruutHero()
-        .splashArrival(.card)
         // A preview goes back to the next lift after 6 s, on leaving Home,
         // or on another tab.
         .task(id: preview) {
@@ -116,9 +162,10 @@ struct HomeDayCard: View {
         }
         .onDisappear { preview = nil }
         .onChange(of: tabShown) { _, shown in if !shown { preview = nil } }
-        // A lift turning emerald while you watch: the success haptic.
+        // A lift turning emerald while you watch: the success haptic. Not
+        // under the logger, where finishing it has just played one.
         .onChange(of: model.lineup.filter(\.isDone).count) { old, new in
-            if new > old, tabShown { Feel.play(.done, ownTap: false) }
+            if new > old, tabShown, !covered { Feel.play(.done, ownTap: false) }
         }
     }
 
@@ -254,7 +301,7 @@ struct HomeDayCard: View {
                 .accessibilityIdentifier(model.titleID)
         } else {
             Button(action: actions.openTitle) { words.contentShape(.rect) }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityHint("Opens the workout")
                 .accessibilityIdentifier(model.titleID)
         }
@@ -293,7 +340,7 @@ struct HomeDayCard: View {
         .onAppear(perform: write)
         if hasWhy {
             Button(action: actions.why) { line.contentShape(.rect) }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityLabel(lead + (model.coachUp.map { " " + $0 } ?? "") + model.coachTail)
                 .accessibilityHint("Shows why")
                 .accessibilityIdentifier("homeCoach")
@@ -352,14 +399,14 @@ struct HomeDayCard: View {
                     }
                     Spacer(minLength: 4)
                     if next.index != nil {
-                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                        BruutEndChevron(size: 11)
                     }
                 }
                 .padding(.top, 10)
                 .frame(minHeight: m.row)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .disabled(next.index == nil)
             .accessibilityIdentifier("homeNext")
         }
@@ -399,12 +446,12 @@ struct HomeDayCard: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                    BruutEndChevron(size: 11)
                 }
                 .padding(.top, 12)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens your records")
             .accessibilityIdentifier("homeRecord")
@@ -420,25 +467,18 @@ struct HomeDayCard: View {
         case .none:
             EmptyView()
         case .start(let label, let id):
-            Button(action: actions.start) {
-                HStack(spacing: 12) {
-                    BruutGlyphView(glyph: .play, size: 15, color: BruutColor.ink)
-                    Text("Start")
-                }
-            }
+            Button(action: actions.start) { BruutPlayLabel("Start") }
             .buttonStyle(BruutPrimaryStyle(height: height))
             .accessibilityLabel(label)
             // The workout grows out of the key (motion spec S3).
             .workoutZoomSource(zoom)
             .accessibilityIdentifier(id)
             .padding(.top, 18)
-            .refreshSlot()
             .splashArrival(.slot)
         case .resume(let rest):
             Button(action: actions.resume) {
                 HStack(spacing: 12) {
-                    BruutGlyphView(glyph: .play, size: 15, color: BruutColor.ink)
-                    Text("Resume")
+                    BruutPlayLabel("Resume")
                     if let rest {
                         Rectangle().fill(BruutColor.ink.opacity(0.35)).frame(width: 1.5, height: 22)
                         HStack(spacing: 4) {
@@ -459,7 +499,7 @@ struct HomeDayCard: View {
             .padding(.top, 18)
         case .anyway:
             Button(action: actions.anyway) { Text("Train anyway") }
-                .buttonStyle(BruutSecondaryStyle(height: height, onHero: true))
+                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
                 .accessibilityLabel("Train anyway")
                 .workoutZoomSource(zoom)
                 .accessibilityIdentifier("startWorkout")
@@ -471,19 +511,13 @@ struct HomeDayCard: View {
                 .accessibilityIdentifier("homeSeeWorkout")
                 .padding(.top, 18)
         case .empty:
-            // Build 29: "Start", the card already says "Free day".
-            Button(action: actions.start) {
-                HStack(spacing: 12) {
-                    BruutGlyphView(glyph: .play, size: 15, color: BruutColor.ink)
-                    Text("Start")
-                }
-            }
+            // A blank workout, and the key says so.
+            Button(action: actions.start) { BruutPlayLabel("Start empty") }
             .buttonStyle(BruutPrimaryStyle(height: height))
             .accessibilityLabel("Start empty workout")
             .workoutZoomSource(zoom)
             .accessibilityIdentifier("startWorkout")
             .padding(.top, 18)
-            .refreshSlot()
             .splashArrival(.slot)
         }
     }
@@ -522,12 +556,12 @@ struct HomeLiftList: View {
                             .font(BruutFont.text(13, .semibold, type))
                             .foregroundStyle(BruutColor.grey1)
                         Spacer(minLength: 4)
-                        BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                        BruutEndChevron(size: 11)
                     }
                     .frame(minHeight: m.more)
-                    .contentShape(.rect)
+                    .hitSlop44()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityLabel("\(more) more lifts")
                 .accessibilityIdentifier("homeLiftsMore")
             }
@@ -543,7 +577,9 @@ struct HomeLiftList: View {
     }
 }
 
-/// One lift: its figure, name and sets, and the weight on the right.
+/// One lift: its figure, name and sets, and the weight on the right. On
+/// the small iPhone the sets sit on the name's line when both fit, so the
+/// key under the rows stays clear of the nav.
 struct HomeLiftRow: View {
     let row: HomeLiftLine
     let m: BruutMetrics
@@ -560,19 +596,25 @@ struct HomeLiftRow: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
             layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name)
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .lineLimit(large ? 3 : 1)
-                        .minimumScaleFactor(0.8)
-                    Text(row.detail)
-                        .font(BruutFont.text(13, row.bright ? .semibold : .regular, type))
-                        .foregroundStyle(row.bright ? BruutColor.text : BruutColor.grey1)
-                        .lineLimit(large ? 3 : 1)
-                        .minimumScaleFactor(0.8)
+                if tight {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            name
+                            detail
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            name
+                            detail
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        detail
+                    }
+                    if !large { Spacer(minLength: 4) }
                 }
-                if !large { Spacer(minLength: 4) }
                 VStack(alignment: large ? .leading : .trailing, spacing: 4) {
                     HStack(spacing: 8) {
                         if row.best {
@@ -608,10 +650,28 @@ struct HomeLiftRow: View {
                 }
             }
         }
-        .padding(.vertical, 7)
-        .frame(minHeight: m.row, alignment: .top)
+        .padding(.vertical, tight ? 4 : 7)
+        .frame(minHeight: m.row, alignment: tight ? .center : .top)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("homeLift-\(row.id)")
+    }
+
+    private var tight: Bool { m.small && !type.isAccessibilitySize }
+
+    private var name: some View {
+        Text(row.name)
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .lineLimit(type.isAccessibilitySize ? 3 : 1)
+            .minimumScaleFactor(0.8)
+    }
+
+    private var detail: some View {
+        Text(row.detail)
+            .font(BruutFont.text(13, row.bright ? .semibold : .regular, type))
+            .foregroundStyle(row.bright ? BruutColor.text : BruutColor.grey1)
+            .lineLimit(type.isAccessibilitySize ? 3 : 1)
+            .minimumScaleFactor(0.8)
     }
 }
 

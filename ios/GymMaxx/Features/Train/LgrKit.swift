@@ -18,17 +18,36 @@ enum LgrLook {
     static let corner: CGFloat = 10
     /// Set numbers in a row.
     static let number: CGFloat = 17
+    /// The set that's next is the biggest thing on the page, to read at
+    /// arm's length: its row, its boxes, its tick, and its numbers (the
+    /// smaller size once the weight has four figures, or on a one-side
+    /// lift's narrow boxes).
+    static let nextRow: CGFloat = 60
+    static let nextBox: CGFloat = 48
+    static let nextTick: CGFloat = 44
+    static let nextNumber: CGFloat = 24
+    static let nextNumberTight: CGFloat = 20
+
+    /// One size for all of a row's numbers, so they share a line.
+    static func numberSize(next: Bool, weight: String, oneSide: Bool) -> CGFloat {
+        guard next else { return number }
+        return oneSide || weight.filter(\.isNumber).count >= 4 ? nextNumberTight : nextNumber
+    }
     /// The open, not-next tick's outline: a cool white at 20%.
     static let quietOutline = Color(red: 196 / 255, green: 220 / 255, blue: 244 / 255).opacity(0.20)
-    /// Words on a logged (emerald) row that aren't the numbers.
-    static let onGreenQuiet = Color(red: 5 / 255, green: 35 / 255, blue: 15 / 255).opacity(0.72)
+
+    /// A row's words and boxes as its set is ticked: they change just after
+    /// the green has reached them, never before. Unticking doesn't wait.
+    static func ink(done: Bool, reduceMotion: Bool) -> Animation? {
+        BruutSpring.pick(.easeOut(duration: 0.12).delay(done ? 0.07 : 0), reduceMotion: reduceMotion)
+    }
 }
 
 // MARK: - The tick
 
-/// A set's tick (motion spec S1): an outlined box until the set is in,
-/// brighter on the set that's next; then emerald with a dark tick that
-/// draws on. A record's tick is the same: the medal in the set column says
+/// A set's tick (motion spec S1): an empty outlined box until the set is
+/// in, brighter on the set that's next, so a check only ever means done;
+/// then emerald with a dark tick that draws on. A record's tick is the same: the medal in the set column says
 /// it. Under Reduce Motion the logged look fades in.
 struct LgrTick: View {
     let done: Bool
@@ -46,11 +65,6 @@ struct LgrTick: View {
             shape.fill(BruutColor.green)
                 .scaleEffect(done || still ? 1 : 0.4)
                 .opacity(done ? 1 : 0)
-            CheckGlyph()
-                .stroke(next ? BruutColor.text : BruutColor.grey2,
-                        style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                .frame(width: side * 0.5, height: side * 0.5)
-                .opacity(done ? 0 : 1)
             CheckGlyph()
                 .trim(from: 0, to: done || still ? 1 : 0)
                 .stroke(BruutColor.onGreen, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))

@@ -1,5 +1,23 @@
 import SwiftUI
 
+/// What the weigh-in rows say beside each weight. Pure, for the tests.
+nonisolated enum HltWeighInWords {
+    /// How far a weigh-in moved, in the unit on screen: the difference
+    /// between the two numbers as shown, so the row adds up.
+    static func change(_ kilograms: Double, from before: Double, units: BodyUnits) -> Double {
+        let now = (units.mass(kilograms) * 10).rounded()
+        let then = (units.mass(before) * 10).rounded()
+        return (now - then) / 10
+    }
+
+    /// "Average 184.9 lb" for a month's weigh-ins; nil with none.
+    static func average(_ kilograms: [Double], units: BodyUnits) -> String? {
+        guard !kilograms.isEmpty else { return nil }
+        let mean = kilograms.reduce(0, +) / Double(kilograms.count)
+        return "Average \(BodyFormat.one(units.mass(mean))) \(units.massSymbol)"
+    }
+}
+
 /// Every weigh-in, newest first, by month (b-pages.js P_WEIGHINS): a page,
 /// because it is history. Tap one you logged to edit it, hold it to edit
 /// or delete; one from another app says where it came from.
@@ -35,20 +53,17 @@ struct HltWeighInsPage: View {
         let all = months
         let units = store.units
         PrgPage(title: "Weigh-ins", identifier: "weighInsPage") {
-            PrgTitleBlock(label: "", title: "Weigh-ins", m: m)
+            PrgTitleBlock(label: countLine, title: "Weigh-ins", m: m)
                 .padding(.horizontal, m.gutter)
-            VStack(alignment: .leading, spacing: 0) {
-                PrgCardLabel(label: store.readings.first.map { "Since \(BodyDates.day($0.date, calendar: store.calendar)) · tap one you logged to edit" } ?? "No weigh-ins yet")
-                BruutNumber(value: "\(store.readings.count)", unit: store.readings.count == 1 ? "weigh-in" : "weigh-ins",
-                            size: m.small ? 34 : 40, unitSize: 15)
+            if !store.readings.isEmpty {
+                PrgCaption("Tap one you logged to edit it", color: BruutColor.grey2)
+                    .padding(.horizontal, m.gutter)
                     .padding(.top, 4)
             }
-            .padding(.horizontal, m.gutter)
-            .padding(.top, m.small ? 10 : 14)
             ForEach(Array(all.enumerated()), id: \.element.id) { i, month in
                 PrgCard(m: m, bottom: 4) {
                     PrgCardLabel(label: month.id.formatted(.dateTime.month(.wide).year()),
-                                 note: countLabel(month.rows.count, "weigh-in"))
+                                 note: HltWeighInWords.average(month.rows.map(\.value), units: units))
                     VStack(spacing: 0) {
                         ForEach(Array(month.rows.enumerated()), id: \.element.id) { j, r in
                             WeighInRow(reading: r, previous: store.previous(before: r), units: units,
@@ -88,6 +103,13 @@ struct HltWeighInsPage: View {
         .sheet(item: $viewing) { r in
             HealthReadingSheet(reading: r, units: store.units, isWeight: true)
         }
+    }
+
+    /// "77 weigh-ins since Nov 3, 2024".
+    private var countLine: String {
+        guard let first = store.readings.first else { return "No weigh-ins yet" }
+        let count: String = countLabel(store.readings.count, "weigh-in")
+        return "\(count) since \(BodyDates.day(first.date, calendar: store.calendar))"
     }
 
     private func open(_ r: BodyReading) {

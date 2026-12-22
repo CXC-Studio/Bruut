@@ -43,7 +43,8 @@ struct Build29PadTests {
         #expect(WorkoutSession.Field(padID: "time") == nil)
     }
 
-    // MARK: Next, past the set
+    // MARK: The next open set (build 30: Next logs, so the pad no longer
+    // walks here; the rule is kept with its tests)
 
     @Test func nextGoesToTheLiftsNextOpenSet() {
         let done = [[true, false, false], [false, false]]
@@ -140,16 +141,19 @@ struct Build29PadTests {
             for width in [320.0, 375.0, 402.0, 440.0] as [CGFloat] {
                 let c = SetGrid.centres(width: width, hasWeight: hasWeight, oneSide: oneSide)
                 let flex = SetGrid.flexColumns(hasWeight: hasWeight, oneSide: oneSide)
-                #expect(c.count == 2 + flex)
+                #expect(c.count == 3 + flex)
                 // SET and PREVIOUS keep their fixed widths.
                 #expect(c[0] == SetGrid.inset + SetGrid.badge / 2)
                 #expect(c[1] == SetGrid.inset + SetGrid.badge + SetGrid.previous / 2)
+                // The tick ends the row in one place on every lift.
+                #expect(abs(c.last! + SetGrid.tick / 2 - (width - SetGrid.inset)) < 0.001)
                 // The rest share what's left evenly: equal steps between
-                // centres, and the last column ends at the inset.
-                let steps = zip(c.dropFirst(2), c.dropFirst(3)).map { $1 - $0 }
+                // centres, and the last of them ends where the tick starts.
+                let shared = Array(c.dropFirst(2).dropLast())
+                let steps = zip(shared, shared.dropFirst()).map { $1 - $0 }
                 for s in steps { #expect(abs(s - steps[0]) < 0.001) }
-                let each = (width - 2 * SetGrid.inset - SetGrid.badge - SetGrid.previous) / CGFloat(flex)
-                #expect(abs(c.last! + each / 2 - (width - SetGrid.inset)) < 0.001)
+                let each = (width - 2 * SetGrid.inset - SetGrid.badge - SetGrid.previous - SetGrid.tick) / CGFloat(flex)
+                #expect(abs(shared.last! + each / 2 - (width - SetGrid.inset - SetGrid.tick)) < 0.001)
             }
         }
     }
@@ -158,9 +162,9 @@ struct Build29PadTests {
         #expect(SetGrid.badge >= 28 && SetGrid.badge <= 32)
         // "1,000 × 12" in 15 pt tabular figures is about 84 pt wide.
         #expect(SetGrid.previous >= 84)
-        #expect(SetGrid.flexColumns(hasWeight: true, oneSide: false) == 3)
-        #expect(SetGrid.flexColumns(hasWeight: false, oneSide: false) == 2)
-        #expect(SetGrid.flexColumns(hasWeight: true, oneSide: true) == 4)
+        #expect(SetGrid.flexColumns(hasWeight: true, oneSide: false) == 2)
+        #expect(SetGrid.flexColumns(hasWeight: false, oneSide: false) == 1)
+        #expect(SetGrid.flexColumns(hasWeight: true, oneSide: true) == 3)
     }
 }
 #endif

@@ -172,6 +172,8 @@ struct PrgTabHeader: View {
     let sub: String?
     let m: BruutMetrics
     var identifier = ""
+    /// Keeps the second line on the small phone, a size down so it fits.
+    var subAlways = false
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -186,9 +188,9 @@ struct PrgTabHeader: View {
                     .lineLimit(large ? 2 : 1)
                     .minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
-                if let sub, !sub.isEmpty, !m.small {
+                if let sub, !sub.isEmpty, subAlways || !m.small {
                     Text(sub)
-                        .font(BruutFont.text(15, .medium, type))
+                        .font(BruutFont.text(m.small ? 13 : 15, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .lineLimit(large ? 2 : 1)
                         .minimumScaleFactor(0.8)
@@ -205,45 +207,16 @@ struct PrgTabHeader: View {
 
 // MARK: - Section head
 
-/// Home's "This week" head: the title, and a quiet link or note on the right.
+/// The shared section head, under Progress's name and defaults.
 struct PrgSection: View {
     let title: String
     var link: String? = nil
     var note: String? = nil
     var linkIdentifier = ""
     var action: (() -> Void)? = nil
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .font(BruutFont.text(17, .semibold, type))
-                .foregroundStyle(BruutColor.text)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let link, let action {
-                Button(action: action) {
-                    HStack(spacing: 4) {
-                        Text(link)
-                        BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey2)
-                    }
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey2)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(linkIdentifier)
-            } else if let note {
-                Text(note)
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey2)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-        }
-        .frame(minHeight: 22)
+        BruutSectionHeader(title: title, link: link, note: note, linkIdentifier: linkIdentifier, action: action)
     }
 }
 
@@ -271,7 +244,7 @@ struct PrgCardLabel: View {
                     .lineLimit(1)
             }
             if chevron {
-                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
+                BruutEndChevron(size: 9)
             }
         }
         .frame(minHeight: 16)
@@ -401,6 +374,7 @@ struct PrgRow<Leading: View>: View {
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
                         .lineLimit(large ? 3 : 1)
+                        .minimumScaleFactor(large ? 1 : 0.85)
                 }
             }
             .padding(.vertical, sub == nil ? 0 : (m.small ? 7 : 9))
@@ -413,9 +387,12 @@ struct PrgRow<Leading: View>: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    // A number is never cut short: the words give way first.
+                    .fixedSize(horizontal: !large, vertical: false)
+                    .layoutPriority(large ? 0 : 2)
             }
             if chevron {
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron()
             }
         }
         .frame(minHeight: sub == nil ? m.prgRow1 : m.prgRow2)
@@ -520,68 +497,155 @@ struct PrgBars: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let peak = top ?? max(values.max() ?? 0, plan ?? 0, target ?? 0) * 1.06
+        let scale = grown ? 1.0 : 0.0
+        let greens = values.indices.filter { green($0) }
+        let whites = values.indices.filter { !greens.contains($0) && ($0 == current || $0 == selected) }
+        let greys = values.indices.filter { !greens.contains($0) && !whites.contains($0) }
+        ZStack {
+            planned(peak: peak)
+            PrgBarShape(values: values, bars: greys, peak: peak, scale: scale).fill(BruutColor.key)
+            PrgBarShape(values: values, bars: whites, peak: peak, scale: scale).fill(BruutColor.text)
+            PrgBarShape(values: values, bars: greens, peak: peak, scale: scale).fill(BruutColor.green)
+            lines(peak: peak)
+        }
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !grown else { return }
+            // Reduce Motion: the bars are simply there.
+            if reduceMotion {
+                grown = true
+            } else {
+                withAnimation(BruutSpring.fill) { grown = true }
+            }
+        }
+    }
+
+    /// What the current bar is aiming at, outlined behind it.
+    private func planned(peak: Double) -> some View {
         let values = values
         let current = current
         let plan = plan
-        let target = target
-        let selected = selected
-        let green = green
-        let scale = grown ? 1.0 : 0.0
-        let peak = top ?? max(values.max() ?? 0, plan ?? 0, target ?? 0) * 1.06
-        Canvas { c, size in
-            let n = values.count
-            guard n > 0 else { return }
-            let gap: CGFloat = n > 26 ? 2 : (n > 10 ? 4 : 6)
-            let w = max(1, (size.width - gap * CGFloat(n - 1)) / CGFloat(n))
+        return Canvas { c, size in
+            guard let current, let plan, values.indices.contains(current), plan > values[current] else { return }
+            let col = PrgBarShape.columns(values.count, width: size.width)
             let h = size.height - 1
-            let mx = peak > 0 ? peak : 1
-            func y(_ v: Double) -> CGFloat { h - max(v > 0 ? 2 : 0, h * CGFloat(v / mx)) }
-            for (i, v) in values.enumerated() {
-                let x = CGFloat(i) * (w + gap)
-                if i == current, let plan, plan > v {
-                    let py = y(plan)
-                    let r = CGRect(x: x + 0.6, y: py + 0.6, width: w - 1.2, height: h - py - 1.2)
-                    c.stroke(Path(roundedRect: r, cornerRadius: min(2.5, w / 3)), with: .color(BruutColor.text.opacity(0.38)),
-                             style: StrokeStyle(lineWidth: 1.2, dash: [2.4, 2.2]))
-                }
-                guard v > 0 else { continue }
-                let top = h - (h - y(v)) * scale
-                let r = CGRect(x: x, y: top, width: w, height: h - top)
-                let fill: Color = green(i) ? BruutColor.green
-                    : (i == current || i == selected ? BruutColor.text : BruutColor.key)
-                c.fill(Path(roundedRect: r, cornerRadius: min(3, w / 3)), with: .color(fill))
-            }
+            let x = CGFloat(current) * (col.width + col.gap)
+            let py = PrgBarShape.y(plan, peak: peak, height: h)
+            let r = CGRect(x: x + 0.6, y: py + 0.6, width: col.width - 1.2, height: h - py - 1.2)
+            c.stroke(Path(roundedRect: r, cornerRadius: min(2.5, col.width / 3)), with: .color(BruutColor.text.opacity(0.38)),
+                     style: StrokeStyle(lineWidth: 1.2, dash: [2.4, 2.2]))
+        }
+    }
+
+    /// The floor, and the target over the bars.
+    private func lines(peak: Double) -> some View {
+        let empty = values.isEmpty
+        let target = target
+        return Canvas { c, size in
+            guard !empty else { return }
+            let h = size.height - 1
             var floor = Path()
             floor.move(to: CGPoint(x: 0, y: h + 0.5))
             floor.addLine(to: CGPoint(x: size.width, y: h + 0.5))
             c.stroke(floor, with: .color(BruutColor.hair), lineWidth: 1)
             if let target, target > 0 {
-                let ty = y(target)
+                let ty = PrgBarShape.y(target, peak: peak, height: h)
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: ty))
                 line.addLine(to: CGPoint(x: size.width, y: ty))
                 c.stroke(line, with: .color(BruutColor.text.opacity(0.42)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
             }
         }
-        .accessibilityHidden(true)
-        .onAppear {
-            guard !grown else { return }
-            withAnimation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion) ?? .linear(duration: 0)) { grown = true }
+    }
+}
+
+/// The bars of one colour, `scale` of their height: animatable data, so
+/// each frame of the growth is drawn (a Canvas only drew its end).
+nonisolated struct PrgBarShape: Shape {
+    let values: [Double]
+    /// Which of the values this colour draws.
+    let bars: [Int]
+    let peak: Double
+    var scale: Double
+
+    var animatableData: Double {
+        get { scale }
+        set { scale = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let col = Self.columns(values.count, width: rect.width)
+        let h = rect.height - 1
+        for i in bars where values.indices.contains(i) && values[i] > 0 {
+            let full = h - Self.y(values[i], peak: peak, height: h)
+            let tall = max(0, full * CGFloat(scale))
+            guard tall > 0 else { continue }
+            let r = min(3, col.width / 3)
+            p.addRoundedRect(in: CGRect(x: CGFloat(i) * (col.width + col.gap), y: h - tall, width: col.width, height: tall),
+                             cornerSize: CGSize(width: r, height: r))
         }
+        return p
+    }
+
+    static func columns(_ count: Int, width: CGFloat) -> (width: CGFloat, gap: CGFloat) {
+        let gap: CGFloat = count > 26 ? 2 : (count > 10 ? 4 : 6)
+        guard count > 0 else { return (width: 1, gap: gap) }
+        return (width: max(1, (width - gap * CGFloat(count - 1)) / CGFloat(count)), gap: gap)
+    }
+
+    /// Where a value's top sits; anything over zero shows at least 2 pt.
+    static func y(_ v: Double, peak: Double, height h: CGFloat) -> CGFloat {
+        h - max(v > 0 ? 2 : 0, h * CGFloat(v / (peak > 0 ? peak : 1)))
+    }
+}
+
+/// The numbers behind a strength sparkline.
+nonisolated enum PrgSparkRule {
+    /// The best so far at each point; `from` is the best before the first
+    /// one, so a lighter day never reads as a rise.
+    static func runningBest(_ points: [Double], from: Double? = nil) -> [Double] {
+        var best = from ?? -Double.infinity
+        return points.map { v in
+            best = max(best, v)
+            return best
+        }
+    }
+
+    /// The scale: the line's own range, opened evenly to at least 5% of its
+    /// top, so a small change looks small and a flat line sits in the middle.
+    static func scale(_ line: [Double], least share: Double = 0.05) -> (lo: Double, span: Double)? {
+        guard let lo = line.min(), let hi = line.max() else { return nil }
+        let least = abs(hi) * share
+        let span = hi - lo
+        if span >= least, span > 0 { return (lo: lo, span: span) }
+        let open = least > 0 ? least : 1
+        return (lo: (lo + hi) / 2 - open / 2, span: open)
     }
 }
 
 /// A small sparkline: the monotone line in grey, its end on a white dot.
+/// With `best`, a strength line: the running best on a scale of at least
+/// 5%, its end green when it rose.
 struct PrgSpark: View {
     let points: [Double]
     var color: Color = BruutColor.grey1
+    var best = false
+    /// With `best`: the best before the first point.
+    var from: Double? = nil
+    /// With `best`: whether the number beside the line is up.
+    var rose = false
 
     var body: some View {
-        let points = points
+        let points = best ? PrgSparkRule.runningBest(points, from: from) : points
+        let scale = best ? PrgSparkRule.scale(points) : nil
+        let end = best && rose ? BruutColor.green : BruutColor.text
         let color = color
         Canvas { c, size in
-            guard points.count >= 2, let lo = points.min(), let hi = points.max() else { return }
-            let span = hi - lo == 0 ? 1 : hi - lo
+            guard points.count >= 2, let low = points.min(), let high = points.max() else { return }
+            let lo = scale?.lo ?? low
+            let span = scale?.span ?? (high - low == 0 ? 1 : high - low)
             let sx = (size.width - 6) / CGFloat(points.count - 1)
             let pts = points.enumerated().map { i, v in
                 CGPoint(x: 2 + CGFloat(i) * sx, y: 3 + (size.height - 6) * CGFloat(1 - (v - lo) / span))
@@ -589,7 +653,7 @@ struct PrgSpark: View {
             c.stroke(BruutTrend.smooth(pts), with: .color(color), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
             if let last = pts.last {
                 c.fill(Path(ellipseIn: CGRect(x: last.x - 2.4, y: last.y - 2.4, width: 4.8, height: 4.8)),
-                       with: .color(BruutColor.text))
+                       with: .color(end))
             }
         }
         .accessibilityHidden(true)
@@ -617,7 +681,7 @@ struct PrgRoundKey: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .disabled(disabled)
         .accessibilityLabel(label)
     }
@@ -691,6 +755,7 @@ struct PrgPage<Content: View, Action: View>: View {
     @State private var confirmsDiscard = false
     @State private var titleShown = false
     @State private var scrolled = false
+    @State private var m = BruutMetrics.phone
 
     var body: some View {
         ScrollView {
@@ -731,7 +796,9 @@ struct PrgPage<Content: View, Action: View>: View {
                 }
             }
             .frame(height: 44)
-            .padding(.horizontal, 16)
+            // The back circle sits 2 pt inside its 44 pt target, so its edge
+            // lands on the page's margin.
+            .padding(.horizontal, m.gutter - 2)
             .padding(.bottom, 6)
             .background {
                 BruutColor.page
@@ -745,6 +812,7 @@ struct PrgPage<Content: View, Action: View>: View {
         .navigationBarBackButtonHidden(true)
         .keepsSwipeBack(blocked: isDirty)
         .asksToDiscard(isPresented: $confirmsDiscard) { dismiss() }
+        .prgMetrics($m)
     }
 }
 
@@ -769,7 +837,7 @@ struct PrgBackKey: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel("Back")
         .accessibilityIdentifier("back")
     }
@@ -791,7 +859,7 @@ struct PrgTextAction: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityIdentifier(identifier)
     }
 }
@@ -858,6 +926,25 @@ struct PrgTitleBlock<After: View>: View {
 extension PrgTitleBlock where After == EmptyView {
     init(label: String, labelColor: Color = BruutColor.grey2, note: String? = nil, title: String, m: BruutMetrics) {
         self.init(label: label, labelColor: labelColor, note: note, title: title, m: m) { EmptyView() }
+    }
+}
+
+/// The top of a pushed page: the title, then one line of facts under it.
+/// Nothing sits above a title.
+struct PrgPageTitle: View {
+    let title: String
+    var facts = ""
+    let m: BruutMetrics
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            PrgTitleBlock(label: "", title: title, m: m)
+            if !facts.isEmpty {
+                PrgNote(text: facts, size: 15, color: BruutColor.grey1)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, m.gutter)
     }
 }
 

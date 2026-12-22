@@ -49,7 +49,7 @@ struct TrainTogetherView: View {
                     .transition(.opacity)
             }
             if !session.crew.isEmpty {
-                TrnSection(title: "Tonight", note: "\(min(3, session.lifts.count))")
+                TrnSection(title: "Tonight", note: "\(min(3, session.lifts.count))", bottom: 10)
                 VStack(spacing: 0) {
                     ForEach(Array(session.lifts.prefix(3).enumerated()), id: \.element.id) { i, lift in
                         TrnLiftRow(lift: lift, last: i == min(3, session.lifts.count) - 1)
@@ -84,7 +84,7 @@ struct TrainTogetherView: View {
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(BruutColor.text))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .padding(.leading, 14)
             .accessibilityLabel(adding ? "Close" : "Add people")
             .accessibilityIdentifier("togetherAdd")

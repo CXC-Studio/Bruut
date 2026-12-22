@@ -301,7 +301,7 @@ struct WaterDayListSheet: View {
                         .foregroundStyle(BruutColor.grey1)
                 }
             }
-            .navigationTitle("Today's drinks")
+            .navigationTitle("Today’s drinks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

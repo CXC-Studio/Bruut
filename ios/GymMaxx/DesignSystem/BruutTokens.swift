@@ -108,9 +108,10 @@ enum BruutFont {
     }
 
     /// Unbounded Bold, scaled like the words but capped at 1.6x, so a
-    /// title still fits a line at the accessibility sizes.
+    /// title still fits a line at the accessibility sizes. Its digits are
+    /// the font's fixed-width ones, so a rolling number doesn't wobble.
     static func wide(_ size: CGFloat, _ type: DynamicTypeSize) -> Font {
-        .custom(TileType.fontName, fixedSize: wideSize(size, type))
+        Font.custom(TileType.fontName, fixedSize: wideSize(size, type)).monospacedDigit()
     }
 
     static func wideSize(_ size: CGFloat, _ type: DynamicTypeSize) -> CGFloat {

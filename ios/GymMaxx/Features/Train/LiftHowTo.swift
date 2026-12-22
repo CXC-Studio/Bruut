@@ -299,7 +299,7 @@ struct LiftHowToView: View {
                                         .lineLimit(type.isAccessibilitySize ? 3 : 1)
                                 }
                                 Spacer(minLength: 0)
-                                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
+                                BruutEndChevron(size: 9, color: BruutColor.grey3)
                             }
                             .padding(.horizontal, 14)
                             .frame(minHeight: 56)

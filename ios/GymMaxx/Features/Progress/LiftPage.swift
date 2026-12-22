@@ -114,15 +114,11 @@ struct LiftPage: View {
     var body: some View {
         let board = LiftRecordBoard.build(series)
         let first = series.sessions.first
-        let facts = series.isEmpty ? "No sessions yet"
+        let sessions = series.isEmpty ? "No sessions yet"
             : countLabel(series.sessions.count, "session") + (first.map { " since " + Self.short($0.date) } ?? "")
-        let eyebrow = [lift.primary, lift.kitLabel].filter { !$0.isEmpty }.joined(separator: " · ")
+        let facts = [lift.primary, lift.kitLabel, sessions].filter { !$0.isEmpty }.joined(separator: " · ")
         PrgPage(title: ProgressInk.name(lift.name), identifier: "liftPage") {
-            PrgTitleBlock(label: eyebrow, title: ProgressInk.name(lift.name), m: m)
-                .padding(.horizontal, m.gutter)
-            PrgNote(text: facts, size: 15, color: BruutColor.grey1)
-                .padding(.horizontal, m.gutter)
-                .padding(.top, 2)
+            PrgPageTitle(title: ProgressInk.name(lift.name), facts: facts, m: m)
             if series.isEmpty {
                 empty
                     .padding(.horizontal, m.gutter)
@@ -185,23 +181,21 @@ struct LiftPage: View {
     // MARK: Hero
 
     private var hero: some View {
-        let mt = series.heroMetric
-        let best = series.best(mt)
-        let latest = series.sessions.last
-        let newBest = latest.map { l in best.map { $0.session.date == l.date } ?? false } ?? false
-            && series.sessions.count > 1
-        let label = metricTitle(mt) + (newBest ? " · new best" : "")
-        let from = best.flatMap { b in b.session.estimateFrom.map { "from \(series.compactSet($0)) · \(Self.short(b.session.date))" } }
+        // Always what the switches under it say: this metric, this range.
+        let head = LiftHeadline.make(series, metric, in: span, now: HomeDemo.now)
+        let newBest = head?.newBest ?? false
+        let label = (newBest ? "New best " : "Best ") + metricTitle(metric).lowercased()
         return PrgCard(m: m, bottom: m.pad - 2) {
-            PrgCardLabel(label: label, note: from, labelColor: newBest ? BruutColor.gold : BruutColor.grey2)
-            if let best {
-                PrgNumberRow(value: LiftSeries.valueText(best.value), unit: series.unit(mt),
+            PrgCardLabel(label: label, note: head?.source, labelColor: newBest ? BruutColor.gold : BruutColor.grey2)
+            if let head {
+                PrgNumberRow(value: LiftSeries.valueText(head.value), unit: series.unit(metric),
                              color: newBest ? BruutColor.gold : BruutColor.text, size: m.small ? 26 : 30)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("liftHero")
-                PrgCaption(sinceText(mt, best: best.value))
+                PrgCaption(sinceText(head))
             } else {
-                Text("An estimate needs a set of 1 to 10 reps")
+                Text(metric == .estimate && series.best(.estimate) == nil
+                     ? "An estimate needs a set of 1 to 10 reps" : "No sets in this range")
                     .font(BruutFont.text(15, .medium, type))
                     .foregroundStyle(BruutColor.grey1)
                     .frame(minHeight: 36)
@@ -214,15 +208,22 @@ struct LiftPage: View {
                     .padding(.top, 10)
             }
             if points.isEmpty {
-                PrgCaption("No sets in this range", color: BruutColor.grey2)
-                    .frame(height: 60)
+                // The headline says why; the chart keeps its floor.
+                BruutColor.hair.frame(height: 1)
+                    .frame(height: 60, alignment: .bottom)
             } else {
-                PrgLiftChart(points: points, held: held, goal: goalValue) { i, active in
-                    if let i, i != held {
-                        held = i
-                        Feel.selection()
+                // A new metric or range is a new chart: the old one fades
+                // out under it, in the same place.
+                ZStack {
+                    PrgLiftChart(points: points, held: held, goal: goalValue) { i, active in
+                        if let i, i != held {
+                            held = i
+                            Feel.selection()
+                        }
+                        scrubbing = active
                     }
-                    scrubbing = active
+                    .id("\(metric.rawValue)-\(span.rawValue)")
+                    .transition(.opacity)
                 }
                 .frame(height: m.small ? 108 : 132)
                 .padding(.top, 10)
@@ -247,14 +248,15 @@ struct LiftPage: View {
     }
 
     /// "+15 lb since Sep 2" with the change in green.
-    private func sinceText(_ mt: LiftSeries.Metric, best: Double) -> Text {
+    private func sinceText(_ head: LiftHeadline) -> Text {
         guard series.sessions.count > 1 else { return Text("Your first session set the baseline") }
-        guard let base = series.sessions.first(where: { series.value(mt, of: $0) != nil }),
-              let value = series.value(mt, of: base), best != value else { return Text("Your best so far") }
-        let change = LiftSeries.valueText(abs(best - value))
-        let up = best > value
-        let lead = Text("\(up ? "+" : "−")\(change) \(series.unit(mt))").foregroundStyle(up ? BruutColor.green : BruutColor.grey1)
-        return Text("\(lead) since \(Self.short(base.date))")
+        guard head.count > 1 else { return Text("One session in this range") }
+        guard head.gain != 0 else { return Text(span == .all ? "Your best so far" : "Your best in this range") }
+        // The best never trails the range's first session, so any change is
+        // progress: less help on an assisted lift counts too.
+        let change = LiftSeries.valueText(abs(head.gain))
+        let lead = Text("\(head.gain > 0 ? "+" : "−")\(change) \(series.unit(metric))").foregroundStyle(BruutColor.green)
+        return Text("\(lead) since \(LiftSeries.shortDay(head.from, now: HomeDemo.now))")
     }
 
     /// The held session, or the legend when none is held.
@@ -322,7 +324,7 @@ struct LiftPage: View {
                     }
                 }
                 .padding(.top, 8)
-                PrgCaption("Most reps you’ve done at each weight", color: BruutColor.grey2)
+                PrgCaption("Heaviest weight for each rep count", color: BruutColor.grey2)
                     .padding(.top, 10)
             }
         }
@@ -381,7 +383,9 @@ struct LiftPage: View {
                     }
                 }
                 if all.count > 5 {
-                    Button { showAll.toggle() } label: {
+                    Button {
+                        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { showAll.toggle() }
+                    } label: {
                         PrgRow(title: showAll ? "Show fewer" : "All \(all.count) sessions", chevron: !showAll, last: true, dim: true, m: m) {
                             EmptyView()
                         }
@@ -565,6 +569,45 @@ struct LiftPage: View {
 
 }
 
+/// The lift page's headline: the best of the chosen metric among the
+/// sessions in the chosen range, and how far it's come since the range's
+/// first session. Read from every session, never from a thinned chart.
+struct LiftHeadline: Equatable {
+    /// The best value in the range, and the workout that first reached it.
+    let value: Double
+    let date: Date
+    /// "from 205 × 5 · Dec 8": the set it came from, where one set did.
+    let source: String
+    /// The latest session set it, and it beats every session before.
+    let newBest: Bool
+    /// Against the range's first session, in the metric's own sign.
+    let gain: Double
+    /// The range's first session with this metric.
+    let from: Date
+    /// Sessions in the range with this metric.
+    let count: Int
+
+    static func make(_ series: LiftSeries, _ metric: LiftSeries.Metric, in span: LiftSeries.Span,
+                     now: Date, calendar: Calendar = .current) -> LiftHeadline? {
+        let weight = metric == .repsAt ? series.keyWeights().first : nil
+        let points = series.points(metric, in: span, at: weight, now: now, calendar: calendar)
+        guard let first = points.first else { return nil }
+        let up = series.higherIsBetter(metric)
+        var best = first
+        for p in points where (up ? p.value > best.value : p.value < best.value) { best = p }
+        let day = LiftSeries.shortDay(best.date, now: now)
+        let set: String?
+        switch metric {
+        case .estimate: set = best.session.estimateFrom.map { "from \(series.compactSet($0))" }
+        case .topSet: set = series.compactSet(best.session.top)
+        case .volume, .repsAt: set = nil
+        }
+        return LiftHeadline(value: best.value, date: best.date, source: set.map { "\($0) · \(day)" } ?? day,
+                            newBest: best.best && best.date == series.sessions.last?.date,
+                            gain: best.value - first.value, from: first.date, count: points.count)
+    }
+}
+
 /// One session (P_LIFT's rows): the sets with the top set first, the day
 /// and its est. max or volume under them, notes, and on the right Record in
 /// gold, the change on last time, or Same / First.
@@ -599,7 +642,7 @@ private struct SessionRow: View {
             Spacer(minLength: 4)
             change
             if chevron {
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron()
             }
         }
         .frame(minHeight: m.prgRow2)

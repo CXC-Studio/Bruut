@@ -839,8 +839,7 @@ struct MusclesView: View {
         let facts = countLabel(summary.hardSets, "set") + " · \(trained) of \(Muscle.allCases.count) groups"
         let g = metrics
         PrgPage(title: "Muscles", identifier: "musclesView") {
-            PrgTitleBlock(label: window == .week ? "Last 7 days" : "Last 4 weeks", note: facts, title: "Muscles", m: g)
-                .padding(.horizontal, g.gutter)
+            PrgPageTitle(title: "Muscles", facts: (window == .week ? "Last 7 days" : "Last 4 weeks") + " · " + facts, m: g)
             PrgCard(m: g) {
                 controls
                 figures(summary, pick: pick)
@@ -953,9 +952,46 @@ struct MusclesView: View {
             }
             .allowsHitTesting(false)
         }
+        .overlay(alignment: .top) {
+            // Until a muscle is picked the band holds the key instead.
+            key
+                .opacity(selected == nil ? 1 : 0)
+                .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: selected)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body map. Pick a muscle from the list below.")
         .accessibilityIdentifier("muscleFigure")
+    }
+
+    /// What the figure's three greys mean, in sets a week.
+    private var key: some View {
+        let steps: [(Color, String)] = [(MuscleShade.light, "Under 5"), (MuscleShade.moderate, "5 to 9"),
+                                        (MuscleShade.high, "10 or more")]
+        return HStack(spacing: 12) {
+            Text("Sets a week")
+            ForEach(steps.indices, id: \.self) { i in
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 3).fill(steps[i].0)
+                        .frame(width: 10, height: 10)
+                    Text(steps[i].1)
+                }
+            }
+        }
+        .font(BruutFont.text(11, .medium, type))
+        .foregroundStyle(BruutColor.grey2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity)
+        .frame(height: 20)
+    }
+
+    /// "Bench Press 8 · Incline DB Press 6 · +2 more": two lifts, never a
+    /// name cut off mid-word.
+    static func madeBy(_ lifts: [(name: String, sets: Int)]) -> String {
+        var parts = lifts.prefix(2).map { "\($0.name) \($0.sets)" }
+        if lifts.count > 2 { parts.append("+\(lifts.count - 2) more") }
+        return parts.joined(separator: " · ")
     }
 
     /// "Chest  On target", the lifts that made the sets, the number right.
@@ -963,7 +999,7 @@ struct MusclesView: View {
         let v = s.sets(m)
         let word = window == .week ? "7 days" : "Weekly average"
         let lines = MuscleActivity.lifts(for: m, in: logged, now: s.now, days: window.days)
-        let made = lines.prefix(4).map { "\($0.lift) \($0.sets.count)" }.joined(separator: " · ")
+        let made = Self.madeBy(lines.map { (name: $0.lift, sets: $0.sets.count) })
         return Button { detail = m } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -979,7 +1015,8 @@ struct MusclesView: View {
                         Text(made)
                             .font(BruutFont.text(13, .medium, type))
                             .foregroundStyle(BruutColor.grey2)
-                            .lineLimit(1)
+                            .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                            .minimumScaleFactor(0.85)
                     }
                 }
                 Spacer(minLength: 8)

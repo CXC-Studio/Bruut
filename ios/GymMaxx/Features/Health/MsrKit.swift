@@ -115,6 +115,35 @@ enum MsrFacts {
     }
 }
 
+// MARK: - The small line
+
+/// A measurement's small line. Its scale covers at least 2% of the number
+/// (a tenth for body fat, itself a small number), so a tenth of an inch
+/// looks like a tenth of an inch and not a cliff.
+struct MsrSpark: View {
+    let part: BodyPart
+    let points: [Double]
+
+    var body: some View {
+        let points = points
+        let scale = PrgSparkRule.scale(points, least: part == .bodyFat ? 0.1 : 0.02)
+        let line: Color = BruutColor.grey1
+        let end: Color = BruutColor.text
+        Canvas { c, size in
+            guard points.count >= 2, let scale else { return }
+            let sx = (size.width - 6) / CGFloat(points.count - 1)
+            let pts = points.enumerated().map { i, v in
+                CGPoint(x: 2 + CGFloat(i) * sx, y: 3 + (size.height - 6) * CGFloat(1 - (v - scale.lo) / scale.span))
+            }
+            c.stroke(BruutTrend.smooth(pts), with: .color(line), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            if let last = pts.last {
+                c.fill(Path(ellipseIn: CGRect(x: last.x - 2.4, y: last.y - 2.4, width: 4.8, height: 4.8)), with: .color(end))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - The figure
 
 /// The app's muscle figure in plain greys with a white line where the tape

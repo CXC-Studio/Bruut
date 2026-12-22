@@ -116,9 +116,18 @@ struct SwipeToRemove<Content: View>: View {
             withAnimation(settle) { drag = -(width + 40) - base }
             Task {
                 try? await Task.sleep(for: .milliseconds(still ? 0 : 160))
-                open = nil
-                onRemove()
-                drag = 0
+                // The row goes from where it is, off the edge, as the rows
+                // under it close up: it never comes back to be taken away.
+                withAnimation(still ? nil : BruutSpring.settle) {
+                    if isOpen {
+                        drag -= reveal
+                        open = nil
+                    }
+                    onRemove()
+                }
+                // Only a row that couldn't be removed is still here for this.
+                try? await Task.sleep(for: .milliseconds(400))
+                withAnimation(settle) { drag = 0 }
             }
             return
         }

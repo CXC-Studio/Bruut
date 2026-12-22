@@ -230,19 +230,20 @@ nonisolated enum StepDayWords {
         let detail: String
     }
 
-    /// - "Goal met", green: "12,400 · 5.1 mi" (DESIGN.md, Steps 7), or
-    ///   "12,400 steps" without a distance
+    /// - "Goal met", green: "12,400 · 5.1 mi" (DESIGN.md, Steps 7; km beside
+    ///   kilograms), or "12,400 steps" without a distance
     /// - today short of it: "2,100 to go", white: "7,900 so far"
     /// - an earlier day short of it: "2,100 short", white
     /// - a sick day or a save: "Excused", steel: it keeps the streak
     /// - the goal paused: "Goal paused", steel
     /// - no prior goal: "No saved goal", steel
     static func row(_ day: StepDayValue, miles: Double? = nil, isToday: Bool,
-                    locale: Locale = .autoupdatingCurrent) -> Row {
+                    locale: Locale = .autoupdatingCurrent, unit: WeightUnit = Units.current) -> Row {
         func n(_ v: Int) -> String { v.formatted(.number.grouping(.automatic).locale(locale)) }
         var distance: String?
         if let miles, (miles >= 0.05) {
-            distance = miles.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " mi"
+            let far: Double = DistanceWords.value(miles, unit)
+            distance = far.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " " + DistanceWords.symbol(unit)
         }
         // The steps, then the distance; the word "steps" only when the
         // number stands alone.

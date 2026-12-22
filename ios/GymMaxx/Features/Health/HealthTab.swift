@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Health (build 29): Home's header; Water as the tab's one hero, with the
+/// Health (build 29): the tab's name and the date; Water as the tab's one hero, with the
 /// bottle; Steps; Supplements by time of day; Body weight; Measurements;
 /// then one Calculators row at the foot (the calculator tiles live on its page and
 /// the profile's). Opening this tab never starts a connection or changes a
 /// goal: Connect and the add keys are the only things that ask.
 struct HealthTab: View {
     @Binding var path: NavigationPath
-    @Environment(WorkoutSession.self) private var session
     @State private var bodyStore = BodyStore.shared
     @State private var numbers = BodyNumbers.shared
     @State private var steps = StepsStore.shared
@@ -22,16 +21,16 @@ struct HealthTab: View {
     /// twice says the same words.
     @State private var toastToken = 0
     @State private var m = BruutMetrics.phone
-    @AppStorage("userName") private var name = ""
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
         let now = HomeDemo.now
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PrgTabHeader(title: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
-                             sub: headerLine(now), m: m, identifier: "healthHero")
+                PrgTabHeader(title: "Health", sub: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
+                             m: m, identifier: "healthHero", subAlways: true)
                 waterHero
                     .padding(.top, m.small ? 12 : 16)
                 stepsCard
@@ -85,15 +84,6 @@ struct HealthTab: View {
         .accessibilityIdentifier("healthTab")
     }
 
-    /// "Push Pull Legs · week 3" on a program, else Home's greeting.
-    private func headerLine(_ now: Date) -> String {
-        let w = session.today
-        if let program = w.program, !program.isEmpty {
-            return [program, w.weekText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
-        }
-        return HomeView.greeting(now, name: name)
-    }
-
     // MARK: Steps
 
     private var stepsCard: some View {
@@ -102,6 +92,9 @@ struct HealthTab: View {
         let count = has ? steps.count : 0
         let met = has && steps.kind != .save && goal > 0 && count >= goal
         let connect = !has && access.needsAccess
+        // At the large text sizes the words go under the meter, so the
+        // number keeps the card's width.
+        let large = type.isAccessibilitySize
         return Button { path.append(Route.steps) } label: {
             PrgCard(m: m) {
                 HStack(alignment: .center, spacing: 16) {
@@ -118,19 +111,20 @@ struct HealthTab: View {
                                 .foregroundStyle(BruutColor.grey1)
                         }
                         .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .frame(minHeight: 32)
                         BruutMeter(fraction: goal > 0 ? min(1, Double(count) / Double(goal)) : 0,
                                    color: met ? BruutColor.green : BruutColor.text)
                             .padding(.top, 10)
                             .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: count)
+                        if large, !connect {
+                            stepsWords(has: has, count: count, goal: goal, met: met)
+                                .padding(.top, 8)
+                        }
                     }
                     if !connect {
-                        Text(stepsCaption(has: has, count: count, goal: goal, met: met, connect: connect))
-                            .font(BruutFont.text(13, .medium, type))
-                            .foregroundStyle(met ? BruutColor.green : BruutColor.grey2)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                        BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
+                        if !large { stepsWords(has: has, count: count, goal: goal, met: met) }
+                        BruutEndChevron(size: 9)
                     } else {
                         Color.clear.frame(width: 84, height: 1)
                     }
@@ -139,7 +133,7 @@ struct HealthTab: View {
             .contentShape(.rect)
             .zoomSource(ZoomID.steps, in: zoom, cornerRadius: BruutRadius.card)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Steps")
         .accessibilityValue(has ? "\(count.formatted()) steps" + (goal > 0 ? ", goal \(goal.formatted())" : "")
@@ -161,8 +155,17 @@ struct HealthTab: View {
         }
     }
 
-    private func stepsCaption(has: Bool, count: Int, goal: Int, met: Bool, connect: Bool) -> String {
-        guard has else { return connect ? "Needs Apple Health" : "No reading today" }
+    /// "588 to go", beside the number, or under the meter at large text.
+    private func stepsWords(has: Bool, count: Int, goal: Int, met: Bool) -> some View {
+        Text(stepsCaption(has: has, count: count, goal: goal, met: met))
+            .font(BruutFont.text(13, .medium, type))
+            .foregroundStyle(met ? BruutColor.green : BruutColor.grey2)
+            .monospacedDigit()
+            .lineLimit(1)
+    }
+
+    private func stepsCaption(has: Bool, count: Int, goal: Int, met: Bool) -> String {
+        guard has else { return "No reading today" }
         if steps.kind == .save { return "Day saved" }
         guard goal > 0 else { return "Goal paused" }
         return met ? "Goal met" : "\((goal - count).formatted()) to go"
@@ -178,11 +181,14 @@ struct HealthTab: View {
         let goal = Int(water.unit.rounded(water.goalMilliliters))
         let unit = water.unit.label
         let segments = 8
-        let filled = water.hasGoal ? min(segments, Int((water.progress * Double(segments)).rounded(.down))) : 0
+        // The last lit segment part-fills, as on the Water page.
+        let filled = water.progress * Double(segments)
         let line = !water.hasGoal ? "No goal set"
             : (water.reachedGoal ? "of \(goal) \(unit) · goal met" : "of \(goal) \(unit) · \(water.remainingText) to go")
         let large = type.isAccessibilitySize
-        let bottleWidth: CGFloat = m.small ? 84 : 104
+        // 5:12, so 96 wide stands 230 tall: its base 16 off the card's foot,
+        // level with the quick adds, and the pour clear of the top.
+        let bottleWidth: CGFloat = m.small ? 84 : 96
         return Button { path.append(Route.water) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -191,7 +197,7 @@ struct HealthTab: View {
                         .tracking(-0.06 * 64)
                         .foregroundStyle(BruutColor.text)
                         .contentTransition(.numericText(value: Double(amount)))
-                        .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: amount)
+                        .animation(pour, value: amount)
                     Text(unit)
                         .font(BruutFont.text(18, .semibold, type))
                         .foregroundStyle(BruutColor.grey1)
@@ -207,20 +213,20 @@ struct HealthTab: View {
                 BruutSegments(count: segments, filled: filled, color: water.reachedGoal ? BruutColor.green : BruutColor.blue)
                     .frame(maxWidth: 190)
                     .padding(.top, 16)
-                    .animation(Motion.uiTesting ? nil : BruutSpring.roll, value: filled)
+                    .animation(pour, value: filled)
                 // Room for the quick adds, drawn over the card below so they
                 // are their own buttons.
-                Color.clear.frame(height: 32 + 18)
+                Color.clear.frame(height: max(44, HomeType.size(15, type) * 1.2 + 16) + 18)
             }
             .padding(.trailing, large ? 0 : bottleWidth + 12)
             .padding(20)
             .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
-            .background(alignment: .topTrailing) {
+            .background(alignment: .bottomTrailing) {
                 if !large {
                     WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
                                     celebrate: moments.celebrations, tiltEnabled: false)
                         .frame(width: bottleWidth)
-                        .padding(.top, 4)
+                        .padding(.bottom, 16)
                         .padding(.trailing, 26)
                         .accessibilityHidden(true)
                 }
@@ -229,7 +235,7 @@ struct HealthTab: View {
             .contentShape(.rect)
             .zoomSource(ZoomID.water, in: zoom, cornerRadius: BruutRadius.hero)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Water")
         .accessibilityValue(water.accessibilitySummary)
@@ -246,6 +252,12 @@ struct HealthTab: View {
         }
     }
 
+    /// The number and the segments rise with the bottle: the pour takes most
+    /// of a second, so they take 0.6 s rather than the quick roll.
+    private var pour: Animation? {
+        BruutSpring.pick(Animation.spring(response: 0.6, dampingFraction: 1), reduceMotion: reduceMotion)
+    }
+
     /// The next of your drink's sizes up from the quick add (+16 oz beside
     /// +12 oz).
     private var secondDrink: Double? {
@@ -256,14 +268,26 @@ struct HealthTab: View {
         Button {
             let entry: WaterEntry? = moments.perform { water.add(ml, unit: .milliliters) }
             if let entry {
-                toast = "Added " + water.unit.drinkLabel(entry.milliliters)
+                withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) {
+                    toast = "Added " + water.unit.drinkLabel(entry.milliliters)
+                }
                 toastToken += 1
             }
         } label: {
+            // 44 tall: the tab's most tapped key.
             Text(water.presetText(ml))
+                .font(BruutFont.text(15, .bold, type))
+                .foregroundStyle(BruutColor.blueText)
+                .monospacedDigit()
+                .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(BruutColor.waterChip))
+                .contentShape(.capsule)
         }
-        .buttonStyle(BruutChipStyle(tone: .water))
+        .buttonStyle(WaterPress())
         .accessibilityLabel("Add \(water.unit.spoken(ml, style: .preset))")
         .accessibilityIdentifier(id)
     }
@@ -294,12 +318,12 @@ struct HealthTab: View {
                     Text("No weigh-ins yet")
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.grey1)
-                        .padding(.top, 8)
+                        .padding(.top, 3)
                 }
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body weight")
         .accessibilityValue(latest.map { reading in

@@ -56,12 +56,13 @@ final class ScreenshotTests: XCTestCase {
 
     /// A calculator opens on what the app knows. What you change there stays
     /// on the page: opened again, it is back to your own numbers. Build 27:
-    /// protein is the locked lean-mass formula, shown as one number (lean
-    /// bulk, the page's start, shows the top of the range).
+    /// protein is the locked lean-mass formula. Build 30: it leads with its
+    /// range, and the figure for the goal (lean bulk, asked for here, is the
+    /// top of the range) is the line under it.
     @MainActor
     func testProteinReferenceIsTransient() {
         app = XCUIApplication()
-        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb"])
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb", "-proteinGoal", "bulk"])
         openYourNumbers()
         openProteinCalculator()
         pad("60", into: "calc-height")
@@ -71,18 +72,20 @@ final class ScreenshotTests: XCTestCase {
         tap("calcSex-male")
         // The pad reads 60 as 6′0″ (as the energy test's 5,060 kcal does):
         // at 500 lb, lean mass stops at the 184.3 lb cap for that height.
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 215 grams a day")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 155 to 215 grams a day")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 215 g for a lean bulk, the top end")
         XCTAssertTrue(waitFor("proteinBodyFat"))
 
-        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg"])
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg", "-proteinGoal", "bulk"])
         openYourNumbers()
         openProteinCalculator()
         // The demo lifter: latest weigh-in 83.7 kg at 17.8%, 180.3 cm, a man.
-        let own = "Rough estimate: 175 grams a day"
+        let own = "Rough estimate: 125 to 175 grams a day"
         XCTAssertEqual(element("proteinRange").label, own)
         pad("180", into: "calc-height")
         pad("80", into: "calc-weight")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 165 grams a day")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 120 to 165 grams a day")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 165 g for a lean bulk, the top end")
         XCTAssertFalse(element("proteinBodyFat").exists)
         back()
         openProteinCalculator()
@@ -98,8 +101,9 @@ final class ScreenshotTests: XCTestCase {
         tap("calcTile-maintenance")
         XCTAssertTrue(waitFor("energyResult"))
         // Age 30, 184.6 lb, 17.8% body fat, training 3–5 days.
-        let own = "Rough estimate: 2,880 kcal a day"
+        let own = "Rough estimate: 2,700 to 3,100 calories a day"
         XCTAssertEqual(element("energyResult").label, own)
+        XCTAssertEqual((element("energyResult").value as? String)?.hasPrefix("About 2,880 in the middle"), true)
         pad("30", into: "tdeeAge")
         pad("60", into: "calc-height")
         pad("500", into: "calc-weight")
@@ -108,7 +112,8 @@ final class ScreenshotTests: XCTestCase {
         tap("calcSex-male")
         reveal("calcActivity-2")
         tap("calcActivity-2")
-        XCTAssertEqual(element("energyResult").label, "Rough estimate: 5,060 kcal a day")
+        XCTAssertEqual(element("energyResult").label, "Rough estimate: 4,700 to 5,400 calories a day")
+        XCTAssertEqual((element("energyResult").value as? String)?.hasPrefix("About 5,060 in the middle"), true)
         back()
         tap("calcTile-maintenance")
         XCTAssertTrue(waitFor("energyResult"))
@@ -118,7 +123,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     func testProteinPreservesEnteredPrecision() {
         app = XCUIApplication()
-        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg"])
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg", "-proteinGoal", "bulk"])
         openYourNumbers()
         openProteinCalculator()
         pad("180", into: "calc-height")
@@ -129,11 +134,13 @@ final class ScreenshotTests: XCTestCase {
         // rounds up, sits between 63.52 and 63.53 kg.
         pad("63.52", into: "calc-weight")
         XCTAssertEqual(element("calc-weight").value as? String, "63.52 kilograms")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 135 grams a day")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 135 g for a lean bulk, the top end")
         pad("63.53", into: "calc-weight")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 140 grams a day")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 140 grams a day")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 140 g for a lean bulk, the top end")
 
-        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb"])
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb", "-proteinGoal", "bulk"])
         openYourNumbers()
         openProteinCalculator()
         pad("60", into: "calc-height")
@@ -142,9 +149,11 @@ final class ScreenshotTests: XCTestCase {
         tap("calcSex-male")
         pad("140.05", into: "calc-weight")
         XCTAssertEqual(element("calc-weight").value as? String, "140.05 pounds")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 135 grams a day")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 135 g for a lean bulk, the top end")
         pad("140.06", into: "calc-weight")
-        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 140 grams a day")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 140 grams a day")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 140 g for a lean bulk, the top end")
     }
 
     @MainActor
@@ -396,6 +405,11 @@ final class ScreenshotTests: XCTestCase {
         tap("allLifts")
         snap("progress-all-lifts", expect: "allLiftsSearch")
         back()
+        // Records sit above Volume on Progress, and reveal only goes down.
+        reveal("plateWall")
+        tap("plateWall")
+        snap("progress-records", expect: "plateWallHero")
+        back()
         reveal("progressVolume")
         tap("progressVolume")
         snap("progress-volume", expect: "volumeWeeks")
@@ -419,10 +433,6 @@ final class ScreenshotTests: XCTestCase {
         snap("history-note", expect: "noteField")
         tap("noteCancel")
         back()
-        back()
-        reveal("plateWall")
-        tap("plateWall")
-        snap("progress-records", expect: "plateWallHero")
         back()
         reveal("progressTime")
         tap("progressTime")
@@ -459,7 +469,7 @@ final class ScreenshotTests: XCTestCase {
         back()
         reveal("exportCSV")
         tap("exportCSV")
-        // Build 29: Export is the Your data page, with Back, not a sheet.
+        // Build 29: Export is the Export workouts page, with Back, not a sheet.
         snap("21e-data-from-profile", expect: "exportShare")
         XCTAssertTrue(element("dataPage").exists)
         XCTAssertFalse(element("paywallBuy").exists)
@@ -884,15 +894,11 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func openYourNumbers() {
         tap("profileButton", timeout: 15)
-        // Your numbers sits on the profile's Body page (build 23). A swipe
-        // carried Height and weight up under the profile's top bar, which
-        // took the tap while the row still read as hittable: bring the row
-        // to the middle of the screen instead.
-        centre("profileBody")
-        tap("profileBody")
-        XCTAssertTrue(waitFor("bodySettings", 5), "The profile's Body page didn't open")
-        reveal("yourNumbers")
-        tap("yourNumbers")
+        // Calculators is a row on the profile. A swipe can carry a row up
+        // under the profile's top bar, which takes the tap while the row
+        // still reads as hittable: bring it to the middle of the screen.
+        centre("profileCalculators")
+        tap("profileCalculators")
         XCTAssertTrue(waitFor("calcTile-maintenance", 5))
     }
 

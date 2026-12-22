@@ -12,11 +12,10 @@ struct PrfUnitsPage: View {
 
     var body: some View {
         PrfPage(title: "Units", id: "unitsPage") {
-            PrfTitle(label: "", title: "Units")
+            PrfTitle(title: "Units")
             VStack(spacing: 0) {
                 row(.lb, title: "Pounds and inches", sub: "lb, in")
-                PrfHair()
-                row(.kg, title: "Kilograms and centimetres", sub: "kg, cm")
+                row(.kg, title: "Kilograms and centimeters", sub: "kg, cm", last: true)
             }
             .padding(.top, 16)
             PrfNote(text: session.isActive ? "Finish the workout to change units."
@@ -24,7 +23,7 @@ struct PrfUnitsPage: View {
         }
     }
 
-    private func row(_ u: WeightUnit, title: String, sub: String) -> some View {
+    private func row(_ u: WeightUnit, title: String, sub: String, last: Bool = false) -> some View {
         let on = unit == u
         return Button {
             guard !on, !session.isActive else { return }
@@ -34,13 +33,13 @@ struct PrfUnitsPage: View {
             // The widgets and the Live Activity follow.
             HomeWidgets.refresh(session: session)
         } label: {
-            PrfRowLabel(title: title, sub: sub, chevron: false)
+            PrfRowLabel(title: title, sub: sub, chevron: false, last: last)
                 .overlay(alignment: .trailing) {
-                    if on {
-                        ObTick(on: true, size: 22)
-                            .padding(.trailing, 20)
-                            .accessibilityHidden(true)
-                    }
+                    // The check every other pick on the profile wears.
+                    BruutGlyphView(glyph: .check, size: 18, color: BruutColor.text)
+                        .opacity(on ? 1 : 0)
+                        .modifier(PrfGutter())
+                        .accessibilityHidden(true)
                 }
         }
         .buttonStyle(PrfPress())

@@ -73,9 +73,14 @@ struct OnboardingFlow: View {
     @FocusState private var nameFocused: Bool
     /// The Health step's rows, ticked once access is given.
     @State private var healthTicked = 0
+    /// Whether this run has the Apple Health step, settled when the flow
+    /// opens: connecting turns `asksHealth` off, and the bars must not
+    /// change under the person.
+    @State private var hasHealthStep = OnboardingFlow.asksHealth
     /// The strip and the payoff's card share it: the strip grows into the card.
     @Namespace private var cardSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let compact = ObLayout.compact
@@ -85,7 +90,7 @@ struct OnboardingFlow: View {
             ZStack(alignment: .top) {
                 if step == .payoff {
                     OnboardingPayoff(compact: compact, grow: reduceMotion ? nil : cardSpace,
-                                     back: { go(Self.asksHealth ? .health : .kit) },
+                                     back: { go(hasHealthStep && Self.asksHealth ? .health : .kit) },
                                      onStart: { finish(start: true) }, onHome: { finish(start: false) })
                         .transition(.opacity)
                 } else {
@@ -137,7 +142,7 @@ struct OnboardingFlow: View {
 
     private func advance() {
         guard var next = Step(rawValue: step.rawValue + 1) else { return }
-        if next == .health && !Self.asksHealth { next = .payoff }
+        if next == .health && !(hasHealthStep && Self.asksHealth) { next = .payoff }
         go(next)
     }
 
@@ -199,22 +204,31 @@ struct OnboardingFlow: View {
                     .padding(.top, ObTopLayout.stripGap(compact: compact))
             }
             ZStack(alignment: .top) {
-                ScrollView {
-                    stepBody(compact)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // Scrolled to the end, the last row clears the fade.
-                        .padding(.bottom, 28)
-                }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                // What runs on under Continue (the Kit step's stations on
-                // an iPhone SE) fades out at the foot instead of being cut
-                // mid-pill, so it reads as more to scroll to.
-                .mask {
-                    VStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 28)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            stepBody(compact)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            // Scrolled to the end, the last row clears the fade.
+                            Color.clear
+                                .frame(height: 28)
+                                .id(Self.stepEnd)
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                    // What runs on under Continue (the Kit step's stations on
+                    // an iPhone SE) fades out at the foot instead of being cut
+                    // mid-pill, so it reads as more to scroll to.
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 28)
+                        }
+                    }
+                    .onChange(of: openKit) { _, kit in
+                        if kit != 0 { showKit(proxy) }
                     }
                 }
                 .id(step)
@@ -224,8 +238,21 @@ struct OnboardingFlow: View {
             foot
                 .padding(.top, 6)
         }
-        .padding(.horizontal, Space.gutter)
+        .padding(.horizontal, (compact ? BruutMetrics.compact : BruutMetrics.phone).gutter)
         .padding(.bottom, compact ? 14 : 8)
+    }
+
+    /// The foot of a step's page.
+    private static let stepEnd = "obStepEnd"
+
+    /// The kit that just opened, brought into view once it is laid out.
+    private func showKit(_ proxy: ScrollViewProxy) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+                proxy.scrollTo(Self.stepEnd, anchor: .bottom)
+            }
+        }
     }
 
     private var bodyTransition: AnyTransition {
@@ -234,11 +261,10 @@ struct OnboardingFlow: View {
                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
     }
 
-    /// The top (O3, `ObTop`): on Name, the //B mark where Back will be and
-    /// Skip; after it Back. The six bars run full width under the row and
-    /// never move.
+    /// The top (O3, `ObTop`): on Name, the //B mark where Back will be;
+    /// after it Back. The bars run full width under the row and never move.
     private func header(_ compact: Bool) -> some View {
-        ObTop(step: step.rawValue, compact: compact, total: Self.asksHealth ? ObBars.steps : ObBars.steps - 1) {
+        ObTop(step: step.rawValue, compact: compact, total: hasHealthStep ? ObBars.steps : ObBars.steps - 1) {
             HStack(spacing: 0) {
                 if step == .name {
                     LoadedMarkShape()
@@ -246,10 +272,6 @@ struct OnboardingFlow: View {
                         .frame(width: 46, height: 46 * LoadedMark.aspect)
                         .accessibilityLabel("Bruut")
                     Spacer(minLength: Space.g3)
-                    ObWashPill(title: "Skip") {
-                        name = ""
-                        go(.goal)
-                    }
                 } else {
                     ObBack(action: back)
                     Spacer(minLength: Space.g3)
@@ -281,24 +303,25 @@ struct OnboardingFlow: View {
         }
     }
 
-    /// The step's one button: Continue, grey and inert until there's an
-    /// answer. A name is optional and can be skipped.
+    /// The step's one button: Continue, white, grey and inert until there's
+    /// an answer. A name is optional: with none typed, Continue says so.
     @ViewBuilder private var foot: some View {
         switch step {
         case .name:
-            ObGo("Continue", enabled: !trimmedName.isEmpty, action: advance)
-                .accessibilityIdentifier("obContinue")
-            // Logging a set without setting up stays possible from the first
-            // screen (the release evidence checks this path), as a quiet line
-            // under Continue rather than a second button.
-            QuickLogLink()
-                .font(ObType.noteBold(14))
-                .foregroundStyle(BruutColor.grey1)
+            VStack(spacing: 8) {
+                ObGo(trimmedName.isEmpty ? "Continue without a name" : "Continue", action: leaveName)
+                    .accessibilityIdentifier("obContinue")
+                // Logging a set without setting up stays possible from the first
+                // screen (the release evidence checks this path), as a quiet line
+                // under Continue rather than a second button.
+                QuickLogLink()
+            }
         case .health:
             HealthStepsAsk.Buttons(connect: {
                 Task {
-                    await HealthStepsAsk.connect(ticked: $healthTicked)
-                    advance()
+                    await HealthStepsAsk.connect(ticked: $healthTicked, reduceMotion: reduceMotion)
+                    // Back or Not now may have left the step meanwhile.
+                    if step == .health { advance() }
                 }
             }, notNow: advance)
         default:
@@ -311,28 +334,39 @@ struct OnboardingFlow: View {
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
 
+    /// On to the goal; a field with only spaces counts as no name.
+    private func leaveName() {
+        if trimmedName.isEmpty { name = "" }
+        advance()
+    }
+
     private func nameStep(_ compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ask(["What should we", "call you?"], compact: compact)
+            Text("Four questions, then your first workout.")
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
             nameField
-                .padding(.top, 14)
+                .padding(.top, compact ? 14 : 18)
             HStack(alignment: .top, spacing: 8) {
                 ObIconView(icon: .lock, size: 15, tone: .plain(BruutColor.grey2))
                     .frame(width: 15, height: 15)
                 Text("No account. Stays on this phone.")
-                    .font(ObType.note(13))
+                    .font(BruutFont.text(13, .medium, type))
                     .foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 12)
-            .padding(.leading, 2)
         }
     }
 
     private var nameField: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         return HStack(spacing: 8) {
-            TextField("", text: $name)
+            TextField("First name", text: $name,
+                      prompt: Text("First name").foregroundStyle(BruutColor.grey3))
                 .font(ObType.wide(28))
                 .tracking(-0.04 * 28)
                 .foregroundStyle(BruutColor.text)
@@ -342,13 +376,9 @@ struct OnboardingFlow: View {
                 .autocorrectionDisabled()
                 .submitLabel(.continue)
                 .focused($nameFocused)
-                .onSubmit { if !trimmedName.isEmpty { advance() } }
+                .onSubmit(leaveName)
                 .accessibilityLabel("First name")
                 .accessibilityIdentifier("obName")
-            Text("First name")
-                .font(ObType.hint)
-                .foregroundStyle(BruutColor.grey2)
-                .accessibilityHidden(true)
         }
         .padding(.leading, 20)
         .padding(.trailing, 18)
@@ -416,9 +446,12 @@ struct OnboardingFlow: View {
             .padding(.top, answersTop(compact))
             if shown > 0 {
                 daysLine(shown)
+                    .contentTransition(.opacity)
                     .padding(.top, compact ? 14 : 20)
+                    .transition(.opacity)
             }
         }
+        .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: shown)
     }
 
     /// Only what is true before Kit is answered: the days the picked
@@ -426,8 +459,8 @@ struct OnboardingFlow: View {
     /// (`OnboardingWords.daysLine`).
     private func daysLine(_ d: Int) -> some View {
         let line = OnboardingWords.daysLine(goal: goal, experience: experience, days: d)
-        return Text("\(Text(line.lead).font(ObType.say15Bold).foregroundStyle(BruutColor.text))\(line.rest)")
-            .font(ObType.say15)
+        return Text("\(Text(line.lead).font(BruutFont.text(15, .semibold, type)).foregroundStyle(BruutColor.text))\(line.rest)")
+            .font(BruutFont.text(15, .medium, type))
             .foregroundStyle(BruutColor.grey1)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -463,37 +496,38 @@ struct OnboardingFlow: View {
 
     private var expanded: Bool { answered.contains(.kit) && (place == 1 || place == 2) }
 
-    /// Home gym and Dumbbells only open their kit under the answers, which
-    /// fold to one line each (the picked one keeps its detail).
+    /// Which kit is open under the answers (1 home gym, 2 dumbbells); 0 for none.
+    private var openKit: Int { expanded ? place : 0 }
+
+    private var kitArrival: AnyTransition {
+        reduceMotion ? .opacity : .offset(y: 12).combined(with: .opacity)
+    }
+
+    /// The four places keep their size and their place when one is picked.
+    /// Home gym and Dumbbells only open their kit under them, and the page
+    /// scrolls just far enough to show it.
     private func kitStep(_ compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if expanded {
-                ask(compact ? ["Where do you lift?"] : ["Where do", "you lift?"], compact: compact)
-                VStack(spacing: 6) {
-                    ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
-                        let on = place == i
-                        ObTile(icon: p.0, title: p.1, detail: on ? p.2 : nil, on: on,
-                               height: on ? (compact ? 50 : 62) : (compact ? 40 : 46), folded: !on) {
-                            pick(.kit) { choosePlace(i) }
-                        }
-                        .accessibilityIdentifier("gym-\(i)")
+            ask(compact ? ["Where do you lift?"] : ["Where do", "you lift?"], compact: compact)
+            VStack(spacing: tileGap(compact)) {
+                ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
+                    ObTile(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), height: tileHeight(compact)) {
+                        pick(.kit) { choosePlace(i) }
                     }
+                    .accessibilityIdentifier("gym-\(i)")
                 }
-                .padding(.top, compact ? 10 : 12)
-                if place == 2 { dumbbellsAndBench(compact) } else { homeStations(compact) }
-            } else {
-                ask(["Where do", "you lift?"], compact: compact)
-                VStack(spacing: tileGap(compact)) {
-                    ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
-                        ObTile(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), height: tileHeight(compact)) {
-                            pick(.kit) { choosePlace(i) }
-                        }
-                        .accessibilityIdentifier("gym-\(i)")
-                    }
-                }
-                .padding(.top, answersTop(compact))
+            }
+            .padding(.top, answersTop(compact))
+            if openKit == 1 {
+                homeStations(compact)
+                    .transition(kitArrival)
+            }
+            if openKit == 2 {
+                dumbbellsAndBench(compact)
+                    .transition(kitArrival)
             }
         }
+        .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: openKit)
     }
 
     /// The racks, in the mockup's order, then Other (set in Profile).
@@ -513,16 +547,15 @@ struct OnboardingFlow: View {
         let kilos = Units.current == .kg
         let have = HomeKit.have(homeKit)
         let bench = have.contains(.incline) ? 1 : (have.contains(.bench) ? 0 : 2)
-        let chip: CGFloat = compact ? 30 : 34
         let size: CGFloat = compact ? 13 : 14
         return VStack(alignment: .leading, spacing: 0) {
             ObGroupHead(title: "Your dumbbells", note: kilos ? "Kilograms per hand" : "Pounds per hand")
                 .padding(.top, compact ? 10 : 14)
             ScrollView(.horizontal) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(kilos ? DumbbellRack.kgPresets.map(\.id) : Self.racks, id: \.self) { id in
                         if let preset = DumbbellRack.presets(for: kilos ? .kg : .lb).first(where: { $0.id == id }) {
-                            ObWashChip(title: preset.name, on: rack.presetID == id, height: chip, size: size) {
+                            ObWashChip(title: preset.name, on: rack.presetID == id, size: size) {
                                 Feel.selection()
                                 Loading.storeDumbbellRack(DumbbellRack(preset: preset))
                                 rackText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKey) ?? ""
@@ -531,7 +564,7 @@ struct OnboardingFlow: View {
                             .accessibilityIdentifier("rack-\(id)")
                         }
                     }
-                    ObWashChip(title: "Other", on: rack.presetID == nil, height: chip, size: size) {
+                    ObWashChip(title: "Other", on: rack.presetID == nil, size: size) {
                         Feel.selection()
                         var mine = Loading.dumbbellRack
                         mine.makeCustom()
@@ -540,26 +573,27 @@ struct OnboardingFlow: View {
                         rackKgText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKgKey) ?? ""
                     }
                 }
-                .padding(.vertical, 2)
+                // Room for a chip's tap area above and below it.
+                .padding(.vertical, 4)
             }
             .scrollIndicators(.hidden)
             .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.85),
                                          .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
-            .padding(.top, 8)
+            .padding(.top, 4)
             ObGroupHead(title: "A bench?", note: "\(Self.benchFree.none) of \(Self.benchFree.all) lifts need none")
                 .padding(.top, compact ? 10 : 14)
-            HStack(spacing: 6) {
-                benchChip("Flat", on: bench == 0, height: chip, size: size) { [.bench] }
-                benchChip("Adjustable", on: bench == 1, height: chip, size: size) { [.bench, .incline] }
-                benchChip("None", on: bench == 2, height: chip, size: size) { [] }
+            ObFlow(spacing: 8) {
+                benchChip("Flat", on: bench == 0, size: size) { [.bench] }
+                benchChip("Adjustable", on: bench == 1, size: size) { [.bench, .incline] }
+                benchChip("None", on: bench == 2, size: size) { [] }
             }
             .padding(.top, 8)
         }
     }
 
-    private func benchChip(_ title: String, on: Bool, height: CGFloat, size: CGFloat,
+    private func benchChip(_ title: String, on: Bool, size: CGFloat,
                            kit: @escaping () -> Set<EquipmentGlyph.Kind>) -> some View {
-        ObWashChip(title: title, on: on, height: height, size: size) {
+        ObWashChip(title: title, on: on, size: size) {
             Feel.selection()
             let set = kit()
             homeKit = set.isEmpty ? "none" : HomeKit.text(set)
@@ -571,12 +605,15 @@ struct OnboardingFlow: View {
     /// are planned around (KitFit) and marked in the library.
     private func homeStations(_ compact: Bool) -> some View {
         let have = HomeKit.have(homeKit)
+        // The pull-up bar is asked about once there is a rack and a bench.
+        let asksBar = have.contains(.rack) && have.contains(.bench)
+        let picked = have.count + (asksBar && pullUpBar ? 1 : 0)
         return VStack(alignment: .leading, spacing: 0) {
-            ObGroupHead(title: "In your gym", note: "\(have.count) of \(HomeKit.choices.count)")
+            ObGroupHead(title: "In your gym", note: "\(picked) of \(HomeKit.choices.count + (asksBar ? 1 : 0))")
                 .padding(.top, compact ? 10 : 14)
-            ObFlow(spacing: 6) {
+            ObFlow(spacing: 8) {
                 ForEach(HomeKit.choices, id: \.self) { k in
-                    ObWashChip(title: k.title, on: have.contains(k), height: compact ? 30 : 34, size: compact ? 13 : 14) {
+                    ObWashChip(title: k.title, on: have.contains(k), size: compact ? 13 : 14) {
                         Feel.selection()
                         var next = have
                         if next.contains(k) { next.remove(k) } else { next.insert(k) }
@@ -584,14 +621,16 @@ struct OnboardingFlow: View {
                     }
                     .accessibilityIdentifier("home-\(k.rawValue)")
                 }
-            }
-            .padding(.top, 8)
-            if have.contains(.rack) && have.contains(.bench) {
-                Toggle("Pull-up bar available", isOn: $pullUpBar)
-                    .font(.subheadline)
+                if asksBar {
+                    ObWashChip(title: "Pull-up bar", on: pullUpBar, size: compact ? 13 : 14) {
+                        Feel.selection()
+                        pullUpBar.toggle()
+                    }
                     .accessibilityHint("Allows plans with pull-ups, chin-ups and hanging leg raises.")
                     .accessibilityIdentifier("homePullUpBar")
+                }
             }
+            .padding(.top, 8)
         }
     }
 

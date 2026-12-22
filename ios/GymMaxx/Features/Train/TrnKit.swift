@@ -99,6 +99,16 @@ struct TrnPage<Content: View, Foot: View>: View {
                     // Docked above the floating nav, 12 pt clear of it.
                     .padding(.bottom, navRoom > 0 ? navRoom - 8 : 8)
                     .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
+                    // The foot is solid, so the nav's fade stays off the key;
+                    // the rows fade out over it instead of being cut.
+                    .docksKey()
+                    .overlay(alignment: .top) {
+                        LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 24)
+                            .offset(y: -24)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
             }
         }
         .environment(\.trnMetrics, k)
@@ -159,7 +169,7 @@ struct TrnHeaderBar: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier(backID)
                 Spacer(minLength: 8)
@@ -168,7 +178,7 @@ struct TrnHeaderBar: View {
                         Text(action)
                             .font(BruutFont.text(17, .semibold, type))
                             .foregroundStyle(actionEnabled ? BruutColor.text : BruutColor.grey3)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -177,7 +187,7 @@ struct TrnHeaderBar: View {
                 }
             }
             .padding(.leading, k.gutter - 2)
-            .padding(.trailing, k.gutter - 6)
+            .padding(.trailing, k.gutter)
         }
         .frame(height: 56)
         .background(BruutColor.page.ignoresSafeArea(edges: .top))
@@ -285,8 +295,8 @@ struct TrnNote: View {
 
 // MARK: - Section head
 
-/// A section head (Home's "This week"): 17 semibold, a quiet note or link
-/// on the right.
+/// A section head: Home's own (`BruutSectionHeader`), in a Train page's
+/// gutter.
 struct TrnSection: View {
     let title: String
     var note: String = ""
@@ -294,42 +304,16 @@ struct TrnSection: View {
     var linkID: String? = nil
     var onLink: (() -> Void)? = nil
     var top: CGFloat? = nil
+    /// The space under the head: 10 over a card, none over flat rows.
+    var bottom: CGFloat = 0
     @Environment(\.trnMetrics) private var k
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title)
-                .font(BruutFont.text(17, .semibold, type))
-                .tracking(-0.17)
-                .foregroundStyle(BruutColor.text)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let link, let onLink {
-                Button(action: onLink) {
-                    HStack(spacing: 4) {
-                        Text(link)
-                        BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey2)
-                    }
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey2)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(linkID ?? "sectionLink")
-            } else if !note.isEmpty {
-                Text(note)
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey2)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-        }
-        .frame(minHeight: 22)
-        .padding(.horizontal, k.gutter)
-        .padding(.top, top ?? k.sectionTop)
+        BruutSectionHeader(title: title, link: link, note: note.isEmpty ? nil : note,
+                           linkIdentifier: linkID ?? "sectionLink", action: onLink)
+            .padding(.horizontal, k.gutter)
+            .padding(.top, top ?? k.sectionTop)
+            .padding(.bottom, bottom)
     }
 }
 
@@ -338,7 +322,7 @@ struct TrnSection: View {
 /// A flat row's face (TK.ROW): the glyph column, the title (with an
 /// optional tag) over an optional second line, a value, the chevron, and a
 /// hairline under it from the text column. Wrap it in a Button or a
-/// NavigationLink with `.buttonStyle(.plain)`.
+/// NavigationLink with `.buttonStyle(BruutPressStyle())`.
 struct TrnRow<Glyph: View, Tag: View>: View {
     let title: String
     var sub: String = ""
@@ -405,7 +389,7 @@ struct TrnRow<Glyph: View, Tag: View>: View {
                         .fixedSize()
                 }
                 if chevron {
-                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                    BruutEndChevron(size: 11, color: BruutColor.grey3)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: sub.isEmpty ? k.row1 : k.row2, alignment: .leading)
@@ -498,7 +482,7 @@ struct TrnLabel: View {
                     // "3 of 6 done" rolls to 4 (S7).
                     .contentTransition(.numericText())
             }
-            if chevron { BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3) }
+            if chevron { BruutEndChevron(size: 9, color: BruutColor.grey3) }
         }
         .frame(minHeight: 16)
     }
@@ -587,7 +571,7 @@ struct TrnStepper: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel(minus ? "Less" : "More")
     }
 }
@@ -602,6 +586,7 @@ struct TrnChip: View {
     var id: String? = nil
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
@@ -613,13 +598,15 @@ struct TrnChip: View {
                 .foregroundStyle(on ? BruutColor.ink : (dim ? BruutColor.grey2 : BruutColor.text))
                 .lineLimit(1)
                 .padding(.horizontal, 12)
+                .padding(.vertical, 6)
                 .frame(minHeight: 32)
                 .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
                 .fixedSize()
+                .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: on)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier(id ?? "chip-\(text)")
     }
@@ -664,7 +651,7 @@ struct TrnSegmented<Value: Hashable>: View {
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("\(id)-\(i)")
             }
@@ -787,7 +774,7 @@ struct TrnRemoveKey: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel(label)
     }
 }

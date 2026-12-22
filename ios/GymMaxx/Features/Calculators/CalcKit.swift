@@ -48,6 +48,9 @@ extension CalcKind {
 /// the result back into view, so it moves as you type.
 struct CalcPage<Content: View>: View {
     let kind: CalcKind
+    /// The result in a few words, for the bar once the card has scrolled
+    /// off: every choice further down still shows what it does.
+    var result: String? = nil
     /// The fields in the order Next goes through them.
     let fields: [CalcField]
     @Binding var input: CalcInput
@@ -56,11 +59,15 @@ struct CalcPage<Content: View>: View {
     @ViewBuilder var content: Content
     @State private var numbers = BodyNumbers.shared
     @Environment(\.navRoom) private var navRoom
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// At the large text sizes the bar has room for the name only.
+    private var barTitle: String { type > .xLarge ? kind.title : result ?? kind.title }
 
     var body: some View {
         ScrollViewReader { proxy in
-            PrgPage(title: kind.title, identifier: "calcPage-\(kind.rawValue)") {
+            PrgPage(title: barTitle, identifier: "calcPage-\(kind.rawValue)") {
                 PrgTitleBlock(label: "", title: kind.title, m: m)
                     .id("calcTop")
                     .padding(.horizontal, m.gutter)
@@ -72,10 +79,11 @@ struct CalcPage<Content: View>: View {
             .environment(\.navRoom, editing == nil ? navRoom : 0)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let field = editing {
+                    // One pad for every field: Next changes what is in it,
+                    // so it slides only as it opens and closes.
                     CalcPad(field: field, fields: fields, input: $input, editing: $editing, m: m)
-                        .id(field)
                         .environment(\.navRoom, navRoom)
-                        .transition(.move(edge: .bottom))
+                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
                 }
             }
             .onChange(of: editing) { old, now in
@@ -108,13 +116,16 @@ struct CalcResult<Below: View>: View {
     var identifier = "calcResult"
     /// What VoiceOver reads for the number, when the text alone won't do.
     var spoken: String? = nil
+    /// The card's foot, when rows end it.
+    var bottom: CGFloat? = nil
     let m: BruutMetrics
     @ViewBuilder var below: Below
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let size: CGFloat = m.small ? 32 : 38
-        PrgCard(m: m) {
+        PrgCard(m: m, bottom: bottom) {
             PrgCardLabel(label: label, note: note)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -132,6 +143,7 @@ struct CalcResult<Below: View>: View {
                 }
                 .lineLimit(1)
                 .frame(minHeight: m.small ? 40 : 46)
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
                 PrgCaption(caption)
             }
             .padding(.top, 4)
@@ -154,7 +166,7 @@ extension CalcResult where Below == EmptyView {
 }
 
 /// Numbers side by side under a result, each centred in an equal share:
-/// Lose, Maintain, Gain. A row each at the accessibility sizes.
+/// protein, fat, carbs. A row each at the accessibility sizes.
 struct CalcSplit: View {
     struct Part: Identifiable {
         let label: String
@@ -167,6 +179,7 @@ struct CalcSplit: View {
     let parts: [Part]
     let m: BruutMetrics
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -180,7 +193,7 @@ struct CalcSplit: View {
                             number(part)
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(part.label), \(part.value) \(part.unit)")
+                        .accessibilityLabel(spoken(part))
                     }
                 }
                 .padding(.top, 12)
@@ -194,13 +207,19 @@ struct CalcSplit: View {
                         }
                         .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(parts[i].label), \(parts[i].value) \(parts[i].unit)")
+                        .accessibilityLabel(spoken(parts[i]))
                     }
                 }
                 .padding(.top, 12)
             }
         }
+        .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: parts.map(\.value))
         .padding(.top, 12)
+    }
+
+    /// "Protein, 125 to 175 g".
+    private func spoken(_ part: Part) -> String {
+        "\(part.label), \(part.value.replacingOccurrences(of: "–", with: " to ")) \(part.unit)"
     }
 
     private func number(_ part: Part) -> some View {
@@ -281,9 +300,13 @@ struct CalcFieldRow: View {
             .accessibilityHidden(true)
             if !large { Spacer(minLength: 4) }
             HStack(spacing: 0) {
+                // 36 pt circles in 44 pt targets: 4 out, so the outer one
+                // ends on the page's text edge.
                 stepKey(up: false)
+                    .padding(.leading, large ? -4 : 0)
                 valueKey
                 stepKey(up: true)
+                    .padding(.trailing, large ? 0 : -4)
             }
         }
         .padding(.vertical, large ? 8 : 0)
@@ -316,6 +339,7 @@ struct CalcFieldRow: View {
                     .tracking(shown == nil ? 0 : -0.5)
                     .foregroundStyle(BruutColor.text)
                     .contentTransition(.numericText())
+                    .animation(BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion), value: shown)
                 if shown != nil, !input.unit(field).isEmpty {
                     Text(input.unit(field))
                         .font(BruutFont.text(11, .semibold, type))
@@ -350,13 +374,21 @@ struct CalcChoice<Option: Hashable>: View {
     @Binding var selected: Option
     let identifier: (Option) -> String
     let m: BruutMetrics
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             BruutEyebrow(text: label)
-            PrgSegment(options: options, selected: $selected, identifier: identifier, label: label)
+            MiniTrack(options: options.map { $0.0 }, selected: selected, title: { words($0) },
+                      identifier: identifier, label: label) { pick in
+                withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { selected = pick }
+            }
         }
         .padding(.top, 16)
+    }
+
+    private func words(_ option: Option) -> String {
+        options.first { $0.0 == option }?.1 ?? ""
     }
 }
 
@@ -452,7 +484,8 @@ struct CalcPad: View {
     @Binding var editing: CalcField?
     let m: BruutMetrics
     @State private var draft: CalcDraft
-    private let opened: Double?
+    /// The field's number as the pad came to it, to put back.
+    @State private var opened: Double?
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -463,7 +496,7 @@ struct CalcPad: View {
         _editing = editing
         self.m = m
         let start = input.wrappedValue.values[field]
-        opened = start
+        _opened = State(initialValue: start)
         _draft = State(initialValue: CalcDraft(start, field: field, units: input.wrappedValue.units))
     }
 
@@ -507,6 +540,15 @@ struct CalcPad: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calcPad")
+        // The pad stays up from field to field; what is in it doesn't.
+        .onChange(of: field) { _, now in load(now) }
+    }
+
+    /// Starts on a field with its own number, as a pad just opened would.
+    private func load(_ field: CalcField) {
+        let start = input.values[field]
+        opened = start
+        draft = CalcDraft(start, field: field, units: input.units)
     }
 
     private var padFields: [PadField] {
@@ -594,7 +636,7 @@ struct CalcTile: View {
                 BruutEyebrow(text: kind.short)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 2)
-                BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
+                BruutEndChevron(size: 9)
             }
             .frame(minHeight: 16)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -618,7 +660,8 @@ struct CalcTile: View {
         .padding(.top, m.pad - 2)
         .padding(.horizontal, m.pad)
         .padding(.bottom, m.pad - 2)
-        .frame(maxWidth: .infinity, minHeight: m.smallTile, alignment: .topLeading)
+        // As tall as its neighbour in the row.
+        .frame(maxWidth: .infinity, minHeight: m.smallTile, maxHeight: .infinity, alignment: .topLeading)
         .bruutSurface()
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)

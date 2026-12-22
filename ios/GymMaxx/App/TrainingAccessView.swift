@@ -54,8 +54,10 @@ struct QuickLogLink: View {
             shown = true
         } label: {
             Label("Quick log", systemImage: "square.and.pencil")
-                .frame(minHeight: 44)
         }
+        // On the button itself: a style set around this view would reach
+        // the sheet's own buttons too.
+        .buttonStyle(BruutTertiaryStyle(chevron: false))
         .accessibilityIdentifier("quickLog")
         .sheet(isPresented: $shown) { ManualTrainingView() }
     }
@@ -65,15 +67,24 @@ private struct SessionTimer: View {
     @State private var started: Date?
     @State private var elapsed: TimeInterval = 0
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text("Stopwatch").font(.headline)
+        VStack(spacing: 20) {
+            Text("Rest stopwatch")
+                .font(BruutFont.text(17, .semibold, type))
+                .foregroundStyle(BruutColor.text)
+                .accessibilityAddTraits(.isHeader)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let seconds = Int(elapsed + (started.map { max(0, context.date.timeIntervalSince($0)) } ?? 0))
-                Text(String(format: "%02d:%02d", seconds / 60, seconds % 60)).font(.largeTitle.monospacedDigit())
+                Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                    .font(BruutFont.wide(56, type))
+                    .tracking(-0.04 * 56)
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
-            HStack {
+            HStack(spacing: 8) {
                 Button(started == nil ? "Start" : "Pause") {
                     if let start = started {
                         elapsed += max(0, Date.now.timeIntervalSince(start))
@@ -82,9 +93,14 @@ private struct SessionTimer: View {
                 }
                 Button("Reset") { elapsed = 0; started = nil }
             }
+            .buttonStyle(.bruutSecondary)
             Button("Close") { dismiss() }
+                .buttonStyle(BruutTertiaryStyle(chevron: false))
         }
-        .buttonStyle(.bordered)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(BruutColor.page.ignoresSafeArea())
+        .presentationDetents([.medium])
     }
 }
 
@@ -110,10 +126,7 @@ struct ManualTrainingView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Button("Rest stopwatch") { timer = true }
-                }
-                Section("Log a completed set") {
+                Section("Log a set") {
                     TextField("Exercise", text: $exercise).accessibilityIdentifier("manualExercise").focused($enteringSet)
                     TextField("Reps", text: $reps).accessibilityIdentifier("manualReps").keyboardType(.numberPad).focused($enteringSet)
                     TextField("Weight (optional)", text: $load).accessibilityIdentifier("manualLoad").keyboardType(.decimalPad).focused($enteringSet)
@@ -124,7 +137,7 @@ struct ManualTrainingView: View {
                     Button("Save set") {
                         enteringSet = false
                         guard let entry = ManualEntry(exercise: exercise, reps: reps, load: load, unit: unit) else {
-                            error = "Enter an exercise, whole reps and an optional nonnegative weight with up to three decimal places."
+                            error = "Add an exercise and whole reps. Weight is optional, with up to three decimals."
                             return
                         }
                         if save([entry] + entries) { reps = ""; load = "" }
@@ -132,9 +145,14 @@ struct ManualTrainingView: View {
                     .disabled(!ready)
                     .accessibilityIdentifier("saveManualSet")
                     if let error { Text(error) }
-                    if !ready { Button("Retry opening log") { read() } }
+                    if !ready { Button("Try again") { read() } }
                 }
-                Section("History on this phone") {
+                .listRowBackground(BruutColor.surface)
+                Section {
+                    Button("Rest stopwatch") { timer = true }
+                }
+                .listRowBackground(BruutColor.surface)
+                Section("History") {
                     if ready && entries.isEmpty { Text("Your saved sets will appear here.") }
                     ForEach(entries) { item in
                         VStack(alignment: .leading, spacing: 4) {
@@ -150,6 +168,7 @@ struct ManualTrainingView: View {
                         _ = save(next)
                     }
                 }
+                .listRowBackground(BruutColor.surface)
                 Section {
                     Button("Privacy policy") { privacy = true }
                     if standalone {
@@ -161,7 +180,10 @@ struct ManualTrainingView: View {
                 } footer: {
                     Text("Quick sets stay on this phone. They do not change your training plan or records.")
                 }
+                .listRowBackground(BruutColor.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(BruutColor.page.ignoresSafeArea())
             .navigationTitle("Quick log")
             .toolbar {
                 if !standalone {

@@ -143,15 +143,15 @@ struct HomeFreeRows: View {
                     Text(sub)
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
-                        .lineLimit(1)
+                        .lineLimit(type.isAccessibilitySize ? 3 : 1)
                 }
                 Spacer(minLength: 4)
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey2)
+                BruutEndChevron(size: 11)
             }
             .frame(minHeight: 56)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(id)
     }

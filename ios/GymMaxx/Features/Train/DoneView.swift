@@ -308,17 +308,36 @@ struct DoneView: View {
     // MARK: Numbers
 
     /// "58 min", "18 sets", "17,105 lb": three numbers, no labels, rolling
-    /// up from 0 together as the page arrives.
+    /// up from 0 together as the page arrives. All three are one size: the
+    /// largest that fits the row. At the accessibility sizes each has a line
+    /// of its own, the unit on the left.
     private func numbers(_ k: DoneSummary) -> some View {
         let s = k.summary
         let minutes = max(0, Int((s.duration / 60).rounded()))
         let volume = Units.whole(s.volume)
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            number(rolled ? minutes : 0, "min")
-            Spacer(minLength: 4)
-            number(rolled ? s.sets : 0, s.sets == 1 ? "set" : "sets")
-            Spacer(minLength: 4)
-            number(rolled ? volume : 0, Units.current.symbol)
+        let list: [Stat] = [Stat(value: minutes, unit: "min"),
+                            Stat(value: s.sets, unit: s.sets == 1 ? "set" : "sets"),
+                            Stat(value: volume, unit: Units.current.symbol)]
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 10) {
+                    ForEach(list, id: \.unit) { stat in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            unit(stat)
+                            Spacer(minLength: 0)
+                            figure(stat, size: 28)
+                                .minimumScaleFactor(0.6)
+                        }
+                    }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    numbersRow(list, size: compact ? 28 : 34)
+                    numbersRow(list, size: compact ? 24 : 28)
+                    numbersRow(list, size: compact ? 20 : 24)
+                    numbersRow(list, size: 18)
+                }
+            }
         }
         .padding(.vertical, 18)
         .overlay(alignment: .top) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
@@ -328,19 +347,50 @@ struct DoneView: View {
         .accessibilityIdentifier("doneProgress")
     }
 
-    private func number(_ value: Int, _ unit: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(value.grouped)
-                .font(BruutFont.wide(compact ? 28 : 34, typeSize))
-                .foregroundStyle(BruutColor.text)
-                .monospacedDigit()
-                .contentTransition(.numericText(value: Double(value)))
-            Text(unit)
-                .font(BruutFont.text(15, .medium, typeSize))
-                .foregroundStyle(BruutColor.grey2)
+    /// One of the receipt's three numbers.
+    private struct Stat {
+        let value: Int
+        let unit: String
+    }
+
+    private func numbersRow(_ list: [Stat], size: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            ForEach(Array(list.enumerated()), id: \.offset) { i, stat in
+                if i > 0 { Spacer(minLength: 4) }
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    figure(stat, size: size)
+                    unit(stat)
+                }
+            }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
+    }
+
+    /// The number, rolling up from 0 in the room its last value takes, so
+    /// the row neither shifts nor changes size on the way.
+    private func figure(_ stat: Stat, size: CGFloat) -> some View {
+        let shown = rolled ? stat.value : 0
+        let font = BruutFont.wide(size, typeSize)
+        return Text(stat.value.grouped)
+            .font(font)
+            .monospacedDigit()
+            .lineLimit(1)
+            .hidden()
+            .overlay(alignment: .trailing) {
+                Text(shown.grouped)
+                    .font(font)
+                    .foregroundStyle(BruutColor.text)
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(shown)))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+    }
+
+    private func unit(_ stat: Stat) -> some View {
+        Text(stat.unit)
+            .font(BruutFont.text(15, .medium, typeSize))
+            .foregroundStyle(BruutColor.grey2)
+            .lineLimit(1)
     }
 
     // MARK: Up on last time
@@ -477,12 +527,12 @@ struct DoneView: View {
                     .font(BruutFont.text(15, .regular, typeSize))
                     .foregroundStyle(BruutColor.grey2)
                 Spacer(minLength: 8)
-                if opens { BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey3) }
+                if opens { BruutEndChevron(size: 10, color: BruutColor.grey3) }
             }
             .frame(minHeight: 48)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .allowsHitTesting(opens)
         .padding(.top, k.receipt.ups.isEmpty && k.receipt.totalUp == nil ? 10 : 14)
         .accessibilityHint(opens ? "Opens the workout" : "")
@@ -550,21 +600,34 @@ struct DoneView: View {
 
     /// Share (128 wide) and Done (the rest): both quiet pills, Done the
     /// brighter. Red is only Start, Resume and Finish.
-    private var actions: some View {
-        HStack(spacing: 10) {
-            if !session.hasStoppedWork {
-                Button { path.append(.share) } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(BruutSecondaryStyle(height: 56))
-                .frame(width: 128)
-                .accessibilityIdentifier("shareWorkout")
+    /// At the accessibility sizes they stack, Done first.
+    @ViewBuilder private var actions: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 10) {
+                doneButton
+                if !session.hasStoppedWork { shareButton }
             }
-            Button { session.close() } label: { Text("Done") }
-                .buttonStyle(BruutSecondaryStyle(height: 56, strong: true))
-                .accessibilityLabel("Done")
-                .accessibilityIdentifier("saveWorkout")
+        } else {
+            HStack(spacing: 10) {
+                if !session.hasStoppedWork { shareButton.frame(width: 128) }
+                doneButton
+            }
         }
+    }
+
+    private var shareButton: some View {
+        Button { path.append(.share) } label: {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+        .buttonStyle(BruutSecondaryStyle(height: 56))
+        .accessibilityIdentifier("shareWorkout")
+    }
+
+    private var doneButton: some View {
+        Button { session.close() } label: { Text("Done") }
+            .buttonStyle(BruutSecondaryStyle(height: 56, strong: true))
+            .accessibilityLabel("Done")
+            .accessibilityIdentifier("saveWorkout")
     }
 
     // MARK: Entrance
@@ -573,15 +636,23 @@ struct DoneView: View {
     /// success for a short session), the numbers rolling from 0; 0.45 the
     /// plate falls 36 pt (230 ms); 0.68 it lands with the one strong haptic,
     /// the set rolls from the old best and today's square takes its medal;
-    /// 0.90 the Up rows rise. The first workout fills its discs instead,
-    /// then one success. Reduce Motion: everything fades, the plate appears
-    /// in place with the same catch. Never confetti, sparkles or a glow.
+    /// 0.90 the Up rows rise. With no record there is nothing to wait for:
+    /// the numbers roll in 0.6 s and the rows rise at 0.30. The first workout
+    /// fills its discs instead, and its one success waits for the last.
+    /// Reduce Motion: everything fades, the plate appears in place, and its
+    /// catch is the one haptic. Never confetti, sparkles or a glow.
     private func enter(_ k: DoneSummary) async {
         guard !entered else { settle(); return }
         entered = true
         let short = k.summary.sets <= 2
         let gold = k.receipt.gold
-        if short { Feel.success() } else { Feel.lgrDone() }
+        // One haptic a moment: the first workout's waits for its discs, and
+        // under Reduce Motion the medal's catch is already at 0.
+        let discs = k.receipt.firstEver && !short && !gold
+        let catchesNow = reduceMotion && gold
+        if !discs && !catchesNow {
+            if short { Feel.success() } else { Feel.lgrDone() }
+        }
         if Motion.uiTesting { settle(); return }
         if reduceMotion {
             withAnimation(Motion.fade) {
@@ -591,11 +662,11 @@ struct DoneView: View {
                 upsShown = true
                 discsFilled = 6
             }
-            if gold { Feel.lgrMedalCatch(ownTap: false) }
-            if k.receipt.firstEver && !short { Feel.success() }
+            if gold { Feel.lgrMedalCatch() }
+            if discs { Feel.lgrDone() }
             return
         }
-        withAnimation(Motion.reveal) { rolled = true }
+        withAnimation(gold ? Motion.reveal : .easeOut(duration: 0.6)) { rolled = true }
         if gold {
             try? await Task.sleep(for: .milliseconds(450))
             if Task.isCancelled { settle(); return }
@@ -611,7 +682,7 @@ struct DoneView: View {
             withAnimation(Motion.snap) { landed = true }
             try? await Task.sleep(for: .milliseconds(220))
         } else {
-            try? await Task.sleep(for: .milliseconds(900))
+            try? await Task.sleep(for: .milliseconds(300))
         }
         if Task.isCancelled { settle(); return }
         if k.receipt.firstEver {
@@ -620,7 +691,7 @@ struct DoneView: View {
                 try? await Task.sleep(for: .milliseconds(55))
                 if Task.isCancelled { settle(); return }
             }
-            if !short { Feel.success() }
+            if discs { Feel.lgrDone() }
         } else {
             upsShown = true
         }
@@ -797,7 +868,7 @@ struct DoneSummary {
         return CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == log.date })
     }
 
-    /// A single visit keeps a week in the displayed run.
+    /// This week's squares and counts, and the app's one streak.
     struct Week {
         let squares: [WeekSquare]
         let done: Int
@@ -839,7 +910,8 @@ struct DoneSummary {
                            done: TrainDoneLift.lifts(logged),
                            glyphs: session.lifts.map(\.glyph),
                            shares: lists.map { list in list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count) },
-                           week: week(logs: TrainingLog.logs, now: summary.finished, calendar: TrainingLog.calendar),
+                           week: week(logs: TrainingLog.logs, now: summary.finished, calendar: TrainingLog.calendar,
+                                      streak: TrainingLog.summary(now: summary.finished).streak),
                            setNotes: setNotes(session),
                            todayReps: session.lifts.reduce(into: [:]) { out, lift in
                                out[lift.id] = (session.sets[lift.id] ?? []).filter(\.done).map(\.reps)
@@ -913,8 +985,9 @@ struct DoneSummary {
     }
 
     /// Match the verified visits and Monday boundary on Profile and
-    /// Progress. Session counts, days and consecutive weeks are distinct.
-    static func week(logs: [WorkoutLog], now: Date, calendar: Calendar) -> Week {
+    /// Progress. Session counts and days are distinct; `streak` is the
+    /// weeks on target those pages show (`TrainingLog.summary(now:)`).
+    static func week(logs: [WorkoutLog], now: Date, calendar: Calendar, streak: Int) -> Week {
         let visits = TrainingLog.verifiedVisits(logs, now: now)
         let history = TrainingCalendar(visits: visits.map(\.date), now: now, calendar: calendar)
         let count = history.visits.filter { $0 >= history.week }.count
@@ -925,7 +998,7 @@ struct DoneSummary {
             WeekSquare(id: pair.offset, letter: pair.element.letter, kind: square(pair.element.kind),
                        isToday: pair.element.isToday)
         }
-        return Week(squares: squares, done: done, streak: history.streak, detail: detail)
+        return Week(squares: squares, done: done, streak: streak, detail: detail)
     }
 
     private static func square(_ k: HomeWeekDay.Kind) -> WeekSquare.Kind {

@@ -58,13 +58,16 @@ struct PaywallView: View {
 
     private var topRow: some View {
         HStack {
-            Button("Restore") { Task { if await store.restore() == .verified { onBought() } } }
-                .buttonStyle(.plain)
-                .font(ObType.restore)
-                .foregroundStyle(ObInk.grey)
-                .frame(minHeight: Space.minHit)
-                .contentShape(.rect)
-                .accessibilityIdentifier("paywallRestore")
+            Button {
+                Task { if await store.restore() == .verified { onBought() } }
+            } label: {
+                Text("Restore")
+                    .font(ObType.restore)
+                    .foregroundStyle(ObInk.grey)
+                    .hitSlop44()
+            }
+            .buttonStyle(BruutPressStyle())
+            .accessibilityIdentifier("paywallRestore")
             Spacer()
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -75,19 +78,20 @@ struct PaywallView: View {
                     .frame(width: Space.minHit, height: Space.minHit)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel("Close")
             .accessibilityIdentifier("paywallClose")
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 12)
+        // The × is a 36 circle in a 44 tap area: its edge lands on the gutter.
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
         .padding(.top, 12)
     }
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 10) {
             ObCaps(text: lead ?? "Bruut Plus")
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 20)
             Group {
                 if store.trialEligible {
                     ObQuestion(lines: [("Try it free", ""), ("for ", "\(Store.trialDays) days")], tone: tone)
@@ -114,13 +118,13 @@ struct PaywallView: View {
             .padding(.horizontal, 16)
             .padding(.top, 16)
             .padding(.bottom, 12)
-            TimelineStep(icon: "lock.open.fill", title: "Today", detail: "Review your training plan", now: true, line: true)
+            TimelineStep(icon: "lock.open.fill", title: "Today", detail: "Bruut Plus turns on", now: true, line: true)
             TimelineStep(icon: "bell.fill", title: "Day \(Store.trialDays - 2)", detail: "We remind you it ends soon", now: false, line: true)
             TimelineStep(icon: "checkmark", title: "Day \(Store.trialDays)", detail: "Billed \(store.price(.yearly)) unless you cancel", now: false, line: false)
                 .padding(.bottom, 14)
         }
         .aheadTile()
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     private var perks: some View {
@@ -133,7 +137,7 @@ struct PaywallView: View {
             PerkRow(icon: "trophy.fill", text: "Full history and records for every lift", divider: false)
         }
         .aheadTile()
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     private var plans: some View {
@@ -143,7 +147,7 @@ struct PaywallView: View {
                     price: store.price(.yearly), per: "/yr", badge: "Save \(store.savePercent)%", height: 64)
             planRow(.monthly, title: "Monthly", sub: "No trial", price: store.price(.monthly), per: "/mo", badge: nil, height: 56)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     /// A plan as an answer row: the check on the left, the ring when picked.
@@ -192,7 +196,7 @@ struct PaywallView: View {
             }
             .contentShape(.rect(cornerRadius: 22, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("plan-\(p == .yearly ? "yearly" : "monthly")")
     }
@@ -210,7 +214,7 @@ struct PaywallView: View {
         VStack(spacing: 8) {
             ObGo(buyTitle, enabled: !store.busy, action: buy)
             .accessibilityIdentifier("paywallBuy")
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
 
             Text(fine)
                 .font(ObType.fine)
@@ -250,15 +254,17 @@ struct PaywallView: View {
     private var legalLinks: some View {
         HStack(spacing: 22) {
             if let terms = Legal.termsURL {
-                Button("Terms of Use") { openURL(terms) }
+                Button { openURL(terms) } label: { Text("Terms of Use").hitSlop44() }
                     .accessibilityIdentifier("paywallTerms")
             }
-            Button("Privacy Policy") {
+            Button {
                 if let url = Legal.privacyURL { openURL(url) } else { showsPrivacy = true }
+            } label: {
+                Text("Privacy Policy").hitSlop44()
             }
             .accessibilityIdentifier("paywallPrivacy")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .font(ObType.legal)
         .foregroundStyle(ObInk.grey)
         .frame(maxWidth: .infinity, minHeight: 32)

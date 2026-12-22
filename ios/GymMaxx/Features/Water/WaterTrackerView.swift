@@ -29,36 +29,25 @@ struct WaterTrackerView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                PrgBackRow {
-                    PrgTextAction(title: "Goal", identifier: "waterGoalKey") { showsSettings = true }
-                        .accessibilityHint("Opens the water settings")
-                }
-                .padding(.horizontal, m.gutter - 4)
-                PrgTitleBlock(label: "", title: "Water", m: m)
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, 8)
-                hero
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.small ? 10 : 14)
-                drinksCard
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.small ? 14 : 16)
-                WaterWeekBoard(water: water, m: m)
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.gap)
-                settingsBlock
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.gap)
-            }
-            .clearsNav(else: 40)
-        }
-        .scrollIndicators(.hidden)
-        .background(BruutColor.page.ignoresSafeArea())
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .keepsSwipeBack()
+        PrgPage(title: "Water", identifier: "waterPage", action: {
+            PrgTextAction(title: "Goal", identifier: "waterGoalKey") { showsSettings = true }
+                .accessibilityHint("Opens the water settings")
+        }, content: {
+            PrgTitleBlock(label: "Today · \(water.drinkText) a glass", title: "Water", m: m)
+                .padding(.horizontal, m.gutter)
+            hero
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 10 : 14)
+            drinksCard
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 14 : 16)
+            WaterWeekBoard(water: water, m: m)
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.gap)
+            settingsBlock
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.gap)
+        })
         .prgMetrics($m)
         .overlay(alignment: .bottom) {
             if let toast, water.canUndoLast {
@@ -109,49 +98,43 @@ struct WaterTrackerView: View {
         let total = water.todayMilliliters
         let glasses = total / glassMilliliters
         let n = glassCount
-        let full = Int((glasses + 1e-6).rounded(.down))
-        let part = glasses - Double(full) > 0.02
+        // At the large text sizes the words go under the number.
+        let large = type.isAccessibilitySize
         return VStack(alignment: .leading, spacing: 0) {
-            PrgCardLabel(label: "Today · \(water.drinkText) a glass")
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                BruutNumber(value: water.todayText, unit: water.hasGoal ? nil : "\(water.unit.label) today",
-                            size: m.small ? 34 : 40, unitSize: 15)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-                heroUnit
-                Spacer(minLength: 4)
-                Text(right)
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                    .monospacedDigit()
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    BruutNumber(value: water.todayText, unit: water.hasGoal ? nil : "\(water.unit.label) today",
+                                size: m.small ? 34 : 40, unitSize: 15)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(.numericText())
+                    if !large { heroUnit }
+                    Spacer(minLength: 4)
+                    if !large { rightWords }
+                }
+                if large {
+                    heroUnit
+                    rightWords
+                }
             }
-            .padding(.top, 4)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(water.accessibilitySummary)
             .accessibilityValue(!water.hasGoal ? "No goal set" : water.reachedGoal ? "Goal reached" : "\(water.unit.spoken(water.remainingMilliliters)) to go")
             .accessibilityIdentifier("waterProgress")
             glassRow(glasses: glasses, count: n)
                 .padding(.top, 10)
-            HStack {
-                if water.hasGoal {
-                    Text(water.reachedGoal
-                         ? "\(n) of \(n) glasses\(full > n ? " · \(full - n) more" : "")"
-                         : "\(full)\(part ? "+" : "") of \(n) glasses")
-                } else {
-                    Text("\(countLabel(water.todayEntries.count, "drink")) · no goal set")
-                }
-                Spacer(minLength: 6)
-                if water.hasGoal { Text(water.goalText) }
+            // The goal is said once, beside the number; the glasses need no
+            // words under them.
+            if !water.hasGoal {
+                Text("\(countLabel(water.todayEntries.count, "drink")) · no goal set")
+                    .font(BruutFont.text(11, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .frame(minHeight: 14)
+                    .padding(.top, 4)
+                    .accessibilityHidden(true)
             }
-            .font(BruutFont.text(11, .medium, type))
-            .foregroundStyle(BruutColor.grey2)
-            .monospacedDigit()
-            .lineLimit(1)
-            .frame(minHeight: 14)
-            .padding(.top, 4)
-            .accessibilityHidden(true)
             keys
                 .padding(.top, m.small ? 10 : 12)
         }
@@ -179,6 +162,16 @@ struct WaterTrackerView: View {
         }
     }
 
+    @ViewBuilder private var rightWords: some View {
+        if !right.isEmpty {
+            Text(right)
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
     /// "42 oz to go", "Goal 100 oz", or nothing with no goal.
     private var right: String {
         guard water.hasGoal else { return "" }
@@ -195,29 +188,33 @@ struct WaterTrackerView: View {
                 let fill = max(0, min(1, glasses - Double(i)))
                 let tappable = !water.reachedGoal && i == next && fill < 1
                 let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                ZStack(alignment: .bottom) {
-                    shape.fill(BruutColor.track)
-                    GeometryReader { g in
-                        VStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            Rectangle()
-                                .fill(water.reachedGoal ? BruutColor.green : BruutColor.blue)
-                                .frame(height: g.size.height * CGFloat(fill))
+                // Every glass is a key, so a filling one keeps its place in
+                // the row; only the next one answers.
+                WaterKey(add: { if tappable { add(water.quickAddMilliliters) } }, hold: nil) {
+                    ZStack(alignment: .bottom) {
+                        shape.fill(BruutColor.track)
+                        GeometryReader { g in
+                            VStack(spacing: 0) {
+                                Spacer(minLength: 0)
+                                Rectangle()
+                                    .fill(water.reachedGoal ? BruutColor.green : BruutColor.blue)
+                                    .frame(height: g.size.height * CGFloat(fill))
+                            }
+                        }
+                        .clipShape(shape)
+                        if tappable && fill == 0 {
+                            PrgGlyphView(glyph: .plus, size: 12, color: BruutColor.grey2)
+                                .frame(maxHeight: .infinity)
                         }
                     }
-                    .clipShape(shape)
-                    if tappable && fill == 0 {
-                        PrgGlyphView(glyph: .plus, size: 12, color: BruutColor.grey2)
-                            .frame(maxHeight: .infinity)
-                    }
+                    .frame(height: height)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
                 }
-                .frame(height: height)
-                .frame(maxWidth: .infinity)
-                .contentShape(.rect)
-                .onTapGesture { if tappable { add(water.quickAddMilliliters) } }
+                .disabled(!tappable)
                 .accessibilityHidden(!tappable)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Add your glass, \(water.drinkText)")
+                .accessibilityLabel("Add your drink, \(water.drinkText)")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { add(water.quickAddMilliliters) }
                 .accessibilityIdentifier(tappable ? "waterNextGlass" : "waterGlass-\(i)")
@@ -249,7 +246,7 @@ struct WaterTrackerView: View {
             ForEach(picked) { key in sizeKey(key) }
             Button { showsOther = true } label: {
                 Text("Other")
-                    .font(BruutFont.text(15, .semibold, type))
+                    .font(BruutFont.text(15, .semibold, min(type, .accessibility1)))
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -257,7 +254,7 @@ struct WaterTrackerView: View {
                     .background(Capsule().fill(BruutColor.raised))
                     .contentShape(.capsule)
             }
-            .buttonStyle(PrgRowButtonStyle())
+            .buttonStyle(WaterPress())
             .accessibilityLabel("A different amount")
             .accessibilityIdentifier("waterCustom")
         }
@@ -266,20 +263,22 @@ struct WaterTrackerView: View {
 
     private func sizeKey(_ key: Key) -> some View {
         let label = "+" + water.unit.drinkLabel(key.milliliters)
-        return Text(label)
-            .font(BruutFont.text(15, .bold, type))
-            .foregroundStyle(key.mine ? BruutColor.ink : BruutColor.blueText)
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Capsule().fill(key.mine ? BruutColor.blue : BruutColor.waterChip))
-            .contentShape(.capsule)
-            .onTapGesture { add(key.milliliters) }
-            .onLongPressGesture(minimumDuration: 0.45) { if let cell = key.cell { makeUsual(cell) } }
+        // Your glass has nothing to hold for: a slow press still adds it.
+        let hold: (() -> Void)? = key.mine ? nil : { if let cell = key.cell { makeUsual(cell) } }
+        return WaterKey(add: { add(key.milliliters) }, hold: hold) {
+            Text(label)
+                .font(BruutFont.text(15, .bold, min(type, .accessibility1)))
+                .foregroundStyle(key.mine ? BruutColor.ink : BruutColor.blueText)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Capsule().fill(key.mine ? BruutColor.blue : BruutColor.waterChip))
+                .contentShape(.capsule)
+        }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Add \(water.unit.spoken(key.milliliters, style: .preset))\(key.mine ? ", your glass" : "")")
-            .accessibilityHint(key.cell == nil || key.mine ? "Adds it once." : "Adds it once. Touch and hold to make it your glass.")
+            .accessibilityLabel("Add \(water.unit.spoken(key.milliliters, style: .preset))\(key.mine ? ", your drink" : "")")
+            .accessibilityHint(key.cell == nil || key.mine ? "Adds it once." : "Adds it once. Touch and hold to make it your drink.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { add(key.milliliters) }
             .modifier(WaterKeyHold(cell: key.mine ? nil : key.cell) { makeUsual($0) })
@@ -400,7 +399,7 @@ struct WaterTrackerView: View {
     private var healthLine: (title: String, value: String) {
         if water.healthStatus == .on { return ("Drinks are saved as Water", "Saving") }
         if water.healthStatus == .denied { return ("Apple Health doesn’t allow it", "Off") }
-        return ("Drinks stay in BRUUT", "Off")
+        return ("Drinks stay in Bruut", "Off")
     }
 
     private var settingsBlock: some View {
@@ -412,7 +411,7 @@ struct WaterTrackerView: View {
                 .buttonStyle(PrgRowButtonStyle())
                 .accessibilityIdentifier("waterGoalRow")
                 Button { showsDrink = true } label: {
-                    PrgRow(glyph: .plus, title: "Your glass", value: water.drinkText, m: m)
+                    PrgRow(glyph: .plus, title: "Your drink", value: water.drinkText, m: m)
                 }
                 .buttonStyle(PrgRowButtonStyle())
                 .accessibilityIdentifier("yourDrinkRow")
@@ -436,7 +435,7 @@ struct WaterTrackerView: View {
                         .contentShape(.rect)
                 }
                 .disabled(!water.canRemove)
-                .accessibilityHint("Takes it off today's newest drinks")
+                .accessibilityHint("Takes it off today’s newest drinks")
                 .accessibilityIdentifier("waterRemoveDrink")
                 Spacer(minLength: 4)
                 Button { confirmsReset = true } label: {
@@ -501,17 +500,89 @@ struct WaterTrackerView: View {
     }
 }
 
+/// A key that adds water when it is let go, or does `hold` once it has been
+/// down for 0.45 s. One press does one of the two: a hold that has done its
+/// work leaves nothing for the finger lifting to add.
+private struct WaterKey<Face: View>: View {
+    let add: () -> Void
+    let hold: (() -> Void)?
+    @ViewBuilder let face: Face
+    /// What this press has already done; cleared as the next one lands.
+    @State private var held = false
+    @State private var added = false
+
+    var body: some View {
+        Button {
+            guard !held else {
+                held = false
+                return
+            }
+            added = true
+            add()
+        } label: {
+            face
+        }
+        .buttonStyle(WaterPress(down: {
+            held = false
+            added = false
+        }, hold: {
+            guard let hold, !added else { return }
+            held = true
+            hold()
+        }))
+    }
+}
+
+/// A press on water's keys: in a little and back on the press spring, with
+/// no tick of its own, because what the key does plays its own haptic.
+/// Still under Reduce Motion.
+struct WaterPress: ButtonStyle {
+    /// The finger landed.
+    var down: () -> Void = {}
+    /// It has been down for 0.45 s.
+    var hold: () -> Void = {}
+
+    func makeBody(configuration: Configuration) -> some View {
+        WaterPressFace(label: configuration.label, pressed: configuration.isPressed, down: down, hold: hold)
+    }
+}
+
+private struct WaterPressFace<Label: View>: View {
+    let label: Label
+    let pressed: Bool
+    let down: () -> Void
+    let hold: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        label
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
+            .onChange(of: pressed) { _, now in
+                if now { down() }
+            }
+            // Lifting the finger, or a scroll taking the touch, ends the
+            // press and cancels this.
+            .task(id: pressed) {
+                guard pressed else { return }
+                try? await Task.sleep(for: .seconds(0.45))
+                guard !Task.isCancelled else { return }
+                hold()
+            }
+    }
+}
+
 /// Hold on a size other than your glass to make it your glass; VoiceOver
 /// gets the same as a named action.
 private struct WaterKeyHold: ViewModifier {
     let cell: WaterGrid.Cell?
     let hold: (WaterGrid.Cell) -> Void
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if let cell {
-            content.accessibilityAction(named: "Make it your glass") { hold(cell) }
-        } else {
-            content
+    // One shape whether or not there is an action, so the key under a held
+    // finger is still the same key once it has become your glass.
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if let cell { Button("Make it your drink") { hold(cell) } }
         }
     }
 }

@@ -19,7 +19,8 @@ struct LoadDock: View {
     @State private var bar: LiftBar
     @State private var plates: [Double]
     @State private var rack: DumbbellRack
-    /// The dumbbell row shows every size, to say which ones you have.
+    /// Saying which plates or dumbbells you have, not loading the bar: the
+    /// plate row shows, or the dumbbell row shows every size.
     @State private var editing = false
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,7 +53,7 @@ struct LoadDock: View {
                 sizes
             } else {
                 barHero
-                plateToggles
+                if editing { plateToggles.transition(.opacity) }
                 bars
             }
             Button("Use \(Units.number(usable)) \(unit.symbol)") { use(usable) }
@@ -76,6 +77,11 @@ struct LoadDock: View {
         HStack(spacing: 8) {
             BruutEyebrow(text: title).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if !dumbbells {
+                Button(editing ? "Done" : "Plates you have") { toggleEditing() }
+                    .buttonStyle(BruutPillStyle())
+                    .accessibilityIdentifier("dockEditPlates")
+            }
             LgrRoundKey(symbol: "chevron.down", label: "Close", size: 32, action: close)
                 .padding(.trailing, -6)
                 .accessibilityIdentifier("dockClose")
@@ -90,6 +96,11 @@ struct LoadDock: View {
     }
 
     private func saved() { session.kitRevision += 1 }
+
+    private func toggleEditing() {
+        Feel.selection()
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { editing.toggle() }
+    }
 
     // MARK: Bar
 
@@ -116,7 +127,7 @@ struct LoadDock: View {
 
     private var plateToggles: some View {
         VStack(alignment: .leading, spacing: 2) {
-            BruutEyebrow(text: "Plates you have")
+            BruutEyebrow(text: "Tap the ones you have")
             HStack(spacing: 4) {
                 ForEach(Loading.platesOffered(unit), id: \.self) { plate in
                     let on = plates.contains(plate)
@@ -174,7 +185,8 @@ struct LoadDock: View {
                 .foregroundStyle(on ? BruutColor.ink : BruutColor.text)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
-                .frame(height: 34)
+                .padding(.vertical, 6)
+                .frame(minHeight: 34)
                 .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
                 .frame(minHeight: 44)
                 .contentShape(.rect)
@@ -207,10 +219,7 @@ struct LoadDock: View {
             HStack {
                 BruutEyebrow(text: editing ? "Tap the ones you have" : "Dumbbells you have")
                 Spacer(minLength: 0)
-                Button(editing ? "Done" : "Edit") {
-                    Feel.selection()
-                    editing.toggle()
-                }
+                Button(editing ? "Done" : "Edit") { toggleEditing() }
                 .buttonStyle(BruutPillStyle())
                 .accessibilityIdentifier("dockEditSizes")
             }

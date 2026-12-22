@@ -3,7 +3,7 @@ import WidgetKit
 
 // The pieces every Bruut widget and the Live Activity are built from, on
 // the round-2 grid (widget-research.md, lib2.cjs): the red BRUUT
-// wordmark and the 48 pt header, the red icon mark where the name can't
+// wordmark and the 36 pt header, the red icon mark where the name can't
 // fit, the near-black card, full-bleed state bands with a second signal
 // for the colourless modes, the solid glyph set, the workout track and the
 // plates. Sizes are the spec's, in points.
@@ -76,16 +76,14 @@ struct IconMarkView: View {
 
 // MARK: - Header
 
-/// A header's size: Home widgets (every size the same, 48 pt) or the Live
-/// Activity banner (36 pt). `.small` is the Home size, kept for callers.
+/// A header's size: Home widgets (every size the same) or the Live
+/// Activity banner, both 36 pt with their own mark and margin. `.small` is the Home size, kept for callers.
 enum HeaderSize { case medium, small, live }
 
-/// The header every card shares: the red BRUUT mark left, a caps tag
-/// (and anything else) right, a hairline under it when the body is black.
-/// It always sits on the black strip, never on a band.
+/// The header every card shares, as the Steps and Water widgets': the red
+/// BRUUT mark left, a quiet caps tag (and anything else) right.
 struct CardHeader<Trailing: View>: View {
     var size: HeaderSize = .medium
-    var line = true
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -96,31 +94,22 @@ struct CardHeader<Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, live ? WS.marginLive : WS.margin)
+        .padding(.top, live ? 0 : WS.headerTop)
         .frame(height: live ? WS.headerLive : WS.header)
-        .overlay(alignment: .bottom) {
-            if line { WS.hairline.frame(height: 0.5) }
-        }
     }
 }
 
-/// The header's tag: display caps at the mark's cap height.
+/// The header's tag: the Steps and Water widgets' quiet caps label.
 struct TagText: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let text: String
-    var size: CGFloat = WS.tag
-    var color: Color = .white
 
     var body: some View {
-        Text(text.uppercased())
-            .font(WS.display(size, .heavy))
-            .tracking(size * 0.02)
-            .monospacedDigit()
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+        FaceLabel(text: text, color: InkMode(renderingMode).grey, size: WS.l11)
     }
 }
 
-/// Labels: 11 pt semibold caps, +6%.
+/// Labels: 11 pt semibold.
 struct LabelText: View {
     let text: String
     var color: Color = WS.muted
@@ -131,22 +120,22 @@ struct LabelText: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
+        Text(text)
             .font(WS.label())
-            .tracking(WS.labelTracking())
+            .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
     }
 }
 
-/// Display type: titles and hero numbers, on the seven steps.
+/// Titles: the system face, semibold, as written.
 struct DisplayText: View {
     let text: String
     var size: CGFloat
-    var weight: Font.Weight? = nil
+    var weight: Font.Weight = .semibold
     var color: Color = .white
 
-    init(_ text: String, size: CGFloat, weight: Font.Weight? = nil, color: Color = .white) {
+    init(_ text: String, size: CGFloat, weight: Font.Weight = .semibold, color: Color = .white) {
         self.text = text
         self.size = size
         self.weight = weight
@@ -154,20 +143,13 @@ struct DisplayText: View {
     }
 
     var body: some View {
-        let base = Text(text.uppercased())
+        Text(text)
             .font(WS.display(size, weight))
             .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .minimumScaleFactor(0.6)
             .contentTransition(.numericText())
-        if size >= WS.d44 {
-            // Heroes sit on a 0.8 line height, as the spec draws them: caps
-            // and figures have no descenders, so the box hugs the glyphs.
-            base.fixedSize(horizontal: false, vertical: true).frame(height: size * 0.8)
-        } else {
-            base
-        }
     }
 }
 
@@ -191,22 +173,17 @@ struct BodyText: View {
             .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .truncationMode(.tail)
     }
 }
 
 // MARK: - Card
 
-/// The near-black card with a faint warm falloff from the top left: depth
-/// without glow. It's the container background, so iOS can swap it.
+/// The flat near-black card. It's the container background, so iOS can
+/// swap it.
 struct CardBackground: View {
-    var body: some View {
-        ZStack {
-            WS.card
-            RadialGradient(colors: [Color(red: 0.478, green: 0.424, blue: 0.369).opacity(0.22), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 320)
-        }
-    }
+    var body: some View { WS.card }
 }
 
 // MARK: - Round 3: the state language
@@ -295,15 +272,15 @@ struct ProgressRingMark: View {
                     .frame(width: d * 0.44, height: d * 0.44)
                     .widgetAccentable()
             } else if let value, d >= 30 {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     Text(value)
-                        .font(WS.numeral(d >= 56 ? (value.count > 2 ? 18 : 22) : (d >= 40 ? 18 : 13)))
+                        .font(WS.numeral(d >= 56 ? (value.count > 2 ? 13 : 17) : (d >= 40 ? 14 : 10)))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     // Units only where 11 pt fits (never on 44 pt rings).
                     if let unit, d >= 56 {
-                        Text(unit.uppercased())
+                        Text(unit)
                             .font(WS.label())
                             .foregroundStyle(mode == .vibrant ? WS.vibrantGrey : WS.muted)
                             .lineLimit(1)
@@ -394,21 +371,21 @@ struct StateHeadline: View {
     let kind: WidgetStateKind
     let words: [String]
     var line: String? = nil
-    var size: CGFloat = WS.d44
+    var size: CGFloat = WS.titleLarge
     var mark: SlotMark
     var diameter: CGFloat = WS.slotHero
 
     var body: some View {
         let mode = InkMode(renderingMode)
         HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: size >= WS.d44 ? 9 : 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(words.indices, id: \.self) { i in
                         DisplayText(words[i], size: size, color: mode.color(StateTint.color(kind)))
                     }
                 }
                 if let line {
-                    BodyText(line, size: size >= WS.d44 ? WS.t15 : WS.t13, weight: .semibold,
+                    BodyText(line, size: WS.t15, weight: .semibold,
                              color: mode == .vibrant ? WS.muted : WS.stateLine)
                 }
             }
@@ -418,7 +395,7 @@ struct StateHeadline: View {
     }
 }
 
-/// Numbers: upright compressed numerals, white.
+/// Numbers: Unbounded, white.
 struct NumberText: View {
     let text: String
     var size: CGFloat
@@ -433,12 +410,14 @@ struct NumberText: View {
     var body: some View {
         let base = Text(text)
             .font(WS.numeral(size))
+            .tracking(-0.04 * size)
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .contentTransition(.numericText())
-        if size >= WS.d44 {
-            // Figures have no descenders: the hero's box hugs them (0.8).
+        if size >= WS.numberLine {
+            // Figures have no descenders and sit in the middle of the
+            // face's tall line, so the box hugs them (0.8).
             base.fixedSize(horizontal: false, vertical: true).frame(height: size * 0.8)
         } else {
             base
@@ -448,7 +427,7 @@ struct NumberText: View {
 
 // MARK: - The one primary action
 
-/// The inset primary button's face: the verb in the display face, a note or a
+/// The inset primary button's face: the verb in semibold, a note or a
 /// load on the right, an optional ring for the lift under way, a trailing
 /// mark. The primary fill in full colour; a 1.5 pt white outline on an 18% field
 /// on tinted and clear screens; a 2 pt primary keyline on Always-On.
@@ -477,10 +456,8 @@ struct ActionButtonFace: View {
 
     private var titleSize: CGFloat {
         switch size {
-        case .small: 20
-        case .medium: 24
-        case .large: 28
-        case .live, .island: 26
+        case .small: 15
+        case .medium, .large, .live, .island: 17
         }
     }
 
@@ -499,14 +476,14 @@ struct ActionButtonFace: View {
                 .padding(1.5)
                 .frame(width: WS.slotButton, height: WS.slotButton)
             }
-            DisplayText(title, size: titleSize, weight: .black, color: ink)
+            DisplayText(title, size: titleSize, color: ink)
                 .layoutPriority(1)
             Spacer(minLength: 6)
             if let note {
                 BodyText(note, weight: .semibold, color: ink.opacity(0.8))
             }
             if let load {
-                NumberText(load, size: 24, color: ink).fixedSize()
+                NumberText(load, size: titleSize, color: ink).fixedSize()
             }
             trailingMark(ink)
         }
@@ -524,14 +501,15 @@ struct ActionButtonFace: View {
         case .resume(let start):
             HStack(spacing: 6) {
                 Text(start, style: .timer)
-                    .font(WS.numeral(titleSize))
+                    .font(WS.text(WS.t15, .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(ink)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 66, alignment: .trailing)
                 Glyph("bolt", size: titleSize * 0.8, color: ink)
             }
         case .check:
-            CheckStroke().stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .square, lineJoin: .miter))
+            CheckStroke().stroke(ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .square, lineJoin: .miter))
                 .frame(width: titleSize * 0.86, height: titleSize * 0.86)
         case .flag: Glyph("flag", size: titleSize * 0.74, color: ink)
         case .plus: Glyph("plus", size: titleSize * 0.74, color: ink)

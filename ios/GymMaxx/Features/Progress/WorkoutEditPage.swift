@@ -105,7 +105,7 @@ struct WorkoutEditPage: View {
         } label: {
             TrnRow(title: "Add a lift", last: true) { TrnGlyph(kind: .plus) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .padding(.top, 6)
         .accessibilityIdentifier("editAddLift")
         note
@@ -133,13 +133,19 @@ struct WorkoutEditPage: View {
     private var when: some View {
         VStack(alignment: .leading, spacing: 8) {
             TrnLabel(text: "When")
-            DatePicker("Started", selection: $draft.start, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
-                .font(BruutFont.text(15, .semibold, type))
-                .foregroundStyle(BruutColor.text)
-                .tint(BruutColor.text)
-                .accessibilityIdentifier("editStart")
-            // At accessibility sizes the stepper takes its own line, so
-            // the minutes never shrink to dots.
+            // At accessibility sizes the pickers and the stepper take their
+            // own lines, so "Started" never breaks and the minutes never
+            // shrink to dots.
+            if type.isAccessibilitySize {
+                Text("Started")
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .accessibilityHidden(true)
+                started
+                    .labelsHidden()
+            } else {
+                started
+            }
             let stack = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                 : AnyLayout(HStackLayout())
             stack {
@@ -155,6 +161,14 @@ struct WorkoutEditPage: View {
             }
         }
         .trnCard()
+    }
+
+    private var started: some View {
+        DatePicker("Started", selection: $draft.start, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .tint(BruutColor.text)
+            .accessibilityIdentifier("editStart")
     }
 
     /// Minutes by fives (the first step off an odd time lands on a five).
@@ -181,10 +195,15 @@ struct WorkoutEditPage: View {
                 TrnRemoveKey(label: "Remove \(lift.name)") { removeLift(at: l) }
                     .accessibilityIdentifier("editRemoveLift-\(l)")
             }
+            // Each heading starts where its box's number does.
             HStack(spacing: 8) {
                 Text("SET").frame(width: 30, alignment: .leading)
-                Text(Units.current.symbol.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
-                Text(lift.oneSide ? "REPS L · R" : "REPS").frame(maxWidth: .infinity, alignment: .leading)
+                Text(Units.current.symbol.uppercased())
+                    .padding(.leading, EditNumberField.inset(tight: false))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(lift.oneSide ? "REPS L · R" : "REPS")
+                    .padding(.leading, EditNumberField.inset(tight: lift.oneSide))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text("DONE").frame(width: 44)
                 Color.clear.frame(width: 44, height: 1)
             }
@@ -215,7 +234,7 @@ struct WorkoutEditPage: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityIdentifier("editAddSet-\(l)")
         }
         .trnCard()
@@ -228,7 +247,7 @@ struct WorkoutEditPage: View {
         return Button {
             guard enabled else { return }
             Feel.play(.tick)
-            withAnimation(.snappy) { draft.lifts.swapAt(l, up ? l - 1 : l + 1) }
+            withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.swapAt(l, up ? l - 1 : l + 1) }
         } label: {
             BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey1)
                 .rotationEffect(.degrees(up ? -90 : 90))
@@ -236,7 +255,7 @@ struct WorkoutEditPage: View {
                 .frame(width: 36, height: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel(up ? "Move \(draft.lifts[l].name) up" : "Move \(draft.lifts[l].name) down")
         .accessibilityIdentifier(up ? "editUp-\(l)" : "editDown-\(l)")
     }
@@ -258,14 +277,14 @@ struct WorkoutEditPage: View {
             }
             HStack(spacing: 4) {
                 EditNumberField(text: String(set.reps), label: "Set \(s + 1) reps", decimal: false,
-                                id: "editReps-\(l)-\(s)") { typed in
+                                id: "editReps-\(l)-\(s)", tight: lift.oneSide) { typed in
                     guard let n = Int(typed), (0...9999).contains(n) else { return false }
                     draft.lifts[l].sets[s].reps = n
                     return true
                 }
                 if lift.oneSide {
                     EditNumberField(text: String(set.repsRight ?? set.reps), label: "Set \(s + 1) right side reps",
-                                    decimal: false, id: "editRepsRight-\(l)-\(s)") { typed in
+                                    decimal: false, id: "editRepsRight-\(l)-\(s)", tight: true) { typed in
                         guard let n = Int(typed), (0...9999).contains(n) else { return false }
                         draft.lifts[l].sets[s].repsRight = n
                         return true
@@ -277,23 +296,18 @@ struct WorkoutEditPage: View {
                 Feel.selection()
                 draft.lifts[l].sets[s].done.toggle()
             } label: {
-                ZStack {
-                    if set.done {
-                        GreenTick(size: 24)
-                    } else {
-                        Circle().strokeBorder(BruutColor.rim2, lineWidth: 1.5).frame(width: 24, height: 24)
-                    }
-                }
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
+                // The logger's own tick: a set here looks like a set there.
+                LgrTick(done: set.done, next: false)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel("Set \(s + 1) done")
             .accessibilityValue(set.done ? "Done" : "Not done")
             .accessibilityIdentifier("editDone-\(l)-\(s)")
             TrnRemoveKey(label: "Delete set \(s + 1)") {
                 Feel.play(.tick)
-                _ = withAnimation(.snappy) { draft.lifts[l].sets.remove(at: s) }
+                _ = withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts[l].sets.remove(at: s) }
             }
             .accessibilityIdentifier("editDeleteSet-\(l)-\(s)")
         }
@@ -324,12 +338,12 @@ struct WorkoutEditPage: View {
     // MARK: Changes
 
     private func add(_ e: Exercise) {
-        withAnimation(.snappy) { draft.lifts.append(WorkoutEdit.newLift(e)) }
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.append(WorkoutEdit.newLift(e)) }
     }
 
     private func removeLift(at l: Int) {
         Feel.play(.tick)
-        _ = withAnimation(.snappy) { draft.lifts.remove(at: l) }
+        _ = withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.remove(at: l) }
     }
 
     private func save() {
@@ -372,28 +386,35 @@ private struct EditNumberField: View {
     let label: String
     let decimal: Bool
     let id: String
+    /// Two boxes in one column (a one-side lift): smaller figures.
+    let tight: Bool
     /// True when the typed text was taken.
     let take: (String) -> Bool
     @State private var text: String
     @Environment(\.dynamicTypeSize) private var type
 
-    init(text: String, label: String, decimal: Bool, id: String, take: @escaping (String) -> Bool) {
+    init(text: String, label: String, decimal: Bool, id: String, tight: Bool = false, take: @escaping (String) -> Bool) {
         self.label = label
         self.decimal = decimal
         self.id = id
+        self.tight = tight
         self.take = take
         _text = State(initialValue: text)
     }
 
+    /// From the box's edge to its number.
+    static func inset(tight: Bool) -> CGFloat { tight ? 6 : 8 }
+
     var body: some View {
         TextField(label, text: $text)
             .keyboardType(decimal ? .decimalPad : .numberPad)
-            .font(BruutFont.text(15, .semibold, type))
+            // The logger's figures, where there's room for them.
+            .font(tight || type.isAccessibilitySize ? BruutFont.text(15, .semibold, type) : BruutFont.wide(LgrLook.number, type))
             .foregroundStyle(BruutColor.text)
             .monospacedDigit()
             .multilineTextAlignment(.leading)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 44, maxWidth: 76, minHeight: 36)
+            .padding(.horizontal, Self.inset(tight: tight))
+            .frame(minWidth: 36, maxWidth: .infinity, minHeight: LgrLook.box)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised))
             .accessibilityLabel(label)
             .accessibilityIdentifier(id)

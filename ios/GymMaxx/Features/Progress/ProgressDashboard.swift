@@ -119,13 +119,7 @@ struct TrainingWeeksPage: View {
     /// number and a row a workout.
     private var timePage: some View {
         PrgPage(title: "Time training", identifier: "timeWeeks") {
-            PrgTitleBlock(label: "", title: "Time training", m: m)
-                .padding(.horizontal, m.gutter)
-            if !board.title.isEmpty {
-                PrgNote(text: board.title)
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, 2)
-            }
+            PrgPageTitle(title: "Time training", facts: board.title, m: m)
             if board.weeks.isEmpty {
                 PrgCard(m: m) {
                     PrgCaption("Finish a workout to start your weekly history.")

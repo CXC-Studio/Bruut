@@ -97,7 +97,7 @@ struct HltStepWeek: View {
                         .frame(height: 1)
                         .offset(y: gy)
                     Text(ProfileGoalsPage.stepsText(goal))
-                        .font(BruutFont.text(11, .semibold, type))
+                        .font(BruutFont.text(11, .semibold, markType))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -116,13 +116,16 @@ struct HltStepWeek: View {
                 ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
                     if i > 0 { Spacer(minLength: 4) }
                     Text(String(d.date.formatted(.dateTime.weekday(.narrow))))
-                        .font(BruutFont.text(11, .semibold, type))
+                        .font(BruutFont.text(11, .semibold, markType))
                         .foregroundStyle(d.today ? BruutColor.redText : BruutColor.grey2)
                         .frame(width: 26)
                 }
             }
         }
     }
+
+    /// The chart's columns are a fixed width, so its marks stop growing.
+    private var markType: DynamicTypeSize { min(type, .xxLarge) }
 
     @ViewBuilder private func bar(_ d: Day, top: Double, height: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -181,15 +184,18 @@ struct HltGoalDays: View {
         let left = after + (todayMet ? 0 : 1)
         let need = max(0, Self.keep - hits)
         return PrgCard(m: m, bottom: m.pad - 1) {
-            PrgCardLabel(label: "Goal days", note: model.streak > 0 ? "\(model.streak)-day run" : "5 of 7 keep a week")
+            PrgCardLabel(label: "Goal days", note: model.streak > 0 ? "\(model.streak)-day run" : nil)
             PrgNumberRow(value: "\(hits) of 7", unit: "this week", size: m.tileNumber)
             PrgCaption(needLine(need: need, left: left))
             grid(weeks, thisWeek: thisWeek, today: today)
                 .padding(.top, 12)
-            HStack {
+            let foot = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+            foot {
                 Text("5 of 7 keep a week · \(countLabel(store.savesLeft, "save")) left")
-                Spacer(minLength: 6)
-                Text(store.streak > 0 ? "\(store.streak)-week streak" : "streak restarts with 5")
+                if store.streak > 0 {
+                    if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                    Text("\(store.streak)-week streak")
+                }
             }
             .font(BruutFont.text(11, .medium, type))
             .foregroundStyle(BruutColor.grey2)
@@ -221,6 +227,9 @@ struct HltGoalDays: View {
         return Text("\(need) more keep the week")
     }
 
+    /// The grid's cells are a fixed height, so its marks stop growing.
+    private var markType: DynamicTypeSize { min(type, .xxLarge) }
+
     private func grid(_ weeks: [Date], thisWeek: Date, today: Date) -> some View {
         let cal = model.calendar
         let labelWidth: CGFloat = m.small ? 44 : 48
@@ -231,7 +240,7 @@ struct HltGoalDays: View {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(Array(letters.enumerated()), id: \.offset) { _, letter in
                     Text(letter)
-                        .font(BruutFont.text(11, .semibold, type))
+                        .font(BruutFont.text(11, .semibold, markType))
                         .foregroundStyle(BruutColor.grey2)
                         .frame(maxWidth: .infinity)
                 }
@@ -251,7 +260,7 @@ struct HltGoalDays: View {
         let name = current ? "This wk" : start.formatted(.dateTime.month(.abbreviated).day())
         return HStack(spacing: 6) {
             Text(name)
-                .font(BruutFont.text(11, .medium, type))
+                .font(BruutFont.text(11, .medium, markType))
                 .foregroundStyle(current ? BruutColor.text : BruutColor.grey2)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -266,7 +275,7 @@ struct HltGoalDays: View {
                 if kept { BruutGlyphView(glyph: .check, size: 9, color: BruutColor.green) }
                 Text("\(hits)")
             }
-            .font(BruutFont.text(11, .semibold, type))
+            .font(BruutFont.text(11, .semibold, markType))
             .foregroundStyle(kept ? BruutColor.green : BruutColor.grey2)
             .monospacedDigit()
             .frame(width: 30, alignment: .trailing)
@@ -288,7 +297,7 @@ struct HltGoalDays: View {
                 .overlay { shape.strokeBorder(isToday ? BruutColor.text : BruutColor.rim2, lineWidth: isToday ? 1.5 : 1) }
                 .overlay {
                     Text(value.goal > 0 ? "save" : "off")
-                        .font(BruutFont.text(10, .bold, type))
+                        .font(BruutFont.text(10, .bold, markType))
                         .foregroundStyle(BruutColor.grey1)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)

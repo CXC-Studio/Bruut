@@ -20,6 +20,7 @@ struct BodyPage: View {
     @Environment(\.openURL) private var openURL
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Everything the page opens.
     enum BodySheet: Identifiable {
@@ -50,66 +51,57 @@ struct BodyPage: View {
     @State private var failedDelete: BodyDeleteAttempt?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                PrgBackRow {
-                    PrgRoundKey(systemName: "questionmark", label: "What the trend is") { sheet = .trendInfo }
-                        .accessibilityIdentifier("trendInfo")
-                }
-                .padding(.horizontal, m.gutter - 4)
-                PrgTitleBlock(label: "", title: "Body weight", m: m)
+        HltRefreshPage(title: "Body weight", identifier: "bodyPane", refresh: { await store.refresh() }, action: {
+            PrgRoundKey(systemName: "questionmark", label: "What the trend is") { sheet = .trendInfo }
+                .accessibilityIdentifier("trendInfo")
+        }, content: {
+            PrgTitleBlock(label: titleLabel, title: "Body weight", m: m)
+                .padding(.horizontal, m.gutter)
+            syncNotes
+                .padding(.horizontal, m.gutter)
+            if store.hasWeights {
+                hero
                     .padding(.horizontal, m.gutter)
-                    .padding(.top, 8)
-                syncNotes
-                    .padding(.horizontal, m.gutter)
-                if store.hasWeights {
-                    hero
-                        .padding(.horizontal, m.gutter)
-                        .padding(.top, m.small ? 10 : 14)
-                    PrgCard(m: m, bottom: m.pad - 1) {
-                        BodyWeightChart(store: store, m: m)
-                    }
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.small ? 14 : 16)
-                    recent
-                        .padding(.horizontal, m.gutter)
-                        .padding(.top, m.gap)
-                } else {
-                    // Manual entry stays available during a read, after a
-                    // cancellation and with no Health access at all.
-                    quiet
-                }
-                PrgCard(m: m, bottom: 2) {
-                    NavigationLink { MsrPage() } label: {
-                        PrgRow(glyph: .tape, title: "Measurements", value: MsrFacts.newest(store).map { "\($0.title) \($0.text)" } ?? "Add", m: m)
-                    }
-                    .buttonStyle(PrgRowButtonStyle())
-                    .accessibilityIdentifier("bodyMeasurements")
-                    NavigationLink { YourNumbersView() } label: {
-                        PrgRow(glyph: .flame, title: "Calculators", last: true, m: m)
-                    }
-                    .buttonStyle(PrgRowButtonStyle())
-                    .accessibilityIdentifier("yourNumbers")
+                    .padding(.top, m.small ? 10 : 14)
+                PrgCard(m: m, bottom: m.pad - 1) {
+                    BodyWeightChart(store: store, m: m)
                 }
                 .padding(.horizontal, m.gutter)
-                .padding(.top, m.gap)
-                healthCard
+                .padding(.top, m.small ? 14 : 16)
+                recent
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.gap)
+            } else {
+                // Manual entry stays available during a read, after a
+                // cancellation and with no Health access at all.
+                quiet
             }
-            .clearsNav(else: 40)
-        }
-        .scrollIndicators(.hidden)
-        .bruutRefresh(on: .black) { await store.refresh() }
-        .background(BruutColor.page.ignoresSafeArea())
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .keepsSwipeBack()
+            PrgCard(m: m, bottom: 2) {
+                NavigationLink { MsrPage() } label: {
+                    PrgRow(glyph: .tape, title: "Measurements", value: MsrFacts.newest(store).map { "\($0.title) \($0.text)" } ?? "Add", m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("bodyMeasurements")
+                NavigationLink { YourNumbersView() } label: {
+                    PrgRow(glyph: .calculator, title: "Calculators", last: true, m: m)
+                }
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityIdentifier("yourNumbers")
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, m.gap)
+            healthCard
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.gap)
+        })
         .prgMetrics($m)
         .task { await store.refreshIfNeeded() }
-        .safeAreaInset(edge: .top) {
-            BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,
-                            remove: { store.deleteWeight($0.id, screenUnits: $0.units) })
+        .safeAreaInset(edge: .bottom) {
+            if failedDelete != nil {
+                BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,
+                                remove: { store.deleteWeight($0.id, screenUnits: $0.units) })
+                    .clearsNav(else: 0)
+            }
         }
         .sheet(item: $sheet) { s in
             switch s {
@@ -120,24 +112,32 @@ struct BodyPage: View {
             case .health(let r): HealthReadingSheet(reading: r, units: units, isWeight: true)
             }
         }
-        .accessibilityIdentifier("bodyPane")
+    }
+
+    /// When the number under the title was weighed.
+    private var titleLabel: String {
+        store.latest.map { BodyDates.short($0.date, calendar: store.calendar) } ?? "No weigh-ins yet"
     }
 
     /// Apple Health's sync state, in a quiet line or two.
     @ViewBuilder private var syncNotes: some View {
         if store.healthRetryNeeded {
-            PrgNote(text: "Saved in BRUUT. Some Apple Health changes failed.")
+            PrgNote(text: "Saved in Bruut. Some Apple Health changes failed.")
                 .padding(.top, 6)
-            Button("Retry Apple Health changes") { store.retryHealthSync() }
-                .font(BruutFont.text(13, .semibold, type))
-                .foregroundStyle(BruutColor.text)
-                .frame(minHeight: 44)
+            Button { store.retryHealthSync() } label: {
+                Text("Retry Apple Health changes")
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(PrgRowButtonStyle())
         } else if store.healthSyncPending {
-            PrgNote(text: "Saved in BRUUT. Updating Apple Health…")
+            PrgNote(text: "Saved in Bruut. Updating Apple Health…")
                 .padding(.top, 6)
         }
         if store.healthReadFailed {
-            PrgNote(text: "Apple Health could not refresh. Earlier readings may still appear. Check their dates or pull down to refresh.")
+            PrgNote(text: "Apple Health didn’t refresh. Pull down to try again.")
                 .padding(.top, 6)
         }
     }
@@ -155,7 +155,7 @@ struct BodyPage: View {
             .background(Capsule().fill(BruutColor.raised))
             .contentShape(.capsule)
         }
-        .buttonStyle(PrgRowButtonStyle())
+        .buttonStyle(BruutPressStyle())
         .accessibilityIdentifier("logWeight")
     }
 
@@ -167,10 +167,10 @@ struct BodyPage: View {
         let latest = store.latest
         let trend = HltWeight.trendLine(store)
         return VStack(alignment: .leading, spacing: 0) {
-            PrgCardLabel(label: latest.map { BodyDates.short($0.date, calendar: store.calendar) } ?? "")
             BruutNumber(value: latest.map { BodyFormat.one(units.mass($0.value)) } ?? "–", unit: units.massSymbol,
                         size: m.small ? 34 : 40, unitSize: 15)
-                .padding(.top, 4)
+                .contentTransition(.numericText())
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: latest?.value)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Latest weigh-in")
                 .accessibilityValue(latest.map { "\(BodyFormat.one(units.mass($0.value))) \(units.massSpoken)" } ?? "")
@@ -189,9 +189,7 @@ struct BodyPage: View {
 
     private var quiet: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PrgCardLabel(label: "No weigh-ins yet")
             BruutNumber(value: "–", unit: units.massSymbol, size: m.small ? 34 : 40, color: BruutColor.grey2, unitSize: 15)
-                .padding(.top, 4)
             HltEmptyTrend()
                 .frame(height: 56)
                 .padding(.top, 14)
@@ -228,7 +226,7 @@ struct BodyPage: View {
                 }
                 BodyHealthToggle(store: store)
             } else {
-                PrgRow(glyph: .heart, title: "Apple Health", sub: "Weigh-ins stay in BRUUT", value: "Off", chevron: false, last: true, m: m)
+                PrgRow(glyph: .heart, title: "Apple Health", sub: "Weigh-ins stay in Bruut", value: "Off", chevron: false, last: true, m: m)
             }
         }
     }
@@ -269,7 +267,7 @@ struct BodyPage: View {
                             Text("All \(store.readings.count)")
                                 .font(BruutFont.text(15, .medium, type))
                                 .foregroundStyle(BruutColor.text)
-                            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                            BruutEndChevron()
                         }
                         .frame(minHeight: 44)
                         .contentShape(.rect)
@@ -293,8 +291,8 @@ struct BodyPage: View {
 
 // MARK: - Pieces
 
-/// One weigh-in (b-pages.js WROW): where it came from as the glyph, when,
-/// the source, and the weight at the right.
+/// One weigh-in (b-pages.js WROW): when, where it came from if that wasn't
+/// here, then the change on the one before and the weight at the right.
 struct WeighInRow: View {
     let reading: BodyReading
     let previous: BodyReading?
@@ -306,12 +304,10 @@ struct WeighInRow: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let change = previous.map { reading.value - $0.value }
+        // In the unit on screen, between the two numbers as they read there.
+        let change = previous.map { HltWeighInWords.change(reading.value, from: $0.value, units: units) }
         Button(action: action) {
             HStack(spacing: m.prgTextGap) {
-                PrgGlyphView(glyph: reading.isLogged ? .scale : .heart, size: 18, color: BruutColor.grey1)
-                    .frame(width: m.prgIcon)
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(BodyDates.short(reading.date, calendar: calendar))
                         .font(BruutFont.text(15, .semibold, type))
@@ -320,22 +316,36 @@ struct WeighInRow: View {
                     // Build 29: a weigh-in you logged says nothing more; one
                     // from another app says where it came from.
                     if !reading.isLogged {
-                        Text("\(reading.sourceName) · Apple Health")
-                            .font(BruutFont.text(13, .medium, type))
-                            .foregroundStyle(BruutColor.grey2)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            PrgGlyphView(glyph: .heart, size: 12, color: BruutColor.grey2)
+                            Text("\(reading.sourceName) · Apple Health")
+                                .font(BruutFont.text(13, .medium, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .padding(.vertical, m.small ? 7 : 9)
                 Spacer(minLength: 8)
-                BruutNumber(value: BodyFormat.one(units.mass(reading.value)), unit: units.massSymbol,
-                            size: m.small ? 16 : 17, unitSize: 11)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    // Still spoken at the large text sizes, where the date
+                    // needs the room.
+                    if let change, !type.isAccessibilitySize {
+                        Text(BodyFormat.signed(change))
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    BruutNumber(value: BodyFormat.one(units.mass(reading.value)), unit: units.massSymbol,
+                                size: m.small ? 16 : 17, unitSize: 11)
+                }
             }
             .frame(minHeight: m.prgRow2)
             .overlay(alignment: .bottom) {
                 if divider {
                     BruutColor.hair.frame(height: 1)
-                        .padding(.leading, m.prgIcon + m.prgTextGap)
                 }
             }
             .contentShape(.rect)
@@ -344,7 +354,7 @@ struct WeighInRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(BodyFormat.one(units.mass(reading.value))) \(units.massSpoken), \(BodyDates.spoken(reading.date))")
         .accessibilityValue([reading.isLogged ? "logged in Bruut" : "from \(reading.sourceName)",
-                             change.map { BodyFormat.spoken(units.mass($0), unit: units.massSpoken) + " on the one before" }]
+                             change.map { BodyFormat.spoken($0, unit: units.massSpoken) + " on the one before" }]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(reading.isLogged ? "Edits this weigh-in. Touch and hold for more." : "Shows where it came from")
         .accessibilityAddTraits(.isButton)
@@ -448,24 +458,32 @@ struct BodyWeightChart: View {
             .frame(minHeight: 16)
             MiniTrack(options: BodyRange.allCases, selected: range, title: { $0.short },
                       identifier: { "bodyRange-\($0.rawValue)" }, label: "Range", spokenTitle: { $0.spoken }) { r in
-                range = r
-                selected = nil
-                Feel.selection()
+                // The switch plays its own tick.
+                withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) {
+                    range = r
+                    selected = nil
+                }
             }
             .padding(.top, 10)
             PrgCaption(readout(pts, held: held))
                 .padding(.top, 8)
-            if pts.isEmpty {
-                Text("No weigh-ins in this range.")
-                    .font(BruutFont.text(15, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                    .frame(maxWidth: .infinity, minHeight: Self.height)
-                    .padding(.top, 12)
-            } else {
-                chart(pts, held: held)
-                    .frame(height: m.small ? 140 : Self.height)
-                    .padding(.top, 12)
+            // One chart fades into the next where it stands: a line can't
+            // move between ranges with different days in them.
+            ZStack {
+                if pts.isEmpty {
+                    Text("No weigh-ins in this range.")
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .frame(maxWidth: .infinity, minHeight: Self.height)
+                        .transition(.opacity)
+                } else {
+                    chart(pts, held: held)
+                        .frame(height: m.small ? 140 : Self.height)
+                        .id(range)
+                        .transition(.opacity)
+                }
             }
+            .padding(.top, 12)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bodyweightChart")
@@ -493,6 +511,8 @@ struct BodyWeightChart: View {
         }
         .font(BruutFont.text(11, .semibold, type))
         .foregroundStyle(BruutColor.grey2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .accessibilityHidden(true)
     }
 
@@ -674,7 +694,7 @@ struct BodyHealthToggle: View {
         case .off: "Turning this on requests read and write access and can send earlier weight, body fat and waist entries. Check for duplicates after edits."
         case .on: "Bruut tries to sync weight, body fat and waist where allowed. Check edits and deletions in Apple Health."
         case .denied: "Weight sharing is unavailable. Check write permissions in Apple Health."
-        case .unavailable: "Apple Health isn't available on this device. Body stays in Bruut."
+        case .unavailable: "Apple Health isn’t available on this device. Body stays in Bruut."
         }
     }
 
@@ -709,7 +729,7 @@ struct TrendInfoSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
             SheetHeader(title: "The trend line") { dismiss() }
-            Text("Weight moves a pound or two a day with water and food. The line smooths that out; the dots are what you weighed.")
+            Text("Your weight moves a little every day with food and water. The line smooths that out. The dots are what you weighed.")
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -741,7 +761,7 @@ struct HealthReadingSheet: View {
                 Text(valueText).bigNumber(64)
                 Text(unitText).tTitle().foregroundStyle(BruutColor.grey1)
             }
-            Text("\(reading.sourceName) saved this to Apple Health, so it's \(reading.sourceName)'s to change. Edit or delete it in the Health app, and Bruut follows the next time it reads Health.")
+            Text("\(reading.sourceName) saved this to Apple Health. Change or delete it in the Health app and Bruut will follow.")
                 .tSub()
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open the Health app") {
@@ -778,37 +798,60 @@ struct BodyDeleteRetry: View {
     let currentUnits: BodyUnits
     let remove: (BodyDeleteAttempt) -> Bool
     var done: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if let target = attempt {
-            VStack {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(target.units == currentUnits
-                     ? "Couldn’t delete in Bruut. Retry or restart Bruut to reload your entries."
+                     ? "Couldn’t delete it. Try again, or restart Bruut to reload your entries."
                      : "Units changed. Cancel and reopen this screen before deleting.")
-                HStack {
-                    Button("Cancel") { attempt = nil }
-                    Button("Retry delete", role: .destructive) {
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 20) {
+                    Button { attempt = nil } label: {
+                        Text("Cancel")
+                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .foregroundStyle(BruutColor.grey1)
+                    Spacer(minLength: 0)
+                    Button(role: .destructive) {
                         if remove(target) {
                             attempt = nil
                             done()
                         }
+                    } label: {
+                        Text("Try again")
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                            .contentShape(.rect)
                     }
+                    .foregroundStyle(BruutColor.redText)
                 }
+                .font(BruutFont.text(15, .semibold, type))
+                .buttonStyle(PrgRowButtonStyle())
             }
-            .padding()
-            .background(.regularMaterial)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            .background(BruutColor.raised, in: .rect(cornerRadius: BruutRadius.card, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
     }
 }
 
 struct BodySaveWarning: View {
     let changedUnits: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Text(changedUnits
              ? "Units changed. Close and reopen this form before saving."
-             : "Couldn’t save in Bruut. Retry or restart Bruut to reload your entries.")
-            .font(.footnote)
-            .foregroundStyle(Sprint.amber)
+             : "Couldn’t save it. Try again, or restart Bruut to reload your entries.")
+            .font(BruutFont.text(13, .semibold, type))
+            .foregroundStyle(BruutColor.redText)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -4,7 +4,7 @@ import UIKit
 // The onboarding's pieces (design/bruut-ahead/onboarding.html, DESIGN.md
 // "Onboarding"): black screens, each step's colour carried by the bar,
 // the question's last words, the dot picture, the two-tone icons and the
-// picked answer's ring and glow. The one primary is white. Sizes are the
+// picked answer's ring. Continue is white; red is only Start. Sizes are the
 // mockup's points; the extra height of a real phone goes above the button.
 
 // MARK: - Type
@@ -97,35 +97,36 @@ enum ObLayout {
 
 /// The top of every step (O3, design/bruut-ahead/onboarding-O3-step2.png):
 /// Home's 44 pt top row riding `lift` higher than Home's, and the six bars
-/// as one full-width row under it, at the same place on every step and on
-/// the payoff. Laid out as Home's row (44 tall, 4 under the status bar),
+/// as one full-width row under it, at the same place on every step. The
+/// payoff has no bars: setup is over. Laid out as Home's row (44 tall, 4 under the status bar),
 /// so the strip and the payoff's card stay where Home's layout puts them.
 enum ObTopLayout {
     /// How far the row rides above Home's: 8 (5 on an iPhone SE), so the
     /// bars fit between it and the strip.
     static func lift(compact: Bool) -> CGFloat { compact ? 5 : 8 }
     /// Between Back's foot and the bars.
-    static let barGap: CGFloat = 6
+    static let barGap: CGFloat = 10
     static let barHeight: CGFloat = 4
     /// The bars' top, from the row's laid-out top: `barGap` under Back's
-    /// circle, centred on the lifted row. 39 (42 on the SE).
+    /// circle, centred on the lifted row. 43 (46 on the SE).
     static func barTop(compact: Bool) -> CGFloat {
         Space.minHit / 2 - lift(compact: compact) + ObBack.size / 2 + barGap
     }
-    /// From the row's laid-out foot to the strip: 10 (8 on the SE), which
-    /// leaves 11 (6) between the bars and the strip.
-    static func stripGap(compact: Bool) -> CGFloat { compact ? 8 : 10 }
+    /// From the row's laid-out foot to the strip: 19 (18 on the SE), which
+    /// leaves 16 (12) between the bars and the strip.
+    static func stripGap(compact: Bool) -> CGFloat { compact ? 18 : 19 }
 }
 
-/// `ObTopLayout` drawn: the row (step 1: BRUUT where Back will be, and
-/// Skip; later Back; the payoff Back), and
-/// the bars under it. Only the row's corner changes between steps; the
+/// `ObTopLayout` drawn: the row (step 1: BRUUT where Back will be; later
+/// Back; the payoff Back), and the bars under it. Only the row's corner changes between steps; the
 /// bars never move.
 struct ObTop<Row: View>: View {
     let step: Int
     let compact: Bool
     /// Six bars with the Apple Health step, five without.
     var total = ObBars.steps
+    /// Off on the payoff.
+    var bars = true
     @ViewBuilder var row: Row
 
     var body: some View {
@@ -133,8 +134,10 @@ struct ObTop<Row: View>: View {
             row
                 .frame(maxWidth: .infinity, minHeight: Space.minHit, maxHeight: Space.minHit)
                 .offset(y: -ObTopLayout.lift(compact: compact))
-            ObBars(step: step, total: total)
-                .offset(y: ObTopLayout.barTop(compact: compact))
+            if bars {
+                ObBars(step: step, total: total)
+                    .offset(y: ObTopLayout.barTop(compact: compact))
+            }
         }
         .frame(maxWidth: .infinity, minHeight: Space.minHit, maxHeight: Space.minHit, alignment: .topLeading)
     }
@@ -154,7 +157,7 @@ struct ObBack: View {
                 .background(BruutColor.raised, in: .circle)
                 .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel("Back")
         .accessibilityIdentifier("obBack")
     }
@@ -275,7 +278,7 @@ struct ObTile: View {
             }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -302,48 +305,53 @@ struct ObDayKey: View {
                 .animation(Motion.snap, value: on)
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityLabel("\(day) days")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// A pill (a home gym's station, the dumbbells, the bench): 34 tall, the
+/// A pill (a home gym's station, the dumbbells, the bench): 36 tall, the
 /// quiet 8% fill, grey words; picked, a solid #F2F2F3 pill with black
-/// words and no tick.
+/// words and no tick. Set 8 apart, each takes taps 4 pt past its edge, so
+/// the targets are 44 tall and never overlap. Grows with its text.
 struct ObWashChip: View {
     let title: String
     let on: Bool
-    var height: CGFloat = 34
+    var height: CGFloat = 36
     var size: CGFloat = 14
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(ObType.washChip(size))
+                .font(BruutFont.text(size, .semibold, min(type, .accessibility2)))
                 .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 13)
-                .frame(height: height)
+                .padding(.vertical, type.isAccessibilitySize ? 6 : 0)
+                .frame(minHeight: height)
                 .background(on ? BruutColor.text : BruutColor.chip, in: .capsule)
                 .animation(Motion.snap, value: on)
-                .contentShape(.capsule)
+                .contentShape(Rectangle().inset(by: -4))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// The step's one button at its foot (build 29): the button system's quiet
-/// filled secondary, 56 tall, 14% white with 17 bold words; inert at 4%
-/// with #5F5F65 words until there is an answer. Never white, never red.
+/// The step's one button at its foot: white with black words, 56 tall, 17
+/// bold; inert at the chip's 8% with grey words until there is an answer.
+/// White means "go forward"; red is only Start.
 struct ObGo<Lead: View>: View {
     let title: String
     var enabled = true
     let lead: Lead
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(_ title: String, enabled: Bool = true, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
         self.title = title
@@ -356,16 +364,23 @@ struct ObGo<Lead: View>: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 lead
-                Text(title).font(ObType.go).tracking(-0.015 * 17).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title)
+                    .tracking(-0.015 * 17)
+                    .lineLimit(type.isAccessibilitySize ? 2 : 1)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .contentTransition(.opacity)
+                    .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: title)
             }
-            .foregroundStyle(enabled ? BruutColor.text : BruutColor.grey3)
-            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
-            .background(enabled ? BruutSecondaryStyle.strongFill : Color.white.opacity(0.04), in: .capsule)
+            .font(BruutFont.text(17, .bold, type))
+            .foregroundStyle(enabled ? BruutColor.ink : BruutColor.grey2)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(enabled ? BruutColor.text : BruutColor.chip, in: .capsule)
             .animation(Motion.fade, value: enabled)
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
-        .pressFeel()
+        .buttonStyle(BruutPressStyle())
         .disabled(!enabled)
     }
 }
@@ -381,18 +396,23 @@ extension ObGo where Lead == EmptyView {
 struct ObGroupHead: View {
     let title: String
     let note: String
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
+        // Past this size the two no longer fit one line.
+        let size = min(type, .accessibility1)
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(BruutFont.text(15, .semibold, size))
                 .foregroundStyle(BruutColor.text)
             Spacer(minLength: 8)
             Text(note)
-                .font(.system(size: 13, weight: .regular))
+                .font(BruutFont.text(13, .medium, size))
                 .foregroundStyle(BruutColor.grey2)
+                .monospacedDigit()
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 }
 
@@ -413,7 +433,7 @@ struct ObQuestion: View {
                     .font(ObType.wide(size))
                     .tracking(-0.04 * size)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.6)
                     .frame(height: size * 1.08, alignment: .leading)
             }
         }

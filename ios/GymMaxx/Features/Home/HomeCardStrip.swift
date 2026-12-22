@@ -9,6 +9,8 @@ import SwiftUI
 /// and the eyebrow on the label line, the title, the stats on one line, the
 /// week along the foot and a small figure on the right. A title or stats
 /// not known yet are dashed or grey slots. 128 pt tall, 104 on an iPhone SE.
+/// Build 30: an outline on the page, not a filled card, so it reads as a
+/// preview and never as one more answer to tap.
 ///
 /// Its type doesn't follow Dynamic Type (the sizes are fixed points, as the
 /// card's are): it is a fixed-height picture of the Home being built, and
@@ -18,8 +20,8 @@ struct HomeCardStrip: View {
     let greeting: String
     var compact = false
 
-    // Build 29 (onboarding notes §1): one flat card, #121213, r20, no rim,
-    // 92 tall (80 on the SE); no body figure and no caps label.
+    // Build 29 (onboarding notes §1): 92 tall (80 on the SE), r20; no body
+    // figure and no caps label. Build 30: a 1 pt hairline and no fill.
     static func height(compact: Bool) -> CGFloat { compact ? 80 : 92 }
 
     private var k: CGFloat { compact ? 0.86 : 1 }
@@ -37,9 +39,14 @@ struct HomeCardStrip: View {
                     labelLine
                     stats(column: column)
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        title(column: column * 0.45)
-                        stats(column: column * 0.55)
+                    // Day one: its name, then the minutes and how many
+                    // lifts. The facts are short and whole; a long name
+                    // shrinks beside them, so the line never leaves the card.
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        title
+                        Spacer(minLength: 10)
+                        facts
+                            .fixedSize()
                     }
                 }
                 Spacer(minLength: 0)
@@ -50,8 +57,9 @@ struct HomeCardStrip: View {
             .frame(width: geo.size.width, height: h, alignment: .topLeading)
         }
         .frame(height: h)
-        .background(BruutColor.surface, in: shape)
-        .animation(Motion.settle, value: content)
+        .overlay { shape.strokeBorder(BruutColor.hair, lineWidth: 1) }
+        .clipShape(shape)
+        .sprintAnimation(Motion.settle, value: content)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spoken(content, greeting: greeting))
         .accessibilityIdentifier("obStrip")
@@ -68,55 +76,58 @@ struct HomeCardStrip: View {
             .lineLimit(1)
     }
 
-    /// The day's title in the card's face, or a dashed slot until the
-    /// program is picked.
-    @ViewBuilder
-    private func title(column: CGFloat) -> some View {
+    /// The day's title in the card's face.
+    private var title: some View {
         let size = 20 * k
-        if content.title.isEmpty {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                .frame(width: 96 * k, height: 26 * k)
-                .padding(.top, 5 * k)
-        } else {
-            Text(content.title)
-                .font(TileType.number(size))
-                .tracking(-0.05 * size)
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: column + 2, alignment: .leading)
-                .offset(x: -2 * k)
-        }
+        return Text(content.title)
+            .font(TileType.number(size))
+            .tracking(-0.05 * size)
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 
-    /// The rows on one line, "·" between them: the whole words when they
-    /// fit, then the short ones ("2 lifts"), then the lift's short name.
+    /// Beside the title: the minutes and the number of lifts, in short
+    /// words. The first lift's name stays off this line (it ran off the
+    /// screen in build 29); the payoff's card shows every lift.
+    private var facts: some View {
+        statsLine(rows: Self.facts(content.rows), short: true)
+    }
+
+    /// The day-one rows the strip has room for: all but a lift's name.
+    static func facts(_ rows: [HomeCardRow]) -> [HomeCardRow] { rows.filter { !$0.lift } }
+
+    /// The answers so far on one line, "·" between them: the whole words
+    /// when they fit, then the short ones. The slot before the first answer
+    /// is as tall as the line, so the week under it never moves.
     @ViewBuilder
     private func stats(column: CGFloat) -> some View {
         if content.rows.isEmpty {
-            Capsule().fill(Color.white.opacity(0.07))
-                .frame(width: 120 * k, height: 9 * k)
-                .padding(.top, 4 * k)
+            statsLine(rows: [HomeCardRow(value: "0", word: "days")], short: false)
+                .hidden()
+                .frame(width: 120 * k, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.07))
+                        .frame(width: 120 * k, height: 9 * k)
+                }
         } else {
             ViewThatFits(in: .horizontal) {
-                statsLine(short: false, shortLift: false)
-                statsLine(short: true, shortLift: false)
-                statsLine(short: true, shortLift: true)
+                statsLine(rows: content.rows, short: false)
+                statsLine(rows: content.rows, short: true)
             }
             .frame(width: column, alignment: .leading)
         }
     }
 
-    private func statsLine(short: Bool, shortLift: Bool) -> some View {
+    private func statsLine(rows: [HomeCardRow], short: Bool) -> some View {
         let size = 13.5 * k
         return HStack(alignment: .firstTextBaseline, spacing: 9) {
-            ForEach(Array(content.rows.enumerated()), id: \.offset) { i, row in
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                 if i > 0 {
                     Text("·").font(HomeLook.stripWord(k)).foregroundStyle(HomeLook.stripDot)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(row.lift && shortLift ? (HomeLiftName.forms(row.value).last ?? row.value) : row.value)
+                    Text(row.value)
                         .font(TileType.number(size))
                         .tracking(-0.03 * size)
                         .foregroundStyle(row.tone == .gold ? Sprint.gold : Color.white)
@@ -129,7 +140,6 @@ struct HomeCardStrip: View {
             }
         }
         .lineLimit(1)
-        .fixedSize()
     }
 
     /// The week: the card's squares at 20 x 22, then "0 of 4" once the

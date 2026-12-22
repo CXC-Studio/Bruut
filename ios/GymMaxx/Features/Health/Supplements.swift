@@ -274,7 +274,7 @@ struct SupplementsPage: View {
                 week
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.small ? 12 : 16)
-                PrgSection(title: "Today")
+                BruutSectionHeader(title: "Today")
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.prgSectionTop)
                 stack
@@ -379,24 +379,19 @@ struct SupplementsPage: View {
             .buttonStyle(PrgRowButtonStyle())
             .accessibilityHint("Edit or delete")
             Button {
-                Feel.warmupDone()
+                // The same feel as the tick on Health.
+                if on { Feel.selection() } else { Feel.supplementTaken() }
                 Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
             } label: {
-                BruutGlyphView(glyph: .check, size: 14, color: on ? BruutColor.onGreen : BruutColor.grey2)
-                    .frame(width: 36, height: 36)
-                    .background(on ? BruutColor.green : BruutColor.raised, in: .rect(cornerRadius: 11, style: .continuous))
-                    .overlay {
-                        if !on {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1)
-                        }
-                    }
-                    .frame(width: 44, height: 44)
+                SuppTick(on: on)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SuppPressStyle())
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("Taken today: \(item.name)")
-            .accessibilityAddTraits(on ? .isSelected : [])
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("taken-\(item.name)")
+            .padding(.trailing, -4)
         }
         .contextMenu {
             Button("Edit", systemImage: "pencil") { editor = item }
@@ -437,7 +432,8 @@ private struct StackDayCell: View {
                 BruutGlyphView(glyph: .check, size: 12, color: BruutColor.onGreen)
             } else {
                 Text(letter)
-                    .font(BruutFont.text(11, .semibold, type))
+                    // The square is a fixed size, so its letter stops growing.
+                    .font(BruutFont.text(11, .semibold, min(type, .xxLarge)))
                     .foregroundStyle(future || possible == 0 ? BruutColor.grey2 : BruutColor.text)
             }
             if isToday {
@@ -461,6 +457,7 @@ struct SupplementEditor: View {
     @State private var changedHistory = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Field { case name, dose }
 
@@ -569,12 +566,12 @@ struct SupplementEditor: View {
             VStack(spacing: 0) {
                 ForEach(Array(SupplementSlot.allCases.enumerated()), id: \.element) { i, slot in
                     Button {
-                        draft.slot = slot
+                        withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { draft.slot = slot }
                         Feel.selection()
                     } label: {
                         slotRow(slot, divider: i < SupplementSlot.allCases.count - 1)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PrgRowButtonStyle())
                     .accessibilityAddTraits(draft.slot == slot ? .isSelected : [])
                 }
             }

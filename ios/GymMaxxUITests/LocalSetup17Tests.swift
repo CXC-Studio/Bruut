@@ -32,9 +32,8 @@ final class LocalSetup17Tests: XCTestCase {
         }
         checkEntry("obName")
         XCTAssertTrue(item("quickLog").exists)
-        let skip = app.buttons["Skip"].firstMatch
-        XCTAssertTrue(skip.waitForExistence(timeout: 5))
-        skip.tap()
+        // No name typed: Continue still goes on.
+        tap("obContinue")
         for option in ["goal-0", "exp-1", "days-4", "gym-0"] {
             checkEntry(option)
             tap(option)

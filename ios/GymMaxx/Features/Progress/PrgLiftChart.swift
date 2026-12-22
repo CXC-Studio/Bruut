@@ -10,7 +10,8 @@ struct PrgLiftChart: View {
     /// The held point's index; nil when nothing is held.
     let held: Int?
     var goal: Double? = nil
-    /// The point under the finger, and whether the finger is still down.
+    /// The point under the finger (nil keeps the held one), and whether the
+    /// finger is still down.
     let pick: (Int?, Bool) -> Void
     @Environment(\.dynamicTypeSize) private var type
 
@@ -55,10 +56,17 @@ struct PrgLiftChart: View {
                 }
             }
             .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { v in pick(PrgLiftScale.nearest(v.location.x, xs), true) }
-                    .onEnded { v in pick(PrgLiftScale.nearest(v.location.x, xs), false) }
+            // A tap holds the session under it; a sideways drag runs along
+            // the sessions (an up or down drag scrolls the page), as on the
+            // training heatmap.
+            .onTapGesture(coordinateSpace: .local) { point in pick(PrgLiftScale.nearest(point.x, xs), false) }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { v in
+                        guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                        pick(PrgLiftScale.nearest(v.location.x, xs), true)
+                    }
+                    .onEnded { _ in pick(nil, false) }
             )
         }
     }

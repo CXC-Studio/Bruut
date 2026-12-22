@@ -2,7 +2,8 @@ import SwiftUI
 
 // Supplements on Health, by time of day (build 27, round 3 variant B):
 // the day's count large, then each time of day as a header line with its
-// count, and its supplements under it with the dose and a tick. A time of
+// count, and its supplements under it with the dose and a tick. A single
+// supplement is one row that says when, with no header over it. A time of
 // day folds into its header once all of it is taken, and at most four rows
 // are open, in order, so the card stays short.
 
@@ -89,12 +90,19 @@ struct HltSupplementCard: View {
                 VStack(spacing: 0) {
                     ForEach(groups, id: \.slot) { group in
                         let showsRows = group.open && !shut.contains(group.slot)
-                        slotHeader(group, open: showsRows)
+                        // One supplement needs no header over it: its row
+                        // says when. Opened by a tap, the header stays, to
+                        // fold it again.
+                        let alone = showsRows && group.total == 1 && !opened.contains(group.slot)
+                        if !alone {
+                            slotHeader(group, open: showsRows)
+                                .transition(.opacity)
+                        }
                         if showsRows {
                             ForEach(items.filter { $0.slot == group.slot }) { item in
                                 // Taken rows dim only in a time of day that is
                                 // done and tapped open again.
-                                row(item, dims: group.done && !lagging.contains(group.slot))
+                                row(item, when: alone ? group.slot.title : nil, dims: group.done && !lagging.contains(group.slot))
                             }
                             .transition(.opacity)
                         }
@@ -138,7 +146,7 @@ struct HltSupplementCard: View {
                         if all { BruutDoneDisc(size: 20) }
                     }
                     Spacer(minLength: 4)
-                    BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3)
+                    BruutEndChevron(size: 9)
                 }
                 .frame(minHeight: 32)
             }
@@ -237,14 +245,17 @@ struct HltSupplementCard: View {
 
     /// The whole row ticks it. The dose sits on the right, or under the name
     /// when it won't fit beside it; names never truncate.
-    private func row(_ item: SupplementEntry, dims: Bool) -> some View {
+    private func row(_ item: SupplementEntry, when: String?, dims: Bool) -> some View {
         let on = store.isTaken(item)
         return Button { tick(item, on: on) } label: {
             HStack(spacing: 10) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        name(item)
-                            .fixedSize()
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            name(item)
+                            if let when { note(when) }
+                        }
+                        .fixedSize()
                         Spacer(minLength: 8)
                         if !item.dose.isEmpty {
                             Text(item.dose)
@@ -256,17 +267,18 @@ struct HltSupplementCard: View {
                     VStack(alignment: .leading, spacing: 1) {
                         name(item)
                             .fixedSize(horizontal: false, vertical: true)
-                        if !item.dose.isEmpty {
-                            Text(item.dose)
-                                .font(BruutFont.text(13, .medium, type))
-                                .foregroundStyle(BruutColor.grey1)
+                        let under = [item.dose, when ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !under.isEmpty {
+                            note(under)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .opacity(on && dims ? 0.45 : 1)
+                // The 36 pt square ends on the card's text edge.
                 SuppTick(on: on)
+                    .padding(.trailing, -4)
             }
             .padding(.vertical, 2)
             .frame(maxWidth: .infinity, minHeight: m.small ? 44 : 48, alignment: .leading)
@@ -275,9 +287,16 @@ struct HltSupplementCard: View {
         .buttonStyle(SuppPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Taken today: \(item.name)")
-        .accessibilityValue(item.dose)
+        .accessibilityValue([item.dose, when ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("healthTake-\(item.name)")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(BruutFont.text(13, .medium, type))
+            .foregroundStyle(BruutColor.grey1)
+            .multilineTextAlignment(.leading)
     }
 
     private func name(_ item: SupplementEntry) -> some View {
@@ -325,7 +344,7 @@ struct HltSupplementCard: View {
 // MARK: - The tick
 
 /// Passes a row's press to its tick, which sinks to 86%.
-private struct SuppPressStyle: ButtonStyle {
+struct SuppPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .environment(\.suppPressed, configuration.isPressed)

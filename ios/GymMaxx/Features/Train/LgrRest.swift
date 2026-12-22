@@ -44,13 +44,55 @@ enum RestFaces {
     static func left(end: Date, total: Int, now: Date) -> Double {
         max(0, min(1, end.timeIntervalSince(now) / Double(max(1, total))))
     }
+
+    /// One clock for every rest timer: it ticks on whole seconds before the
+    /// end, so the digits change with the 3, 2, 1 haptics, not some part of
+    /// a second after them.
+    static func ticks(_ end: Date) -> PeriodicTimelineSchedule {
+        PeriodicTimelineSchedule(from: end.addingTimeInterval(-7200), by: 1)
+    }
+
+    /// The seconds a tick shows. A tick that lands a hair early still says
+    /// its own second.
+    static func seconds(end: Date, at date: Date) -> Int {
+        max(0, Int((end.timeIntervalSince(date) - 0.05).rounded(.up)))
+    }
+
+    /// Where the line and the ring are heading. Gliding, each tick draws
+    /// towards the next second, so they drain without stopping; still, they
+    /// step to where the rest is now.
+    static func drain(end: Date, total: Int, at date: Date, gliding: Bool) -> Double {
+        left(end: end, total: total, now: gliding ? date.addingTimeInterval(1) : date)
+    }
+
+    /// "Next: 230 × 6", with the lift's name when it's another lift's set.
+    static func next(numbers: String, lift: String?) -> String {
+        "Next: " + numbers + (lift.map { " · " + $0 } ?? "")
+    }
+}
+
+/// A rest's time from the timeline it sits in, so the digits and the line
+/// beside them move on the same tick. UI tests read it still.
+private struct RestDigits: View {
+    let end: Date
+    let date: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let left = Motion.uiTesting ? max(0, Int(end.timeIntervalSinceNow.rounded(.up))) : RestFaces.seconds(end: end, at: date)
+        Text(TimeInterval(left).clock)
+            .monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+            .animation(BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion), value: left)
+    }
 }
 
 // MARK: - The docked bar
 
 /// The logger's rest bar (notes §3.1), docked full width at the foot: a
 /// 3 pt line draining from the right along its top, then the countdown in
-/// Unbounded 34, −15, +15 and Skip. Tapping the bar itself opens nothing.
+/// Unbounded 34 over the set that's next, −15, +15 and Skip. Tapping the
+/// bar itself opens nothing.
 struct LgrRestBar: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
@@ -58,35 +100,46 @@ struct LgrRestBar: View {
     let end: Date
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let seconds = end.timeIntervalSince(context.date)
-            let remaining = max(0, Int(ceil(seconds)))
-            let fraction = RestFaces.left(end: end, total: session.restTotal, now: context.date)
+        TimelineView(RestFaces.ticks(end)) { context in
+            let remaining = RestFaces.seconds(end: end, at: context.date)
+            let fraction = RestFaces.drain(end: end, total: session.restTotal, at: context.date, gliding: gliding)
             VStack(spacing: 0) {
-                RestLine(fraction: fraction, height: 3)
+                RestLine(fraction: fraction, height: 3, end: end)
                 HStack(spacing: 8) {
-                    Text(TimeInterval(Motion.uiTesting ? max(0, Int(end.timeIntervalSinceNow.rounded(.up))) : remaining).clock)
-                        .font(BruutFont.wide(34, type)).tracking(-1.2)
-                        .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(remaining <= 3 ? BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion) : nil,
-                                   value: remaining)
-                        .lineLimit(1).minimumScaleFactor(0.65)
-                        .accessibilityLabel("Rest, \(remaining) seconds left")
-                        .accessibilityIdentifier("restTime")
-                    Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(TimeInterval(Motion.uiTesting ? max(0, Int(end.timeIntervalSinceNow.rounded(.up))) : remaining).clock)
+                            .font(BruutFont.wide(34, type)).tracking(-1.2)
+                            .monospacedDigit()
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(remaining <= 3 ? BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion) : nil,
+                                       value: remaining)
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                            .accessibilityLabel("Rest, \(remaining) seconds left")
+                            .accessibilityIdentifier("restTime")
+                        if let next = session.upNext {
+                            Text(RestFaces.next(numbers: next.numbers,
+                                                lift: next.liftIndex == session.liftIndex ? nil : next.lift.name))
+                                .font(BruutFont.text(13, .semibold, type)).monospacedDigit()
+                                .foregroundStyle(BruutColor.grey1)
+                                .lineLimit(1).minimumScaleFactor(0.85)
+                                .accessibilityLabel("Next: \(next.lift.name), set \(next.set + 1), \(next.numbers)")
+                                .accessibilityIdentifier("restNext")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     key("−15", width: 56) { session.adjustRest(-15) }
                         .accessibilityLabel("15 seconds less")
                         .accessibilityIdentifier("restLess")
                     key("+15", width: 56) { session.adjustRest(15) }
                         .accessibilityLabel("15 seconds more")
                         .accessibilityIdentifier("restMore")
-                    key("Skip", width: 70, light: true) { session.skipRest() }
+                    key("Skip", width: 70) { session.skipRest() }
                         .accessibilityLabel("Skip rest")
                         .accessibilityIdentifier("skipRest")
                 }
                 .padding(.horizontal, 16)
-                .frame(height: 68)
+                .padding(.vertical, 4)
+                .frame(minHeight: 68)
             }
         }
         .foregroundStyle(BruutColor.text)
@@ -96,15 +149,19 @@ struct LgrRestBar: View {
         .accessibilityIdentifier("restStrip")
     }
 
-    private func key(_ title: String, width: CGFloat, light: Bool = false, action: @escaping () -> Void) -> some View {
+    /// The line drains smoothly; Reduce Motion and UI tests step it.
+    private var gliding: Bool { !reduceMotion && !Motion.uiTesting }
+
+    /// Three keys alike, Skip too: a slip on a bright one would end the rest.
+    private func key(_ title: String, width: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(BruutFont.text(15, .semibold, type)).monospacedDigit()
-                .foregroundStyle(light ? BruutColor.ink : BruutColor.text)
+                .foregroundStyle(BruutColor.text)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 12)
                 .frame(minWidth: width).frame(height: 44)
-                .background(Capsule().fill(light ? BruutColor.text : BruutColor.key))
+                .background(Capsule().fill(BruutColor.key))
                 .contentShape(.capsule)
         }
         .buttonStyle(LgrPress())
@@ -172,10 +229,13 @@ struct LgrRestPending: View {
 }
 
 /// The 3 pt line across the top of the bar: white on #222224, draining
-/// from the right with a linear 0.25 s step a tick.
+/// from the right without stopping: each tick is a second-long glide to the
+/// next. −15 and +15 (a new end) move it on a spring instead.
 struct RestLine: View {
     let fraction: Double
     var height: CGFloat = 3
+    /// The rest's end, for a line that belongs to one.
+    var end: Date? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let track = Color(red: 0x22 / 255, green: 0x22 / 255, blue: 0x24 / 255)
@@ -185,9 +245,24 @@ struct RestLine: View {
             .overlay(alignment: .leading) {
                 Rectangle().fill(BruutColor.text)
                     .scaleEffect(x: CGFloat(fraction), anchor: .leading)
-                    .animation(reduceMotion || Motion.uiTesting ? nil : .linear(duration: 0.25), value: fraction)
+                    .modifier(RestDrain(fraction: fraction, end: end, still: reduceMotion || Motion.uiTesting))
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// A rest's line or ring in motion: a second of linear drain a tick, and a
+/// spring when the end itself moved. The spring is the inner of the two, so
+/// it wins when both change at once.
+private struct RestDrain: ViewModifier {
+    let fraction: Double
+    let end: Date?
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .animation(still ? nil : BruutSpring.settle, value: end)
+            .animation(still ? nil : .linear(duration: 1), value: fraction)
     }
 }
 
@@ -196,30 +271,34 @@ struct RestLine: View {
 /// foot. A tap puts the pad away.
 struct LgrRestLine: View {
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let end: Date
     let total: Int
     let close: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(RestFaces.ticks(end)) { context in
             Button(action: close) {
                 HStack(spacing: 6) {
                     Image(systemName: "timer").font(BruutFont.text(12, .semibold, type)).foregroundStyle(BruutColor.grey2)
                     Text("Rest").font(BruutFont.text(13, .semibold, type)).foregroundStyle(BruutColor.grey2)
-                    Countdown(start: .now, end: end)
+                    RestDigits(end: end, date: context.date)
                         .font(BruutFont.wide(15, type))
                         .foregroundStyle(BruutColor.text)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16)
-                .frame(height: 34)
+                .frame(minHeight: 34)
                 .overlay(alignment: .bottom) {
-                    RestLine(fraction: RestFaces.left(end: end, total: total, now: context.date), height: 2)
+                    RestLine(fraction: RestFaces.drain(end: end, total: total, at: context.date,
+                                                       gliding: !reduceMotion && !Motion.uiTesting),
+                             height: 2, end: end)
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(BruutColor.surface)
         .accessibilityLabel("Rest running. Closes the number pad")
         .accessibilityIdentifier("padRestLine")
@@ -345,7 +424,8 @@ struct LgrChip: View {
         .foregroundStyle(BruutColor.text)
         .lineLimit(1)
         .padding(.horizontal, 11)
-        .frame(height: 30)
+        .padding(.vertical, 6)
+        .frame(minHeight: 30)
         .background(Capsule().fill(BruutColor.chip))
         .overlay {
             if ringed { Capsule().strokeBorder(BruutColor.text, lineWidth: 1.5) }
@@ -370,6 +450,7 @@ struct LgrChip: View {
 struct RestPill: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var size: CGFloat = 58
 
     var body: some View {
@@ -378,7 +459,7 @@ struct RestPill: View {
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BruutPressStyle(scale: 0.92))
         .glassEffect(session.restOver ? .regular.tint(BruutColor.text) : .regular.tint(BottomNav.tint), in: .circle)
         .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
@@ -398,14 +479,17 @@ struct RestPill: View {
 
     @ViewBuilder private var face: some View {
         if let end = session.restEndsAt {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            let still = reduceMotion || Motion.uiTesting
+            TimelineView(RestFaces.ticks(end)) { context in
+                let fraction = RestFaces.drain(end: end, total: session.restTotal, at: context.date, gliding: !still)
                 ZStack {
                     Circle().stroke(RestLine.track, lineWidth: 3.5)
                     Circle()
-                        .trim(from: 0, to: RestFaces.left(end: end, total: session.restTotal, now: context.date))
+                        .trim(from: 0, to: fraction)
                         .stroke(BruutColor.text, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    Countdown(start: .now, end: end)
+                        .modifier(RestDrain(fraction: fraction, end: end, still: still))
+                    RestDigits(end: end, date: context.date)
                         .font(BruutFont.wide(13, type))
                         .foregroundStyle(BruutColor.text)
                         .lineLimit(1).minimumScaleFactor(0.7)
@@ -601,12 +685,12 @@ struct LiftRestPage: View {
                     Text("Default for new lifts")
                     Spacer(minLength: 8)
                     Text(TimeInterval(restMain).clock).monospacedDigit().foregroundStyle(BruutColor.grey2)
-                    BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+                    BruutEndChevron(size: 10, color: BruutColor.grey2)
                 }
                 .frame(minHeight: 52)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityIdentifier("restDefault")
             if keepFailed {
                 Text("Couldn’t keep it for next time. Today’s rest is set.")

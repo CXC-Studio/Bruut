@@ -126,18 +126,18 @@ struct HeatmapWidgetView: View {
 
     private var monthTag: String { entry.date.formatted(.dateTime.month(.abbreviated)) }
 
-    // MARK: Small (22): fourteen weeks, the count under them
+    // MARK: Small (22): twelve weeks, the count under them
 
     private var small: some View {
-        let columns = HeatmapGrid.weeks(14, snapshot: entry.snap, calendar: calendar, now: entry.date)
+        let columns = HeatmapGrid.weeks(12, snapshot: entry.snap, calendar: calendar, now: entry.date)
         let count = totals(columns).workouts
         return VStack(spacing: 0) {
-            CardHeader { TagText(text: "14 wk") }
+            CardHeader { TagText(text: "12 weeks") }
             VStack(alignment: .leading, spacing: 0) {
-                HeatGridBody(rows: HeatmapGrid.rows(columns), step: 9.5)
+                HeatGridBody(rows: HeatmapGrid.rows(columns), step: 8.5)
                 Spacer(minLength: 0)
-                HStack(alignment: .lastTextBaseline, spacing: 7) {
-                    NumberText("\(count)", size: WS.d32)
+                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                    NumberText("\(count)", size: WS.numberStat)
                     BodyText(entry.snap == nil ? "Open Bruut" : (count == 1 ? "workout" : "workouts"), color: HeatColors.muted)
                 }
             }
@@ -147,19 +147,19 @@ struct HeatmapWidgetView: View {
         }
     }
 
-    // MARK: Medium (16): the year's count as the hero, the last 24 weeks beside it
+    // MARK: Medium (16): the year's count as the hero, the last 20 weeks beside it
 
     private var medium: some View {
         let year = HeatmapGrid.weeks(52, snapshot: entry.snap, calendar: calendar, now: entry.date)
-        let columns = Array(year.suffix(24))
+        let columns = Array(year.suffix(20))
         let t = totals(year)
         return VStack(spacing: 0) {
             CardHeader { TagText(text: "52 weeks") }
             HStack(alignment: .bottom, spacing: 12) {
-                hero(t.workouts, records: t.records, size: WS.d64)
+                hero(t.workouts, records: t.records, size: WS.numberHero)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 8) {
-                    LabelText("Last 24 weeks")
+                    LabelText("Last 20 weeks")
                     HeatGridBody(rows: HeatmapGrid.rows(columns), step: 8)
                 }
             }
@@ -180,7 +180,7 @@ struct HeatmapWidgetView: View {
             CardHeader { TagText(text: "52 weeks") }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom) {
-                    hero(t.workouts, records: t.records, size: WS.d64)
+                    hero(t.workouts, records: t.records, size: WS.numberHero)
                     Spacer(minLength: 0)
                     Legend()
                 }
@@ -204,7 +204,7 @@ struct HeatmapWidgetView: View {
             CardHeader { TagText(text: "12 months") }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom) {
-                    hero(total, records: records, size: WS.d64)
+                    hero(total, records: records, size: WS.numberHero)
                     Spacer(minLength: 0)
                     Legend()
                 }
@@ -230,7 +230,7 @@ struct HeatmapWidgetView: View {
     private func hero(_ count: Int, records: Int, size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             NumberText("\(count)", size: size)
-            Text(entry.snap == nil ? "Open Bruut to fill this in" : (count == 1 ? "workout" : "workouts"))
+            Text(entry.snap == nil ? "Open Bruut" : (count == 1 ? "workout" : "workouts"))
                 .font(WS.text(WS.t13))
                 .foregroundStyle(HeatColors.muted)
                 .lineLimit(1)
@@ -299,7 +299,7 @@ private struct YearBands: View {
     let recent: [[HeatCell]]
     let calendar: Calendar
 
-    private static let labelHeight: CGFloat = 11
+    private static let labelHeight: CGFloat = 13
     private static let labelGap: CGFloat = 3
     private static let bandGap: CGFloat = 12
 
@@ -319,10 +319,10 @@ private struct YearBands: View {
     private func band(_ columns: [[HeatCell]], step: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: Self.labelGap) {
             ZStack(alignment: .topLeading) {
-                // The last column has no room for a name.
-                ForEach(HeatmapGrid.monthStarts(columns, calendar: calendar).filter { $0.column < columns.count - 1 }) { mark in
+                // The last two columns have no room for a name.
+                ForEach(HeatmapGrid.monthStarts(columns, calendar: calendar).filter { $0.column < columns.count - 2 }) { mark in
                     Text(mark.date.formatted(.dateTime.month(.abbreviated)).uppercased())
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(HeatColors.muted)
                         .fixedSize()
                         .offset(x: CGFloat(mark.column) * step)

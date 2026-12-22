@@ -9,16 +9,16 @@ import SwiftUI
 nonisolated enum WidgetStyle {
     // MARK: Colour is state
 
-    /// The card: near black, #0E0E0E.
-    static let card = Color(red: 0.055, green: 0.055, blue: 0.055)
+    /// The card: flat near black, the Steps and Water widgets' surface.
+    static let card = TileInk.widget
     /// The brand: the BRUUT wordmark and the icon mark. #FF2A14 (= Sprint.red)
     static let red = Color(red: 1.0, green: 0.165, blue: 0.078)
     /// The one button (START, GO, LOG SET, + glass): white #F4F4F5 with
     /// #0A0A0B ink (= Sprint.primary, Sprint.onPrimary). Never red.
     static let primary = Color(red: 0.957, green: 0.957, blue: 0.961)
     static let onPrimary = Color(red: 0.039, green: 0.039, blue: 0.043)
-    /// Records, nothing else. #FFC94D
-    static let gold = Color(red: 1.0, green: 0.788, blue: 0.302)
+    /// Records, nothing else. #E8B34A (= BruutColor.gold)
+    static let gold = Color(red: 0.910, green: 0.702, blue: 0.290)
     static let goldInk = Color(red: 0.165, green: 0.110, blue: 0.0)
     /// Done, closed, gaining. Emerald #2FD67B (= Sprint.green)
     static let green = Color(red: 0.184, green: 0.839, blue: 0.482)
@@ -32,8 +32,8 @@ nonisolated enum WidgetStyle {
     /// Resting, rest day, deload. #2E3238
     static let steel = Color(red: 0.180, green: 0.196, blue: 0.220)
     static let steelHi = Color(red: 0.227, green: 0.247, blue: 0.278)
-    /// Labels and secondary text on black. #9A9A9A
-    static let muted = Color(red: 0.604, green: 0.604, blue: 0.604)
+    /// Labels and secondary text on black. #8D8D94
+    static let muted = TileInk.quiet
     /// Opaque greys for the Lock Screen's vibrant mode. #8C8C8C, #4A4A4A
     static let vibrantGrey = Color(red: 0.549, green: 0.549, blue: 0.549)
     static let vibrantDim = Color(red: 0.290, green: 0.290, blue: 0.290)
@@ -48,8 +48,8 @@ nonisolated enum WidgetStyle {
 
     /// Rest, deload, saved: the state word and glyph. #B9C2CD (= Sprint.steelInk)
     static let steelInk = Color(red: 0.725, green: 0.761, blue: 0.804)
-    /// The line under a state word: white 78%.
-    static let stateLine = Color.white.opacity(0.78)
+    /// The line under a state word. #B9B9BF
+    static let stateLine = TileInk.second
     /// A ring's track: white 10%. A set track's to-come segment: white 12%.
     static let ringTrack = Color.white.opacity(0.10)
     static let segTodo = Color.white.opacity(0.12)
@@ -58,15 +58,17 @@ nonisolated enum WidgetStyle {
     /// The state disc: its tint at 14%.
     static func disc(_ tint: Color) -> Color { tint.opacity(0.14) }
 
-    /// Upright compressed numerals: every number in every widget. Fixed
-    /// size: widgets don't scale.
-    static func numeral(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font {
-        .system(size: size, weight: weight).width(.compressed).monospacedDigit()
-    }
+    /// Unbounded, as in the app: every number in every widget. Fixed size:
+    /// widgets don't scale.
+    static func numeral(_ size: CGFloat) -> Font { TileType.number(size) }
 
     /// Mark slot diameters per surface.
     static let slotSmall: CGFloat = 44
     static let slotHero: CGFloat = 60
+    /// Beside the title on a medium card, where 60 wouldn't fit.
+    static let slotMedium: CGFloat = 48
+    /// The smallest ring that still says its unit ("of 4").
+    static let slotUnit: CGFloat = 56
     static let slotRow: CGFloat = 32
     static let slotInline: CGFloat = 18
     static let slotAccessory: CGFloat = 76
@@ -78,32 +80,35 @@ nonisolated enum WidgetStyle {
     /// The inset white button: 12 in from the card's sides and bottom.
     static let buttonInset: CGFloat = 12
     static let buttonSmall: CGFloat = 36
-    static let buttonMedium: CGFloat = 40
+    static let buttonMedium: CGFloat = 36
     static let buttonLarge: CGFloat = 48
     static let buttonLive: CGFloat = 50
     static let buttonLiveRadius: CGFloat = 14
     static let buttonIslandRadius: CGFloat = 25
 
-    // MARK: Type: seven steps and nothing between
+    // MARK: Type
 
-    static let d64: CGFloat = 64
-    static let d44: CGFloat = 44
-    static let d32: CGFloat = 32
-    static let d22: CGFloat = 22
-    /// Three-letter codes in rows.
-    static let code: CGFloat = 26
-    /// The header tag (display caps); 17 in the Live Activity header.
-    static let tag: CGFloat = 20
-    static let tagLive: CGFloat = 17
+    /// Titles by card: large, medium, small, then a name in a row.
+    static let titleLarge: CGFloat = 28
+    static let titleMedium: CGFloat = 24
+    static let titleSmall: CGFloat = 22
+    static let name: CGFloat = 17
+    /// Numbers in Unbounded, about twice as wide as the system's: a wide
+    /// card's hero, a small card's, one that shares its line, one in a row
+    /// of stats, and one in an accessory.
+    static let numberHero: CGFloat = 40
+    static let numberSmall: CGFloat = 30
+    static let numberLine: CGFloat = 22
+    static let numberStat: CGFloat = 17
+    static let numberAccessory: CGFloat = 15
     static let t15: CGFloat = 15
     static let t13: CGFloat = 13
     /// Labels: never below 11 (HIG).
     static let l11: CGFloat = 11
 
-    /// Titles and big numbers: heavy, condensed, slanted. 44 and up are
-    /// black (900), the rest heavy (800).
-    static func display(_ size: CGFloat, _ weight: Font.Weight? = nil) -> Font {
-        .system(size: size, weight: weight ?? (size >= 44 ? .black : .heavy)).width(.condensed).italic()
+    /// Titles: the system face, semibold.
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight)
     }
 
     /// Text: 15 subtitle or row name, 13 secondary.
@@ -111,13 +116,10 @@ nonisolated enum WidgetStyle {
         .system(size: size, weight: weight)
     }
 
-    /// Labels: 11 semibold caps.
+    /// Labels: 11 semibold.
     static func label(_ size: CGFloat = 11) -> Font {
         .system(size: max(11, size), weight: .semibold)
     }
-
-    /// Label tracking, +6%.
-    static func labelTracking(_ size: CGFloat = 11) -> CGFloat { size * 0.06 }
 
     // MARK: Grid, in points
 
@@ -127,17 +129,21 @@ nonisolated enum WidgetStyle {
     static let marginLive: CGFloat = 14
     /// Margin of chips and grouped shapes.
     static let marginChip: CGFloat = 11
-    /// Header heights: Home widgets, Live Activity banner.
-    static let header: CGFloat = 48
+    /// Header heights: Home widgets, Live Activity banner. A medium card is
+    /// 148 tall on the small iPhone, so the header leaves it 112.
+    static let header: CGFloat = 36
     static let headerLive: CGFloat = 36
-    /// The BRUUT wordmark's cap height: Home widgets, Live Activity.
-    static let mark: CGFloat = 15
+    /// The BRUUT wordmark's cap height: Home widgets (as `FaceWordmark`),
+    /// Live Activity.
+    static let mark: CGFloat = 11
+    /// Pushes the header's words down to the card's own side margin.
+    static let headerTop: CGFloat = 8
     static let markLive: CGFloat = 12
     /// The icon mark's height, where the name can't fit.
     static let iconMark: CGFloat = 13
     /// List rows: Today large, Record board.
-    static let rowToday: CGFloat = 39
-    static let rowBoard: CGFloat = 56
+    static let rowToday: CGFloat = 34
+    static let rowBoard: CGFloat = 52
     /// The Island's inset container.
     static let islandInset: CGFloat = 12
     static let islandRadius: CGFloat = 30
@@ -191,7 +197,9 @@ nonisolated enum WidgetText {
     static func short(_ value: Int) -> String {
         guard abs(value) >= 10_000 else { return value.formatted() }
         let k = Double(value) / 1000
-        return String(format: k >= 100 ? "%.0fK" : "%.1fK", k)
+        let text = String(format: k >= 100 ? "%.0f" : "%.1f", k)
+        // "41K", never "41.0K".
+        return (text.hasSuffix(".0") ? String(text.dropLast(2)) : text) + "K"
     }
 
     /// "62 min", "<1 min".

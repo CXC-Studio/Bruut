@@ -179,6 +179,8 @@ struct HomeView: View {
     // MARK: Page
 
     @State private var picked: Int?
+    /// The side the picked day's card comes in from (`HomeDayCard.slide`).
+    @State private var slide: CGFloat = 0
     @State private var why: [HomeWhyLine] = []
     @State private var showsWhy = false
     @State private var visit: Date?
@@ -255,9 +257,8 @@ struct HomeView: View {
 
                 HomeDayCard(model: card, m: m,
                             actions: actions(card, today: today, workout: workout, routine: routine, back: back),
-                            zoom: isToday ? workoutZoom : nil, pen: isToday)
-                    .id(shownDay)
-                    .transition(.opacity)
+                            zoom: isToday ? workoutZoom : nil, pen: isToday,
+                            day: shownDay, slide: slide, covered: session.showsLogger)
                     .padding(.top, 16)
                     .rise(1, $shown)
                     .onChange(of: session.isActive) { _, active in
@@ -278,7 +279,7 @@ struct HomeView: View {
                 HomeWeekRow(volume: numbers.volume.last ?? 0, done: thisWeek.done, target: thisWeek.target) {
                     AppNavigator.shared.request = .progress
                 }
-                .padding(.top, 28)
+                .padding(.top, m.small ? 20 : 32)
                 .rise(3, $shown)
             }
             .padding(.horizontal, m.gutter)
@@ -361,7 +362,21 @@ struct HomeView: View {
         let next: Int? = index == today ? nil : index
         guard next != picked else { return }
         Feel.play(.tick)
-        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) { picked = next }
+        let side: CGFloat = index > (picked ?? today) ? 24 : -24
+        guard side != slide, !reduceMotion, !Motion.uiTesting else {
+            slide = side
+            return show(next)
+        }
+        // The day on screen has to know which way to leave before it goes.
+        slide = side
+        Task {
+            try? await Task.sleep(for: .milliseconds(20))
+            show(next)
+        }
+    }
+
+    private func show(_ day: Int?) {
+        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) { picked = day }
     }
 
     // MARK: The card's controls

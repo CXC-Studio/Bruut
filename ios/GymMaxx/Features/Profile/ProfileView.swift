@@ -29,6 +29,7 @@ struct ProfileView: View {
     @State private var store = Store.shared
     @State private var access = HealthAccess.shared
     @State private var numbers = BodyNumbers.shared
+    @State private var water = WaterStore.shared
     @State private var editing = false
     @State private var manage = false
     @State private var restoreResult: Store.RestoreResult?
@@ -130,6 +131,9 @@ struct ProfileView: View {
             PrfLinkRow(glyph: .tape, title: "Measurements", value: measured, id: "profileMeasurements") {
                 MsrPage()
             }
+            PrfLinkRow(glyph: .drop, title: "Water", value: water.goalText, id: "profileWater") {
+                PrfWaterPage()
+            }
             PrfLinkRow(glyph: .calculator, title: "Calculators", last: true, id: "profileCalculators") {
                 YourNumbersView()
             }
@@ -209,7 +213,7 @@ struct ProfileView: View {
 /// (`-screen prfBody` and so on; see `init(screen:)`). The profile's own
 /// rows push their pages directly; only the screenshot walk uses these.
 enum PrfRoute: String, Hashable, CaseIterable {
-    case workout, body, health, notifications, feel, appearance, privacy, terms, edit, lessons, voice, data, units
+    case workout, body, health, notifications, feel, appearance, privacy, terms, edit, lessons, voice, data, units, water
 
     /// "prfBody" → `.body`; nil for any other screen name.
     init?(screen: String) {
@@ -238,6 +242,7 @@ enum PrfRoute: String, Hashable, CaseIterable {
         case .voice: CoachVoiceView()
         case .data: PrfDataPage()
         case .units: PrfUnitsPage()
+        case .water: PrfWaterPage()
         }
     }
 }
@@ -247,7 +252,8 @@ enum PrfRoute: String, Hashable, CaseIterable {
 /// The numbers at the top of the profile, from this phone's log.
 struct PrfFacts {
     let workouts: Int
-    /// Weeks in a row with a workout (Progress's rule).
+    /// Weeks in a row on the weekly target (`TrainingLog.summary`), the same
+    /// streak as Progress, History and the widgets.
     let streak: Int
     let records: Int
     /// The first workout's day.
@@ -256,9 +262,9 @@ struct PrfFacts {
     static func current() -> PrfFacts {
         let now = HomeDemo.now
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
-        let history = TrainingCalendar(visits: logs.map(\.date), now: now, calendar: TrainingLog.calendar)
+        let streak = TrainingLog.summary(now: now).streak
         let records = PlateWall.current(now: now).filter { $0.date <= now }.count
-        return PrfFacts(workouts: logs.count, streak: history.streak, records: records, since: logs.map(\.date).min())
+        return PrfFacts(workouts: logs.count, streak: streak, records: records, since: logs.map(\.date).min())
     }
 
     /// "Since Sep 1"; "Since Sep 2025" before this year; "No workouts yet".
@@ -377,13 +383,13 @@ struct PrfStats: View {
     var body: some View {
         let first = facts.workouts == 0
         let large = type.isAccessibilitySize
-        let layout = large ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
+        let layout = large ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         layout {
             cell(facts.workouts, facts.workouts == 1 ? "workout" : "workouts", link: first ? nil : .calendar,
                  id: "statWorkouts", grey: first)
-            if !large { separator }
+            separator(across: large)
             cell(facts.streak, "week streak", link: nil, id: "statStreak", grey: first)
-            if !large { separator }
+            separator(across: large)
             cell(facts.records, facts.records == 1 ? "record" : "records", medal: facts.records > 0,
                  link: first || facts.records == 0 ? nil : .records, id: "statRecords", grey: first)
         }
@@ -396,10 +402,12 @@ struct PrfStats: View {
         .accessibilityIdentifier("profileStats")
     }
 
-    private var separator: some View {
+    /// A hairline between the thirds, or between the rows at the
+    /// accessibility sizes.
+    private func separator(across: Bool) -> some View {
         Rectangle().fill(BruutColor.hair)
-            .frame(width: 1)
-            .padding(.vertical, 6)
+            .frame(width: across ? nil : 1, height: across ? 1 : nil)
+            .padding(across ? .horizontal : .vertical, across ? m.pad : 6)
             .accessibilityHidden(true)
     }
 
@@ -430,31 +438,53 @@ private struct PrfStatFace: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let size: CGFloat = m.small ? 20 : 22
-        // Centred in its third, the medal and its number as one group.
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                if medal { BruutMedal(size: m.small ? 15 : 16) }
-                Text(value.formatted())
-                    .font(BruutFont.wide(size, type))
-                    .tracking(-0.03 * size)
-                    .foregroundStyle(grey ? BruutColor.grey2 : BruutColor.text)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+        Group {
+            if type.isAccessibilitySize {
+                // A row each: the word on the left, the number on the right.
+                HStack(spacing: 12) {
+                    Text(rowLabel)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    number
+                }
+                .padding(.horizontal, m.pad)
+            } else {
+                // Centred in its third, the medal and its number as one group.
+                VStack(spacing: 0) {
+                    number
+                        .frame(minHeight: 28)
+                    Text(label)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 8)
             }
-            .frame(minHeight: 28)
-            Text(label)
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: 52)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(value) \(label)")
+    }
+
+    /// "Workouts", as a row's label.
+    private var rowLabel: String { label.prefix(1).uppercased() + label.dropFirst() }
+
+    private var number: some View {
+        let size: CGFloat = m.small ? 20 : 22
+        return HStack(spacing: 6) {
+            if medal { BruutMedal(size: m.small ? 15 : 16) }
+            Text(value.formatted())
+                .font(BruutFont.wide(size, type))
+                .tracking(-0.03 * size)
+                .foregroundStyle(grey ? BruutColor.grey2 : BruutColor.text)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
     }
 }
 
@@ -522,7 +552,7 @@ struct PrfChoicePage: View {
 
     var body: some View {
         PrfPage(title: title) {
-            PrfTitle(label: "", title: title)
+            PrfTitle(title: title)
             VStack(spacing: 0) {
                 ForEach(options.indices, id: \.self) { index in
                     Button {
@@ -625,7 +655,7 @@ struct ProfileGoalsPage: View {
                     }
                 }
                 .aheadTile(radius: 22)
-                Text("One training day keeps your weekly streak. Changing the target leaves your current program in place.")
+                Text("Hitting your target each week keeps your streak going. Changing the target leaves your current program in place.")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Sprint.muted)
                     .fixedSize(horizontal: false, vertical: true)

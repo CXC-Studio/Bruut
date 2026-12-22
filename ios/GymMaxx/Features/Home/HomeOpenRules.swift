@@ -355,7 +355,11 @@ nonisolated enum HomeGlance {
     /// "364.9k", "940", "1.2M": a volume short enough for the tile.
     static func shortVolume(_ n: Int) -> String {
         if n < 1_000 { return "\(max(0, n))" }
-        if n < 1_000_000 { return String(format: "%.1fk", Double(n) / 1_000) }
+        if n < 1_000_000 {
+            // "55k", never "55.0k".
+            let k = String(format: "%.1f", Double(n) / 1_000)
+            return (k.hasSuffix(".0") ? String(k.dropLast(2)) : k) + "k"
+        }
         let m = (Double(n) / 100_000).rounded() / 10
         return m == m.rounded() ? "\(Int(m))M" : "\(m)M"
     }

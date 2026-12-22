@@ -373,7 +373,7 @@ struct ProgramsView: View {
                     } label: {
                         programRow(top, tag: onHero ? "Yours" : "For you", last: shown.isEmpty)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("program-0")
                 }
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, p in
@@ -382,7 +382,7 @@ struct ProgramsView: View {
                     } label: {
                         programRow(p, tag: nil, last: i == shown.count - 1)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier(p.id == "ppl" ? "program-ppl" : "program-\(i + 1)")
                 }
                 if top == nil && shown.isEmpty {
@@ -412,7 +412,7 @@ struct ProgramsView: View {
                     NavigationLink { TrainingMaxView(program: hero, onFinish: onFinish) } label: {
                         TrnRow(title: "Check your maxes") { TrnGlyph(kind: .ramp) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("programsCheckMaxes")
                 }
                 Button {
@@ -443,7 +443,7 @@ struct ProgramsView: View {
                             BruutLiftIcon(key: Self.icon(shorter), size: 22, color: BruutColor.grey1)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                 }
                 Button {
                     current = ""
@@ -543,8 +543,9 @@ struct ProgramDetailView: View {
         ScrollViewReader { proxy in
             TrnPage(title: program.name, content: {
                 TrnTitle(label: isCurrent ? "Your program" + (program.kind == .waves ? " · wave \(ProgramState.wave)" : "")
-                                          : "\(program.level) · \(Self.daysWords(program))",
-                         note: isCurrent ? "" : "\(program.minutes) min",
+                                          : fits ? program.level : "\(program.level) · \(Self.daysWords(program))",
+                         // When it fits, the line below has the days and minutes.
+                         note: isCurrent || fits ? "" : "\(program.minutes) min",
                          title: program.name)
                 TrnNote(text: program.blurb, size: 15, color: BruutColor.grey1)
                     .padding(.top, 8)
@@ -574,7 +575,7 @@ struct ProgramDetailView: View {
                 howItMoves(k)
                     .id(Self.howItMovesID)
                 if let plan = ProgramCatalog.plan(program.id) {
-                    TrnSection(title: "Workouts", note: "Starting targets · " + (plan.weeks.map { "\($0)-week blocks" } ?? "no fixed length"))
+                    TrnSection(title: "Workouts", note: "Starting targets · " + (plan.weeks.map { "\($0)-week blocks" } ?? "no fixed length"), bottom: 10)
                     daysBoard(plan)
                 }
                 if !isCurrent {
@@ -675,7 +676,7 @@ struct ProgramDetailView: View {
     private func workload(_ snapshot: ProgramWeekPlan) -> some View {
         let n = snapshot.days.count
         return VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "Next \(n) workouts", note: "\(snapshot.total) sets")
+            TrnSection(title: "Next \(n) workouts", note: "\(snapshot.total) sets", bottom: 10)
             VStack(alignment: .leading, spacing: 8) {
                 if n != requestedDays {
                     TrnSub(text: "You chose \(requestedDays) days a week. This program runs \(n).",
@@ -998,7 +999,7 @@ struct ProgramDetailView: View {
     /// Start opens your own plan again).
     private func pills(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "Your program")
+            TrnSection(title: "Your program", bottom: 10)
             VStack(spacing: 0) {
                 if program.kind == .waves {
                     NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
@@ -1006,7 +1007,7 @@ struct ProgramDetailView: View {
                             TrnGlyph(kind: .ramp)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("checkMaxes")
                 }
                 Button {
@@ -1015,7 +1016,7 @@ struct ProgramDetailView: View {
                 } label: {
                     TrnRow(title: "How it moves", chevron: false, inset: true) { TrnGlyph(kind: .program) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("programHowItMovesPill")
                 Button {
                     current = ""
@@ -1157,7 +1158,7 @@ struct ProgramDetailView: View {
         let onIt = program.id == TrainingProgram.named(current)?.id
         let week = onIt ? liveWeek() : plannedWeek(snapshot)
         return VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "The week", note: week.caps.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() } ?? "")
+            TrnSection(title: "The week", note: week.caps.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() } ?? "", bottom: 10)
             // Every top set with its lift ("Deadlift · top 385 × 3+") when
             // they all fit, else every one without it: never a mix.
             ViewThatFits(in: .horizontal) {
@@ -1368,7 +1369,7 @@ struct TrainingMaxView: View {
             TrnTitle(label: program.name, title: "Your maxes")
             TrnNote(text: "Check each training max. Working sets start at the empty bar or above. Reduce or skip a lift if needed.")
                 .padding(.top, 6)
-            TrnSection(title: "Training maxes", note: unit.symbol)
+            TrnSection(title: "Training maxes", note: unit.symbol, bottom: 10)
             VStack(spacing: 0) {
                 ForEach(Array(MainLift.allCases.enumerated()), id: \.element.id) { i, lift in
                     maxRow(lift, last: i == MainLift.allCases.count - 1)
@@ -1520,7 +1521,7 @@ struct ProgramDayView: View {
             } else {
                 TrnSection(title: "\(sets.count) sets", note: comeback > 0 ? "Return day" : "As written")
                 dayBoard
-                TrnSection(title: "Then big volume")
+                TrnSection(title: "Then big volume", bottom: 10)
                 HStack(spacing: 12) {
                     TrnGlyph(kind: .ramp)
                     Text("\(volume.sets) × \(volume.reps)")
@@ -1539,7 +1540,7 @@ struct ProgramDayView: View {
                     .padding(.top, 8)
             }
         } foot: {
-            Button { start() } label: { TrnStartLabel(text: session.isActive ? "RESUME" : "START") }
+            Button { start() } label: { BruutPlayLabel(session.isActive ? "Resume" : "Start") }
                 .buttonStyle(BruutRedKeyStyle(height: 54))
                 .opacity(unavailable ? 0.4 : 1)
                 .disabled(unavailable)
@@ -1648,7 +1649,7 @@ struct TrainBanner<Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BruutPressStyle())
             .accessibilityValue(open ? "Open" : "Folded")
             .accessibilityHint(open ? "Folds the card" : "Opens the card")
             .accessibilityIdentifier("banner-\(id)")

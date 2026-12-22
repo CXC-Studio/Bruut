@@ -93,8 +93,10 @@ struct DayRowsTests {
     @Test func stepDaysSayMetShortOrToGo() {
         let cal = calendar()
         let d = day(cal, 2026, 12, 1)
-        let met = StepDayWords.row(StepDayValue(date: d, steps: 12_400, goal: 10_000), miles: 5.12, isToday: false, locale: english)
+        let met = StepDayWords.row(StepDayValue(date: d, steps: 12_400, goal: 10_000), miles: 5.12, isToday: false, locale: english, unit: .lb)
         #expect(met == StepDayWords.Row(state: "Goal met", tone: .met, detail: "12,400 · 5.1 mi"))
+        let metric = StepDayWords.row(StepDayValue(date: d, steps: 12_400, goal: 10_000), miles: 5.12, isToday: false, locale: english, unit: .kg)
+        #expect(metric == StepDayWords.Row(state: "Goal met", tone: .met, detail: "12,400 · 8.2 km"))
 
         let short = StepDayWords.row(StepDayValue(date: d, steps: 7_900, goal: 10_000), isToday: false, locale: english)
         #expect(short == StepDayWords.Row(state: "2,100 short", tone: .open, detail: "7,900 steps"))

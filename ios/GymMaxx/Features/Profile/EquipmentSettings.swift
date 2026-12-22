@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The bar, the plates on the floor, the dumbbell rack, stacks and body
 /// weight (p-equip). The plate loader, the dumbbell strip and the +/− keys
-/// all read these. What you have is a white chip; picking is never the
-/// primary.
+/// all read these. The bar you use is the white chip; kit you have is
+/// grey, and what's missing is dashed, so the gaps stand out.
 struct EquipmentSettingsView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -72,12 +72,12 @@ struct EquipmentSettingsView: View {
 
     var body: some View {
         PrfPage(title: "Equipment", id: "equipmentPage") {
-            PrfTitle(label: "", title: "Equipment")
+            PrfTitle(title: "Equipment")
             barBoard
             platesBoard
             dumbbellSection
             stacks
-            PrfSection(title: "Bodyweight lifts")
+            PrfSection(title: "Body weight lifts")
             PrfControlRow(title: "Your weight", last: true) {
                 HStack(spacing: 8) {
                     TextField("", text: $weightText, prompt: Text("Not set").foregroundStyle(BruutColor.grey2))
@@ -152,12 +152,12 @@ struct EquipmentSettingsView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Bar, \(Plates.text(shownBar)) \(unit.spoken)")
             .accessibilityIdentifier("barPicker")
-            .padding(.horizontal, 20)
+            .modifier(PrfGutter())
             .padding(.top, 6)
         }
     }
 
-    /// The plates on the floor as chips: white when you have them, outlined
+    /// The plates on the floor as chips: filled when you have them, dashed
     /// when you don't. And the smallest jump they make.
     private var platesBoard: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -168,7 +168,7 @@ struct EquipmentSettingsView: View {
                     plateKey(p)
                 }
             }
-            .padding(.horizontal, 20)
+            .modifier(PrfGutter())
             .padding(.top, 6)
             PrfNote(text: "Check pairs and sleeve space before loading")
         }
@@ -177,7 +177,7 @@ struct EquipmentSettingsView: View {
 
     private func plateKey(_ p: Double) -> some View {
         let on = plates.contains(p)
-        return PrfChip(title: Plates.text(p), on: on) { toggle(p) }
+        return PrfChip(title: Plates.text(p), on: on, owns: true) { toggle(p) }
             .accessibilityLabel("\(Plates.text(p)) \(u) plates")
             .accessibilityValue(on ? "You have these" : "Not on your floor")
             .accessibilityIdentifier("plate-\(Plates.text(p))")
@@ -221,13 +221,13 @@ struct EquipmentSettingsView: View {
     }
 
     /// The rack's name and one-line summary with a preset menu, every size
-    /// as a key (white when you have it, dashed when your gym is missing
+    /// as a key (filled when you have it, dashed when your gym is missing
     /// it), and a field to add a size of your own.
     private var dumbbellSection: some View {
         let rack = self.rack
-        let sizes = rack.pounds
         return VStack(alignment: .leading, spacing: 0) {
-            PrfSection(title: "Dumbbells", note: Self.rangeText(sizes, unit: unit))
+            // The range is in the rack's own line under this, once.
+            PrfSection(title: "Dumbbells")
 
             HStack(spacing: 12) {
                 // A small rendered pair from the middle of your rack, where
@@ -252,7 +252,7 @@ struct EquipmentSettingsView: View {
             .padding(.vertical, 6)
             .frame(minHeight: 56)
             .overlay(alignment: .bottom) { PrfHair() }
-            .padding(.horizontal, 20)
+            .modifier(PrfGutter())
 
             VStack(alignment: .leading, spacing: 8) {
                 if !Loading.hasValidRack(unit) {
@@ -276,7 +276,7 @@ struct EquipmentSettingsView: View {
             }
             .padding(.vertical, 12)
             .overlay(alignment: .bottom) { PrfHair() }
-            .padding(.horizontal, 20)
+            .modifier(PrfGutter())
 
             addRow
         }
@@ -349,11 +349,11 @@ struct EquipmentSettingsView: View {
                 .font(BruutFont.text(15, .semibold, type))
                 .monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? BruutColor.ink : BruutColor.grey2)
+                .foregroundStyle(on ? BruutColor.text : BruutColor.grey2)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background {
                     if on {
-                        shape.fill(BruutColor.text)
+                        shape.fill(BruutColor.key)
                     } else {
                         shape.strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     }

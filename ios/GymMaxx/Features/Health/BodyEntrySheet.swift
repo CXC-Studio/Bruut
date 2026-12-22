@@ -25,6 +25,7 @@ struct WeightEntrySheet: View {
     @State private var confirmDelete = false
     @State private var pickingDate = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
 
     /// What it opened with, as shown, to tell a real edit from none.
     private let original: String?
@@ -74,13 +75,15 @@ struct WeightEntrySheet: View {
         // The sheet's own height, whatever its content asks for: a small
         // phone gets smaller keys so everything fits.
         GeometryReader { geo in
-            content(compact: geo.size.height < 700)
+            content(compact: geo.size.height < 660)
         }
         .safeAreaInset(edge: .top) {
             BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,
                             remove: { store.deleteWeight($0.id, screenUnits: $0.units) }, done: { dismiss() })
         }
-        .presentationDetents([.large])
+        // Tall enough for the number and the pad with no gap between them;
+        // the whole screen on a small phone, at large text and for a warning.
+        .presentationDetents(type > .xLarge || failedSave ? [.large] : [.height(680), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Ahead.sheet)
         .presentationCornerRadius(34)
@@ -150,8 +153,8 @@ struct WeightEntrySheet: View {
     // MARK: Number
 
     /// The hero pattern (health-pages.html, Log sheet): the number in
-    /// Unbounded 56 with the caret and the unit where the verdict sits, then
-    /// the change as the sentence and what it opened on in grey.
+    /// Unbounded 56 with the unit where the verdict sits, then the change as
+    /// the sentence and what it opened on in grey. The caret is in the pad.
     private var numberBlock: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: Space.g2) {
@@ -163,15 +166,10 @@ struct WeightEntrySheet: View {
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    Capsule().fill(Color.white).frame(width: 3, height: 44)
-                        .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
-                        .padding(.leading, 4)
-                        .padding(.trailing, 6)
-                        .opacity(draft.fresh ? 0 : 1)
-                        .accessibilityHidden(true)
                     Text(units.massSymbol)
                         .wide(.liftLong)
                         .foregroundStyle(Color.white)
+                        .padding(.leading, 10)
                 }
                 .unboundedLine(Wide.verdict.rawValue, 0.85)
                 .animation(.snappy(duration: 0.16), value: draft)
@@ -200,7 +198,7 @@ struct WeightEntrySheet: View {
         guard mode == .new, let last = store.latest, let v = draft.value, isValid else { return nil }
         let change = v - units.mass(last.value)
         let when = store.calendar.isDateInYesterday(last.date) ? "yesterday"
-            : store.calendar.isDateInToday(last.date) ? "this morning" : "last time"
+            : store.calendar.isDateInToday(last.date) ? "earlier today" : "last time"
         if abs(change) < 0.05 { return Text("Same as \(when).") }
         let amount = Text("\(BodyFormat.one(abs(change))) \(units.massSymbol)").foregroundStyle(Color.white)
         return Text("\(amount) \(change < 0 ? "under" : "over") \(when).")
@@ -215,7 +213,9 @@ struct WeightEntrySheet: View {
         case .new:
             guard let last = store.latest else { return "Your first weigh-in. Type it in." }
             let lastShown = units.mass(last.value)
-            return "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar)). Type to replace it."
+            let line = "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar))"
+            // Only while the number is still the one it opened with.
+            return draft.fresh ? line + ". Type to replace it." : line
         case .edit:
             return store.healthSyncEnabled ? "Check changes in Apple Health" : "Logged in Bruut"
         }
@@ -269,7 +269,7 @@ struct WeightEntrySheet: View {
         switch mode {
         case .new:
             if store.healthSyncEnabled {
-                Label("Apple Health sync requested", systemImage: "heart.fill")
+                Label("Also saves to Apple Health", systemImage: "heart.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Sprint.faint)
                     .frame(minHeight: 32)

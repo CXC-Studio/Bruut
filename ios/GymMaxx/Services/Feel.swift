@@ -526,10 +526,36 @@ extension Feel {
     static var recordClink: Bool { UserDefaults.standard.object(forKey: recordClinkKey) as? Bool ?? false }
     static var finishSound: Bool { UserDefaults.standard.object(forKey: finishSoundKey) as? Bool ?? false }
 
-    /// A working set ticked: Set, or Medal when it is a record (one
-    /// pattern per moment).
+    /// A working set ticked: Set, and on a record the medal's own beats as
+    /// it lands in the row (one pattern per moment).
     static func lgrSet(record: Bool) {
-        play(record ? .medal : .set, gym: gymMode, celebrations: celebrations)
+        guard record, celebrations else {
+            play(.set, gym: gymMode)
+            return
+        }
+        guard hapticsOn, !Motion.uiTesting else { return }
+        lastCustom = Date()
+        lgrPattern(recordEvents(gym: gymMode, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                                reduceMotion: UIAccessibility.isReduceMotionEnabled))
+    }
+
+    /// How long the medal falls before its ribbon catches it
+    /// (BruutHangingMedal), in ms.
+    static let medalFall: Double = 230
+
+    /// A record's tick: Set under the finger, then Medal when the medal
+    /// lands. Under Reduce Motion the medal is simply there, so it answers
+    /// the tap alone; Low Power keeps the one strongest beat.
+    static func recordEvents(gym: Bool, lowPower: Bool, reduceMotion: Bool)
+        -> [(ms: Double, intensity: Float, sharpness: Float)] {
+        let gain: Float = gym ? 1.2 : 1
+        var list = Haptic.medal.events
+        if lowPower, let strongest = list.max(by: { $0.intensity < $1.intensity }) {
+            list = [(ms: 0, intensity: strongest.intensity, sharpness: strongest.sharpness)]
+        } else if !reduceMotion {
+            list = Haptic.set.events + list.map { (ms: $0.ms + medalFall, intensity: $0.intensity, sharpness: $0.sharpness) }
+        }
+        return list.map { (ms: $0.ms, intensity: min(1, $0.intensity * gain), sharpness: $0.sharpness) }
     }
 
     /// The record's medal catches on its ribbon: Medal (Set with

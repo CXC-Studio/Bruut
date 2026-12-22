@@ -44,6 +44,8 @@ nonisolated struct TrainingCalendar {
 
     var trainedThisWeek: Bool { weeks.contains(week) }
 
+    /// Weeks in a row with any workout. The streak the app shows is
+    /// `TrainingLog.summary(now:).streak`, weeks on target.
     /// The current week can still be kept. Multiple workouts in a week
     /// add to the visit count and count once toward the run.
     var streak: Int {

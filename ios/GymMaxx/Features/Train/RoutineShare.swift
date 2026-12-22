@@ -182,7 +182,7 @@ struct ShareRoutineSheet: View {
             if let routine, let link {
                 TrnNote(text: "Shared by \(routine.from)")
                     .padding(.top, 6)
-                TrnSection(title: "What goes", note: "\(routine.items.count)")
+                TrnSection(title: "What goes", note: "\(routine.items.count)", bottom: 10)
                 VStack(spacing: 0) {
                     ForEach(Array(routine.items.enumerated()), id: \.element.id) { i, item in
                         TrnRow(title: item.name, sub: Self.line(item), value: item.weight.map { "\($0) lb" } ?? "",
@@ -205,7 +205,7 @@ struct ShareRoutineSheet: View {
                         TrnRow(title: showingCode ? "Hide QR code" : "Show QR code", sub: "Scan with the iPhone camera",
                                chevron: false, last: true) { TrnGlyph(kind: .share) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("shareShowCode")
                     if showingCode {
                         QRCode(text: link.absoluteString)
@@ -308,7 +308,7 @@ struct ReceivedRoutineView: View {
                     .accessibilityIdentifier("sharedRoutinePreviewOnly")
                 TrnNote(text: "Shared details are unverified. Weights can differ between machines.")
                     .padding(.top, 6)
-                TrnSection(title: "Lifts", note: "\(routine.items.count)")
+                TrnSection(title: "Lifts", note: "\(routine.items.count)", bottom: 10)
                 VStack(spacing: 0) {
                     ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in
                         TrnRow(title: item.name, sub: Self.detail(item), chevron: false,

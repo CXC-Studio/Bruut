@@ -1,19 +1,20 @@
 import SwiftUI
 
 // The one toggle look (design-system.md §6.5, §9.3): the system switch.
-// Build 29 (polish review Pr3): "on" is a neutral light grey, never the
+// Build 29 (polish review Pr3): "on" is a neutral grey, never the
 // done green, so emerald keeps meaning done. Not white either: a white
 // track would hide the white knob. RootView's window sets it once for
 // every toggle in the app, sheets and covers included, so a call site
 // needs no tint of its own.
 
-/// The system toggle, a light neutral grey when on. Wraps the toggle style
+/// The system toggle, a neutral grey when on. Wraps the toggle style
 /// already in effect (`Toggle(configuration)`), so a toggle keeps its own
 /// layout.
 struct BruutToggleStyle: ToggleStyle {
-    /// #B3B3B8: the white knob still reads on it, and it stands clear of
-    /// the off track's dark grey.
-    static let on = BruutColor.grey1
+    /// #909096: about 3:1 under the white knob, so its edge and side read
+    /// at a glance, and still about 3:1 over the off track's dark grey.
+    /// (#B3B3B8 left the knob only 2:1.)
+    static let on = BruutColor.grey2
 
     func makeBody(configuration: Configuration) -> some View {
         Toggle(configuration)

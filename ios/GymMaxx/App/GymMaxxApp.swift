@@ -102,26 +102,22 @@ private struct TrainingRouter: View {
                 case .journal:
                     ManualTrainingView(standalone: true)
                 case .reviewExisting:
-                    VStack(spacing: 20) {
-                        HomeWordmark()
-                        Text("Workouts already on this iPhone").font(.title.bold())
-                        Text("Open your saved training history if it belongs to you. Quick log keeps individual sets separate.")
-                            .foregroundStyle(.secondary)
-                        Button("Open my saved training", action: useLocalTraining)
+                    LaunchNotice(title: "Workouts already on this iPhone",
+                                 line: "If they are yours, open them and carry on. Quick log keeps single sets apart from them.") {
+                        ObGo("Open my workouts", action: useLocalTraining)
                             .accessibilityIdentifier("restoreTraining")
                         QuickLogLink()
                     }
-                    .padding(24)
-                    .buttonStyle(.bordered)
                 case .wait:
-                    VStack(spacing: 16) {
-                        Text("Training storage is unavailable. Unlock your iPhone and retry.")
-                        Button("Retry") {
+                    LaunchNotice(title: "Can\u{2019}t open your workouts yet",
+                                 line: "Unlock your iPhone, then try again.") {
+                        ObGo("Try again") {
                             unlocked = UIApplication.shared.isProtectedDataAvailable
                             unavailable = false
                             retry.toggle()
                         }
-                    }.padding().id(retry)
+                    }
+                    .id(retry)
                 }
             }
         }
@@ -129,6 +125,44 @@ private struct TrainingRouter: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             unlocked = true
         }
+    }
+}
+
+/// A page before training opens: a title and a line at the top, its buttons
+/// at the foot, as onboarding's steps are laid out.
+private struct LaunchNotice<Keys: View>: View {
+    let title: String
+    let line: String
+    @ViewBuilder let keys: Keys
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    BruutLogoMark(width: 33)
+                        .accessibilityHidden(true)
+                        .padding(.bottom, 12)
+                    Text(title)
+                        .font(BruutFont.wide(25, type))
+                        .tracking(-0.04 * 25)
+                        .foregroundStyle(BruutColor.text)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(line)
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 24)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 8) { keys }
+                .padding(.bottom, 8)
+        }
+        .padding(.horizontal, 20)
+        .background(BruutColor.page.ignoresSafeArea())
     }
 }
 
@@ -422,10 +456,23 @@ struct RootView: View {
     @State private var keyboardUp = false
     /// Build 29: and while a number pad is up.
     @State private var pads = PadPresence.shared
+    /// Build 30: a page with its own key docked over the nav.
+    @State private var docked = DockedKeys.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var trainResume = TrainResumeShown.shared
 
     /// The keyboard or a number pad is up: no nav, no rest pill.
     private var navAside: Bool { keyboardUp || pads.up }
+    /// How the nav and the toast over it come and go: up from the foot, or
+    /// a fade under Reduce Motion.
+    private var footArrival: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+    /// Out of the keyboard's way at once: the foot rides up with the
+    /// keyboard, so a slow exit would show over its keys.
+    private var asideTravel: Animation? {
+        keyboardUp ? nil : BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)
+    }
     /// The screen, safe areas in: the SE gets the smaller pill.
     @State private var screenHeight: CGFloat = 874
     private var smallScreen: Bool { screenHeight < 700 }
@@ -450,6 +497,8 @@ struct RootView: View {
                     page(t)
                         .environment(\.tabShown, tab == t)
                         .opacity(tab == t ? 1 : 0)
+                        // Pages swap at once; only the nav's pill moves.
+                        .animation(nil, value: tab)
                         .allowsHitTesting(tab == t)
                         .accessibilityHidden(tab != t)
                         .zIndex(tab == t ? 1 : 0)
@@ -457,13 +506,15 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            // A container of its own, so the nav can leave and come back.
+            ZStack(alignment: .bottom) {
             if !navAside {
                 VStack(spacing: BottomNav.accessoryGap) {
                     // Build 28: a finished workout just deleted, with Undo.
                     if let gone = session.deletedWorkout {
                         UndoToast(message: "Workout deleted") { session.undoDelete() }
                             .id(gone.id)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .transition(footArrival)
                     }
                     // Build 29: the workout rides in the nav's own row, a
                     // round rest pill left of the tabs, centred with them
@@ -477,28 +528,42 @@ struct RootView: View {
                         // The current tab tapped again goes back to its
                         // root, or at its root, to its top.
                         if path(again).isEmpty {
+                            tops.animated = true
                             showTop(again)
                         } else {
                             withAnimation(Motion.snap) { setPath(again, NavigationPath()) }
                         }
                     }, switched: { next in
-                        // Another tab always opens at its root and its top.
-                        setPath(next, NavigationPath())
-                        showTop(next)
+                        // Another tab always opens at its root and its top,
+                        // and is there when it shows: nothing slides.
+                        var t = Transaction()
+                        t.disablesAnimations = true
+                        withTransaction(t) {
+                            opened.insert(next)
+                            setPath(next, NavigationPath())
+                            tops.animated = false
+                            showTop(next)
+                        }
                     })
                     }
                     .animation(Motion.snap, value: showsRestPill)
                 }
+                .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: session.deletedWorkout?.id)
                 .padding(.bottom, BottomNav.lift)
                 // Build 29: the page fades into the black under the pill,
                 // edge to edge and down past the home indicator.
                 .frame(maxWidth: .infinity)
                 .background(alignment: .bottom) {
                     NavEdgeFade()
+                        .opacity(docked.up ? 0 : 1)
+                        .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: docked.up)
                         .padding(.bottom, -NavEdgeFade.below)
                 }
                 .splashArrival(.nav)
+                .transition(footArrival)
             }
+            }
+            .animation(asideTravel, value: navAside)
         }
         .environment(\.tabTops, tops)
         .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {

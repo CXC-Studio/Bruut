@@ -110,7 +110,7 @@ struct HomeHeaderTests {
         for compact in [false, true] {
             let payoff = UIHostingController(rootView:
                 HomeTopRow(greeting: "Good morning, Sam", date: now) {
-                    ObTop(step: ObBars.steps + 1, compact: compact) {
+                    ObTop(step: ObBars.steps + 1, compact: compact, bars: false) {
                         HStack(spacing: 0) {
                             ObBack {}
                             Spacer(minLength: 0)
@@ -153,9 +153,9 @@ struct OnboardingTopTests {
                 #expect(abs(fit.width - size.width) < 0.01, "step \(step), compact \(compact): full width")
             }
         }
-        // The mockup's places: 39 into the row (42 on an iPhone SE).
-        #expect(ObTopLayout.barTop(compact: false) == 39)
-        #expect(ObTopLayout.barTop(compact: true) == 42)
+        // 10 under Back: 43 into the row (46 on an iPhone SE).
+        #expect(ObTopLayout.barTop(compact: false) == 43)
+        #expect(ObTopLayout.barTop(compact: true) == 46)
     }
 
     @Test func theBarsClearBackTheStripAndThePayoffsGreeting() {
@@ -166,11 +166,9 @@ struct OnboardingTopTests {
             // Under Back's circle on the lifted row.
             let backFoot = Space.minHit / 2 - lift + ObBack.size / 2
             #expect(barTop - backFoot == ObTopLayout.barGap)
-            // Over the strip: 11 clear, 6 on an iPhone SE.
+            // Over the strip: 16 clear, 12 on an iPhone SE.
             let strip = Space.minHit + ObTopLayout.stripGap(compact: compact)
-            #expect(strip - barFoot == (compact ? 6 : 11))
-            // Over the payoff's greeting line, 8 under the row.
-            #expect(Space.minHit + Space.g2 - barFoot >= 6)
+            #expect(strip - barFoot == (compact ? 12 : 16))
         }
     }
 }

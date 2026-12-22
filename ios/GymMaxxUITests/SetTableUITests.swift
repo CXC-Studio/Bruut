@@ -2,7 +2,8 @@
 import XCTest
 
 /// Build 29: the set table's columns. SET is narrow and fixed, PREVIOUS is
-/// fixed to its widest value, and the rest share what's left. Every value
+/// fixed to its widest value, the tick is fixed at the row's end, and the
+/// weight and reps share what's left. Every value
 /// sits centred under its header, within 1 pt, in each kit, in kilograms,
 /// on done rows and in a superset. It runs on the standard phone and on
 /// the iPhone SE (the compact job). Demo data only.

@@ -57,6 +57,8 @@ extension View {
     /// the page settles. It takes taps only when fully back, which is as soon
     /// as the page is at rest. A fade in place: nothing moves, Reduce Motion
     /// or not. Outside a `bruutRefresh` it's the slot as it is.
+    /// Build 30: no page uses it. Start is red and inside the card, and it
+    /// stays on screen through a refresh.
     func refreshSlot() -> some View {
         modifier(RefreshSlotFade())
     }

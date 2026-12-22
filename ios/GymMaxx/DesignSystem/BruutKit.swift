@@ -170,6 +170,67 @@ struct BruutGlyphView: View {
     }
 }
 
+/// The chevron at the end of a row or a link: its point, not its box,
+/// meets the right edge, in line with everything else there.
+struct BruutEndChevron: View {
+    var size: CGFloat = 10
+    var color: Color = BruutColor.grey2
+
+    var body: some View {
+        // 3.4 of the glyph's 14 units are empty to the right of its point.
+        BruutGlyphView(glyph: .chevron, size: size, color: color)
+            .padding(.trailing, -size * 3.4 / 14)
+    }
+}
+
+/// A section's head on a page: its name, and on the right a quiet link to
+/// its own page or a short note. 22 tall; the link's 44 pt tap area runs
+/// past that without moving anything.
+struct BruutSectionHeader: View {
+    let title: String
+    var link: String? = nil
+    var note: String? = nil
+    var linkIdentifier = "sectionLink"
+    var action: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let large = type.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        layout {
+            Text(title)
+                .font(BruutFont.text(17, .semibold, type))
+                .foregroundStyle(BruutColor.text)
+                .lineLimit(large ? 2 : 1)
+                .accessibilityAddTraits(.isHeader)
+            if !large { Spacer(minLength: 8) }
+            if let link, let action {
+                Button(action: action) {
+                    HStack(spacing: 4) {
+                        Text(link)
+                        BruutEndChevron(size: 9)
+                    }
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1)
+                    .hitSlop44()
+                }
+                .buttonStyle(BruutPressStyle())
+                .accessibilityIdentifier(linkIdentifier)
+            } else if let note {
+                Text(note)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+    }
+}
+
 /// The emerald disc with a dark tick: done.
 struct BruutDoneDisc: View {
     var size: CGFloat = 22
@@ -690,19 +751,43 @@ struct BruutMeter: View {
     }
 }
 
-/// A row of segments: water's glasses.
+/// A row of segments: water's glasses. `filled` is how many are lit: a
+/// whole number, or a fraction, which part-fills the last one (4.6 lights
+/// four and 60% of the fifth).
 struct BruutSegments: View {
     let count: Int
-    let filled: Int
-    var color: Color = BruutColor.blue
-    var height: CGFloat = 6
-    var gap: CGFloat = 3
+    let filled: Double
+    let color: Color
+    let height: CGFloat
+    let gap: CGFloat
+
+    init(count: Int, filled: Double, color: Color = BruutColor.blue, height: CGFloat = 6, gap: CGFloat = 3) {
+        self.count = count
+        self.filled = filled
+        self.color = color
+        self.height = height
+        self.gap = gap
+    }
+
+    init(count: Int, filled: Int, color: Color = BruutColor.blue, height: CGFloat = 6, gap: CGFloat = 3) {
+        self.init(count: count, filled: Double(filled), color: color, height: height, gap: gap)
+    }
+
+    /// How much of segment `i` is lit, 0 to 1.
+    static func part(_ i: Int, filled: Double) -> Double {
+        min(1, max(0, filled - Double(i)))
+    }
 
     var body: some View {
         HStack(spacing: gap) {
             ForEach(0..<max(1, count), id: \.self) { i in
-                Capsule().fill(i < filled ? color : BruutColor.track)
-                    .frame(height: height)
+                GeometryReader { g in
+                    Rectangle().fill(color)
+                        .frame(width: g.size.width * Self.part(i, filled: filled))
+                }
+                .background(BruutColor.track)
+                .clipShape(.capsule)
+                .frame(height: height)
             }
         }
         .accessibilityHidden(true)

@@ -212,7 +212,7 @@ struct MsrLogPage: View {
                 if let editing {
                     dock(editing)
                         .environment(\.navRoom, navRoom)
-                        .transition(.move(edge: .bottom))
+                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
                 }
             }
             .onChange(of: editing) { _, now in
@@ -286,7 +286,7 @@ struct MsrLogPage: View {
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.text)
                     Spacer(minLength: 4)
-                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                    BruutEndChevron()
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "camera.fill")
@@ -366,7 +366,7 @@ struct MsrLogPage: View {
         let typed = form.text(row)
         let hint = last(row)?.text
         let bad = form.isBad(row) && !on
-        let ink: Color = typed.isEmpty ? BruutColor.grey2 : (bad ? BruutColor.redText : BruutColor.text)
+        let symbol = row.symbol(form.units)
         return Button {
             Feel.play(.tick)
             show(on ? nil : row)
@@ -376,12 +376,19 @@ struct MsrLogPage: View {
                     .font(BruutFont.text(15, .semibold, type))
                     .foregroundStyle(BruutColor.text)
                 Spacer(minLength: 12)
-                Text(typed.isEmpty ? (hint ?? "–") : typed)
-                    .font(BruutFont.text(17, .semibold, type))
-                    .foregroundStyle(ink)
-                    .monospacedDigit()
-                if !typed.isEmpty || hint != nil {
-                    Text(row.symbol(form.units))
+                if typed.isEmpty {
+                    // Small, grey and named: what you had last time, not
+                    // what Save will keep.
+                    Text(hint.map { "Last \($0) \(symbol)" } ?? "–")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                } else {
+                    Text(typed)
+                        .font(BruutFont.text(17, .semibold, type))
+                        .foregroundStyle(bad ? BruutColor.redText : BruutColor.text)
+                        .monospacedDigit()
+                    Text(symbol)
                         .font(BruutFont.text(13, .semibold, type))
                         .foregroundStyle(BruutColor.grey2)
                 }
@@ -438,11 +445,12 @@ struct MsrLogPage: View {
         let bad = form.isBad(row)
         let step = row == .weight ? SetPadRules.bodyWeightStep : 0.1
         var fields = [PadField(id: row.id, label: "\(row.title) · \(row.symbol(form.units))".uppercased(),
-                               value: form.isEmpty(row) ? "–" : form.text(row), active: true,
+                               value: padValue(row), active: true, placeholder: form.isEmpty(row),
                                spoken: "\(row.title), \(spoken(row))", identifier: "measurePadValue")]
         if let next = row.next {
-            fields.append(PadField(id: next.id, label: next.title.uppercased(),
-                                   value: form.isEmpty(next) ? "–" : form.text(next)))
+            fields.append(PadField(id: next.id, label: "\(next.title) · \(next.symbol(form.units))".uppercased(),
+                                   value: padValue(next), placeholder: form.isEmpty(next),
+                                   spoken: "\(next.title), \(spoken(next))"))
         }
         return SetPad(fields: fields, pick: { id in
                           if let to = MsrRow.all.first(where: { $0.id == id }), to != row {
@@ -486,10 +494,15 @@ struct MsrLogPage: View {
         .accessibilityIdentifier("measurePad")
     }
 
-    /// "Last 15.7 · Dec 2".
+    /// What was typed, or last time's number, greyed, as the hint.
+    private func padValue(_ row: MsrRow) -> String {
+        form.isEmpty(row) ? last(row)?.text ?? "–" : form.text(row)
+    }
+
+    /// "Last 15.7 in · Dec 2".
     private func lastText(_ row: MsrRow) -> String {
         guard let last = last(row) else { return "First time" }
-        return "Last \(last.text) · \(BodyDates.relative(last.date, calendar: store.calendar))"
+        return "Last \(last.text) \(row.symbol(form.units)) · \(BodyDates.relative(last.date, calendar: store.calendar))"
     }
 
     private func press(_ key: String, _ row: MsrRow) {

@@ -45,7 +45,8 @@ struct WorkoutDetailView: View {
         let visits = Dashboard.visits(logs, sets: sets, calendar: TrainingLog.calendar).values.flatMap { $0 }
         let previous = CalendarWorkout.lastTimes(visits)[date]
         let records = PlateWall.current(now: HomeDemo.now).filter { $0.date == date }
-        let log = TrainingCalendar(visits: logs.map(\.date), now: date, calendar: TrainingLog.calendar)
+        // The streak as it stood then: weeks on target, Progress's rule.
+        let streak = TrainingLog.summary(now: date).streak
         PrgPage(title: workout.title, identifier: "workoutDetail", action: {
             HStack(spacing: 4) {
                 if canEdit(receipt) {
@@ -62,11 +63,7 @@ struct WorkoutDetailView: View {
                     .accessibilityIdentifier("sharePastWorkout")
             }
         }, content: {
-            PrgTitleBlock(label: eyebrow(number: logs.count), title: workout.title, m: m)
-                .padding(.horizontal, m.gutter)
-            PrgNote(text: subLine(streak: log.streak))
-                .padding(.horizontal, m.gutter)
-                .padding(.top, 2)
+            PrgPageTitle(title: workout.title, facts: facts(number: logs.count, streak: streak), m: m)
             summary(previous: previous, records: records)
                 .padding(.horizontal, m.gutter)
                 .padding(.top, m.small ? 10 : 14)
@@ -143,15 +140,13 @@ struct WorkoutDetailView: View {
 
     // MARK: Title
 
-    /// "Tue, Dec 8 · workout 14".
-    private func eyebrow(number: Int) -> String {
+    /// "Tue, Dec 8 · 6:42 PM – 7:40 PM", then "Workout 14 · 5-week streak".
+    private func facts(number: Int, streak: Int) -> String {
         let day = workout.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-        return number > 0 ? "\(day) · workout \(number)" : day
-    }
-
-    /// "6:42 PM – 7:40 PM · 5-week streak".
-    private func subLine(streak: Int) -> String {
-        streak > 1 ? "\(workout.timeLine) · \(streak)-week streak" : workout.timeLine
+        var place: [String] = []
+        if number > 0 { place.append("Workout \(number)") }
+        if streak > 1 { place.append("\(streak)-week streak") }
+        return ["\(day) · \(workout.timeLine)", place.joined(separator: " · ")].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     // MARK: Summary
@@ -284,7 +279,7 @@ struct WorkoutDetailView: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
-                BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                BruutEndChevron()
             }
             .frame(minHeight: 56)
             .overlay(alignment: .top) {
@@ -594,7 +589,7 @@ private struct WorkoutActionRow: View {
             }
             .padding(.vertical, sub == nil ? 0 : (m.small ? 7 : 9))
             Spacer(minLength: 4)
-            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+            BruutEndChevron()
         }
         .frame(minHeight: sub == nil ? m.prgRow1 : m.prgRow2)
         .overlay(alignment: .bottom) {

@@ -48,7 +48,7 @@ struct PrfWorkoutPage: View {
 
     var body: some View {
         PrfPage(title: "Workout", id: "workoutSettings") {
-            PrfTitle(label: "", title: "Workout")
+            PrfTitle(title: "Workout")
             rest
             logging
             coach
@@ -132,7 +132,7 @@ struct NotificationSettingsView: View {
     var body: some View {
         let on = [reminder, rest, recap, comeback].filter { $0 }.count
         PrfPage(title: "Notifications", id: "notificationSettings") {
-            PrfTitle(label: "\(on) of 4 on", title: "Notifications")
+            PrfTitle(facts: "\(on) of 4 on", title: "Notifications")
             if denied {
                 PrfActionRow(glyph: .bell, title: "Off in iOS Settings", value: "Open", id: "notificationsDenied") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -150,7 +150,7 @@ struct NotificationSettingsView: View {
                 PrfSection(title: "Voice")
                 PrfSwitchRow(title: "Raw on the Lock Screen", isOn: $rawNotifications, last: true, id: "rawNotifications")
             }
-            PrfNote(text: "Only between 7 AM and 9 PM", top: 12)
+            PrfNote(text: "Reminders come between 7 AM and 9 PM. Rest alerts come any time.", top: 12)
         }
         .task {
             guard !Motion.uiTesting else { return }
@@ -184,7 +184,7 @@ struct FeelSettingsView: View {
 
     var body: some View {
         PrfPage(title: "Sounds and haptics", id: "feelSettings") {
-            PrfTitle(label: "", title: "Sounds and haptics")
+            PrfTitle(title: "Sounds and haptics")
             VStack(spacing: 0) {
                 PrfSwitchRow(title: "Sounds", isOn: $sounds, id: "feelSounds")
                 PrfSwitchRow(title: "Haptics", isOn: $haptics, id: "feelHaptics")
@@ -249,13 +249,14 @@ struct FeelSettingsView: View {
 
 // MARK: - Your data
 
-/// Your data (build 29: Export opens it as a full page with Back): what
+/// Export workouts (build 29: a full page with Back), named as its row on
+/// the profile is: what
 /// the file holds, then the share sheet. Older private data and read-only
 /// workout drafts, when there are any, come under it.
 struct PrfDataPage: View {
     var body: some View {
-        PrfPage(title: "Your data", id: "dataPage") {
-            PrfTitle(label: "", title: "Your data")
+        PrfPage(title: "Export workouts", id: "dataPage") {
+            PrfTitle(title: "Export workouts")
             PrfExportContent()
         }
     }
@@ -296,7 +297,6 @@ private struct PrfExportContent: View {
             .padding(.horizontal, m.gutter)
             .padding(.top, 16)
             LegacyHealthControls()
-                .padding(.top, 20)
             WorkoutRecoveryRows()
                 .padding(.horizontal, m.gutter)
         }
@@ -478,22 +478,41 @@ struct EraseProfileData: View {
     @State private var deletionBlocked = false
     /// The screenshot walk opens the confirmation (`-screen prfErase`).
     @State private var confirmDelete = PrfRoute.stagedScreen == "prfErase"
+    /// "Export first": the sheet closes, then the export page opens.
+    @State private var wantsExport = false
+    @State private var exporting = false
+
+    /// What goes, in one line.
+    static func what(workouts: Int) -> String {
+        let log = workouts == 0 ? "Your" : "\(countLabel(workouts, "workout")), your records,"
+        return "\(log) plan, body and water data. This can’t be undone."
+    }
 
     var body: some View {
         PrfRedRow(glyph: .trash, title: "Erase all data", last: true, id: "deleteAccount") {
             confirmDelete = true
         }
-        .sheet(isPresented: $confirmDelete) {
+        .sheet(isPresented: $confirmDelete, onDismiss: {
+            guard wantsExport else { return }
+            wantsExport = false
+            exporting = true
+        }) {
             PrfConfirmSheet(title: "Erase all data?",
-                            line: "Everything on this phone",
-                            sub: store.isPro
-                                ? "A workout in progress too · Apple Health keeps its copy · Your subscription bills until you cancel it in Settings"
-                                : "A workout in progress too · Apple Health keeps its copy",
-                            key: "Erase", armedKey: "Tap again to erase", id: "eraseConfirm") {
-                confirmDelete = false
-                deleteEverything()
-            }
+                            line: Self.what(workouts: PrfFacts.current().workouts),
+                            sub: "A workout in progress goes too. Apple Health keeps its copy."
+                                + (store.isPro ? " Your subscription bills until you cancel it in Settings." : ""),
+                            key: "Erase", armedKey: "Tap again to erase", id: "eraseConfirm",
+                            firstKey: "Export first", firstID: "eraseExportFirst",
+                            first: {
+                                wantsExport = true
+                                confirmDelete = false
+                            },
+                            confirm: {
+                                confirmDelete = false
+                                deleteEverything()
+                            })
         }
+        .navigationDestination(isPresented: $exporting) { PrfDataPage() }
         .alert("Erase didn’t finish", isPresented: $deletionBlocked) {
             Button("Close", role: .cancel) {}
         } message: { Text("Some data may be gone already. Unlock your iPhone and try again.") }

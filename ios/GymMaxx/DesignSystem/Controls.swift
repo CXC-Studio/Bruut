@@ -218,13 +218,14 @@ struct RootHeader: View {
 
 /// Your profile photo, or the monogram (ProfileAvatar), on every tab's
 /// header. It opens the one Profile over the tabs (`ProfilePresenter`),
-/// never a copy pushed onto the tab.
+/// never a copy pushed onto the tab. The photo ends on the page's right
+/// edge; its 44 pt tap area runs to the left of it.
 struct ProfileButton: View {
     var size: CGFloat = 40
 
     var body: some View {
-        Button { ProfilePresenter.shared.show() } label: { Avatar(size: size).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
-            .buttonStyle(.plain)
+        Button { ProfilePresenter.shared.show() } label: { Avatar(size: size).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
+            .buttonStyle(BruutPressStyle())
             .accessibilityLabel("Your profile")
             .accessibilityIdentifier("profileButton")
     }

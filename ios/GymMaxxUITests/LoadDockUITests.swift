@@ -38,10 +38,15 @@ final class LoadDockUITests: XCTestCase {
         press("dockBar-ez", app)
         XCTAssertEqual(shown.label, "230 pounds, 45 + 45 + 10 + 2.5 a side")
         press("dockBar-standard", app)
+        // The plates you have wait behind their own key, so a tap by the
+        // bar can't change your equipment.
+        XCTAssertFalse(app.buttons["dockPlate-2.5"].exists, "The plates you have show before they're asked for")
+        press("dockEditPlates", app)
         press("dockPlate-2.5", app)
         XCTAssertEqual(shown.label, "230 pounds, 45 + 45 a side. Closest is 225")
         XCTAssertEqual(app.buttons["dockUse"].firstMatch.label, "Use 225 lb")
         press("dockPlate-2.5", app)
+        press("dockEditPlates", app)
         press("dockPlus", app)
         press("dockUse", app)
         XCTAssertTrue(app.buttons["dockUse"].firstMatch.waitForNonExistence(timeout: 8))

@@ -115,11 +115,7 @@ struct AllLiftsPage: View {
         }
         let shown = all.filter { AllLifts.matches($0, query) }
         PrgPage(title: "All lifts", identifier: "allLiftsPage") {
-            PrgTitleBlock(label: "Progress", title: "All lifts", m: m)
-                .padding(.horizontal, m.gutter)
-            PrgNote(text: countLabel(all.count, "lift") + " logged")
-                .padding(.horizontal, m.gutter)
-                .padding(.top, 2)
+            PrgPageTitle(title: "All lifts", facts: countLabel(all.count, "lift") + " logged", m: m)
             if all.isEmpty {
                 PrgCard(m: m) {
                     PrgCaption("Log a workout to see your lifts and latest sets here.")
@@ -202,7 +198,7 @@ struct AllLiftsPage: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                                 .frame(maxWidth: 136, alignment: .trailing)
-                            BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                            BruutEndChevron()
                         }
                         .frame(minHeight: m.prgRow2)
                         .overlay(alignment: .bottom) {

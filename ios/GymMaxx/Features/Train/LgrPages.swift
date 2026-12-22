@@ -121,7 +121,7 @@ struct LgrRowFace: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            if chevron { BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2) }
+            if chevron { BruutEndChevron(size: 10, color: BruutColor.grey2) }
         }
         .frame(minHeight: 48)
         .opacity(enabled ? 1 : 0.4)

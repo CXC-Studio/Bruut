@@ -25,11 +25,10 @@ struct LegacyHealthControls: View {
     @State private var status = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Step goals and earlier health data").font(.headline)
-            Text("The JSON export includes saved step goals, earlier rest credits and any sleep values saved with workouts. Older health files are included too. Choose a private location. Files may sync outside this phone.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Button("Export private archive") {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Older health data")
+            PrfActionRow(glyph: .export, title: "Export health archive", sub: "Step goals, rest credits, older sleep", value: "JSON",
+                         id: "archiveHealthExport") {
                 do {
                     status = ""
                     document = HistoryDocument(data: try LegacyHealthArchive().snapshot())
@@ -38,17 +37,10 @@ struct LegacyHealthControls: View {
                     status = "Couldn’t read the full archive. Unlock your phone and try again."
                 }
             }
-            .accessibilityIdentifier("archiveHealthExport")
-            .frame(minHeight: 44)
-            Button("Erase older health files", role: .destructive) { confirm = true }
-                .accessibilityIdentifier("archiveHealthErase")
-                .frame(minHeight: 44)
-            Text("Use Erase all data to remove workout history and step goals too. Manage Apple Health separately.")
-                .font(.footnote).foregroundStyle(.secondary)
-            if !status.isEmpty { Text(status).font(.footnote) }
+            PrfRedRow(glyph: .trash, title: "Erase older health files", last: true, id: "archiveHealthErase") { confirm = true }
+            if !status.isEmpty { PrfNote(text: status, color: BruutColor.text) }
+            PrfNote(text: "Save the archive somewhere private: files you save may sync outside this phone. Erasing here keeps your workouts, step goals and Apple Health.")
         }
-        .buttonStyle(.borderless)
-        .padding(14)
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                       defaultFilename: "Bruut private archive") { result in
             document = nil

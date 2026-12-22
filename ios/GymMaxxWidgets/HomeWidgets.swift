@@ -47,7 +47,7 @@ private struct StepShortcut: View {
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 2) {
                     LabelText("Bruut", color: WS.vibrantGrey)
-                    DisplayText("Steps", size: 26)
+                    DisplayText("Steps", size: WS.name)
                     BodyText("Open steps", weight: .semibold, color: WS.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -88,8 +88,8 @@ private struct StreakView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 Glyph("chev", size: 12)
-                NumberText("\(snap.streak)", size: 22)
-                LabelText("Wks", color: WS.vibrantGrey)
+                NumberText("\(snap.streak)", size: WS.numberAccessory)
+                LabelText(snap.streak == 1 ? "week" : "weeks", color: WS.vibrantGrey)
             }
         }
         .accessibilityElement(children: .ignore)

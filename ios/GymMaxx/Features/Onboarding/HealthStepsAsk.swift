@@ -9,6 +9,7 @@ struct HealthStepsAsk: View {
     /// The rows tick, one after another, once access is given.
     var ticked = 0
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The three things, in `HealthAsk.read`'s order.
     static let rows: [(ask: HealthAsk, title: String, symbol: String)] = HealthAsk.read.map { a in
@@ -40,13 +41,15 @@ struct HealthStepsAsk: View {
                             .font(BruutFont.text(16, .semibold, type))
                             .foregroundStyle(BruutColor.text)
                         Spacer(minLength: 8)
-                        Text("Read")
-                            .font(BruutFont.text(13, .medium, type))
-                            .foregroundStyle(BruutColor.grey2)
-                        ObTick(on: i < ticked, size: 22)
-                            .animation(Motion.settle, value: ticked)
+                        // No empty ring before access: it read as a box
+                        // to tap. The tick arrives once it is given.
+                        if i < ticked {
+                            ObTick(on: true, size: 22)
+                                .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.6).combined(with: .opacity))
+                        }
                     }
                     .frame(minHeight: 60)
+                    .animation(BruutSpring.pick(BruutSpring.confirm, reduceMotion: reduceMotion), value: ticked)
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(BruutColor.hair).frame(height: 1)
                     }
@@ -65,18 +68,18 @@ struct HealthStepsAsk: View {
         .accessibilityIdentifier("healthStepsAsk")
     }
 
-    /// Connect Apple Health and Not now: the quiet secondary (with the
-    /// heart) and the tertiary. Red stays for Start, Resume and Finish.
+    /// Connect Apple Health, white like Continue (with the heart), and Not
+    /// now, the tertiary. Red stays for Start, Resume and Finish.
     struct Buttons: View {
         let connect: () -> Void
         let notNow: () -> Void
 
         var body: some View {
-            VStack(spacing: 4) {
-                Button(action: connect) {
-                    Label("Connect Apple Health", systemImage: "heart.fill")
+            VStack(spacing: 8) {
+                ObGo("Connect Apple Health", action: connect) {
+                    Image(systemName: "heart.fill")
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(BruutSecondaryStyle(height: 56, strong: true))
                 .accessibilityIdentifier("obConnectHealth")
                 Button("Not now", action: notNow)
                     .buttonStyle(BruutTertiaryStyle(chevron: false))
@@ -86,25 +89,34 @@ struct HealthStepsAsk: View {
         }
     }
 
-    /// Asks Apple, then ticks the rows 0.055 apart with one success.
-    static func connect(ticked: Binding<Int>) async {
+    /// Asks Apple, then ticks the rows 0.12 apart (at once under Reduce
+    /// Motion) with one success, and holds 0.6 so they are seen before the
+    /// page moves on.
+    static func connect(ticked: Binding<Int>, reduceMotion: Bool) async {
         await StepsStore.shared.connect()
         guard HealthAccess.shared.asked else { return }
-        for i in 1...rows.count {
-            ticked.wrappedValue = i
-            try? await Task.sleep(for: .milliseconds(55))
+        if reduceMotion {
+            ticked.wrappedValue = rows.count
+        } else {
+            for i in 1...rows.count {
+                ticked.wrappedValue = i
+                if i < rows.count { try? await Task.sleep(for: .milliseconds(120)) }
+            }
         }
         Feel.success()
+        try? await Task.sleep(for: .milliseconds(600))
     }
 }
 
 /// The same ask as a full page with back, from Health › Steps.
 struct HealthStepsAskPage: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ticked = 0
     @State private var compact = false
 
     var body: some View {
+        let gutter = (compact ? BruutMetrics.compact : BruutMetrics.phone).gutter
         VStack(spacing: 0) {
             HStack {
                 PrgBackKey { dismiss() }
@@ -112,19 +124,22 @@ struct HealthStepsAskPage: View {
                 Spacer(minLength: 0)
             }
             .frame(height: 44)
-            .padding(.horizontal, 16)
+            // The key is a 40 circle in a 44 tap area: its edge lands on
+            // the gutter.
+            .padding(.leading, gutter - 2)
             ScrollView {
                 HealthStepsAsk(compact: compact, ticked: ticked)
-                    .padding(.horizontal, Space.gutter)
+                    .padding(.horizontal, gutter)
+                    .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
             HealthStepsAsk.Buttons(connect: {
                 Task {
-                    await HealthStepsAsk.connect(ticked: $ticked)
+                    await HealthStepsAsk.connect(ticked: $ticked, reduceMotion: reduceMotion)
                     if HealthAccess.shared.asked { dismiss() }
                 }
             }, notNow: { dismiss() })
-            .padding(.horizontal, Space.gutter)
+            .padding(.horizontal, gutter)
             .padding(.bottom, 8)
         }
         .onGeometryChange(for: Bool.self) { $0.size.height < 640 } action: { compact = $0 }

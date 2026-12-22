@@ -34,40 +34,27 @@ struct StepsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                PrgBackRow {
-                    PrgTextAction(title: "Goal", identifier: "stepGoalKey") { showsGoal = true }
-                        .accessibilityHint("Opens the goal settings")
-                }
-                .padding(.horizontal, m.gutter - 4)
-                PrgTitleBlock(label: "", title: "Steps", m: m)
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, 8)
-                if !canConnect || !access.healthAvailable || (!Motion.uiTesting && access.needsAccess)
-                    || (store.loaded && !store.hasSteps && history.days.isEmpty) {
-                    quiet
-                } else if !store.loaded {
-                    ProgressView("Loading steps")
-                        .tint(BruutColor.grey1)
-                        .foregroundStyle(BruutColor.grey1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 40)
-                } else {
-                    content
-                }
-            }
-            .clearsNav(else: 40)
-        }
-        .scrollIndicators(.hidden)
-        .bruutRefresh(on: .black) {
+        HltRefreshPage(title: "Steps", identifier: "stepsPage", refresh: {
             await StepsStore.shared.refresh()
             await StepHistory.shared.load(force: true)
-        }
-        .background(BruutColor.page.ignoresSafeArea())
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .keepsSwipeBack()
+        }, action: {
+            PrgTextAction(title: "Goal", identifier: "stepGoalKey") { showsGoal = true }
+                .accessibilityHint("Opens the goal settings")
+        }, content: {
+            PrgTitleBlock(label: titleLabel, title: "Steps", m: m)
+                .padding(.horizontal, m.gutter)
+            if showsQuiet {
+                quiet
+            } else if !store.loaded {
+                ProgressView("Loading steps")
+                    .tint(BruutColor.grey1)
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+            } else {
+                content
+            }
+        })
         .prgMetrics($m)
         .sheet(isPresented: $showsGoal) { StepGoalSheet() }
         .sheet(isPresented: $showsDays) { StepDaysSheet(chart: chart) }
@@ -81,7 +68,20 @@ struct StepsView: View {
         .task(id: rebuildKey) {
             chart.rebuild(store: store, history: history)
         }
-        .accessibilityIdentifier("stepsPage")
+    }
+
+    /// Nothing to show yet: not connected, or nothing came back.
+    private var showsQuiet: Bool {
+        !canConnect || !access.healthAvailable || (!Motion.uiTesting && access.needsAccess)
+            || (store.loaded && !store.hasSteps && history.days.isEmpty)
+    }
+
+    private var notConnected: Bool { canConnect && access.needsAccess && !Motion.uiTesting }
+
+    /// Over the title, as on the pages beside this one.
+    private var titleLabel: String {
+        if showsQuiet { return notConnected ? "Today · not connected" : "Today · no reading" }
+        return store.loaded ? "Today · from Apple Health" : "Today"
     }
 
     // MARK: With steps
@@ -133,20 +133,17 @@ struct StepsView: View {
     /// the one key, then the goal you already set.
     private var quiet: some View {
         let goal = store.goal.goal
-        let notConnected = canConnect && access.needsAccess && !Motion.uiTesting
         let why = !access.healthAvailable ? "Apple Health is unavailable on this device."
             : access.readFailed ? "Apple Health didn’t finish the request. Try connecting again."
             : notConnected ? HealthPageWords.stepsQuiet.why
-            : "There may be nothing recorded yet today, or step access may be off for BRUUT in the Health app."
+            : "There may be nothing recorded yet today, or step access may be off for Bruut in the Health app."
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                PrgCardLabel(label: notConnected ? "Today · not connected" : "Today · no reading")
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    BruutNumber(value: "–", unit: goal > 0 ? "/ \(HltSteps.short(goal))" : nil, size: m.small ? 34 : 40,
+                    BruutNumber(value: "–", unit: goal > 0 ? "/ \(goal.formatted())" : nil, size: m.small ? 34 : 40,
                                 color: BruutColor.grey2, unitSize: 15)
                     Spacer(minLength: 0)
                 }
-                .padding(.top, 4)
                 BruutMeter(fraction: 0)
                     .padding(.top, 10)
             }
@@ -197,7 +194,7 @@ struct StepsView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("stepsEmpty")
             .padding(.horizontal, m.gutter)
-            .padding(.top, 18)
+            .padding(.top, m.small ? 14 : 16)
             PrgCard(m: m, bottom: 2) {
                 Button { showsGoal = true } label: {
                     PrgRow(glyph: .steps, title: "Daily goal", sub: "5 of 7 goal days keep a week",
@@ -234,8 +231,8 @@ struct StepsView: View {
 
 /// Today (P_STEPS hero): the count as the hero number with the goal beside
 /// it (a green tick once it's met, gold only for a new best day, which is a
-/// record), what's left at the right, the meter with your usual by now,
-/// then distance, floors and today against your usual.
+/// record), what's left at the right, the meter with your usual by now
+/// marked, then distance, floors and today against your usual.
 struct StepsHero: View {
     let store: StepsStore
     let usual: Int?
@@ -248,35 +245,44 @@ struct StepsHero: View {
     private var best: Bool { comparing && store.isNewBest }
 
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let reading = store.hasTodayReading
+        // At the large text sizes the words go under the number.
+        let large = type.isAccessibilitySize
         VStack(alignment: .leading, spacing: 0) {
-            PrgCardLabel(label: "Today · from Apple Health")
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 BruutNumber(value: reading ? count.formatted() : "–", size: m.small ? 34 : 40,
                             color: best ? BruutColor.gold : BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                unit
+                    .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: count)
+                if !large { unit }
                 Spacer(minLength: 4)
-                Text(right)
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                    .monospacedDigit()
-                    .lineLimit(1)
+                if !large { rightWords }
             }
-            .padding(.top, 4)
+            if large {
+                VStack(alignment: .leading, spacing: 2) {
+                    unit
+                    rightWords
+                }
+            }
             HltStepMeter(share: goal > 0 ? Double(count) / Double(goal) : 0,
                          usual: comparing ? usual.map { Double($0) / Double(goal) } : nil,
                          met: met)
                 .padding(.top, 8)
-            axis
-                .padding(.top, 2)
+                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: count)
+            if goal == 0 {
+                PrgCaption("Paused days keep the week; steps still count", color: BruutColor.grey2)
+                    .padding(.top, 2)
+            }
             let stats = self.stats
             if !stats.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: m.small ? 16 : 22) {
+                let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: m.small ? 16 : 22))
+                row {
                     ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
                         Text("\(Text(stat.0).font(BruutFont.wide(15, type)).foregroundStyle(BruutColor.text)) \(stat.1)")
                             .font(BruutFont.text(13, .medium, type))
@@ -312,10 +318,21 @@ struct StepsHero: View {
             .foregroundStyle(BruutColor.green)
             .monospacedDigit()
         } else if goal > 0 {
-            Text("/ \(HltSteps.short(goal))")
+            Text("/ \(goal.formatted())")
                 .font(BruutFont.text(15, .semibold, type))
                 .foregroundStyle(BruutColor.grey2)
                 .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private var rightWords: some View {
+        if !right.isEmpty {
+            Text(right)
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .monospacedDigit()
+                .lineLimit(1)
         }
     }
 
@@ -324,25 +341,6 @@ struct StepsHero: View {
         guard store.hasTodayReading, comparing else { return "" }
         if store.kind == .save { return "Saved today" }
         return met ? "Goal \(goal.formatted())" : "\((goal - count).formatted()) to go"
-    }
-
-    /// "Usual by now 5,210" on the left, the goal on the right.
-    private var axis: some View {
-        HStack {
-            if comparing, !met, let usual, usual > 0 {
-                Text("usual by now \(usual.formatted())")
-            } else if goal == 0 {
-                Text("Paused days keep the week; steps still count")
-            }
-            Spacer(minLength: 6)
-            if goal > 0, !met { Text(goal.formatted()) }
-        }
-        .font(BruutFont.text(11, .medium, type))
-        .foregroundStyle(BruutColor.grey2)
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .frame(minHeight: 14)
     }
 
     /// ("3.4", "mi") or ("5.5", "km"), ("6", "floors"), ("1,605", "ahead of usual").
@@ -454,7 +452,7 @@ struct StepSourceNote: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrgRowButtonStyle())
         .accessibilityIdentifier("stepSource")
     }
 }
@@ -508,7 +506,7 @@ struct StepGoalSheet: View {
             VStack(alignment: .leading, spacing: Space.g4) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Caps(text: "Today's goal")
+                        Caps(text: "Today’s goal")
                         Text(g.goal > 0 ? g.goal.formatted() : "Paused").nL()
                             .accessibilityIdentifier("stepCurrentGoal")
                     }
@@ -526,7 +524,7 @@ struct StepGoalSheet: View {
                         .accessibilityIdentifier("stepFloor")
                     Toggle(isOn: Binding(get: { store.adjustAfterLegs }, set: { store.adjustAfterLegs = $0 })) {
                         TitleSub(title: "Lower step goal after leg workouts",
-                                 sub: "Off by default. When on, a qualifying workout lowers your goal for 36 hours. Turn off to return to your floor.")
+                                 sub: "For 36 hours after the workout")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .tint(BruutToggleStyle.on)
@@ -535,19 +533,19 @@ struct StepGoalSheet: View {
                     if store.usualGoal > 4_000 || store.personalGoal != nil {
                         Menu {
                             if store.personalGoal != nil {
-                                Button("Undo today's choice") { store.chooseGoalForToday(nil) }
+                                Button("Undo today’s choice") { store.chooseGoalForToday(nil) }
                             }
                             ForEach(Array(stride(from: 4_000, to: store.usualGoal, by: 500)), id: \.self) { value in
                                 Button(value.formatted()) { store.chooseGoalForToday(value) }
                             }
                         } label: {
-                            TitleSub(title: "Lower today’s goal", sub: "Choose a target until midnight. Your usual settings stay in place.")
+                            TitleSub(title: "Lower today’s goal", sub: "Until midnight. Your floor stays the same.")
                         }
                         .padding(.vertical, Space.g3)
                         .accessibilityIdentifier("stepTodayOnly")
                     }
                     Toggle(isOn: Binding(get: { store.sick }, set: { store.sick = $0 })) {
-                        TitleSub(title: "Pause step goals", sub: "Pausing takes priority. Step goals never change your workouts.")
+                        TitleSub(title: "Pause step goals", sub: "For when you’re sick or away")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .tint(BruutToggleStyle.on)
@@ -561,11 +559,11 @@ struct StepGoalSheet: View {
                         .accessibilityIdentifier("stepStorageIssue")
                 }
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Caps(text: "Optional leg adjustment")
+                    Caps(text: "After leg workouts")
                     let adjusted = StepGoal.goal(floor: store.floor, kind: .legDay, adjustAfterLegs: true).goal
-                    Text("With the adjustment on, a workout with six or more working sets for quads, glutes or hamstrings sets your goal to 70% of your floor, rounded to the nearest 500.").tSub()
+                    Text("With this on, six or more working sets for quads, glutes or hamstrings lower your goal to 70% of your floor.").tSub()
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("At your floor of \(store.floor.formatted()), that would be \(adjusted.formatted()) steps. Your measured steps and past goals stay the same.").tSub()
+                    Text("At a floor of \(store.floor.formatted()) that is \(adjusted.formatted()) steps.").tSub()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(14)
@@ -582,7 +580,7 @@ struct StepGoalSheet: View {
                         Spacer()
                         Text(store.savesLeft == 1 ? "1 save left" : "\(store.savesLeft) saves left").tCap()
                     }
-                    Text("Meet your goal on five days from Monday to Sunday to keep your weekly streak. Lowered goals, pauses and saved days count. You get two free saves each month for days with a reading below goal.").tSub()
+                    Text("Meet your goal on 5 of 7 days, Monday to Sunday, to keep the streak. Lowered, paused and saved days count. You get two saves a month.").tSub()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(14)
@@ -593,7 +591,7 @@ struct StepGoalSheet: View {
                     Button { confirmSave = true } label: {
                         HealthPill(title: "Use a save for today", icon: "calendar")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BruutPressStyle())
                     .accessibilityIdentifier("stepSave")
                     .confirmationDialog("Use one of this month’s saves?", isPresented: $confirmSave, titleVisibility: .visible) {
                         Button("Use save") { store.saveToday() }
@@ -603,7 +601,7 @@ struct StepGoalSheet: View {
                     }
                 }
                 StepTileStyleBoard()
-                Text("Changing the floor applies from today. Past days keep their recorded goals.").tCap()
+                Text("A new floor starts today. Past days keep their goals.").tCap()
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, Space.gutter)
@@ -625,8 +623,8 @@ struct StepTileStyleBoard: View {
             Text("Home tile").tTitle()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, Space.g3)
-            SegmentedTrack(options: StepsTileStyle.allCases, selected: tileStyles.steps, title: { $0.title },
-                           identifier: { "stepsTile-\($0.rawValue)" }, label: "Home tile") { style in
+            MiniTrack(options: StepsTileStyle.allCases, selected: tileStyles.steps, title: { $0.title },
+                      identifier: { "stepsTile-\($0.rawValue)" }, label: "Home tile") { style in
                 tileStyles.setSteps(style)
             }
             .accessibilityIdentifier("stepsTileStyle")
