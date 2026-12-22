@@ -52,8 +52,8 @@ The product is BRUUT; the Xcode project, scheme and folders kept the old name Gy
   skipped or duplicate one. It accepts only the `@Test` forms it knows; a parameterised test has to be added to its
   `TABLES`.
 - UI test classes are listed by hand in `.github/v13c/run.sh` and `ios/Scripts/check-readiness.sh`. A new class goes in
-  both. `check-readiness.sh` is behind: it omits 17 UI tests that `verify-results.py` expects, so it should fail as it
-  stands (found by comparing the files, not by running it).
+  both. On 2026-12-22 `check-readiness.sh` gained the 17 UI tests it had been missing; its selection now matches
+  `verify-results.py` for standard Debug (checked by comparing the files, not by running it).
 
 ## Build number
 
@@ -113,9 +113,19 @@ Fix these with the next source change, so the pins are regenerated once.
 
 This goes out of date quickly. Check `git branch -r`, the pin commits and the Actions runs before relying on it.
 
-- Latest on TestFlight: 0.2.0 (28), from 97f9c6e, uploaded 2026-12-18.
+- Build 30 is in progress on `claude/nice-allen-m6ecnh`. None of it has been compiled: CI runs only on `review/bruut-N`.
+- Latest uploaded to TestFlight: 0.2.0 (28), from 97f9c6e, on 2026-12-18. Apple had processed it (`VALID`,
+  `READY_FOR_BETA_TESTING`), but at the 12:06 UTC check that day (run 50291755425) it was not in the internal tester
+  group, and at 16:20 it was still not `IN_BETA_TESTING`. The upload does not add a build to the group; that appears to
+  be done by hand in App Store Connect.
 - Build 29 (60b1b50) passed both review workflows; its simulator run was on 4d1e9c8, which has the same `ios/` tree.
-  The signed upload from 809ee5d failed at the archive step on 2026-12-18, so 29 is not on TestFlight. The log scan
-  matched "maximum number", "revoke" and "No profiles", so it is a signing problem. Inference, not confirmed: the account
-  is at Apple's limit for development certificates. The archive step uses automatic signing on a fresh runner each time,
-  which would create a new certificate per run, and the scan's own phrase "distribution certificate" did not match.
+  The signed upload from 809ee5d (run 50336085715) failed at the archive step on 2026-12-18, so 29 is not on TestFlight.
+- Likely cause of that failure: the account is at Apple's limit for Development certificates. Each signed run uses
+  automatic signing on a fresh runner and creates a new one. The workflow up to build 16 (still on `main`) revoked the
+  previous run's certificate first, and its logs show one to revoke each time; that step was dropped at build 17. Ten
+  signed archives have succeeded since the last revocation. The failure's log scan matched "maximum number", "revoke"
+  and "No profiles". This is unconfirmed until someone looks at the certificate list.
+- Remedy for now: the owner revokes the Development certificates named "Created via API" in Apple Developer, then starts
+  the upload again. Builds already on TestFlight are not affected. Without a stored certificate or the old revoke step,
+  the limit will be reached again.
+- The audit reports of 2026-12-22 are in `docs/audits/`.
