@@ -15,6 +15,13 @@ nonisolated struct LiftGoal: Codable, Equatable {
         return goal
     }
 
+    /// The goal the max calculator offers a lift: only above its best
+    /// estimate, the same rule as the sheet's Save.
+    static func offered(lift: String, best: Int, target: Int, date: Date) -> Self? {
+        guard best > 0, target > best, target <= 100_000 else { return nil }
+        return Self(name: lift, start: best, target: target, date: date)
+    }
+
     func fraction(_ value: Int) -> Double {
         guard target > start else { return 0 }
         return min(1, max(0, (Double(value) - Double(start)) / Double(target - start)))

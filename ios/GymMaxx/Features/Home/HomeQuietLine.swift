@@ -183,9 +183,15 @@ struct HomeWeekRow: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("This week")
-            .accessibilityValue("\(Units.total(volume)) \(Units.current.spoken) lifted, \(countText)")
+            .accessibilityValue(Self.spoken(volume: volume, unit: Units.current, count: countText))
             .accessibilityIdentifier("homeWeekRow")
         }
+    }
+
+    /// "25,000 kilograms lifted, 3 of 6 done". The volume is already in the
+    /// unit on screen, so it's never converted here.
+    static func spoken(volume: Int, unit: WeightUnit, count: String) -> String {
+        "\(volume.formatted()) \(unit.spoken) lifted, \(count)"
     }
 
     private var countText: String { target > 0 ? "\(done) of \(target) done" : "\(done) done" }

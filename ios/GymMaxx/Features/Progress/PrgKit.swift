@@ -681,10 +681,14 @@ struct PrgStepper: View {
 struct PrgPage<Content: View, Action: View>: View {
     let title: String
     var identifier = ""
+    /// Unsaved changes on the page: Back asks before it leaves, and the
+    /// swipe back waits.
+    var isDirty = false
     @ViewBuilder var action: Action
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
+    @State private var confirmsDiscard = false
     @State private var titleShown = false
     @State private var scrolled = false
 
@@ -719,7 +723,9 @@ struct PrgPage<Content: View, Action: View>: View {
                     .opacity(titleShown ? 1 : 0)
                     .accessibilityHidden(!titleShown)
                 HStack {
-                    PrgBackKey { dismiss() }
+                    PrgBackKey {
+                        if isDirty { confirmsDiscard = true } else { dismiss() }
+                    }
                     Spacer(minLength: 8)
                     action
                 }
@@ -737,7 +743,8 @@ struct PrgPage<Content: View, Action: View>: View {
         .background(BruutColor.page.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
-        .keepsSwipeBack()
+        .keepsSwipeBack(blocked: isDirty)
+        .asksToDiscard(isPresented: $confirmsDiscard) { dismiss() }
     }
 }
 

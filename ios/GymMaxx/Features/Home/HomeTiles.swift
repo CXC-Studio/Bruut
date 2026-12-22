@@ -291,7 +291,7 @@ struct HomeStepsTile: View {
         var parts = ["\(count.formatted()) steps"]
         if goal > 0 { parts.append(StepsTileWords.track(steps: count, goal: goal).string) }
         else if let message { parts.append(message.string) }
-        if steps.today.miles != nil { parts.append(milesText.replacingOccurrences(of: " mi", with: " miles")) }
+        if let miles = steps.today.miles { parts.append(DistanceWords.spoken(miles)) }
         return parts.joined(separator: ", ")
     }
 }

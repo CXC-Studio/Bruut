@@ -37,8 +37,9 @@ struct DoneReceipt: Equatable {
         let first = number <= 1
         let recordLift = report.plate?.lift
         let ups: [Up] = first ? [] : report.rows.compactMap { row in
-            guard !row.skipped, row.lift != recordLift, let t = row.trend, t.kind == .up else { return nil }
-            return up(row, trend: t)
+            guard !row.skipped, row.lift != recordLift else { return nil }
+            guard let t = row.trend else { return up(row) }
+            return t.kind == .up ? up(row, trend: t) : nil
         }
         let rise = lastVolume.map { volume - $0 } ?? 0
         return DoneReceipt(number: max(1, number), ups: ups,
@@ -70,6 +71,23 @@ struct DoneReceipt: Equatable {
         let line = [today, t.was.map { "was \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return Up(id: row.id, lift: row.lift, glyph: row.glyph, line: line, gain: gain,
                   spoken: "\(row.lift), \(t.spoken)")
+    }
+
+    /// A finished workout's row carries no trend: the saved visit has to
+    /// earn the comparison. The coach's facts are that check, against the
+    /// last verified visit of the same plan. A new weight shows both top
+    /// sets, "65 × 8 · was 60 × 8"; the same weights show the reps, "28
+    /// reps · was 27".
+    private static func up(_ row: CompletionReport.LiftRow) -> Up? {
+        guard let change = DoneView.change(row), change.kind == .up, let facts = row.coach, let before = facts.last,
+              let now = facts.today.top, let was = before.top else { return nil }
+        let gain = change.text.hasPrefix("+") ? String(change.text.dropFirst()) : change.text
+        let plus = row.top.hasPrefix("+") ? "+" : ""
+        let line = before.loads == facts.today.loads
+            ? "\(facts.today.total) reps · was \(before.total)"
+            : "\(plus)\(Units.number(now.load)) × \(now.reps) · was \(plus)\(Units.number(was.load)) × \(was.reps)"
+        return Up(id: row.id, lift: row.lift, glyph: row.glyph, line: line, gain: gain,
+                  spoken: "\(row.lift), \(change.spoken)")
     }
 
     /// "▲ 240 lb on last Pull Day".

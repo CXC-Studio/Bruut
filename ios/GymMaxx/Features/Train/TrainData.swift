@@ -299,7 +299,9 @@ enum SavedRoutines {
 
     /// Insert only. A replacement requires an explicit editor action with
     /// the saved routine snapshot, revalidated at the time of writing.
-    @discardableResult static func save(name: String, lifts: [Lift], progression: ProgressionSetup? = nil) -> Bool {
+    /// `pairs` are the draft's supersets, by its lifts' ids.
+    @discardableResult static func save(name: String, lifts: [Lift], progression: ProgressionSetup? = nil,
+                                        pairs: [String: String] = [:], pairRest: [String: Int] = [:]) -> Bool {
         guard !Motion.uiTesting, !lifts.isEmpty else { return false }
         let prior = defaults.data(forKey: key)
         let existing: [SavedPlan]
@@ -310,7 +312,8 @@ enum SavedRoutines {
         let title = Self.title(name, lifts: lifts)
         guard !title.isEmpty, !existing.contains(where: { RoutineReference.conflicts(title, with: $0.name) }) else { return false }
         var list = existing
-        list.insert(SavedPlan(name: title, lifts: lifts.map { $0.withoutHistory.saved }, progression: progression), at: 0)
+        list.insert(SavedPlan(name: title, lifts: lifts.map { $0.withoutHistory.saved }, progression: progression)
+            .pairing(pairs, rest: pairRest), at: 0)
         return store.save(list, replacing: prior)
     }
 
@@ -367,7 +370,9 @@ enum SavedRoutines {
     }
 
     /// The same, with the routine's progression default as the editor left it.
-    static func edit(_ prior: SavedPlan, name: String, lifts: [Lift], progression: ProgressionSetup?) -> Bool {
+    /// Without `pairs` the routine keeps its own supersets.
+    static func edit(_ prior: SavedPlan, name: String, lifts: [Lift], progression: ProgressionSetup?,
+                     pairs: [String: String]? = nil, pairRest: [String: Int]? = nil) -> Bool {
         let title = TrainLayout.normalized(name)
         guard !title.isEmpty, !lifts.isEmpty else { return false }
         return change(prior) { list, index in
@@ -386,9 +391,29 @@ enum SavedRoutines {
                 }
                 return stored
             }
+            // A slot can get a new id as it's saved: its superset follows it.
+            let mine = prior.supersets
+            let kept = PlanPairs.renamed(pairs ?? mine.pairs, rest: pairRest ?? mine.rest,
+                                         from: lifts.map(\.id), to: saved.map(\.id))
             list[index] = SavedPlan(routineID: id, name: title, lifts: saved, progression: progression)
+                .pairing(kept.pairs, rest: kept.rest)
             return true
         }
+    }
+
+    /// The supersets of the routine these lifts were opened from, by their
+    /// slot ids. None for any other lifts: only a routine's slots have
+    /// ids in its own namespace (`RoutineReference.slotIDs`).
+    static func supersets(for lifts: [Lift]) -> (pairs: [String: String], rest: [String: Int]) {
+        let ids = lifts.map(\.id)
+        if ids.contains(where: { $0.hasPrefix("routine-") }) {
+            for plan in all {
+                let mine = plan.supersets
+                let kept = PlanPairs.renamed(mine.pairs, rest: mine.rest, from: ids, to: ids)
+                if !kept.pairs.isEmpty { return kept }
+            }
+        }
+        return (pairs: [:], rest: [:])
     }
 
     static func delete(_ name: String) {
@@ -424,10 +449,23 @@ extension SavedPlan {
             return Lift(saved: slot)
         }
     }
+    /// The supersets by the ids `liftList` gives the lifts.
+    var supersets: (pairs: [String: String], rest: [String: Int]) {
+        PlanPairs.renamed(pairs ?? [:], rest: pairRest ?? [:], from: lifts.map(\.id), to: liftList.map(\.id))
+    }
     var setCount: Int { lifts.reduce(0) { $0 + $1.sets } }
 }
 
 extension WorkoutSession {
+    /// An empty workout with the lifts picked for it, open on the first:
+    /// adding a lift opens it, so the last one would be up otherwise.
+    func startEmpty(adding picked: [Exercise]) {
+        guard !isActive else { showsLogger = true; return }
+        startEmpty()
+        for e in picked { addLift(e) }
+        if picked.count > 1 { select(0) }
+    }
+
     /// Today's plan replaced by these lifts, saved for next time, without
     /// starting. Only between workouts.
     @discardableResult func makeTodaysPlan(_ lifts: [Lift], name: String) -> Bool {
@@ -446,17 +484,21 @@ extension WorkoutSession {
     }
 
     /// Edits to today's plan from Train: the new order, sets and lifts, kept
-    /// as the plan Start opens. Supersets whose lifts were removed are broken.
-    @discardableResult func applyEdits(_ lifts: [Lift], name: String) -> Bool {
+    /// as the plan Start opens, with its supersets (this session's when none
+    /// are given). Supersets whose lifts were removed are broken.
+    @discardableResult func applyEdits(_ lifts: [Lift], name: String, pairs edited: [String: String]? = nil,
+                                       pairRest editedRest: [String: Int]? = nil) -> Bool {
         guard !isActive, !lifts.isEmpty else { return false }
         let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard TodayPlan.save(name: text.isEmpty ? TodayPlan.defaultName : text, lifts: lifts) else { return false }
-        let ids = Set(lifts.map(\.id))
+        let ids = lifts.map(\.id)
+        let kept = PlanPairs.renamed(edited ?? pairs, rest: editedRest ?? pairRest, from: ids, to: ids)
+        guard TodayPlan.save(name: text.isEmpty ? TodayPlan.defaultName : text, lifts: lifts,
+                             pairs: kept.pairs, pairRest: kept.rest) else { return false }
         self.lifts = lifts
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         title = clean.isEmpty ? TodayPlan.defaultName : clean
-        pairs = pairs.filter { ids.contains($0.key) && ids.contains($0.value) }
-        pairRest = pairRest.filter { ids.contains($0.key) }
+        pairs = kept.pairs
+        pairRest = kept.rest
         WidgetSync.publish(self)
         return true
     }

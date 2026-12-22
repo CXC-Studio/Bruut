@@ -345,12 +345,12 @@ struct StepsHero: View {
         .frame(minHeight: 14)
     }
 
-    /// ("3.4", "mi"), ("6", "floors"), ("1,605", "ahead of usual").
+    /// ("3.4", "mi") or ("5.5", "km"), ("6", "floors"), ("1,605", "ahead of usual").
     private var stats: [(String, String)] {
         guard store.hasTodayReading else { return [] }
         let t = store.today
         var out: [(String, String)] = []
-        if let miles = t.miles, miles > 0 { out.append((miles.formatted(.number.precision(.fractionLength(1))), "mi")) }
+        if let miles = t.miles, miles > 0 { out.append((DistanceWords.number(miles), DistanceWords.symbol())) }
         if t.floors > 0 { out.append(("\(t.floors)", t.floors == 1 ? "floor" : "floors")) }
         if let usual, usual > 0, comparing {
             let diff = count - usual
@@ -367,7 +367,7 @@ struct StepsHero: View {
         else if comparing { parts.append(met ? "goal met" : "\((goal - count).formatted()) to go of \(goal.formatted())") }
         if best { parts.append("best day in 70 days") }
         let t = store.today
-        if let miles = t.miles, miles > 0 { parts.append("\(miles.formatted(.number.precision(.fractionLength(1)))) miles") }
+        if let miles = t.miles, miles > 0 { parts.append(DistanceWords.spoken(miles)) }
         if t.floors > 0 { parts.append("\(t.floors) floors") }
         if let usual, usual > 0, comparing {
             let diff = count - usual

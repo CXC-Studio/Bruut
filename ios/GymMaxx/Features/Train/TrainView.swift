@@ -101,9 +101,7 @@ struct WorkoutPreview: View {
                 Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
                     session.addLift(e)
                     session.select(0)
-                    if !session.isActive && !Motion.uiTesting {
-                        saveFailed = !TodayPlan.save(name: session.title, lifts: session.lifts)
-                    }
+                    keepPlan()
                 }
             }, title: "Add a lift", pushed: true)
         }
@@ -113,10 +111,17 @@ struct WorkoutPreview: View {
             Text("This edit is only on screen. Check storage and save again in Edit.")
         }
         .navigationDestination(isPresented: $editing) { PlanEditorSheet() }
-        .navigationDestination(item: $pairing) { lift in PairSheet(lift: lift) }
+        .navigationDestination(item: $pairing) { lift in PairSheet(lift: lift) { keepPlan() } }
         .navigationDestination(item: $sharing) { selection in
             ShareRoutineSheet(selection: selection).id(selection.id)
         }
+    }
+
+    /// A lift added here, or a superset made or broken, is part of the plan
+    /// Start opens next time too.
+    private func keepPlan() {
+        guard !session.isActive, !Motion.uiTesting else { return }
+        saveFailed = !TodayPlan.save(name: session.title, lifts: session.lifts, pairs: session.pairs, pairRest: session.pairRest)
     }
 
     /// START, RESUME, or Review log once work has stopped.
@@ -312,6 +317,7 @@ struct WorkoutPreview: View {
                     Button("Break") {
                         Feel.play(.tick)
                         Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.breakSuperset(a.id) }
+                        keepPlan()
                     }
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(BruutColor.grey1)
@@ -350,6 +356,8 @@ private struct PairSheet: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     let lift: Lift
+    /// The superset is in the session: the page under this one saves it.
+    let onMade: () -> Void
     @State private var partnerID: String?
     @State private var rest = 90
 
@@ -386,6 +394,7 @@ private struct PairSheet: View {
                 if let other = partnerID ?? neighbours.first?.id {
                     Feel.selection()
                     Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.makeSuperset(lift.id, with: other, rest: rest) }
+                    onMade()
                 }
                 dismiss()
             } label: { Text("Make superset") }

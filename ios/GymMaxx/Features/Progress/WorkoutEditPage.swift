@@ -15,8 +15,14 @@ struct WorkoutEditPage: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.trnMetrics) private var k
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.navRoom) private var navRoom
     @State private var draft: WorkoutDraft
+    /// The workout as it opened: Back asks first once the draft differs.
+    @State private var opened: WorkoutDraft
+    @State private var confirmsDiscard = false
+    @State private var scrolled = false
+    @State private var height: CGFloat = 874
     @State private var problem: WorkoutEdit.Problem?
     @State private var picking = false
     @State private var confirmDelete = false
@@ -26,48 +32,45 @@ struct WorkoutEditPage: View {
         self.onSaved = onSaved
         self.onDeleted = onDeleted
         _draft = State(initialValue: draft)
+        _opened = State(initialValue: draft)
     }
 
+    private var isDirty: Bool { draft != opened }
+
+    // `TrnPage`'s layout around its own header bar, whose Back can ask
+    // before unsaved corrections go (the routine editor does the same).
     var body: some View {
-        TrnPage(title: "Edit workout", action: "Save", actionID: "editSave", onAction: save) {
-            TrnTitle(label: original.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
-                     note: TrnWords.lifts(draft.lifts.count), title: "Edit workout")
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("workoutEdit")
-            when
-                .padding(.top, 18)
-            ForEach(Array(draft.lifts.enumerated()), id: \.element.id) { index, lift in
-                liftCard(lift, at: index)
-                    .padding(.top, 12)
+        let k = TrnMetrics.pick(height: height)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                fields(k)
             }
-            Button {
-                Feel.play(.tick)
-                picking = true
-            } label: {
-                TrnRow(title: "Add a lift", last: true) { TrnGlyph(kind: .plus) }
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 6)
-            .accessibilityIdentifier("editAddLift")
-            note
-                .padding(.top, 12)
-            if let problem {
-                TrnNote(text: problem.message, color: BruutColor.text)
-                    .padding(.top, 12)
-                    .accessibilityIdentifier("editProblem")
-            }
-            // System style: the one destructive action, behind a confirmation.
-            Button(role: .destructive) { confirmDelete = true } label: {
-                Text("Delete workout")
-                    .font(BruutFont.text(17, .semibold, type))
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, k.gutter)
-            .padding(.top, 28)
-            .accessibilityIdentifier("editDeleteWorkout")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+            .padding(.bottom, NavClearance.foot(navRoom: navRoom, rest: 24))
         }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top > (k.m.small ? 52 : 60)
+        } action: { _, now in
+            guard now != scrolled else { return }
+            withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TrnHeaderBar(title: "Edit workout", scrolled: scrolled, action: "Save", actionID: "editSave",
+                         onAction: { save() }, onBack: { leave() }, k: k)
+        }
+        .environment(\.trnMetrics, k)
+        .background {
+            BruutColor.page
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .keepsSwipeBack(blocked: isDirty)
+        .asksToDiscard(isPresented: $confirmsDiscard) { dismiss() }
         .navigationDestination(isPresented: $picking) {
             ExerciseLibraryView(onPick: { e in add(e) }, title: "Add a lift", pushed: true)
         }
@@ -78,6 +81,51 @@ struct WorkoutEditPage: View {
         } message: {
             Text("Its sets and records go with it. You can undo for a few seconds.")
         }
+    }
+
+    /// Back: straight out, or a question first when something changed.
+    private func leave() {
+        if isDirty { confirmsDiscard = true } else { dismiss() }
+    }
+
+    @ViewBuilder private func fields(_ k: TrnMetrics) -> some View {
+        TrnTitle(label: original.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
+                 note: TrnWords.lifts(draft.lifts.count), title: "Edit workout")
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("workoutEdit")
+        when
+            .padding(.top, 18)
+        ForEach(Array(draft.lifts.enumerated()), id: \.element.id) { index, lift in
+            liftCard(lift, at: index)
+                .padding(.top, 12)
+        }
+        Button {
+            Feel.play(.tick)
+            picking = true
+        } label: {
+            TrnRow(title: "Add a lift", last: true) { TrnGlyph(kind: .plus) }
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+        .accessibilityIdentifier("editAddLift")
+        note
+            .padding(.top, 12)
+        if let problem {
+            TrnNote(text: problem.message, color: BruutColor.text)
+                .padding(.top, 12)
+                .accessibilityIdentifier("editProblem")
+        }
+        // System style: the one destructive action, behind a confirmation.
+        Button(role: .destructive) { confirmDelete = true } label: {
+            Text("Delete workout")
+                .font(BruutFont.text(17, .semibold, type))
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, k.gutter)
+        .padding(.top, 28)
+        .accessibilityIdentifier("editDeleteWorkout")
     }
 
     // MARK: When

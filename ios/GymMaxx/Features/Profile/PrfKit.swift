@@ -58,6 +58,9 @@ struct PrfPage<Content: View, Action: View>: View {
     var backLabel = "Back"
     /// Back's action; the stack's dismiss when nil.
     var onBack: (() -> Void)? = nil
+    /// Unsaved changes on the page: Back asks before it leaves, and the
+    /// swipe back waits.
+    var isDirty = false
     @ViewBuilder var action: Action
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
@@ -65,6 +68,7 @@ struct PrfPage<Content: View, Action: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var height: CGFloat = 874
     @State private var titleShown = false
+    @State private var confirmsDiscard = false
 
     var body: some View {
         let m = PrfMetrics.pick(height: height)
@@ -95,13 +99,18 @@ struct PrfPage<Content: View, Action: View>: View {
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
-        .keepsSwipeBack()
+        .keepsSwipeBack(blocked: isDirty)
+        .asksToDiscard(isPresented: $confirmsDiscard) { leave() }
+    }
+
+    private func leave() {
+        if let onBack { onBack() } else { dismiss() }
     }
 
     private func header(_ m: PrfMetrics) -> some View {
         HStack(spacing: 0) {
             Button {
-                if let onBack { onBack() } else { dismiss() }
+                if isDirty { confirmsDiscard = true } else { leave() }
             } label: {
                 PrfBackCircle()
             }
@@ -132,12 +141,13 @@ struct PrfPage<Content: View, Action: View>: View {
 
 extension PrfPage where Action == EmptyView {
     init(title: String, id: String = "prfPage", backID: String = "back", backLabel: String = "Back",
-         onBack: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+         onBack: (() -> Void)? = nil, isDirty: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
         self.id = id
         self.backID = backID
         self.backLabel = backLabel
         self.onBack = onBack
+        self.isDirty = isDirty
         self.action = EmptyView()
         self.content = content()
     }

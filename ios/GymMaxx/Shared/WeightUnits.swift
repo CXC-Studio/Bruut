@@ -196,6 +196,37 @@ nonisolated enum Units {
     }
 }
 
+/// Distances on foot. Read from Health and kept in miles; written in miles
+/// beside pounds and kilometers beside kilograms.
+nonisolated enum DistanceWords {
+    static let kmPerMile = 1.609_344
+
+    static func value(_ miles: Double, _ unit: WeightUnit = Units.current) -> Double {
+        unit == .kg ? miles * kmPerMile : miles
+    }
+
+    /// "3.4": one decimal, no unit.
+    static func number(_ miles: Double, _ unit: WeightUnit = Units.current) -> String {
+        value(miles, unit).formatted(.number.precision(.fractionLength(1)))
+    }
+
+    /// "mi", "km", after a number.
+    static func symbol(_ unit: WeightUnit = Units.current) -> String { unit == .kg ? "km" : "mi" }
+
+    /// "miles", "kilometers".
+    static func word(_ unit: WeightUnit = Units.current) -> String { unit == .kg ? "kilometers" : "miles" }
+
+    /// "3.4 mi", "5.5 km".
+    static func text(_ miles: Double, _ unit: WeightUnit = Units.current) -> String {
+        "\(number(miles, unit)) \(symbol(unit))"
+    }
+
+    /// "3.4 miles", "5.5 kilometers".
+    static func spoken(_ miles: Double, _ unit: WeightUnit = Units.current) -> String {
+        "\(number(miles, unit)) \(word(unit))"
+    }
+}
+
 /// The bar and plates in kilograms: what a kilogram gym loads.
 nonisolated enum KiloKit {
     /// Plates per side, heaviest first: the standard calibrated set.

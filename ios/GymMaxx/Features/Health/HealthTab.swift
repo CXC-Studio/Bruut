@@ -18,6 +18,9 @@ struct HealthTab: View {
     /// Steps › Connect opens "Steps from Apple Health" first (build 29).
     @State private var asksHealth = false
     @State private var toast: String?
+    /// Goes up with each add, restarting the toast's 5 s: the same drink
+    /// twice says the same words.
+    @State private var toastToken = 0
     @State private var m = BruutMetrics.phone
     @AppStorage("userName") private var name = ""
     @Environment(\.dynamicTypeSize) private var type
@@ -67,8 +70,9 @@ struct HealthTab: View {
                 }
                 .clearsNav()
                 .transition(.opacity)
-                .task(id: toast) {
+                .task(id: toastToken) {
                     try? await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled else { return }
                     withAnimation(.easeOut(duration: 0.2)) { self.toast = nil }
                 }
             }
@@ -251,7 +255,10 @@ struct HealthTab: View {
     private func quickAdd(_ ml: Double, id: String) -> some View {
         Button {
             let entry: WaterEntry? = moments.perform { water.add(ml, unit: .milliliters) }
-            if let entry { toast = "Added " + water.unit.drinkLabel(entry.milliliters) }
+            if let entry {
+                toast = "Added " + water.unit.drinkLabel(entry.milliliters)
+                toastToken += 1
+            }
         } label: {
             Text(water.presetText(ml))
                 .minimumScaleFactor(0.7)

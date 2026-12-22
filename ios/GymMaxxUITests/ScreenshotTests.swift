@@ -710,7 +710,9 @@ final class ScreenshotTests: XCTestCase {
         }
         tap("measureDone")
         snap("37g3c-measure-filled", expect: "measureRow-rightCalf")
+        // Typed and not saved: Back asks first (build 30).
         back()
+        press("discardChanges")
         tap("bodyPart-waist")
         snap("37g4-waist", expect: "partLatest")
         back()

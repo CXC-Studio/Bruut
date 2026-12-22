@@ -2108,6 +2108,8 @@ enum SetGrid {
     /// The tick's column holds a 36 pt box.
     static let check: CGFloat = LgrLook.box
     static let height: CGFloat = LgrLook.box
+    /// The row, and how tall its boxes, last time's numbers and the tick
+    /// take a tap: they're drawn 36 pt, too short to hit on their own.
     static let rowHeight: CGFloat = LgrLook.row
     static let inset: CGFloat = LgrLook.gutter
     /// The space between a box and its column's edge.
@@ -2372,7 +2374,7 @@ private struct SetRow: View {
                         .foregroundStyle(set.done ? LgrLook.onGreenQuiet : BruutColor.grey2)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.75)
-                        .frame(maxWidth: .infinity, minHeight: SetGrid.height, alignment: align)
+                        .frame(maxWidth: .infinity, minHeight: SetGrid.rowHeight, alignment: align)
                         .contentShape(.rect)
                 }
                 .pressFeel()
@@ -2471,8 +2473,8 @@ private struct SetRow: View {
             }
         } label: {
             LgrTick(done: set.done, next: active, breathe: breathe)
-                .frame(maxWidth: typeSize.isAccessibilitySize ? SetGrid.check : .infinity)
-                .frame(height: SetGrid.height)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? LgrLook.row : .infinity)
+                .frame(height: SetGrid.rowHeight)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -2522,6 +2524,7 @@ private struct SetRow: View {
             }
             .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: set.done)
             .padding(.horizontal, wide ? 0 : SetGrid.boxInset)
+            .frame(minHeight: SetGrid.rowHeight)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -2693,8 +2696,8 @@ private struct WarmupSetRow: View {
                 session.toggleWarmup(index, lift: lift.id)
             } label: {
                 LgrTick(done: done, next: false)
-                    .frame(maxWidth: grid ? .infinity : SetGrid.check)
-                    .frame(height: SetGrid.height)
+                    .frame(maxWidth: grid ? .infinity : LgrLook.row)
+                    .frame(height: SetGrid.rowHeight)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -2740,7 +2743,7 @@ private struct WarmupSetRow: View {
                     RoundedRectangle(cornerRadius: LgrLook.corner, style: .continuous)
                         .strokeBorder(focused ? BruutColor.text : Color.clear, lineWidth: 2)
                 }
-                .frame(height: SetGrid.height)
+                .frame(height: SetGrid.rowHeight)
                 .padding(.horizontal, SetGrid.boxInset)
                 .contentShape(.rect)
         }
@@ -3134,7 +3137,7 @@ private struct DropRow: View {
             Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.toggleDrop(drop.id, lift: lift.id) }
         } label: {
             LgrTick(done: drop.done, next: false)
-                .frame(maxWidth: .infinity).frame(height: Self.height)
+                .frame(maxWidth: .infinity).frame(height: SetGrid.rowHeight)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -3167,7 +3170,7 @@ private struct DropRow: View {
                     RoundedRectangle(cornerRadius: LgrLook.corner, style: .continuous)
                         .strokeBorder(focused ? BruutColor.text : Color.clear, lineWidth: 2)
                 }
-                .frame(height: Self.height)
+                .frame(height: SetGrid.rowHeight)
                 .padding(.horizontal, SetGrid.boxInset)
                 .contentShape(.rect)
         }

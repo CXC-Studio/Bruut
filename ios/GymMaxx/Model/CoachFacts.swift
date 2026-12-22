@@ -16,6 +16,15 @@ struct CoachFacts {
         var right: [Int] { rows.compactMap(\.repsRight) }
         var total: Int { reps.reduce(0, +) + right.reduce(0, +) }
         var loads: [Int] { rows.map(\.weight) }
+        /// The planned set that best shows the visit: the heaviest, or the
+        /// one with the least help on an assisted lift, then the most reps.
+        /// A one-side set counts its weaker side.
+        var top: (load: Int, reps: Int)? {
+            guard let load = assisted ? loads.min() : loads.max() else { return nil }
+            let best = rows.filter { $0.weight == load }.map { min($0.reps, $0.repsRight ?? $0.reps) }.max()
+            return (load: load, reps: best ?? 0)
+        }
+        var assisted: Bool { Equipment(kit: request.equipment) == .assisted }
         func volume(_ work: [LoggedSet]) -> Int? {
             guard request.displayUnit == WeightUnit.lb.rawValue,
                   ["Dumbbells", "Barbell", "Kettlebell", "Weighted"].contains(request.equipment),
@@ -82,7 +91,11 @@ struct CoachFacts {
     }
 
     let today: Visit
+    /// The last comparable visit at today's weights.
     let previous: Visit?
+    /// The last comparable visit at any weight: "last time". It's
+    /// `previous` too when the weights haven't changed since.
+    let last: Visit?
     let gap: Gap?
     let rightGap: Gap?
     let compact: String
@@ -339,7 +352,7 @@ struct CoachFacts {
             let volume = today.extraVolumeLb.map { " · \($0) lb·reps" } ?? ""
             detail.append("\(today.extras.count) extra \(today.extras.count == 1 ? "set" : "sets") outside this total\(volume).")
         }
-        return CoachFacts(today: today, previous: matches.first, gap: gap, rightGap: right, compact: compact,
+        return CoachFacts(today: today, previous: matches.first, last: priorLoad, gap: gap, rightGap: right, compact: compact,
                           detail: detail.joined(separator: " "), requirement: requirement, blocks: blocks)
     }
 }

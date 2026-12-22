@@ -36,7 +36,7 @@ struct LiftPage: View {
         _series = State(initialValue: series)
         _metric = State(initialValue: metric)
         _span = State(initialValue: span)
-        let pts = series.plot(metric, in: span, now: now).points
+        let pts = Self.plotted(series, metric, in: span, now: now)
         _points = State(initialValue: pts)
         _held = State(initialValue: Self.scrubDemo(pts))
     }
@@ -48,8 +48,26 @@ struct LiftPage: View {
         let (fresh, next) = Self.read(name, now: now)
         lift = fresh
         series = next
-        points = next.plot(metric, in: span, now: now).points
+        // "Reps at" goes when no weight is left in two sessions.
+        if !next.metrics.contains(metric) { metric = next.heroMetric }
+        points = Self.plotted(next, metric, in: span, now: now)
         held = nil
+    }
+
+    /// The chart's points. "Reps at" follows the lift's key weight; without
+    /// one it has nothing to draw.
+    static func plotted(_ series: LiftSeries, _ metric: LiftSeries.Metric, in span: LiftSeries.Span,
+                        now: Date) -> [LiftSeries.Point] {
+        series.plot(metric, in: span, at: metric == .repsAt ? series.keyWeights().first : nil, now: now).points
+    }
+
+    /// The lift as its goal is saved, and the best estimate that goal
+    /// starts from. Nil where this page shows no goal card.
+    static func goalLift(named name: String, now: Date) -> (name: String, best: Int)? {
+        let (lift, series) = read(name, now: now)
+        guard TrainingMode.featuresOn, series.sessions.count > 1, HomeGlance.isMainLift(lift.name),
+              let estimate = LiftRecordBoard.build(series).estimate else { return nil }
+        return (lift.name, estimate.value)
     }
 
     private static func read(_ name: String, now: Date) -> (Lift, LiftSeries) {
@@ -499,7 +517,7 @@ struct LiftPage: View {
     }
 
     private func reload() {
-        let pts = series.plot(metric, in: span, at: metric == .repsAt ? series.keyWeights().first : nil, now: HomeDemo.now).points
+        let pts = Self.plotted(series, metric, in: span, now: HomeDemo.now)
         withAnimation(reduceMotion ? nil : Motion.fade) {
             points = pts
             held = nil

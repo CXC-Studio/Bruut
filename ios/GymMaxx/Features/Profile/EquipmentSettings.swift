@@ -80,7 +80,7 @@ struct EquipmentSettingsView: View {
             PrfSection(title: "Bodyweight lifts")
             PrfControlRow(title: "Your weight", last: true) {
                 HStack(spacing: 8) {
-                    TextField("", text: $weightText, prompt: Text("Not set").foregroundStyle(BruutColor.grey3))
+                    TextField("", text: $weightText, prompt: Text("Not set").foregroundStyle(BruutColor.grey2))
                         .keyboardType(kilos ? .decimalPad : .numberPad)
                         .font(BruutFont.text(15, .semibold, type)).monospacedDigit()
                         .foregroundStyle(BruutColor.text)

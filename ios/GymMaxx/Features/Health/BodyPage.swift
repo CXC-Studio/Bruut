@@ -535,6 +535,7 @@ struct BodyWeightChart: View {
         let ring: Color = BruutColor.surface
         let u = units
         let domain = yDomain(pts)
+        let span = domain.upperBound - domain.lowerBound
         let dayFormat = xFormat(pts)
         let last = pts.last
         return Chart {
@@ -576,7 +577,7 @@ struct BodyWeightChart: View {
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
                     .foregroundStyle(grid)
                 AxisValueLabel {
-                    if let d = v.as(Double.self) { Text("\(Int(d.rounded()))") }
+                    if let d = v.as(Double.self) { Text(WeightAxis.label(d, span: span)) }
                 }
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(axisInk)
@@ -632,6 +633,16 @@ struct BodyWeightChart: View {
     private func spoken(_ p: TrendDay?) -> String {
         guard let p else { return "" }
         return "\(p.day.formatted(.dateTime.weekday(.wide).month(.wide).day())), weighed \(BodyFormat.one(units.mass(p.mean))) \(units.massSpoken), trend \(BodyFormat.one(units.mass(p.trend)))"
+    }
+}
+
+/// The weight chart's scale labels. Whole numbers, except where the marks
+/// fall between them: rounded, those repeat ("83, 83, 84").
+nonisolated enum WeightAxis {
+    /// `span` is the whole scale, top to bottom, three marks or so on it.
+    static func label(_ value: Double, span: Double) -> String {
+        let whole = value.rounded()
+        return span < 4 || abs(value - whole) > 0.01 ? BodyFormat.one(value) : "\(Int(whole))"
     }
 }
 

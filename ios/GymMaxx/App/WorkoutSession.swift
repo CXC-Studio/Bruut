@@ -1246,15 +1246,23 @@ final class WorkoutSession {
     /// What Start opens when no workout is under way: the saved plan, else
     /// the lifts of the last workout this phone logged, else a starter day
     /// from the onboarding numbers. UI tests always get the demo.
-    private static func todaysPlan() -> (name: String, lifts: [Lift]) {
-        if Motion.uiTesting { return (Mock.workoutName, Mock.lifts) }
+    private static func todaysPlan() -> PlanToday {
+        if Motion.uiTesting { return PlanToday(name: Mock.workoutName, lifts: Mock.lifts) }
         if let saved = TodayPlan.load() {
             let lifts = saved.lifts.map { Lift(saved: $0) }
-            return (saved.name, lifts)
+            return PlanToday(name: saved.name, lifts: lifts, pairs: saved.pairs ?? [:], pairRest: saved.pairRest ?? [:])
         }
         let last = lastUsedLifts()
-        if !last.isEmpty { return (TodayPlan.defaultName, last) }
-        return (TodayPlan.defaultName, starterLifts())
+        if !last.isEmpty { return PlanToday(name: TodayPlan.defaultName, lifts: last) }
+        return PlanToday(name: TodayPlan.defaultName, lifts: starterLifts())
+    }
+
+    /// Today's plan as the session takes it up: its lifts and its supersets.
+    private struct PlanToday {
+        let name: String
+        let lifts: [Lift]
+        var pairs: [String: String] = [:]
+        var pairRest: [String: Int] = [:]
     }
 
     /// The lifts of the newest workout in this phone's history, as a plan.
@@ -1271,7 +1279,7 @@ final class WorkoutSession {
     func refreshStarter() {
         guard !isActive, !Motion.uiTesting, TodayPlan.load() == nil,
               TrainingLog.logs.isEmpty, LiftHistory.all.isEmpty else { return }
-        usePlan((name: TodayPlan.defaultName, lifts: Self.starterLifts()))
+        usePlan(PlanToday(name: TodayPlan.defaultName, lifts: Self.starterLifts()))
     }
 
     private static func starterLifts() -> [Lift] {
@@ -1279,13 +1287,21 @@ final class WorkoutSession {
     }
 
     /// Makes a plan today's lifts, ready for Start.
-    private func usePlan(_ plan: (name: String, lifts: [Lift])) {
+    private func usePlan(_ plan: PlanToday) {
         title = Motion.uiTesting ? Mock.workoutName : plan.name
         var list = Self.unique(plan.lifts)
         // Never empty: the logger always has a lift on screen. Outside the
         // screenshot walk that's the starter day, never the demo lifter's.
         if list.isEmpty { list = Motion.uiTesting ? Mock.lifts : Self.starterLifts() }
         lifts = list
+        // The plan's own supersets, not the last workout's. UI tests save no
+        // plan, so the demo day keeps the one it starts with.
+        if !Motion.uiTesting {
+            let ids = list.map(\.id)
+            let kept = PlanPairs.renamed(plan.pairs, rest: plan.pairRest, from: ids, to: ids)
+            pairs = kept.pairs
+            pairRest = kept.rest
+        }
         reset()
     }
 
@@ -1294,7 +1310,7 @@ final class WorkoutSession {
         guard !isActive, !planned.isEmpty else { return false }
         let uniqueLifts = Self.unique(planned)
         guard !uniqueLifts.isEmpty, Motion.uiTesting || TodayPlan.save(name: name, lifts: uniqueLifts) else { return false }
-        usePlan((name: name, lifts: uniqueLifts))
+        usePlan(PlanToday(name: name, lifts: uniqueLifts))
         return true
     }
 
@@ -2353,8 +2369,11 @@ final class WorkoutSession {
         guard !planned.isEmpty else { startEmpty(); return }
         title = Motion.uiTesting ? Mock.workoutName : name
         lifts = Self.unique(planned)
-        pairs = [:]
-        pairRest = [:]
+        // A routine's lifts carry its slots' ids, so its supersets come
+        // back whichever screen started it. Other lifts have none.
+        let saved = SavedRoutines.supersets(for: lifts)
+        pairs = saved.pairs
+        pairRest = saved.rest
         startPlan()
         if comeback {
             for lift in lifts {
@@ -2583,7 +2602,11 @@ final class WorkoutSession {
             }
             fromProgram = false
         } else if !keepsPlan, !shorterToday {
-            planWriteFailed = !Motion.uiTesting && !TodayPlan.save(name: planName, lifts: lifts)
+            // Stopping an exercise breaks its superset for today only: the
+            // plan keeps the supersets it was saved with.
+            let plan = hasStoppedWork ? TodayPlan.load() : nil
+            planWriteFailed = !Motion.uiTesting && !TodayPlan.save(name: planName, lifts: lifts, pairs: plan?.pairs ?? pairs,
+                                                                   pairRest: plan?.pairRest ?? pairRest)
         }
         keepsPlan = false
         // It's in the log now: nothing left to pick back up.

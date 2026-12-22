@@ -196,7 +196,10 @@ enum StepAwards {
     }
 
     private static let healthSource = "Apple Health combines available step readings. Totals may change as devices sync. Days over 100,000 steps are excluded from these awards."
-    private static let distanceSource = "Walking and running distance from Apple Health. Days without it are worked out from steps, about 2,100 a mile."
+    private static func distanceSource(_ unit: WeightUnit) -> String {
+        "Walking and running distance from Apple Health. Days without it are worked out from steps, about "
+            + (unit == .kg ? "1,300 a kilometer." : "2,100 a mile.")
+    }
 
     // MARK: Big days
 
@@ -350,17 +353,20 @@ enum StepAwards {
     // MARK: Distance
 
     /// `miles` on foot in any seven days in a row.
-    static func window(_ days: [Day], id: String, name: String, miles target: Double, rung: Int) -> StepAward {
+    /// The medal keeps its miles (the mark is the award's name); the words
+    /// use your unit.
+    static func window(_ days: [Day], id: String, name: String, miles target: Double, rung: Int,
+                       unit: WeightUnit = Units.current) -> StepAward {
         var a = StepAward(id: id, name: name, mark: target == 26.2 ? "26.2" : "\(Int(target))", family: .marker,
                           section: .distance, ladder: "distance", caption: "MILES", rung: rung, rungs: 3,
-                          rule: "Cover \(miles(target)) miles on foot in any seven days in a row.",
-                          source: distanceSource)
+                          rule: "Cover \(asked(target, unit)) on foot in any seven days in a row.",
+                          source: distanceSource(unit))
         var sum = 0.0
         for (i, d) in days.enumerated() {
             sum += d.miles
             if i >= 7 { sum -= days[i - 7].miles }
             if sum >= target {
-                a.earned = "\(miles(sum)) miles in the 7 days to \(long(d.date))"
+                a.earned = "\(DistanceWords.spoken(sum, unit)) in the 7 days to \(long(d.date))"
                 a.earnedShort = short(d.date)
                 a.earnedOn = d.date
                 return a
@@ -372,16 +378,16 @@ enum StepAwards {
         }
         let last = days.suffix(7).map(\.miles).reduce(0, +)
         a.progress = last / target
-        a.toGo = "\(miles(last)) of \(miles(target)) miles recorded or estimated in the last 7 days."
+        a.toGo = "\(DistanceWords.number(last, unit)) of \(DistanceWords.spoken(target, unit)) recorded or estimated in the last 7 days."
         return a
     }
 
-    static func centuryMonth(_ days: [Day], now: Date = .now) -> StepAward {
+    static func centuryMonth(_ days: [Day], now: Date = .now, unit: WeightUnit = Units.current) -> StepAward {
         let target = 100.0
         var a = StepAward(id: "steps-century", name: "Century month", mark: "100", family: .marker, section: .distance,
                           ladder: "distance", caption: "MILES", rung: 2, rungs: 3,
-                          rule: "Cover 100 miles on foot in one calendar month. That's about 7,000 steps every day of it.",
-                          source: distanceSource)
+                          rule: "Cover \(asked(target, unit)) on foot in one calendar month. That's about 7,000 steps every day of it.",
+                          source: distanceSource(unit))
         let cal = Calendar.current
         var months: [(start: Date, miles: Double, last: Date)] = []
         for d in days where d.hasReading {
@@ -393,7 +399,7 @@ enum StepAwards {
                 months.append((start: start, miles: d.miles, last: d.date))
             }
             if let m = months.last, m.miles >= target, a.earned == nil {
-                a.earned = "\(miles(m.miles)) miles by \(long(d.date))"
+                a.earned = "\(DistanceWords.spoken(m.miles, unit)) by \(long(d.date))"
                 a.earnedShort = m.start.formatted(.dateTime.month(.abbreviated).year())
                 a.earnedOn = d.date
             }
@@ -405,7 +411,7 @@ enum StepAwards {
             return a
         }
         a.progress = sofar / target
-        a.toGo = "\(miles(sofar)) of 100 miles in \(now.formatted(.dateTime.month(.wide)))."
+        a.toGo = "\(DistanceWords.number(sofar, unit)) of \(DistanceWords.spoken(target, unit)) in \(now.formatted(.dateTime.month(.wide)))."
         return a
     }
 
@@ -460,8 +466,11 @@ enum StepAwards {
             : d.formatted(.dateTime.month(.abbreviated).year())
     }
 
-    static func miles(_ m: Double) -> String {
-        m.formatted(.number.precision(.fractionLength(1)))
+    /// What an award asks for: "26.2 miles", or "42.2 kilometers (26.2
+    /// miles)", so the medal's number is always explained.
+    static func asked(_ miles: Double, _ unit: WeightUnit) -> String {
+        let inMiles = "\(Units.trim(miles)) miles"
+        return unit == .kg ? "\(DistanceWords.spoken(miles, unit)) (\(inMiles))" : inMiles
     }
 }
 

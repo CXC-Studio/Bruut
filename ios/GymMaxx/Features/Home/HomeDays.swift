@@ -160,6 +160,9 @@ struct HomeContext {
     let back: [Lift]
     let trainDays: [TrainDay]
     let firstDone: Bool
+    /// When the program you're on began, or was picked up again. Nil with
+    /// no program, or one that keeps no start.
+    var planStart: Date? = nil
 
     func date(_ index: Int) -> Date {
         cal.date(byAdding: .day, value: index, to: weekStart) ?? weekStart
@@ -175,6 +178,13 @@ struct HomeContext {
         return plan[index] != "-"
     }
 
+    /// A day before the program's first day: the plan asked nothing of it,
+    /// so it's never "not logged" and never the plan's rest day.
+    func beforeStart(_ index: Int) -> Bool {
+        guard let planStart else { return false }
+        return HomeBuild.isBefore(date(index), start: planStart, calendar: cal)
+    }
+
     /// The workout a day to come holds (Train's rule).
     func workout(ahead k: Int) -> TodayWorkout? {
         if k == 0 { return workout }
@@ -188,6 +198,11 @@ struct HomeContext {
 }
 
 enum HomeBuild {
+    /// Whole days: the start's own day counts as the program's.
+    nonisolated static func isBefore(_ day: Date, start: Date, calendar: Calendar) -> Bool {
+        calendar.startOfDay(for: day) < calendar.startOfDay(for: start)
+    }
+
     // MARK: The week row
 
     static func row(_ c: HomeContext, session: WorkoutSession) -> [HomeRowDay] {
@@ -221,7 +236,11 @@ enum HomeBuild {
                     state = session.isActive ? "today, under way" : "today"
                 }
             } else if i < c.today {
-                if c.planned(i) {
+                if c.beforeStart(i) {
+                    look = .none
+                    icon = "rest"
+                    state = "no workout"
+                } else if c.planned(i) {
                     look = .missed
                     state = "not logged"
                 } else {
@@ -258,6 +277,9 @@ enum HomeBuild {
         if c.trained(index) { return doneCard(index, c) }
         if index < c.today {
             let eyebrow = c.dayText(index)
+            if c.beforeStart(index) {
+                return HomeCardModel(eyebrow: eyebrow, title: "No workout", titleID: "homeDay\(index)")
+            }
             if c.planned(index) {
                 return HomeCardModel(eyebrow: eyebrow, title: "Not logged", coachLead: "No workout saved this day.",
                                      titleID: "homeDay\(index)", opens: .calendar)

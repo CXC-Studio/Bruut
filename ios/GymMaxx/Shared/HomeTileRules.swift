@@ -617,10 +617,10 @@ nonisolated enum StepsTileWords {
         return ("\(tenths / 10).\(tenths % 10)", "K")
     }
 
-    /// "3.4 mi".
-    static func miles(_ miles: Double?) -> String {
-        guard let m = miles, m.isFinite, m >= 0 else { return "– mi" }
-        return m.formatted(.number.precision(.fractionLength(1))) + " mi"
+    /// "3.4 mi", or "5.5 km" beside kilograms.
+    static func miles(_ miles: Double?, _ unit: WeightUnit = Units.current) -> String {
+        guard let m = miles, m.isFinite, m >= 0 else { return "– " + DistanceWords.symbol(unit) }
+        return DistanceWords.text(m, unit)
     }
 }
 

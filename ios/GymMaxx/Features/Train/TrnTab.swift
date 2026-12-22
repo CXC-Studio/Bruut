@@ -55,7 +55,9 @@ struct TrnTabModel {
                               state: state, quiet: quiet, done: done, workout: workout, routine: routine, back: back,
                               trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
                                                         state: TrainToday.from(state)),
-                              firstDone: firstDone)
+                              firstDone: firstDone,
+                              // As Home has it: the walk's own week is drawn as given.
+                              planStart: HomeDemo.week == nil ? ProgramRun.activeSince(program) : nil)
         let name = base.program.flatMap { $0.isEmpty ? nil : $0 }
         return TrnTabModel(ctx: ctx, row: HomeBuild.row(ctx, session: session), program: name,
                            // Build 29: the program's real training days, not

@@ -314,7 +314,7 @@ nonisolated enum StepsWidgetSpeech {
         guard face.loaded else { return "Steps. Open Bruut to read Apple Health." }
         var parts = ["\(face.steps.formatted()) steps"]
         parts.append(face.displayWords(StepsTileWords.track(steps: face.steps, goal: face.goal)).string)
-        if face.miles != nil { parts.append(StepsTileWords.miles(face.miles).replacingOccurrences(of: " mi", with: " miles")) }
+        if let miles = face.miles { parts.append(DistanceWords.spoken(miles)) }
         return parts.joined(separator: ", ")
     }
 }

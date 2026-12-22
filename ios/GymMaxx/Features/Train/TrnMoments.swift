@@ -247,8 +247,7 @@ struct TrnEmptyWorkout: View {
             session.showsLogger = true
             return
         }
-        session.startEmpty()
-        for e in picked { session.addLift(e) }
+        session.startEmpty(adding: picked)
         picked = []
     }
 }

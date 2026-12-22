@@ -35,7 +35,7 @@ struct HomeTileRulesTests {
             == "Goal met at 7:44 PM · 5.1 mi")
         #expect(StepsTileWords.stride(steps: 7_412, goal: 10_000, miles: "3.4 mi").string == "7,412 · 3.4 mi")
         #expect(StepsTileWords.stride(steps: 11_206, goal: 10_000, miles: "5.1 mi").runs.first?.weight == .met)
-        #expect(StepsTileWords.miles(3.4) == "3.4 mi")
+        #expect(StepsTileWords.miles(3.4, .lb) == "3.4 mi")
     }
 
     @Test func strideRoundsDownAndNeverShowsTheGoalEarly() {

@@ -2285,6 +2285,9 @@ enum ProgramRun {
     static let selectionKey = "program"
     /// The runs of programs you switched away from, by program id.
     static let shelfKey = "programRunShelf"
+    /// When a program you'd been on before was last picked up again. The
+    /// run keeps its own start (its evidence is dated from it).
+    static let resumedKey = "programResumedAt"
     /// Tests point this at a suite of their own.
     static var defaults: UserDefaults = .standard
 
@@ -2392,10 +2395,24 @@ enum ProgramRun {
     /// The run you were on is shelved, not lost. The log stays as it is.
     static func choose(_ program: TrainingProgram, perWeek days: Int? = nil, now: Date = .now) {
         if let run = progress(for: program) {
+            if saved?.program != program.id || defaults.string(forKey: selectionKey) != program.name {
+                defaults.set(now, forKey: resumedKey)
+            }
             save(run)
         } else {
             start(program, perWeek: days, now: now)
         }
+    }
+
+    /// Build 30: the moment the program you're on began to ask for its
+    /// days, for the week row: the run's start, or when it was picked up
+    /// again if that's later. Nil with no run, and for the waves, which
+    /// keep their own place.
+    static func activeSince(_ name: String) -> Date? {
+        guard let program = TrainingProgram.named(name), program.kind != .waves,
+              let run = saved, run.program == program.id else { return nil }
+        guard let resumed = defaults.object(forKey: resumedKey) as? Date else { return run.started }
+        return max(run.started, resumed)
     }
 
     /// Start program: day 1 from the next workout, nothing remembered from

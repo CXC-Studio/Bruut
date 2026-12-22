@@ -192,6 +192,8 @@ struct PrfEditProfilePage: View {
     @AppStorage("userName") private var savedName = ""
     @State private var photos = ProfilePhotoStore.shared
     @State private var name = ""
+    /// The name's field holds the saved name.
+    @State private var ready = false
     @State private var pick: PhotosPickerItem?
     /// A picked photo, decoded and upright, waiting to be cropped.
     @State private var cropping: UIImage?
@@ -206,6 +208,17 @@ struct PrfEditProfilePage: View {
 
     static let nameLimit = 40
 
+    /// Something Save would keep. The name's field fills from the saved one
+    /// as the page opens (`ready`), so an untouched page is never dirty.
+    private var isDirty: Bool {
+        pending != nil || (removing && photos.image != nil) || (ready && Self.kept(name) != Self.kept(savedName))
+    }
+
+    /// The name as Save keeps it.
+    static func kept(_ name: String) -> String {
+        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(nameLimit))
+    }
+
     private var shown: UIImage? {
         if let pending { return pending.image }
         return removing ? nil : photos.image
@@ -214,7 +227,7 @@ struct PrfEditProfilePage: View {
     var body: some View {
         let small = height < 700
         let side: CGFloat = small ? 96 : 112
-        PrfPage(title: "Edit profile", id: "editProfilePage") {
+        PrfPage(title: "Edit profile", id: "editProfilePage", isDirty: isDirty) {
             VStack(spacing: 14) {
                 PhotosPicker(selection: $pick, matching: .images) { [shown, name, loading] in
                     ZStack {
@@ -275,7 +288,7 @@ struct PrfEditProfilePage: View {
             }
 
             PrfSection(title: "Name", top: small ? 20 : 24)
-            TextField("", text: $name, prompt: Text("Your name").foregroundStyle(BruutColor.grey3))
+            TextField("", text: $name, prompt: Text("Your name").foregroundStyle(BruutColor.grey2))
                 .textContentType(.name)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
@@ -330,7 +343,10 @@ struct PrfEditProfilePage: View {
             }
         }
         .onAppear {
-            name = savedName
+            if !ready {
+                name = savedName
+                ready = true
+            }
             Task { await photos.load() }
         }
         .onChange(of: pick) { _, item in
@@ -362,8 +378,7 @@ struct PrfEditProfilePage: View {
 
     private func save() {
         typing = false
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        savedName = String(trimmed.prefix(Self.nameLimit))
+        savedName = Self.kept(name)
         do {
             if let pending {
                 try photos.save(image: pending.image, jpeg: pending.jpeg)

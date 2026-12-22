@@ -195,6 +195,12 @@ struct HomeView: View {
         return plan
     }
 
+    /// The day the program's plan begins to count; nil under the walk's own
+    /// week (-homeWeek), whose earlier days are drawn as given.
+    private func planStart() -> Date? {
+        HomeDemo.week == nil ? ProgramRun.activeSince(program) : nil
+    }
+
     var body: some View {
         let _ = reloads
         let _ = session.historyRevision
@@ -228,7 +234,7 @@ struct HomeView: View {
                               state: today, quiet: quiet, done: done, workout: workout, routine: routine, back: back,
                               trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
                                                         state: TrainToday.from(today)),
-                              firstDone: firstDone)
+                              firstDone: firstDone, planStart: planStart())
         let row = HomeBuild.row(ctx, session: session)
         let shownDay = min(6, max(0, picked ?? thisWeek.today))
         let isToday = shownDay == thisWeek.today

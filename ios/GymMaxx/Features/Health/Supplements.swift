@@ -438,7 +438,7 @@ private struct StackDayCell: View {
             } else {
                 Text(letter)
                     .font(BruutFont.text(11, .semibold, type))
-                    .foregroundStyle(future || possible == 0 ? BruutColor.grey3 : BruutColor.text)
+                    .foregroundStyle(future || possible == 0 ? BruutColor.grey2 : BruutColor.text)
             }
             if isToday {
                 shape.strokeBorder(BruutColor.text, lineWidth: 1.5)

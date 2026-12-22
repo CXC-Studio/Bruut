@@ -11,7 +11,11 @@ struct MaxCalcPage: View {
     @State private var lifts: [BodyNumbers.BestSet] = []
     @State private var lift = ""
     @State private var percent = 85
-    @State private var goalSet = false
+    /// The picked lift's goal on its own page: the name it's saved under
+    /// and the best estimate it starts from. Nil where that page has none.
+    @State private var goalLift: (name: String, best: Int)?
+    @State private var confirmsGoal = false
+    @AppStorage(LiftGoal.key) private var savedGoal = Data()
     @State private var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
 
@@ -39,15 +43,13 @@ struct MaxCalcPage: View {
             if let max {
                 percents(max, unit: unit)
                     .padding(.top, 20)
-                CalcKey(title: "Make \(goalText(max, unit)) my goal", doneTitle: "Goal set", done: goalSet, identifier: "maxGoal", m: m) {
-                    UserDefaults.standard.set(Units.pounds(goal(max, unit), unit), forKey: BodyKeys.maxGoal)
-                    goalSet = true
+                if let made = offer(max, unit) {
+                    goalKey(made, text: goalText(max, unit))
+                        .padding(.top, m.gap)
                 }
-                .padding(.top, m.gap)
             }
             CalcHow(text: "Epley, weight × (1 + reps ÷ 30). Closest under 10 reps.")
         }
-        .onChange(of: input) { goalSet = false }
         .onAppear {
             guard lifts.isEmpty else { return }
             lifts = CalcFacts.lifts()
@@ -66,6 +68,7 @@ struct MaxCalcPage: View {
     private func pick(_ name: String) {
         guard let best = lifts.first(where: { $0.lift == name }) else { return }
         lift = name
+        goalLift = LiftPage.goalLift(named: name == "Squat" ? MainLift.squat.exercise : name, now: HomeDemo.now)
         editing = nil
         input.values[.load] = Units.value(best.weight, input.liftUnit)
         input.values[.reps] = Double(min(OneRepMax.reps.upperBound, best.reps))
@@ -78,6 +81,40 @@ struct MaxCalcPage: View {
 
     private func goalText(_ max: OneRepMax, _ unit: WeightUnit) -> String {
         "\(Units.trim(goal(max, unit))) \(unit.symbol)"
+    }
+
+    // MARK: The goal
+
+    /// The goal these numbers make for the picked lift; nil with no lift,
+    /// or when they don't beat its best estimate.
+    private func offer(_ max: OneRepMax, _ unit: WeightUnit) -> LiftGoal? {
+        guard let goalLift else { return nil }
+        return LiftGoal.offered(lift: goalLift.name, best: goalLift.best, target: Units.pounds(goal(max, unit), unit), date: .now)
+    }
+
+    /// "Make 285 lb my bench goal": the goal the lift's page shows. There
+    /// is one lift goal, so replacing one asks first.
+    private func goalKey(_ offer: LiftGoal, text: String) -> some View {
+        let saved = LiftGoal.read(savedGoal)
+        let word = lift.hasPrefix("Bench") ? "bench" : lift.lowercased()
+        return CalcKey(title: "Make \(text) my \(word) goal", doneTitle: "Goal set",
+                       done: saved?.name == offer.name && saved?.target == offer.target, identifier: "maxGoal", m: m) {
+            if saved == nil { save(offer) } else { confirmsGoal = true }
+        }
+        .confirmationDialog("Replace your goal?", isPresented: $confirmsGoal, titleVisibility: .visible) {
+            Button("Replace goal") { save(offer) }
+                .accessibilityIdentifier("maxGoalReplace")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let saved {
+                Text("Saving replaces your \(ProgressInk.name(saved.name)) goal of \(Units.text(saved.target)).")
+            }
+        }
+    }
+
+    private func save(_ offer: LiftGoal) {
+        guard let data = try? JSONEncoder().encode(offer) else { return }
+        savedGoal = data
     }
 
     // MARK: Percentages

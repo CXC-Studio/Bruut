@@ -65,10 +65,17 @@ enum AllLifts {
         }
     }
 
-    /// "Today", "Yesterday", "Mon 30": the day a lift was last trained.
+    /// "Today", "Yesterday", "Mon 30" within the week, then "Mar 30", and
+    /// "Mar 30, 2025" in another year: the day a lift was last trained.
     static func dayWord(_ date: Date, now: Date, calendar cal: Calendar) -> String {
         if cal.isDate(date, inSameDayAs: now) { return "Today" }
         if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: y) { return "Yesterday" }
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day ?? 0
+        if days >= 7 {
+            return cal.isDate(date, equalTo: now, toGranularity: .year)
+                ? date.formatted(.dateTime.month(.abbreviated).day())
+                : date.formatted(.dateTime.month(.abbreviated).day().year())
+        }
         return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(cal.component(.day, from: date))"
     }
 

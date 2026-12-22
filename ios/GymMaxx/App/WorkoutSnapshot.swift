@@ -171,6 +171,46 @@ nonisolated struct SavedPlan: Codable, Sendable {
     /// saved before it. Each lift still carries its own rule: the editor
     /// writes this default onto lifts that follow it.
     var progression: ProgressionSetup? = nil
+    /// Supersets (build 30): the first lift's id, as saved in `lifts`, to
+    /// its partner's, and the rest after both by the first lift's id.
+    /// Absent without one, and in every plan saved before them.
+    var pairs: [String: String]? = nil
+    var pairRest: [String: Int]? = nil
+
+    /// The same plan with these supersets, by its lifts' own ids.
+    func pairing(_ pairs: [String: String], rest: [String: Int]) -> SavedPlan {
+        let ids = lifts.map(\.id)
+        let kept = PlanPairs.renamed(pairs, rest: rest, from: ids, to: ids)
+        var plan = self
+        plan.pairs = kept.pairs.isEmpty ? nil : kept.pairs
+        plan.pairRest = kept.pairs.isEmpty ? nil : kept.rest
+        return plan
+    }
+}
+
+/// A plan's supersets, moved from one list of lift ids to another.
+nonisolated enum PlanPairs {
+    /// The supersets with each lift's old id changed to the new one in the
+    /// same place. One is dropped when either lift is gone, and a lift is
+    /// only ever in one. A rest that's missing or out of range is 1:30, the
+    /// rest a superset starts with.
+    static func renamed(_ pairs: [String: String], rest: [String: Int], from old: [String], to new: [String])
+        -> (pairs: [String: String], rest: [String: Int]) {
+        var kept: [String: String] = [:]
+        var times: [String: Int] = [:]
+        guard !pairs.isEmpty, old.count == new.count else { return (pairs: kept, rest: times) }
+        var used: Set<String> = []
+        for (i, id) in old.enumerated() {
+            guard let other = pairs[id], other != id, let j = old.firstIndex(of: other),
+                  !used.contains(id), !used.contains(other) else { continue }
+            used.insert(id)
+            used.insert(other)
+            let seconds = rest[id] ?? 90
+            kept[new[i]] = new[j]
+            times[new[i]] = (15...3600).contains(seconds) ? seconds : 90
+        }
+        return (pairs: kept, rest: times)
+    }
 }
 
 /// Today's plan between workouts, so a finished workout comes back as
@@ -185,13 +225,16 @@ enum TodayPlan {
     static let defaultName = "Your workout"
     private static let log = Logger(subsystem: "com.skyhuddle.bruut", category: "workout")
 
-    @discardableResult static func save(name: String, lifts: [Lift]) -> Bool {
+    /// `pairs` are the plan's supersets by lift id: every save replaces the
+    /// whole plan, so a caller that leaves them out saves it without any.
+    @discardableResult static func save(name: String, lifts: [Lift], pairs: [String: String] = [:],
+                                        pairRest: [String: Int] = [:]) -> Bool {
         guard !Motion.uiTesting, !lifts.isEmpty else { return false }
         let prior = UserDefaults.standard.data(forKey: key)
         // A fallback workout can finish even when a previous build's plan
         // cannot be opened. Never let that fallback erase the original.
         if let prior, decode(prior) == nil { return false }
-        let plan = SavedPlan(name: name, lifts: lifts.map { $0.withoutHistory.saved })
+        let plan = SavedPlan(name: name, lifts: lifts.map { $0.withoutHistory.saved }).pairing(pairs, rest: pairRest)
         return write(plan, replacing: prior)
     }
 

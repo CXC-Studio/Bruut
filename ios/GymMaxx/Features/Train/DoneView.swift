@@ -639,7 +639,8 @@ struct DoneView: View {
     // MARK: Kept for the receipt's logic and the logger
 
     /// The change against last time: the report's own trend when it has
-    /// one, else the coach's facts (the top weight, then the total reps).
+    /// one, else the coach's facts: the top weight, where less help is up on
+    /// an assisted lift, then the total reps when every weight is the same.
     static func change(_ row: CompletionReport.LiftRow) -> LgrChange? {
         guard !row.skipped else { return nil }
         if let t = row.trend {
@@ -652,13 +653,19 @@ struct DoneView: View {
             }
             return LgrChange(kind: kind, text: t.short, spoken: t.spoken)
         }
-        guard let facts = row.coach, let before = facts.previous else { return nil }
-        let load = (facts.today.loads.max() ?? 0) - (before.loads.max() ?? 0)
-        if load != 0 {
-            let amount = "\(Units.number(abs(load))) \(Units.current.symbol)"
-            return load > 0 ? LgrChange(kind: .up, text: "+" + amount, spoken: "up \(amount) on last time")
-                            : LgrChange(kind: .down, text: "−" + amount, spoken: "down \(amount) on last time")
+        guard let facts = row.coach, let before = facts.last, let now = facts.today.top, let was = before.top else { return nil }
+        if Units.number(now.load) != Units.number(was.load) {
+            let gap = Units.gap(now.load, was.load)
+            let amount = "\(gap) \(Units.current.symbol)", said = "\(gap) \(Units.current.spoken)"
+            if facts.today.assisted {
+                return now.load < was.load
+                    ? LgrChange(kind: .up, text: amount + " less help", spoken: said + " less help than last time")
+                    : LgrChange(kind: .down, text: amount + " more help", spoken: said + " more help than last time")
+            }
+            return now.load > was.load ? LgrChange(kind: .up, text: "+" + amount, spoken: "up \(said) on last time")
+                                       : LgrChange(kind: .down, text: "−" + amount, spoken: "\(said) under last time")
         }
+        guard before.loads == facts.today.loads else { return nil }
         let reps = facts.today.total - before.total
         if reps == 0 { return LgrChange(kind: .same, text: "Same", spoken: "same as last time") }
         let amount = "\(abs(reps)) \(abs(reps) == 1 ? "rep" : "reps")"

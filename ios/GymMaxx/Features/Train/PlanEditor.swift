@@ -40,6 +40,30 @@ struct PlanEditorSheet: View {
     /// was. Nothing is saved until Save, so Undo only puts the draft back.
     @State private var undo: Undo?
     @State private var undoToken = 0
+    /// The draft as it opened: Back asks first once it has changed.
+    @State private var opened: Snapshot?
+    @State private var confirmingDiscard = false
+
+    /// What Save would keep. Two lifts are equal by id alone, so each one's
+    /// editable parts are spelled out.
+    private struct Snapshot: Equatable {
+        struct Row: Equatable {
+            let id: String
+            let sets: Int
+            let reps: Int
+            let today: Int
+            let repStyle: RepStyle?
+            let restSeconds: Int
+            let restOrigin: RestPolicy.Origin?
+        }
+        let name: String
+        let rows: [Row]
+        let progression: ProgressionSetup?
+        let pairs: [String: String]
+        let pairRest: [String: Int]
+        let ranges: [String: ProgramRangeEdit]
+        let pace: RepPace?
+    }
 
     private struct Undo {
         let message: String
@@ -66,6 +90,16 @@ struct PlanEditorSheet: View {
     }
 
     private var sets: Int { draft.reduce(0) { $0 + $1.sets } }
+
+    private var snapshot: Snapshot {
+        Snapshot(name: name,
+                 rows: draft.map { Snapshot.Row(id: $0.id, sets: $0.sets, reps: $0.reps, today: $0.today, repStyle: $0.repStyle,
+                                                restSeconds: $0.restSeconds, restOrigin: $0.restOrigin) },
+                 progression: progression, pairs: pairs, pairRest: pairRest, ranges: ranges, pace: pendingPace)
+    }
+
+    /// Leaving now would lose something.
+    private var edited: Bool { opened.map { $0 != snapshot } ?? false }
 
     private var routineTitle: String { SavedRoutines.title(name, lifts: draft) }
 
@@ -164,7 +198,7 @@ struct PlanEditorSheet: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             TrnHeaderBar(title: pageTitle, scrolled: scrolled, action: "Save", actionEnabled: canSave, actionID: "planSave",
-                         onAction: { save() }, backID: "planCancel", k: k)
+                         onAction: { save() }, backID: "planCancel", onBack: { leave() }, k: k)
         }
         .environment(\.trnMetrics, k)
         .background {
@@ -172,7 +206,7 @@ struct PlanEditorSheet: View {
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .aheadPage()
+        .trnDraftPage(edited: edited, asking: $confirmingDiscard) { dismiss() }
         .background(BruutColor.page.ignoresSafeArea())
         .navigationDestination(item: $picking) { pick in
             if pick == .add {
@@ -217,7 +251,8 @@ struct PlanEditorSheet: View {
         .alert("Replace this routine?", isPresented: $duplicate, presenting: replacementRoutine) { original in
             Button("Replace routine", role: .destructive) {
                 guard RoutineReference.conflicts(routineTitle, with: original.name),
-                      SavedRoutines.edit(original, name: routineTitle, lifts: draft, progression: progression) else {
+                      SavedRoutines.edit(original, name: routineTitle, lifts: draft, progression: progression,
+                                         pairs: pairs, pairRest: pairRest) else {
                     saveFailed = true
                     return
                 }
@@ -267,6 +302,9 @@ struct PlanEditorSheet: View {
                 // A new routine starts with the setup chosen for new routines.
                 progression = existing == nil ? ProgressionSetup.appDefault : existing?.progression
                 appliedProgression = progression
+                let saved = existing?.supersets
+                pairs = saved?.pairs ?? [:]
+                pairRest = saved?.rest ?? [:]
             } else if !session.isActive, today.ownDays {
                 programDay = today
                 draft = today.items.map(\.shown)
@@ -280,7 +318,13 @@ struct PlanEditorSheet: View {
                 pairRest = session.pairRest
             }
             prunePairs()
+            opened = snapshot
         }
+    }
+
+    /// Back: straight out, or a question first when the draft has changed.
+    private func leave() {
+        if edited { confirmingDiscard = true } else { dismiss() }
     }
 
     /// The library for a swap: one pick, then back.
@@ -506,17 +550,19 @@ struct PlanEditorSheet: View {
         return "\(reps) · \(lift.weightText(lift.today))"
     }
 
-    /// − 3 +: the sets, 1 to 12.
+    /// − 3 +: the sets, 1 to 12. Each key takes a 44 pt tap in 30 pt of the
+    /// capsule: the rest runs into the gap beside it and the number's edge.
     private func setsStepper(_ lift: Lift) -> some View {
         HStack(spacing: 0) {
             Button { change(lift, by: -1) } label: {
                 BruutGlyphShape(d: "M2.5 7h9")
                     .stroke(lift.sets > 1 ? BruutColor.text : BruutColor.grey3, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .frame(width: 11, height: 11)
-                    .frame(width: 30, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)
+            .padding(.horizontal, -7)
             .disabled(lift.sets <= 1)
             Text("\(lift.sets)")
                 .font(BruutFont.wide(15, type))
@@ -527,10 +573,11 @@ struct PlanEditorSheet: View {
                 BruutGlyphShape(d: "M2.5 7h9M7 2.5v9")
                     .stroke(lift.sets < 12 ? BruutColor.text : BruutColor.grey3, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .frame(width: 11, height: 11)
-                    .frame(width: 30, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)
+            .padding(.horizontal, -7)
             .disabled(lift.sets >= 12)
         }
         .frame(height: 34)
@@ -620,13 +667,15 @@ struct PlanEditorSheet: View {
         let title = routineTitle
         guard canSave, TrainKit.valid(title) else { return }
         if let existing {
-            guard SavedRoutines.edit(existing, name: title, lifts: draft, progression: progression) else { saveFailed = true; return }
+            guard SavedRoutines.edit(existing, name: title, lifts: draft, progression: progression,
+                                     pairs: pairs, pairRest: pairRest) else { saveFailed = true; return }
         } else if let prior = SavedRoutines.all.first(where: { RoutineReference.conflicts(title, with: $0.name) }) {
             replacementRoutine = prior
             duplicate = true
             return
         } else {
-            guard SavedRoutines.save(name: title, lifts: draft, progression: progression) else { saveFailed = true; return }
+            guard SavedRoutines.save(name: title, lifts: draft, progression: progression,
+                                     pairs: pairs, pairRest: pairRest) else { saveFailed = true; return }
         }
         finishRoutineSave()
     }
@@ -653,11 +702,7 @@ struct PlanEditorSheet: View {
                 return
             }
         } else {
-            let ids = Set(draft.map(\.id))
-            let kept = pairs.filter { ids.contains($0.key) && ids.contains($0.value) }
-            guard session.applyEdits(draft, name: name) else { saveFailed = true; return }
-            session.pairs = kept
-            session.pairRest = pairRest.filter { kept[$0.key] != nil }
+            guard session.applyEdits(draft, name: name, pairs: pairs, pairRest: pairRest) else { saveFailed = true; return }
         }
         if let pendingPace { UserDefaults.standard.set(pendingPace.rawValue, forKey: RepPace.preferenceKey) }
         Feel.entered()
@@ -1263,7 +1308,11 @@ struct RepStyleRoute: Identifiable {
             guard UserDefaults.standard.data(forKey: TodayPlan.key) == bytes,
                   let index = planned.firstIndex(where: { $0.id == lift.id }) else { return false }
             planned[index] = change
-            TodayPlan.save(name: name, lifts: planned)
+            // The plan's supersets stay as saved; with no plan yet, this
+            // becomes one, with the workout's own.
+            let prior = TodayPlan.load()
+            TodayPlan.save(name: name, lifts: planned, pairs: prior == nil ? session.pairs : prior?.pairs ?? [:],
+                           pairRest: prior == nil ? session.pairRest : prior?.pairRest ?? [:])
             guard let saved = TodayPlan.load()?.lifts.first(where: { $0.id == lift.id }),
                   saved.repStyle == change.repStyle, saved.reps == change.reps,
                   saved.today == change.today, saved.restSeconds == change.restSeconds,
@@ -1363,6 +1412,15 @@ struct RepStyleRouteSheet: View {
 }
 
 private extension View {
+    /// `aheadPage` for a page with a draft: once it has changed, no swipe
+    /// leaves the page and Back asks first.
+    func trnDraftPage(edited: Bool, asking: Binding<Bool>, discard: @escaping () -> Void) -> some View {
+        toolbarVisibility(.hidden, for: .navigationBar)
+            .navigationBarBackButtonHidden(true)
+            .keepsSwipeBack(blocked: edited)
+            .asksToDiscard(isPresented: asking, discard: discard)
+    }
+
     /// A List row with no inset, background or separator: the page draws
     /// its own.
     func trnPlainRow() -> some View {

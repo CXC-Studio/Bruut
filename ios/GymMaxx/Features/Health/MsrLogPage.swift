@@ -182,7 +182,7 @@ struct MsrLogPage: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            PrgPage(title: "Measure", identifier: "measureLogPage", action: { saveKey }, content: {
+            PrgPage(title: "Measure", identifier: "measureLogPage", isDirty: canSave, action: { saveKey }, content: {
                 PrgTitleBlock(label: "Today", title: "Measure", m: m)
                     .padding(.horizontal, m.gutter)
                 photoCard
@@ -366,7 +366,7 @@ struct MsrLogPage: View {
         let typed = form.text(row)
         let hint = last(row)?.text
         let bad = form.isBad(row) && !on
-        let ink: Color = typed.isEmpty ? BruutColor.grey3 : (bad ? BruutColor.redText : BruutColor.text)
+        let ink: Color = typed.isEmpty ? BruutColor.grey2 : (bad ? BruutColor.redText : BruutColor.text)
         return Button {
             Feel.play(.tick)
             show(on ? nil : row)
@@ -383,7 +383,7 @@ struct MsrLogPage: View {
                 if !typed.isEmpty || hint != nil {
                     Text(row.symbol(form.units))
                         .font(BruutFont.text(13, .semibold, type))
-                        .foregroundStyle(typed.isEmpty ? BruutColor.grey3 : BruutColor.grey2)
+                        .foregroundStyle(BruutColor.grey2)
                 }
             }
             .lineLimit(1)
