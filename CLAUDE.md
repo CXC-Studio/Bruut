@@ -1,0 +1,121 @@
+# BRUUT
+
+BRUUT is a lifting log for iPhone (iOS 26, SwiftUI, Swift 6) with a widget extension and a Watch app (watchOS 26).
+This file was checked against commit 60b1b50 (build 29). If it disagrees with the code, the code is right; fix this file.
+
+## Names and layout
+
+The product is BRUUT; the Xcode project, scheme and folders kept the old name GymMaxx.
+
+| Target | Bundle id |
+|---|---|
+| `GymMaxx` (app) | `com.skyhuddle.bruut` |
+| `GymMaxxWidgets` | `com.skyhuddle.bruut.widgets` |
+| `BruutWatch` | `com.skyhuddle.bruut.watchkitapp` |
+| `GymMaxxTests` (Swift Testing, Swift 5 mode) | `com.skyhuddle.bruut.tests` |
+| `GymMaxxUITests` (XCTest, Swift 5 mode) | `com.skyhuddle.bruut.uitests` |
+
+- `ios/project.yml` is the project. XcodeGen generates `GymMaxx.xcodeproj` and `Support/` (plists, entitlements) from
+  it; both are git-ignored, so edits to them are lost.
+- `ios/GymMaxx/Shared` compiles into the app and the widget.
+- The Watch app has its own scheme and is not embedded in the phone archive.
+- `BRUUT_LOG_ONLY` is a compile flag for a second, journal-only version of the app. CI builds and tests it ("manual"
+  suites), so changes have to compile both ways.
+- Many Swift comments cite `DESIGN.md`, `mockups/`, `design/bruut-ahead` or research notes. Those files are not on
+  the review branches. An old `DESIGN.md` on `inprogress` conflicts with the current tokens.
+
+## Branches
+
+- `main`: the web project (Vite, Wrangler). It has no `ios/`.
+- `review/bruut-N`: the source of app build N. The newest N is the current app.
+- `review/bruut-testflight-N`: the final `review/bruut-N` commit plus a pin commit that adds the upload and status
+  workflows.
+- `inprogress`: older work with unrelated history (no merge base).
+
+## Design
+
+- `ios/GymMaxx/DesignSystem/BruutTokens.swift` (colour, type, sizes, springs), `BruutKit.swift` (surfaces, labels) and
+  `BruutButtons.swift` (buttons, chips) are the source of truth for new work. `Sprint`, `HomeOpen` and `LiftTile`
+  are older kits still in use on some screens.
+- `design/SPEC.md` describes the app in words and names the file behind each section.
+- `DesignLintTests` enforces part of this by reading the source: no `Sprint.red` in screens outside a short allow-list,
+  haptics through `Feel` rather than `.sensoryFeedback`, no system segmented pickers, no solid state-colour
+  backgrounds, no old card styles, and a count of literal type sizes in `Features` that may only go down.
+
+## Build and test
+
+- On a Mac with Xcode 26 or later: `cd ios && xcodegen generate`, then the `GymMaxx` or `BruutWatch` scheme.
+- On Linux there is no Swift compiler for this app. CI is the only compile check, so say that a change is uncompiled
+  until a run has passed.
+- Unit tests need a Debug build (`@testable`). `DesignLintTests` also runs in Release.
+- `ios/Scripts/verify-results.py` works out the expected tests by parsing the test sources and fails on a missing,
+  skipped or duplicate one. It accepts only the `@Test` forms it knows; a parameterised test has to be added to its
+  `TABLES`.
+- UI test classes are listed by hand in `.github/v13c/run.sh` and `ios/Scripts/check-readiness.sh`. A new class goes in
+  both. `check-readiness.sh` is behind: it omits 17 UI tests that `verify-results.py` expects, so it should fail as it
+  stands (found by comparing the files, not by running it).
+
+## Build number
+
+`CURRENT_PROJECT_VERSION` in `ios/project.yml` stays at 17. `.github/v13c/archive.sh` and `product.py` check for 17 on
+review branches, and changing `project.yml` changes the pinned tree. The number Apple sees is `BUILD_NUMBER` in
+`testflight-internal.yml` on the testflight branch, which overrides it at archive time.
+
+## CI
+
+Both workflows run on push to `review/bruut-29` only, and only while the repository is public. Pushing a `claude/*`
+branch runs nothing. The branch, run and artifact names are edited for each build.
+
+- `v13c-apple.yml`: simulator tests in four suites (standard and manual, Debug and Release). It has a path filter:
+  `ios/**` and, in `.github/v13c/`, `reconcile.py`, `stage.py` and `candidate.sha256`.
+- `v17-device.yml`: every push. Screenshot walks on a regular iPhone and an iPhone SE, a performance suite, and an
+  unsigned Release device archive. Screenshots are artifacts named `bruut-29-…`, kept 7 days.
+
+### Pins
+
+CI refuses a source tree that does not match its pins, so any change under `ios/`, including a README, needs them
+regenerated. From the repository root, after committing the source:
+
+1. `git ls-files ios | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > .github/v13c/candidate.sha256`
+2. Put `sha256sum .github/v13c/candidate.sha256` in the digest assert in `.github/v13c/stage.py`. If files were added
+   or removed, also update the file count there (719 at build 29).
+3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
+4. Commit those four files.
+
+`CLAUDE.md` and `design/` are outside the pinned tree.
+
+### TestFlight
+
+`testflight-internal.yml` is started by hand on `review/bruut-testflight-N` and uploads to internal testers. It repeats
+the pins (`SOURCE_SHA`, `IOS_TREE`, `CANDIDATE_SHA256`, `BUILD_NUMBER`, the file count), and `product.py` on that branch
+checks for N instead of 17. The confirmation text is `upload build N from <full SHA of the testflight branch commit>`.
+A run cannot be re-run, only started again, and it stops if Apple already has build N or a higher one.
+`testflight-status.yml` only reads state from App Store Connect.
+
+## Two documented procedures that destroy current art
+
+- `ios/Scripts/app-icon/README.md`, "Rebuilding the shipped icon": the scripts draw the retired coral icon with a
+  smaller mark and know only five of the app's styles. The `cp -R` steps would replace the shipped red icons.
+- `ios/Scripts/equipment/render_all.sh`: its `export.py` deletes all of `Equipment.xcassets` first. Fifteen image sets in
+  use have no generator in the repository and would be lost: `TodayHeroBar`, `RefreshLatBar`, `RefreshCable` and
+  `RefreshPulley00` to `RefreshPulley11`. `export_bars.py` alone does not clear the catalogue.
+
+## Stale READMEs under ios/
+
+Fix these with the next source change, so the pins are regenerated once.
+
+- `ios/README.md`: describes build 17, including a CI workflow that no longer exists.
+- `ios/Scripts/app-icon/README.md`: the rebuild steps above, and a cited `design/bruut-ahead` that is not here.
+- `ios/Scripts/equipment/README.md`: does not warn about the deleted image sets; says 19 layers, there are 29.
+- `ios/Scripts/water-bottle/README.md`: the geometry is right; the Home card and tracker bottle it describes are gone.
+
+## Status on 2026-12-22
+
+This goes out of date quickly. Check `git branch -r`, the pin commits and the Actions runs before relying on it.
+
+- Latest on TestFlight: 0.2.0 (28), from 97f9c6e, uploaded 2026-12-18.
+- Build 29 (60b1b50) passed both review workflows; its simulator run was on 4d1e9c8, which has the same `ios/` tree.
+  The signed upload from 809ee5d failed at the archive step on 2026-12-18, so 29 is not on TestFlight. The log scan
+  matched "maximum number", "revoke" and "No profiles", so it is a signing problem. Inference, not confirmed: the account
+  is at Apple's limit for development certificates. The archive step uses automatic signing on a fresh runner each time,
+  which would create a new certificate per run, and the scan's own phrase "distribution certificate" did not match.
