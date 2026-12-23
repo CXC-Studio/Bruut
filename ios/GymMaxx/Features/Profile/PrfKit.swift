@@ -437,42 +437,91 @@ struct PrfStepper: View {
     let id: String
     let down: () -> Void
     let up: () -> Void
+    /// A tap on the number types it, in the box the calculators' numbers
+    /// have; nil: the number is only read.
+    var edit: (() -> Void)? = nil
+    var editID = ""
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        if let edit {
+            HStack(spacing: 6) {
+                key(minus: true, enabled: canDown, action: down)
+                    .accessibilityLabel("Less, \(label)")
+                Button {
+                    Feel.selection()
+                    edit()
+                } label: {
+                    number
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 36)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(BruutPressStyle())
+                .accessibilityLabel(label)
+                .accessibilityValue(spoken)
+                .accessibilityHint("Type a number")
+                .accessibilityAdjustableAction(adjust)
+                .accessibilityIdentifier(editID)
+                key(minus: false, enabled: canUp, action: up)
+                    .accessibilityLabel("More, \(label)")
+            }
+            .fixedSize()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(id)
+        } else {
+            reading
+        }
+    }
+
+    private var spoken: String { unit.map { "\(value) \($0)" } ?? value }
+
+    private var number: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value)
+                .font(BruutFont.wide(17, type))
+                .tracking(-0.5)
+                .foregroundStyle(BruutColor.text)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            if let unit {
+                Text(unit)
+                    .font(BruutFont.text(11, .semibold, type))
+                    .foregroundStyle(BruutColor.grey2)
+            }
+        }
+        .lineLimit(1)
+        .frame(minWidth: width)
+        .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
+    }
+
+    /// The number with its two keys, one element to VoiceOver.
+    private var reading: some View {
         HStack(spacing: 6) {
             key(minus: true, enabled: canDown, action: down)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value)
-                    .font(BruutFont.wide(17, type))
-                    .tracking(-0.5)
-                    .foregroundStyle(BruutColor.text)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                if let unit {
-                    Text(unit)
-                        .font(BruutFont.text(11, .semibold, type))
-                        .foregroundStyle(BruutColor.grey2)
-                }
-            }
-            .lineLimit(1)
-            .frame(minWidth: width)
-            .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
+            number
             key(minus: false, enabled: canUp, action: up)
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue(unit.map { "\(value) \($0)" } ?? value)
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: if canUp { step(up) }
-            case .decrement: if canDown { step(down) }
-            @unknown default: break
-            }
-        }
+        .accessibilityValue(spoken)
+        .accessibilityAdjustableAction(adjust)
         .accessibilityIdentifier(id)
+    }
+
+    private func adjust(_ direction: AccessibilityAdjustmentDirection) {
+        switch direction {
+        case .increment: if canUp { step(up) }
+        case .decrement: if canDown { step(down) }
+        @unknown default: break
+        }
     }
 
     private func step(_ action: () -> Void) {

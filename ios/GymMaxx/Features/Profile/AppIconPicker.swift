@@ -237,7 +237,8 @@ private struct IconGrid: View {
                         .minimumScaleFactor(0.75)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 112)
+            // The icons in a row start level, whatever their words take.
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .top)
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())

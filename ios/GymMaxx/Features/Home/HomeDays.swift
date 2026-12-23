@@ -374,10 +374,9 @@ enum HomeBuild {
         var engine: String? = nil
         for (i, item) in w.items.enumerated() {
             let wt = TrainBoardState.weight(item.lift, top: item.top)
-            let each = wt.unit == "EACH"
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
             var row = HomeLiftLine(id: i, name: item.lift.name, icon: BruutIcons.key(lift: item.lift.name),
-                                  detail: item.scheme + (each ? " · each hand" : ""), value: wt.value, unit: unit)
+                                  detail: item.lift.eachHand(item.scheme, top: item.top), value: wt.value, unit: unit)
             let before = last[item.lift.name.lowercased()]
             let plain = item.lift.equipment != .assisted && item.lift.equipment != .bodyweight
             if plain, let before, before > 0, item.top > before {
@@ -477,6 +476,7 @@ enum HomeBuild {
             } else if !entries.isEmpty {
                 row.detail = "\(entries.count) × \(entries.first?.reps ?? lift.reps)" + (doneCount > 0 ? " · \(doneCount) done" : "")
             }
+            row.detail = lift.eachHand(row.detail, top: top)
             return row
         }
         let title = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
@@ -497,11 +497,10 @@ enum HomeBuild {
             let shownWeight = entries.indices.contains(open) ? entries[open].weight : lift.today
             let wt = TrainBoardState.weight(lift, top: shownWeight)
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
-            let each = lift.equipment == .dumbbell
             m.first = HomeFirstLift(label: "Now", note: entries.isEmpty ? .none : .plain("Set \(min(open + 1, entries.count)) of \(entries.count)"),
                                     kit: HomeLiftKit.of(equipment: lift.equipment, pounds: shownWeight, bar: LiftBars.bar(for: lift),
                                                     icon: BruutIcons.key(lift: lift.name)),
-                                    name: lift.name, detail: "\(reps) reps" + (each ? " · each hand" : ""),
+                                    name: lift.name, detail: lift.eachHand("\(reps) reps", top: shownWeight),
                                     value: wt.value == "–" ? "" : wt.value, unit: wt.value == "–" ? nil : unit)
             m.then = rows.enumerated().compactMap { (i: Int, row: HomeLiftLine) -> HomeThenLift? in
                 guard i != at else { return nil }
@@ -665,7 +664,7 @@ enum HomeBuild {
             let wt = TrainBoardState.weight(lift, top: lift.today)
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
             return HomeLiftLine(id: i, name: lift.name, icon: BruutIcons.key(lift: lift.name),
-                               detail: lift.target + (wt.unit == "EACH" ? " · each hand" : ""), value: wt.value, unit: unit)
+                               detail: lift.eachHand(lift.target, top: lift.today), value: wt.value, unit: unit)
         }
         let days = TrainingLog.daysSinceLast(now: c.now)
         var m = HomeCardModel(eyebrow: days.map { "Welcome back · \($0) days off" } ?? "Welcome back",

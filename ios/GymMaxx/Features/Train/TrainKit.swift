@@ -121,7 +121,7 @@ struct TrainTarget: View {
         let details = TrainCardWords.sets(item.sets.map { (weight: $0.weight, reps: $0.reps, allOut: $0.allOut) })
         let qualifier = weight.unit == "assist" ? " assist" : weight.unit == "each" ? " each hand" : ""
         let subtitle = details.map { Units.current.symbol + qualifier + " · " + $0 }
-            ?? (item.scheme + (weight.unit == "each" ? " · each hand" : ""))
+            ?? lift.eachHand(item.scheme, top: item.top)
         HStack(spacing: 12) {
             if library { LiftThumb(name: lift.name, glyph: lift.glyph, size: 40) }
             VStack(alignment: .leading, spacing: 2) {

@@ -277,6 +277,8 @@ struct LgrRestLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let end: Date
     let total: Int
+    /// The page's margin, as the pad under it has.
+    var gutter: CGFloat = BruutMetrics.phone.gutter
     let close: () -> Void
 
     var body: some View {
@@ -290,7 +292,7 @@ struct LgrRestLine: View {
                         .foregroundStyle(BruutColor.text)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, gutter)
                 .frame(minHeight: 34)
                 .overlay(alignment: .bottom) {
                     RestLine(fraction: RestFaces.drain(end: end, total: total, at: context.date,

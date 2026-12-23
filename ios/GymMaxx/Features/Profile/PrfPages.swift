@@ -112,11 +112,11 @@ struct PrfWaterPage: View {
                     PrfControlRow(title: "Daily goal") {
                         PrfStepper(value: WaterEntrySheet.text(for: goal, unit: water.unit), unit: water.unit.label,
                                    label: "Daily goal", canDown: goal > range.lowerBound, canUp: goal < range.upperBound,
-                                   width: 72, id: "waterGoalStepper",
+                                   width: 64, id: "waterGoalStepper",
                                    down: { water.setGoal(max(range.lowerBound, goal - step)) },
-                                   up: { water.setGoal(min(range.upperBound, goal + step)) })
+                                   up: { water.setGoal(min(range.upperBound, goal + step)) },
+                                   edit: { typeGoal() }, editID: "waterGoalField")
                     }
-                    PrfActionRow(title: "Type a goal", id: "waterGoalField") { typeGoal() }
                 } else {
                     PrfActionRow(title: "Daily goal", value: "Off", id: "waterGoalField") { typeGoal() }
                 }

@@ -68,11 +68,12 @@ struct Build30ShellHomeTests {
     }
 
     /// The bar is one width on every tab, and a small iPhone still fits it
-    /// beside the rest pill's 52 pt circle.
+    /// beside the rest pill, the two from margin to margin.
     @Test func theNavKeepsOneWidth() {
         let bar = BottomNav.wideCell + 3 * BottomNav.cell + 3 * 2 + 2 * 7
         #expect(bar == 288)
-        #expect(bar + BottomNav.pillGap(small: true) + 52 <= 375 - 2 * 8)
+        #expect(bar + BottomNav.pillGap(small: true) + BottomNav.pill(small: true) == 375 - 2 * BruutMetrics.compact.gutter)
+        #expect(bar + BottomNav.pillGap(small: false) + BottomNav.pill(small: false) <= 402 - 2 * BruutMetrics.phone.gutter)
         // The longest name, with its 22 pt icon and the 7 between them.
         let font = UIFont.systemFont(ofSize: 14, weight: .bold)
         for tab in AppTab.allCases {

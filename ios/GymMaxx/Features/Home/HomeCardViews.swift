@@ -239,7 +239,8 @@ struct HomeDayCardBody: View {
     }
 
     private func stackedHeader(_ size: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        // Clear of the tail of a "y" or a "p" in the title.
+        VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 14 : 8) {
             title(size)
             meta
         }

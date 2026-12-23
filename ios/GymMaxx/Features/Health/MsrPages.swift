@@ -17,6 +17,9 @@ struct MsrHealthCard: View {
 
     var body: some View {
         let fact = MsrFacts.newest(store)
+        // Nothing yet: Measure stands in the middle of the card, as Log
+        // weight does in its own.
+        let level = fact == nil && !type.isAccessibilitySize
         Button(action: open) {
             PrgCard(m: m) {
                 HStack(spacing: m.pad) {
@@ -41,10 +44,11 @@ struct MsrHealthCard: View {
                         Text("Nothing measured yet")
                             .font(BruutFont.text(15, .semibold, type))
                             .foregroundStyle(BruutColor.grey1)
+                            .padding(.trailing, level ? 92 : 0)
                         Spacer(minLength: 0)
                     }
                 }
-                .padding(.top, 14)
+                .padding(.top, level ? 2 : 14)
             }
             .contentShape(.rect)
         }
@@ -55,13 +59,13 @@ struct MsrHealthCard: View {
         .accessibilityHint("Opens measurements")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthMeasurements")
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: level ? .trailing : .topTrailing) {
             Button("Measure") {
                 Feel.selection()
                 measure()
             }
             .buttonStyle(.bruutChip)
-            .padding(.top, m.pad - 2)
+            .padding(.top, level ? 0 : m.pad - 2)
             .padding(.trailing, m.pad)
             .accessibilityIdentifier("healthMeasure")
         }

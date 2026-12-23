@@ -103,10 +103,11 @@ struct Build30HomeRefinedTests {
             let card = g.pad + (m.small ? 28 : 32) + g.block + circle + g.value + 12 + g.line + 1 + g.line + 44
                 + g.block + 56 + g.pad
             let numbers = 16 + g.label + 16 + g.bar + 4 + g.rule + 1
-            let thisWeek = g.rule + 24 + 16 + 24
+            let thisWeek = g.rule + 24 + g.week + 24
             let end = header + week + g.section + card + g.section + numbers + thisWeek
             let clear = page - BottomNav.floating(workout: false) - end
-            #expect(clear >= 12, "\(screen): This week ends \(clear) above the nav")
+            // Above the nav's fade too, so the numbers aren't dimmed.
+            #expect(clear >= NavEdgeFade.reach, "\(screen): This week ends \(clear) above the nav")
             #expect(clear <= 60, "\(screen): This week ends \(clear) above the nav")
         }
     }

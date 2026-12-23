@@ -141,7 +141,8 @@ struct PlanEditorSheet: View {
                 nameTitle(k)
                     .padding(.top, BruutPageLayout.contentTop)
                 if newPlan { routineSetupRow.padding(.top, 8) }
-                TrnSection(title: "Lifts", note: draft.isEmpty ? "" : "\(draft.count)", top: k.m.small ? 20 : 24, bottom: 10)
+                // The facts line says how many.
+                TrnSection(title: "Lifts", top: k.m.small ? 20 : 24, bottom: 10)
                 if draft.isEmpty {
                     TrnNote(text: "No lifts yet")
                         .padding(.bottom, 6)
@@ -342,7 +343,7 @@ struct PlanEditorSheet: View {
             ranges[old.id] = nil
             renamePair(old.id, to: fresh.id)
             savedRoutine = false
-        }, title: "Swap a lift", swapping: true, suggested: suggested, pushed: true)
+        }, title: "Swap a lift", swapping: true, suggested: suggested, taken: draft.map(\.name), pushed: true)
     }
 
     /// Add lifts' tap: in, or out again (a routine can lose its last lift
@@ -366,8 +367,9 @@ struct PlanEditorSheet: View {
     /// The page's title is the name itself (planName): tap it, or the
     /// pencil, and type. A long name wraps, as any title does.
     private func nameTitle(_ k: TrnMetrics) -> some View {
-        // The facts sit under the name, as `BruutPageTitle` has them.
-        VStack(alignment: .leading, spacing: 0) {
+        // The name's line and the facts under it are `BruutPageTitle`'s, so
+        // both start where every other page has them.
+        VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .center, spacing: 8) {
                 TextField("Name it", text: $name, axis: .vertical)
                     .font(BruutFont.wide(k.title, type))
@@ -395,11 +397,13 @@ struct PlanEditorSheet: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.borderless)
+                    // A full target that takes no height from the line.
+                    .padding(.vertical, -10)
                     // The field beside it already says it can be edited.
                     .accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: k.title + 2)
             Text(BruutPageLayout.facts(label, draft.isEmpty ? nil : TrnWords.liftsAndMinutes(draft)))
                 .font(BruutFont.text(15, .medium, type))
                 .foregroundStyle(BruutColor.grey1)

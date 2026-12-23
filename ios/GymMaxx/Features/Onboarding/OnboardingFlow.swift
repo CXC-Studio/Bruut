@@ -211,7 +211,7 @@ struct OnboardingFlow: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             // Scrolled to the end, the last row clears the fade.
                             Color.clear
-                                .frame(height: 28)
+                                .frame(height: Self.fade(compact))
                                 .id(Self.stepEnd)
                         }
                     }
@@ -224,7 +224,7 @@ struct OnboardingFlow: View {
                         VStack(spacing: 0) {
                             Color.black
                             LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 28)
+                                .frame(height: Self.fade(compact))
                         }
                     }
                     .onChange(of: openKit) { _, kit in
@@ -243,6 +243,10 @@ struct OnboardingFlow: View {
         // An open kit moves Continue on the small iPhone (`foot`).
         .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: openKit)
     }
+
+    /// How far up from Continue the answers fade. Short on an iPhone SE,
+    /// where the kit's second row of chips ends just above it.
+    private static func fade(_ compact: Bool) -> CGFloat { compact ? 14 : 28 }
 
     /// The foot of a step's page.
     private static let stepEnd = "obStepEnd"
@@ -525,7 +529,9 @@ struct OnboardingFlow: View {
     private func kitStep(_ compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ask(compact ? ["Where do you lift?"] : ["Where do", "you lift?"], compact: compact)
-            VStack(spacing: tileGap(compact)) {
+            // Four tall answers and then the chips: a little closer on an
+            // iPhone SE than the other steps.
+            VStack(spacing: compact ? 4 : tileGap(compact)) {
                 ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
                     ObTile(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), height: tileHeight(compact)) {
                         pick(.kit) { choosePlace(i) }
@@ -533,7 +539,7 @@ struct OnboardingFlow: View {
                     .accessibilityIdentifier("gym-\(i)")
                 }
             }
-            .padding(.top, answersTop(compact))
+            .padding(.top, compact ? 8 : answersTop(compact))
             if openKit == 1 {
                 homeStations(compact)
                     .transition(kitArrival)
@@ -626,7 +632,7 @@ struct OnboardingFlow: View {
         let picked = have.count + (asksBar && pullUpBar ? 1 : 0)
         return VStack(alignment: .leading, spacing: 0) {
             ObGroupHead(title: "In your gym", note: "\(picked) of \(HomeKit.choices.count + (asksBar ? 1 : 0))")
-                .padding(.top, compact ? 10 : 14)
+                .padding(.top, compact ? 8 : 14)
             ObFlow(spacing: 8) {
                 ForEach(HomeKit.choices, id: \.self) { k in
                     ObWashChip(title: k.title, on: have.contains(k), size: compact ? 13 : 14) {
@@ -646,7 +652,7 @@ struct OnboardingFlow: View {
                     .accessibilityIdentifier("homePullUpBar")
                 }
             }
-            .padding(.top, 8)
+            .padding(.top, compact ? 6 : 8)
         }
     }
 

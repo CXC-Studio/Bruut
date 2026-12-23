@@ -261,7 +261,7 @@ struct WorkoutPreview: View {
                                 .foregroundStyle(BruutColor.text)
                                 .lineLimit(large ? 3 : 1)
                         }
-                        Text(p.scheme)
+                        Text(lift.eachHand(p.scheme, top: p.top))
                             .font(BruutFont.text(13, .medium, type))
                             .foregroundStyle(BruutColor.grey2)
                             .monospacedDigit()

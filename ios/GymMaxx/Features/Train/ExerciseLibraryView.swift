@@ -13,6 +13,9 @@ struct ExerciseLibraryView: View {
     /// until something is searched or filtered. Kept as it opened, so the
     /// pick doesn't redraw the page as it closes.
     @State private var suggested: [Exercise]
+    /// Swapping: the lifts already there, the one going out among them. They
+    /// are never offered (`ExerciseLibrary.offered`). Kept as it opened too.
+    @State private var taken: [String]
     /// A page in a tab's stack (Train's Exercises), not a sheet.
     var pushed = false
     /// The tool pills' switch (TrainTools), on that page.
@@ -26,6 +29,9 @@ struct ExerciseLibraryView: View {
     @State private var toggled: [String: Bool] = [:]
     @Environment(\.dynamicTypeSize) private var type
     @State private var last: [String: LoggedSet] = [:]
+    /// The cover's height, safe areas in: it gives its rows this phone's
+    /// sizes, as `TrnPage` does for the pages.
+    @State private var height: CGFloat = 874
     @State private var query = ""
     @State private var kit: Equipment?
     @State private var station: Station?
@@ -45,7 +51,7 @@ struct ExerciseLibraryView: View {
     }
 
     init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false,
-         suggested: [Exercise] = [], startKit: Equipment? = nil,
+         suggested: [Exercise] = [], taken: [String] = [], startKit: Equipment? = nil,
          pushed: Bool = false, switchTo: ((Route) -> Void)? = nil,
          isAdded: ((Exercise) -> Bool)? = nil, onToggle: ((Exercise) -> Bool)? = nil) {
         self.onPick = onPick
@@ -55,6 +61,7 @@ struct ExerciseLibraryView: View {
         self.title = title
         self.swapping = swapping
         _suggested = State(initialValue: suggested)
+        _taken = State(initialValue: taken)
         self.pushed = pushed
         _kit = State(initialValue: startKit)
         _making = State(initialValue: ScreenStage.screen == "customExercise" ? Making(name: "Landmine Row") : nil)
@@ -73,7 +80,7 @@ struct ExerciseLibraryView: View {
     /// the best match to the search first.
     private var matching: [Exercise] {
         _ = customData
-        let allowed = ExerciseLibrary.everything.filter { e in
+        let allowed = ExerciseLibrary.offered(ExerciseLibrary.everything, without: taken).filter { e in
             (kit == nil || e.equipment.filterGroup == kit)
                 && (station.map { e.stations.contains($0) } ?? true)
         }
@@ -111,6 +118,7 @@ struct ExerciseLibraryView: View {
                 .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: madeLift,
                                         stays: multi))
         } else {
+            let k = TrnMetrics.pick(height: height)
             NavigationStack {
                 ScrollView {
                     content
@@ -119,20 +127,43 @@ struct ExerciseLibraryView: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.immediately)
-                .background(BruutColor.page.ignoresSafeArea())
-                .navigationTitle(pageTitle)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
-                    }
+                .safeAreaInset(edge: .top, spacing: 0) { coverHeader(k) }
+                .environment(\.trnMetrics, k)
+                .background {
+                    BruutColor.page
+                        .ignoresSafeArea()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 }
+                .toolbarVisibility(.hidden, for: .navigationBar)
                 // Inside the stack: your own lift's page is pushed on it.
                 .modifier(LibrarySheets(detail: $detail, making: $making, customData: $customData, onPick: madeLift,
                                         stays: multi))
             }
             .bruutSheet([.large])
         }
+    }
+
+    /// The cover's own top: what it is for, and the way out with nothing
+    /// picked, as wide and as tall as a page's header.
+    private func coverHeader(_ k: TrnMetrics) -> some View {
+        ZStack {
+            Text(pageTitle)
+                .font(HomeType.font(17, .semibold, type, cap: .accessibility1))
+                .foregroundStyle(BruutColor.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 76)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                BruutHeaderAction(title: "Cancel") { dismiss() }
+                    .accessibilityIdentifier("libraryDone")
+            }
+        }
+        .frame(height: BruutPageLayout.target)
+        .padding(.horizontal, BruutPageLayout.side(gutter: k.gutter))
+        .padding(.bottom, BruutPageLayout.foot)
+        .background(BruutColor.page.ignoresSafeArea(edges: .top))
     }
 
     @ViewBuilder
@@ -176,11 +207,16 @@ struct ExerciseLibraryView: View {
                 rows(untrained)
             }
             if results.isEmpty {
+                // Searching for a lift that can't be swapped in, by name.
+                let there = trimmed.isEmpty ? nil : ExerciseSearch.results(trimmed, in: ExerciseLibrary.everything.filter { e in
+                    taken.contains { $0.lowercased() == e.name.lowercased() }
+                }).first
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("No lift by that name yet")
+                    Text(there == nil ? "No lift by that name yet" : "Already in this workout")
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.text)
-                    Text("Try a muscle, like chest or glutes, or clear a filter.")
+                    Text(there.map { "\(HomeLiftName.shown($0.name)) is there. Pick another lift." }
+                         ?? "Try a muscle, like chest or glutes, or clear a filter.")
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                 }

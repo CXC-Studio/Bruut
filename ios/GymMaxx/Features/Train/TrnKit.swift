@@ -743,7 +743,7 @@ enum TrnWords {
 
     /// "3 × 10", with " · each hand" for a pair.
     static func scheme(_ lift: Lift) -> String {
-        "\(lift.sets) × \(lift.reps)" + (lift.isPair ? " · each hand" : "")
+        lift.eachHand("\(lift.sets) × \(lift.reps)")
     }
 
     /// A progression rule in a few words: "build to 12, then +5 lb",

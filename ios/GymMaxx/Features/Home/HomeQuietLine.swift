@@ -141,6 +141,7 @@ struct HomeQuietLine: View {
 /// with a tertiary "Progress ›". The strip above already shows which days
 /// are done; the pounds lifted are the one thing it can't.
 struct HomeWeekRow: View {
+    let grid: HomeGrid
     let volume: Int
     let done: Int
     let target: Int
@@ -150,7 +151,7 @@ struct HomeWeekRow: View {
 
     var body: some View {
         let unit = Units.current.symbol
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: grid.week) {
             BruutSectionHeader(title: "This week", link: "Progress", linkIdentifier: "homeProgress") {
                 Feel.selection()
                 open()

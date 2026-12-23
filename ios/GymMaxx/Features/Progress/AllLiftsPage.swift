@@ -148,6 +148,11 @@ struct AllLiftsPage: View {
             VStack(spacing: 0) {
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
                     NavigationLink(value: Route.lift(l.name)) {
+                        // The last set is always whole: beside it the name takes
+                        // its short form or a second line. At the accessibility
+                        // sizes the set goes under the name.
+                        let set = l.latest ?? l.top
+                        let large = type.isAccessibilitySize
                         HStack(spacing: m.prgTextGap) {
                             BruutLiftIcon(key: BruutIcons.key(lift: l.name), size: 20, color: BruutColor.grey1, centred: true)
                                 .frame(width: m.prgIcon)
@@ -162,7 +167,9 @@ struct AllLiftsPage: View {
                                 LiftNameText(l.name)
                                     .font(BruutFont.text(15, .semibold, type))
                                     .foregroundStyle(BruutColor.text)
-                                    .lineLimit(type.isAccessibilitySize ? 3 : 1)
+                                    .lineLimit(large ? 3 : 2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if large { lastSet(set, record: l.record) }
                                 Text("\(AllLifts.dayWord(l.last, now: now, calendar: cal)) · \(l.scheme)")
                                     .font(BruutFont.text(13, .medium, type))
                                     .foregroundStyle(BruutColor.grey2)
@@ -172,13 +179,12 @@ struct AllLiftsPage: View {
                             .padding(.vertical, m.small ? 7 : 9)
                             .layoutPriority(1)
                             Spacer(minLength: 6)
-                            Text(l.latest ?? l.top)
-                                .font(BruutFont.text(15, .medium, type))
-                                .foregroundStyle(l.record ? BruutColor.gold : BruutColor.grey1)
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(maxWidth: 136, alignment: .trailing)
+                            if !large {
+                                lastSet(set, record: l.record)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .layoutPriority(2)
+                            }
                             BruutEndChevron()
                         }
                         .frame(minHeight: m.prgRow2)
@@ -195,5 +201,12 @@ struct AllLiftsPage: View {
             }
             .padding(.top, 4)
         }
+    }
+
+    private func lastSet(_ words: String, record: Bool) -> some View {
+        Text(words)
+            .font(BruutFont.text(15, .medium, type))
+            .foregroundStyle(record ? BruutColor.gold : BruutColor.grey1)
+            .monospacedDigit()
     }
 }

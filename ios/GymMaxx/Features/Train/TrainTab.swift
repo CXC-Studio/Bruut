@@ -81,7 +81,7 @@ struct TrainView: View {
                     .padding(.horizontal, m.gutter)
                     .padding(.top, grid.strip)
                 VStack(alignment: .leading, spacing: 0) {
-                    programCard(model, line: line, key: key, card: card, shown: shown, m: m)
+                    programCard(model, line: line, key: key, card: card, shown: shown, m: m, grid: grid)
                         .onGeometryChange(for: CGFloat.self) { proxy in
                             proxy.frame(in: .named(Self.pageSpace)).maxY
                         } action: { cardEnd = $0 }
@@ -180,7 +180,7 @@ struct TrainView: View {
     }
 
     private func programCard(_ model: TrnTabModel, line: TrnDayLine, key: TrnDayKey, card: HomeCardModel,
-                             shown: Int, m: BruutMetrics) -> some View {
+                             shown: Int, m: BruutMetrics, grid: HomeGrid) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // With a program its name heads the tab (build 27); with none,
             // the card says so and opens the programs.
@@ -223,7 +223,8 @@ struct TrainView: View {
             .id(shown)
             .transition(.opacity)
         }
-        .padding(20)
+        // Home's card has the same margin, so Start is one width on both.
+        .padding(grid.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if model.program != nil, !card.rows.isEmpty, !type.isAccessibilitySize { TrnHeroArt() }

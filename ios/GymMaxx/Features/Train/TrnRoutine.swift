@@ -19,8 +19,7 @@ extension TrnWords {
     /// "3 × 5 · +5 lb when all sets land", "3 × 10 · each hand · build to 12, then +5 lb".
     static func liftLine(_ lift: Lift, sets: Int? = nil) -> String {
         let n = sets ?? lift.sets
-        var parts = ["\(n) × \(lift.reps)"]
-        if lift.isPair { parts.append("each hand") }
+        var parts = [lift.eachHand("\(n) × \(lift.reps)")]
         if let rule = rule(lift.repStyle) { parts.append(rule) }
         return parts.joined(separator: " · ")
     }

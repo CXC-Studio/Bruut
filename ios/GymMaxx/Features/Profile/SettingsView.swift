@@ -283,7 +283,7 @@ private struct PrfExportContent: View {
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 12)
-            PrfNote(text: "Opens in Numbers or Excel, with your notes, in lb and kg", top: 12)
+            PrfNote(text: "For Numbers or Excel, with your notes, lb and kg", top: 12)
             Group {
                 if sets.isEmpty {
                     Text("Nothing to export yet")
@@ -502,8 +502,9 @@ struct EraseProfileData: View {
         }) {
             PrfConfirmSheet(title: "Erase all data?",
                             line: Self.what(workouts: PrfFacts.current().workouts),
-                            sub: "A workout in progress goes too. Health keeps its copy."
-                                + (store.isPro ? " Your subscription bills until you cancel it in Settings." : ""),
+                            // A line each, so none ends on a word alone.
+                            sub: "A workout in progress goes too.\nApple Health keeps its copy."
+                                + (store.isPro ? "\nYour subscription bills until you cancel it in Settings." : ""),
                             key: "Erase", armedKey: "Tap again to erase", id: "eraseConfirm",
                             firstKey: "Export first", firstID: "eraseExportFirst",
                             first: {

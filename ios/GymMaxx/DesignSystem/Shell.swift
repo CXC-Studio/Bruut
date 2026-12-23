@@ -106,23 +106,27 @@ extension View {
 /// the glass fades instead of being cut. Drawn under the nav, never over
 /// it, and never in the way of a tap.
 struct NavEdgeFade: View {
-    /// How far above the pill's top the fade starts.
-    static let reach: CGFloat = 28
+    /// How far above the pill's top the fade starts. Home's last line ends
+    /// above this on every iPhone, so its numbers are never dimmed.
+    static let reach: CGFloat = 18
     /// How far it runs on below the nav's foot (over the home indicator).
     static let below: CGFloat = 44
-    /// Where the fade is nearly solid (its 40% stop, 97%), measured down
-    /// from the pill's top: words resting lower than this don't show.
+    /// Where the fade is solid, measured down from the pill's top: words
+    /// resting lower than this don't show at all.
     static let solid: CGFloat = 26
+    /// The whole fade, and where a depth under the pill's top is in it.
+    static var height: CGFloat { BottomNav.height + BottomNav.lift + reach + below }
+    static func stop(_ depth: CGFloat) -> CGFloat { (reach + depth) / height }
 
     var body: some View {
-        // Nearly solid by the pill's middle, so no half-dimmed words show
-        // on either side of it.
+        // Solid before the pill's middle, so no words show on either side
+        // of it.
         LinearGradient(stops: [.init(color: BruutColor.page.opacity(0), location: 0),
-                               .init(color: BruutColor.page.opacity(0.80), location: 0.22),
-                               .init(color: BruutColor.page.opacity(0.97), location: 0.40),
+                               .init(color: BruutColor.page.opacity(0.80), location: Self.stop(1.5)),
+                               .init(color: BruutColor.page, location: Self.stop(Self.solid)),
                                .init(color: BruutColor.page, location: 1)],
                        startPoint: .top, endPoint: .bottom)
-            .frame(height: BottomNav.height + BottomNav.lift + Self.reach + Self.below)
+            .frame(height: Self.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -248,8 +252,10 @@ struct BottomNav: View {
     /// gap between them.
     static let accessory: CGFloat = 50
     static let accessoryGap: CGFloat = Space.g2
-    /// Build 29: the rest pill's gap to the tabs, in the nav's own row.
-    static func pillGap(small: Bool) -> CGFloat { small ? 8 : 10 }
+    /// The rest pill in the nav's own row, and its gap to the tabs. On a
+    /// 375 wide iPhone the two together run from margin to margin.
+    static func pill(small: Bool) -> CGFloat { small ? 50 : 58 }
+    static func pillGap(small: Bool) -> CGFloat { small ? 5 : 10 }
 
     /// What floats over the bottom safe area: the nav, and the workout bar
     /// when one is under way.

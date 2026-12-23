@@ -170,19 +170,22 @@ nonisolated struct HomeGrid: Equatable, Sendable {
     /// The day's numbers: from the label to the number, and on to the bar.
     let label: CGFloat
     let bar: CGFloat
+    /// From This week's head to its numbers.
+    let week: CGFloat
 
     /// 402 x 874 and taller, as drawn.
     static let tall = HomeGrid(strip: 18, section: 20, rule: 16, pad: 24, block: 24, line: 20, value: 10, day: 9,
-                               label: 8, bar: 12)
+                               label: 8, bar: 12, week: 16)
     /// 390 x 844 and 393 x 852: the same card, closer to its neighbours.
     static let medium = HomeGrid(strip: 14, section: 16, rule: 12, pad: 24, block: 24, line: 20, value: 10, day: 9,
-                                 label: 8, bar: 12)
+                                 label: 8, bar: 12, week: 16)
     /// 375 x 812: a tighter card too.
     static let short = HomeGrid(strip: 14, section: 16, rule: 12, pad: 20, block: 20, line: 16, value: 10, day: 9,
-                                label: 8, bar: 12)
-    /// 375 x 667.
-    static let small = HomeGrid(strip: 12, section: 12, rule: 12, pad: 16, block: 12, line: 12, value: 8, day: 4,
-                                label: 6, bar: 10)
+                                label: 8, bar: 12, week: 16)
+    /// 375 x 667. The space comes off round the day's numbers, never in the
+    /// card.
+    static let small = HomeGrid(strip: 10, section: 12, rule: 10, pad: 16, block: 12, line: 12, value: 8, day: 4,
+                                label: 6, bar: 8, week: 12)
 
     /// By the screen's height, safe areas included. Under 700 it is always
     /// `small`, where `BruutMetrics` is too.

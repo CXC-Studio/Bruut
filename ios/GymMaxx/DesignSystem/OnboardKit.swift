@@ -105,7 +105,7 @@ enum ObTopLayout {
     /// bars fit between it and the strip.
     static func lift(compact: Bool) -> CGFloat { compact ? 5 : 8 }
     /// Between Back's foot and the bars.
-    static let barGap: CGFloat = 10
+    static let barGap: CGFloat = 9
     static let barHeight: CGFloat = 4
     /// The bars' top, from the row's laid-out top: `barGap` under Back's
     /// circle, centred on the lifted row. 43 (46 on the SE).
@@ -145,16 +145,14 @@ struct ObTop<Row: View>: View {
 
 // MARK: - R1 controls
 
-/// Back: a 38 pt circle in the raised grey, no rim (build 29: no wash).
+/// Back: the circle every pushed page has (`BruutBackCircle`).
 struct ObBack: View {
     let action: () -> Void
-    static let size: CGFloat = 38
+    static let size: CGFloat = BruutPageLayout.circle
 
     var body: some View {
         Button(action: action) {
-            ObIconView(icon: .back, size: 16, tone: .plain(BruutColor.text))
-                .frame(width: Self.size, height: Self.size)
-                .background(BruutColor.raised, in: .circle)
+            BruutBackCircle()
                 .contentShape(MinHitShape())
         }
         .buttonStyle(BruutPressStyle())

@@ -227,7 +227,8 @@ struct LoggerView: View {
         .fullScreenCover(isPresented: $showsLive) { LiveWorkoutView().bruutSheet() }
         .fullScreenCover(isPresented: $showsLibrary, onDismiss: { librarySwap = nil }) {
             ExerciseLibraryView(onPick: { e in pickFromLibrary(e) }, title: libraryTitle, swapping: librarySwap != nil,
-                                suggested: swapSuggestions, startKit: libraryKit)
+                                suggested: swapSuggestions, taken: librarySwap == nil ? [] : session.lifts.map(\.name),
+                                startKit: libraryKit)
                 .onAppear { ScreenStage.ready("library") }
         }
         .fullScreenCover(item: $detailLift) { lift in
@@ -891,7 +892,7 @@ struct LoggerView: View {
                 resultMark(lift)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(HomeLiftName.shown(lift.name))
-                    Text(LoggerLayout.scheme(rows, reps: lift.reps) + (lift.isPair ? " · each hand" : ""))
+                    Text(lift.eachHand(LoggerLayout.scheme(rows, reps: lift.reps)))
                         .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
                 Spacer(minLength: 0)
@@ -1208,9 +1209,11 @@ struct LoggerView: View {
     /// it folds into a 34 pt line over the pad.
     private var padTile: some View {
         let small = screenHeight < 700
+        // The keys end on the page's margins.
+        let gutter = (small ? BruutMetrics.compact : BruutMetrics.phone).gutter
         return VStack(spacing: 0) {
             if let end = session.restEndsAt {
-                LgrRestLine(end: end, total: session.restTotal) { hidePad() }
+                LgrRestLine(end: end, total: session.restTotal, gutter: gutter) { hidePad() }
             }
             SetPad(lead: padLead, fields: padFields, pick: { id in
                        guard let field = WorkoutSession.Field(padID: id) else { return }
@@ -1221,7 +1224,7 @@ struct LoggerView: View {
                    tap: { key in padKey(key == "down" ? "−5" : key == "up" ? "+5" : key) }) {
                 padLine
             }
-            .padding(.horizontal, small ? 12 : 16)
+            .padding(.horizontal, gutter)
             .padding(.top, small ? 8 : 10)
             .padding(.bottom, small ? 8 : 12)
         }

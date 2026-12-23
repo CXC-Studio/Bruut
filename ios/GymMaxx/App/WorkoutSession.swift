@@ -1669,8 +1669,8 @@ final class WorkoutSession {
     func swapLift(_ id: String, for e: Exercise) -> Bool {
         guard canLog(id) else { return false }
         guard let i = index(of: id), canSwap(id) else { Feel.error(); return false }
+        guard !ExerciseLibrary.offered([e], without: lifts.map(\.name)).isEmpty else { Feel.error(); return false }
         let fresh = Self.prepared(Lift.fresh(e))
-        guard fresh.id != id, index(of: fresh.id) == nil else { Feel.error(); return false }
         let before = restorable
         let name = lifts[i].name
         breakSuperset(id)

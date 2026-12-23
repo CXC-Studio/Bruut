@@ -128,7 +128,7 @@ struct LiftPage: View {
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.small ? 12 : 16)
                 if TrainingMode.featuresOn, series.sessions.count > 1, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
-                    LiftGoalControl(lift: lift.name, value: estimate.value)
+                    LiftGoalControl(lift: lift.name, value: estimate.value, m: m)
                         .padding(.horizontal, m.gutter)
                         .padding(.top, m.gap)
                 }

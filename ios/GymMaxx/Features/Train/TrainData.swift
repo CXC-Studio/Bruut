@@ -535,6 +535,14 @@ extension Lift {
         }
     }
 
+    /// A row's words beside the lift's weight: "3 × 8 · each hand" for a
+    /// pair, so the weight never reads as the two together. As they are for
+    /// any other lift, and for one with no weight yet (`top` 0). Every row
+    /// that shows a weight takes its words through here.
+    func eachHand(_ words: String, top: Int? = nil) -> String {
+        isPair && (top ?? 1) > 0 ? words + " · each hand" : words
+    }
+
     /// The same lift with another number of sets.
     func withSets(_ n: Int) -> Lift {
         var s = saved

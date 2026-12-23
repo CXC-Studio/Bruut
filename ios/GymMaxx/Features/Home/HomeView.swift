@@ -280,7 +280,7 @@ struct HomeView: View {
                     .padding(.top, grid.section)
                     .rise(2, $shown)
 
-                HomeWeekRow(volume: numbers.volume.last ?? 0, done: thisWeek.done, target: thisWeek.target) {
+                HomeWeekRow(grid: grid, volume: numbers.volume.last ?? 0, done: thisWeek.done, target: thisWeek.target) {
                     AppNavigator.shared.request = .progress
                 }
                 .padding(.top, grid.rule)

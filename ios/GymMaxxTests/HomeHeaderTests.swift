@@ -153,7 +153,7 @@ struct OnboardingTopTests {
                 #expect(abs(fit.width - size.width) < 0.01, "step \(step), compact \(compact): full width")
             }
         }
-        // 10 under Back: 43 into the row (46 on an iPhone SE).
+        // 9 under Back: 43 into the row (46 on an iPhone SE).
         #expect(ObTopLayout.barTop(compact: false) == 43)
         #expect(ObTopLayout.barTop(compact: true) == 46)
     }

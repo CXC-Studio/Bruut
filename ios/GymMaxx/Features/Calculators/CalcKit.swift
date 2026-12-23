@@ -343,15 +343,16 @@ struct CalcFieldRow: View {
             Feel.selection()
             withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { editing = field }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: input.unit(field) == "%" ? 0 : 3) {
-                Text(shown ?? "Add")
+            // A percent sign is part of the number, at its size.
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(shown.map { MsrWords.figure($0, input.unit(field)) } ?? "Add")
                     .font(shown == nil ? BruutFont.text(15, .semibold, type) : BruutFont.wide(16, type))
                     .tracking(shown == nil ? 0 : -0.5)
                     .foregroundStyle(BruutColor.text)
                     .contentTransition(.numericText())
                     .animation(BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion), value: shown)
-                if shown != nil, !input.unit(field).isEmpty {
-                    Text(input.unit(field))
+                if shown != nil, let unit = MsrWords.unitApart(input.unit(field)), !unit.isEmpty {
+                    Text(unit)
                         .font(BruutFont.text(11, .semibold, type))
                         .foregroundStyle(BruutColor.grey2)
                 }

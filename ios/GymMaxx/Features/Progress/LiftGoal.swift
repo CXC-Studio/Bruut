@@ -41,11 +41,12 @@ nonisolated struct LiftGoal: Codable, Equatable {
 struct LiftGoalCard: View {
     let goal: LiftGoal
     let current: Int
+    var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let met = current >= goal.target
-        LiftGoalFrame(action: "Edit") {
+        LiftGoalFrame(action: "Edit", m: m) {
             HStack(alignment: .firstTextBaseline) {
                 BruutNumber(value: Units.number(goal.target), unit: Units.current.symbol, size: BruutMetrics.phone.tileNumber, unitSize: 13)
                 Spacer(minLength: 8)
@@ -69,6 +70,8 @@ struct LiftGoalCard: View {
 /// The goal card's frame: the Goal label with Set or Edit on the right.
 struct LiftGoalFrame<Content: View>: View {
     let action: String
+    /// The page's sizes, so its words line up with the card above it.
+    var m = BruutMetrics.phone
     @ViewBuilder var content: Content
     @Environment(\.dynamicTypeSize) private var type
 
@@ -85,9 +88,9 @@ struct LiftGoalFrame<Content: View>: View {
             .frame(minHeight: 16)
             content
         }
-        .padding(.top, 14)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.top, m.pad - 2)
+        .padding(.horizontal, m.pad)
+        .padding(.bottom, m.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .bruutSurface()
         .contentShape(.rect)
@@ -97,6 +100,7 @@ struct LiftGoalFrame<Content: View>: View {
 struct LiftGoalControl: View {
     let lift: String
     let value: Int
+    var m = BruutMetrics.phone
     @AppStorage(LiftGoal.key) private var saved = Data()
     @State private var editing = false
     @State private var target = ""
@@ -119,9 +123,9 @@ struct LiftGoalControl: View {
             editing = true
         } label: {
             if let goal, goal.name == lift {
-                LiftGoalCard(goal: goal, current: value)
+                LiftGoalCard(goal: goal, current: value, m: m)
             } else {
-                LiftGoalFrame(action: "Set") {
+                LiftGoalFrame(action: "Set", m: m) {
                     Text("No goal yet")
                         .font(BruutFont.text(15, .medium, type))
                         .foregroundStyle(BruutColor.grey1)

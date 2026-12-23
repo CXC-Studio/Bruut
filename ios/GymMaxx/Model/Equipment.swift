@@ -771,6 +771,15 @@ enum ExerciseLibrary {
         }
         return Array(list.prefix(limit))
     }
+
+    /// What a swap lists: everything but the lifts already there, the one
+    /// going out among them. Swapping to one of those would put the same
+    /// lift in twice.
+    static func offered(_ list: [Exercise], without taken: [String]) -> [Exercise] {
+        guard !taken.isEmpty else { return list }
+        let out = Set(taken.map { $0.lowercased() })
+        return list.filter { !out.contains($0.name.lowercased()) }
+    }
 }
 
 extension Lift {

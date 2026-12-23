@@ -39,6 +39,10 @@ struct DoneView: View {
     /// numbers are on the first screen.
     private var tight: Bool { compact && typeSize.isAccessibilitySize }
 
+    /// At the accessibility sizes the numbers come straight after the lead,
+    /// over the record and the week, so all three are above the keys.
+    private var numbersFirst: Bool { typeSize.isAccessibilitySize }
+
     /// Badges are out for now (owner's call): they're still awarded and
     /// stored with the workout, but the receipt neither lists them nor plays
     /// their earn moment.
@@ -93,12 +97,17 @@ struct DoneView: View {
                     stopped(k)
                 } else {
                     lead(k)
-                    if k.receipt.gold, let plate = k.report.plate {
-                        record(plate, others: k.report.otherRecords)
+                    if numbersFirst {
+                        numbers(k)
                             .padding(.top, tight ? 12 : 18)
+                        recordCard(k)
+                        week(k)
+                            .padding(.top, 18)
+                    } else {
+                        recordCard(k)
+                        numbers(k)
+                            .padding(.top, k.receipt.gold ? 18 : 22)
                     }
-                    numbers(k)
-                        .padding(.top, tight ? 12 : k.receipt.gold ? 18 : 22)
                     if session.programAdvancePending {
                         StateHeadline(kind: .caution, title: "Program day unconfirmed",
                                       line: "Your workout is saved. Reopen Bruut before starting another workout.",
@@ -121,7 +130,9 @@ struct DoneView: View {
                 }
             }
             .padding(.horizontal, compact ? 16 : 20)
-            .padding(.top, compact ? 12 : 20)
+            // `tight` takes the font's own space off the title, so the page
+            // gives it back: the letters start 21 under the status bar.
+            .padding(.top, tight ? 23 : compact ? 12 : 20)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -170,12 +181,13 @@ struct DoneView: View {
     // MARK: Lead
 
     /// "Workout 59", "Push Day · Sun, Dec 6", the run of weeks and the
-    /// week's count, then the week as Train's squares.
+    /// week's count, then the week as Home and Train draw it. At the
+    /// accessibility sizes the week comes after the numbers and the record.
     private func lead(_ k: DoneSummary) -> some View {
         let s = k.summary
         let r = k.receipt
         return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: tight ? 8 : 4) {
                 Text.tight("Workout \(r.number)", compact ? -1.6 : -2.2)
                     .font(BruutFont.wide(compact ? 38 : 46, typeSize))
                     .foregroundStyle(BruutColor.text)
@@ -205,9 +217,17 @@ struct DoneView: View {
             .padding(.top, tight ? 12 : compact ? 16 : 22)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("doneStreak")
-            DoneWeekRow(days: k.weekDays, side: compact ? 30 : 34, medal: r.gold && landed)
-                .padding(.top, 10)
+            if !numbersFirst {
+                week(k)
+                    .padding(.top, 12)
+            }
         }
+    }
+
+    /// The week as Home and Train draw it, to look at: no day opens here.
+    private func week(_ k: DoneSummary) -> some View {
+        TrnDayStrip(days: k.weekDays.map { $0.row(medal: k.receipt.gold && landed) }, selected: -1,
+                    m: compact ? .compact : .phone, behind: BruutColor.page, select: nil)
     }
 
     private func streakText(_ r: DoneReceipt, _ k: DoneSummary) -> some View {
@@ -224,6 +244,14 @@ struct DoneView: View {
     }
 
     // MARK: Record
+
+    @ViewBuilder
+    private func recordCard(_ k: DoneSummary) -> some View {
+        if k.receipt.gold, let plate = k.report.plate {
+            record(plate, others: k.report.otherRecords)
+                .padding(.top, tight ? 12 : 18)
+        }
+    }
 
     /// The one hero card: the gold plate (it falls onto its spot and is
     /// caught), "New record", the lift and the set in gold rolling from the
@@ -254,6 +282,7 @@ struct DoneView: View {
                         .minimumScaleFactor(0.5)
                         .contentTransition(.numericText())
                         .modifier(DoneTight(on: tight, size: 28))
+                        .padding(.vertical, tight ? 4 : 0)
                     Text(plate.was)
                         .font(BruutFont.text(14, .regular, typeSize))
                         .foregroundStyle(BruutColor.grey2)
@@ -318,8 +347,9 @@ struct DoneView: View {
 
     /// "58 min", "18 sets", "17,105 lb": three numbers, no labels, rolling
     /// up from 0 together as the page arrives. All three are one size: the
-    /// largest that fits the row. At the accessibility sizes each has a line
-    /// of its own, the unit on the left.
+    /// largest that fits the row. At the accessibility sizes the weight has
+    /// a line of its own under the other two, or all three have, the unit on
+    /// the left.
     private func numbers(_ k: DoneSummary) -> some View {
         let s = k.summary
         let minutes = max(0, Int((s.duration / 60).rounded()))
@@ -329,14 +359,24 @@ struct DoneView: View {
                             Stat(value: volume, unit: Units.current.symbol)]
         return Group {
             if typeSize.isAccessibilitySize {
-                VStack(spacing: tight ? 6 : 10) {
-                    ForEach(list, id: \.unit) { stat in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            unit(stat)
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: tight ? 6 : 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            largeStat(list[0])
                             Spacer(minLength: 0)
-                            figure(stat, size: 28)
-                                .minimumScaleFactor(0.6)
-                                .modifier(DoneTight(on: tight, size: 28))
+                            largeStat(list[1])
+                        }
+                        largeStat(list[2])
+                    }
+                    VStack(spacing: tight ? 6 : 10) {
+                        ForEach(list, id: \.unit) { stat in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                unit(stat)
+                                Spacer(minLength: 0)
+                                figure(stat, size: 28)
+                                    .minimumScaleFactor(0.6)
+                                    .modifier(DoneTight(on: tight, size: 28))
+                            }
                         }
                     }
                 }
@@ -361,6 +401,15 @@ struct DoneView: View {
     private struct Stat {
         let value: Int
         let unit: String
+    }
+
+    /// A number and its unit at the accessibility sizes.
+    private func largeStat(_ stat: Stat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            figure(stat, size: 28)
+                .modifier(DoneTight(on: tight, size: 28))
+            unit(stat)
+        }
     }
 
     private func numbersRow(_ list: [Stat], size: CGFloat) -> some View {
@@ -789,38 +838,6 @@ private struct DoneTight: ViewModifier {
     }
 }
 
-/// The receipt's week: Train's squares with no dates. Done is emerald with
-/// the day's lift, today has a white ring, and on a record day today's
-/// square takes the medal.
-struct DoneWeekRow: View {
-    let days: [DoneWeekDay]
-    let side: CGFloat
-    let medal: Bool
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(days) { d in
-                VStack(spacing: 6) {
-                    Text(HomeWeek.letters[d.index])
-                        .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
-                        .foregroundStyle(d.isToday ? BruutColor.text : BruutColor.grey2)
-                    BruutWeekTile(look: d.done ? .done : .none, iconKey: d.icon,
-                                  record: d.isToday && medal, selected: d.isToday,
-                                  side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
-                                  behind: BruutColor.page)
-                        .sprintAnimation(Motion.change, value: medal)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(d.spoken(medal: medal))
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("This week")
-    }
-}
-
 /// One day of the receipt's week.
 struct DoneWeekDay: Identifiable, Equatable {
     /// 0 for Monday.
@@ -829,7 +846,15 @@ struct DoneWeekDay: Identifiable, Equatable {
     /// The lift icon of the workout saved that day.
     let icon: String
     let isToday: Bool
+    var date = Date.distantPast
     var id: Int { index }
+
+    /// The day as the week strip draws it (`TrnDayStrip`): done is green,
+    /// and on a record day today's tile takes the medal.
+    func row(medal: Bool) -> HomeRowDay {
+        HomeRowDay(index: index, date: date, look: done ? .done : .none, icon: icon, record: isToday && medal,
+                   isToday: isToday, spoken: spoken(medal: medal))
+    }
 
     func spoken(medal: Bool) -> String {
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -839,12 +864,14 @@ struct DoneWeekDay: Identifiable, Equatable {
         return out
     }
 
-    /// Monday to Sunday: `trained` maps a day to the workout saved on it.
-    static func week(trained: [Int: String], today: Int) -> [DoneWeekDay] {
+    /// Monday to Sunday: `trained` maps a day to the workout saved on it,
+    /// `start` is the Monday.
+    static func week(trained: [Int: String], today: Int, start: Date = .distantPast,
+                     calendar: Calendar = .current) -> [DoneWeekDay] {
         (0..<7).map { i in
             let name = trained[i]
             return DoneWeekDay(index: i, done: name != nil, icon: name.map { BruutIcons.key(workout: $0) } ?? "generic",
-                               isToday: i == today)
+                               isToday: i == today, date: calendar.date(byAdding: .day, value: i, to: start) ?? start)
         }
     }
 }
@@ -969,7 +996,7 @@ struct DoneSummary {
             }
         }
         trained[today] = name
-        return DoneWeekDay.week(trained: trained, today: today)
+        return DoneWeekDay.week(trained: trained, today: today, start: start, calendar: calendar)
     }
 
     /// The notes on the workout's sets, in order: "Bench Press · set 2: …".

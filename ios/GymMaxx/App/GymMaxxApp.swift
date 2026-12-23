@@ -525,7 +525,7 @@ struct RootView: View {
                     // as one group; lists need no room for a second bar.
                     HStack(spacing: BottomNav.pillGap(small: smallScreen)) {
                         if showsRestPill {
-                            RestPill(size: smallScreen ? 52 : 58)
+                            RestPill(size: BottomNav.pill(small: smallScreen))
                                 .transition(pillArrival)
                         }
                     BottomNav(selection: $tab, reselect: { again in
@@ -691,7 +691,13 @@ struct RootView: View {
     /// UI-test taps. UI tests only.
     private func stageForScreens() {
         guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
-        ScreenStage.note("root \(screen)")
+        stage(screen)
+        // A stop on a page is confirmed by the page itself (`notesStagedPage`);
+        // one on a tab's own root is on screen now.
+        if (profile.staged ? profile.path : path(tab)).isEmpty { ScreenStage.rootAppeared() }
+    }
+
+    private func stage(_ screen: String) {
         switch screen {
         case "train": tab = .train
         case "progress", "progressDoors": tab = .progress
@@ -963,8 +969,9 @@ struct RootView: View {
                                         path.wrappedValue.append(next)
                                     }
                                 })
+                    .notesStagedPage()
                 }
-                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
+                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView().notesStagedPage() }
                 .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
         }
         .environment(\.zoomNamespace, zoom)
@@ -1007,6 +1014,27 @@ enum ScreenStage {
     static func ready(_ piece: String) {
         guard let screen, let wanted = waitsFor(screen) else { return }
         note(piece == wanted ? "ready \(piece)" : "shown \(piece)")
+        if piece == wanted { noteDrawn(screen) }
+    }
+
+    private static var rootNoted = false
+
+    /// "root <screen>", once a process: the page the walk asked for has
+    /// appeared. Its first frame may still be on the way (`noteDrawn`).
+    static func rootAppeared() {
+        guard let screen, !rootNoted else { return }
+        rootNoted = true
+        note("root \(screen)")
+        // A stop that waits for a piece is drawn when the piece is (`ready`).
+        if waitsFor(screen) == nil { noteDrawn(screen) }
+    }
+
+    /// "drawn <screen>" once the main thread is free again after that: a
+    /// page slow to lay out holds it up, so .github/v13c/screens.sh waits
+    /// for this before it takes the picture. A timer on the main run loop
+    /// goes off only after the frame in hand has been handed over.
+    private static func noteDrawn(_ screen: String) {
+        StageTimer.after(0.25) { note("drawn \(screen)") }
     }
 
     static func note(_ line: String) {
@@ -1044,6 +1072,14 @@ enum ScreenStage {
         } else {
             try? text.write(to: url)
         }
+    }
+}
+
+extension View {
+    /// A pushed page that the walk may have asked for (`-screen`): it notes
+    /// itself as it appears. UI tests only.
+    func notesStagedPage() -> some View {
+        onAppear { ScreenStage.rootAppeared() }
     }
 }
 
@@ -1180,6 +1216,7 @@ private struct ProfileRoot: View {
             ProfileView { presenter.close() }
                 .navigationDestination(for: Route.self) { route in
                     RouteScreen(route: route, zoom: zoom, reset: { presenter.path = NavigationPath() })
+                        .notesStagedPage()
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }

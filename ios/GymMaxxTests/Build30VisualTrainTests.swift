@@ -28,29 +28,30 @@ struct Build30VisualTrainTests {
     }
 
     /// A 402 × 874 iPhone shows 778 pt of page; the day card ends here with
-    /// 2 to 7 lifts (measured on build 30's `train`, 50.5 pt a lift, and 21
-    /// lower since the week strip took the refined Home's sizes).
+    /// 2 to 7 lifts (measured on build 30's `train`, 50.5 pt a lift; 21 lower
+    /// since the week strip took the refined Home's sizes, and 8 more since
+    /// the card took Home's 24 inside).
     @Test func comingUpReadsOrWaitsBelowTheFoldOnAPhone() {
         var heads: [CGFloat] = []
-        for end in [486, 537, 587, 638, 688, 739] as [CGFloat] {
+        for end in [494, 545, 595, 646, 696, 747] as [CGFloat] {
             let head = rests(cardEnd: end, gap: 28, page: 778)
             #expect(reads(head, page: 778), "a card ending at \(end) leaves the head at \(head)")
             heads.append(head)
         }
         // Two to four lifts keep the gap; five and six go to the fold.
-        #expect(heads == [514, 565, 615, 742, 742, 767])
+        #expect(heads == [522, 573, 623, 742, 742, 775])
     }
 
-    /// The small iPhone (375 × 667) shows 647 pt, 45 pt a lift; its card is
-    /// 3 higher with the refined strip.
+    /// The small iPhone (375 × 667) shows 647 pt, 45 pt a lift; its card ends
+    /// 10 higher with Home's 16 inside and the strip 2 up.
     @Test func comingUpReadsOrWaitsBelowTheFoldOnASmallPhone() {
         var heads: [CGFloat] = []
-        for end in [436, 481, 526, 571, 616] as [CGFloat] {
+        for end in [426, 471, 516, 561, 606] as [CGFloat] {
             let head = rests(cardEnd: end, gap: 24, page: 647)
             #expect(reads(head, page: 647), "a card ending at \(end) leaves the head at \(head)")
             heads.append(head)
         }
-        #expect(heads == [460, 611, 611, 611, 640])
+        #expect(heads == [450, 495, 611, 611, 630])
     }
 
     /// Your routines after a two-lift day and its three rows.

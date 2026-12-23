@@ -54,7 +54,7 @@ struct ProfileView: View {
             version
         }
         .navigationDestination(isPresented: $editing) { PrfEditProfilePage() }
-        .navigationDestination(for: PrfRoute.self) { $0.page }
+        .navigationDestination(for: PrfRoute.self) { $0.page.notesStagedPage() }
         .manageSubscriptionsSheet(isPresented: $manage)
         .task {
             guard connected else { return }

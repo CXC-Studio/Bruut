@@ -72,10 +72,13 @@ struct Build30FixesTests {
         #expect(NavFold.extra(top: 700, height: 22, navTop: 0, solid: 26) == 0)
     }
 
-    /// The fade is 97% solid at 40% of its height.
+    /// The fade's stops are in order, and it is solid from `solid` down.
     @Test func theSolidPartOfTheFadeMatchesItsStops() {
-        let whole = BottomNav.height + BottomNav.lift + NavEdgeFade.reach + NavEdgeFade.below
-        #expect(abs(whole * 0.40 - NavEdgeFade.reach - NavEdgeFade.solid) < 1)
+        #expect(NavEdgeFade.stop(-NavEdgeFade.reach) == 0)
+        #expect(NavEdgeFade.stop(1.5) > 0)
+        #expect(NavEdgeFade.stop(NavEdgeFade.solid) > NavEdgeFade.stop(1.5))
+        #expect(NavEdgeFade.stop(NavEdgeFade.solid) < 1)
+        #expect(abs(NavEdgeFade.stop(NavEdgeFade.solid) * NavEdgeFade.height - 44) < 0.01)
     }
 
     // MARK: Words

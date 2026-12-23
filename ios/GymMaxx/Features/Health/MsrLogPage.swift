@@ -388,14 +388,16 @@ struct MsrLogPage: View {
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: symbol == "%" ? 0 : 3) {
-                        Text(typed)
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(MsrWords.figure(typed, symbol))
                             .font(BruutFont.text(17, .semibold, type))
                             .foregroundStyle(bad ? BruutColor.redText : BruutColor.text)
                             .monospacedDigit()
-                        Text(symbol)
-                            .font(BruutFont.text(13, .semibold, type))
-                            .foregroundStyle(BruutColor.grey2)
+                        if let unit = MsrWords.unitApart(symbol) {
+                            Text(unit)
+                                .font(BruutFont.text(13, .semibold, type))
+                                .foregroundStyle(BruutColor.grey2)
+                        }
                     }
                 }
             }

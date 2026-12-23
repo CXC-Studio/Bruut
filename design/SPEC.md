@@ -153,11 +153,13 @@ Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `Ap
 - System Liquid Glass tinted #1C1C20 at 82%, with a black 45% shadow, radius 6, 2 down. The tint is dense so that colour
   passing underneath does not glow through.
 - Holding a tab shows its name large.
-- Behind it the page fades towards its own colour, from 28 above the bar to past the home indicator. It is nearly solid
-  26 below the bar's top. A page with its own key docked at the foot (`docksKey()`) turns the fade off.
+- Behind it the page fades towards its own colour, from 18 above the bar to past the home indicator. It is solid from
+  26 below the bar's top, so words resting there don't show beside the bar.
+  A page with its own key docked at the foot (`docksKey()`) turns the fade off.
 - On Progress, a "Training" head that would rest half behind the bar starts just low enough to be out of sight
   (`NavFold`). That happens with two records on most iPhones.
-- While a workout is under way and off screen, a round pill (58 / 52) sits left of the tabs, 10 / 8 away. It shows the
+- While a workout is under way and off screen, a round pill (58 / 50) sits left of the tabs, 10 / 5 away; on
+  the small phone the two run from margin to margin. It shows the
   rest countdown in a ring that drains without stopping, then "Go" with the set number on white, or the lift and
   progress when no rest is running. It opens the workout.
 - The bar and pill are hidden while the keyboard or the set pad is up.
@@ -190,7 +192,8 @@ Source: `Features/Home/HomeView.swift`, `HomeCardViews.swift`, `HomeLineup.swift
 is `TrnDayStrip` in `Features/Train/TrnTab.swift`.
 
 One margin (`gutter`, 20 or 16) holds every edge, and the spaces come from one grid (`HomeGrid` in
-`DesignSystem/HomeLook.swift`), which has four sizes by the screen's height: 860 and up, 830, 700, and under 700.
+`DesignSystem/HomeLook.swift`), which has four sizes by the screen's height: 860 and up, 830, 700, and under 700. The
+card's own margin is 24, 24, 20 and 16. This week ends above the bar's fade on every iPhone.
 
 From the top:
 
@@ -229,18 +232,25 @@ Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`.
 
 - With a program: a header with the program's name and week, the week strip on the page, then the selected day's card.
   Without one, the strip is in the same place, and the card's top row opens the programs.
-- The card is the hero, padded 20. With a program and lifts to show, it has the day's name in Unbounded 40 / 34 on one
-  line (it may shrink to 60%), and the plate art (`TodayHeroBar`, 150 square) running 44 past the top right corner.
+- The card is the hero, with the margin of Home's card (24 / 16), so Start is one width on both tabs.
+  With a program and lifts to show, it has the day's name in Unbounded 40 / 34 on one line (it may shrink to 60%), and
+  the plate art (`TodayHeroBar`, 150 square) running 44 past the top right corner.
 - Lifts are listed in full up to 11. From 12, the first five show with an "N more lifts" row that opens the rest in
   place.
 - The button follows the list: red Start or Resume, or a secondary such as "Train anyway", "Train now", "See workout" or
   "View program".
+- A lift done with a dumbbell in each hand says "each hand" after its sets, here, on Home and on the workout's own page,
+  because its weight is for one hand (`Lift.eachHand`).
 - Below the card: Coming up, a notice when there is one, Your routines, Library.
 - Changing the day slides the card's content sideways, as on Home.
 
-The plan editor (`PlanEditor.swift`) and routines: the title is the plan's name, editable, with a pencil. "Hold a lift
-to move it" says how to reorder. Each lift has a menu to swap it, join or split a superset, or remove it, and a routine
-keeps its supersets.
+The plan editor (`PlanEditor.swift`) and routines: the title is the plan's name, editable, with a pencil, at the
+height of every other page's title; the facts line under it says how many lifts. "Hold a lift to move it" says how to
+reorder. Each lift has a menu to swap it, join or split a superset, or remove it, and a routine keeps its supersets.
+
+The list that Swap opens leaves out the lifts already in the workout, the one going out among them
+(`ExerciseLibrary.offered`); searching for one says it is already there. In the logger the list is a cover with
+"Cancel" at its right.
 
 ## Progress
 
@@ -298,6 +308,7 @@ The pages behind them:
 - Measure: a row per part. An empty one shows "Last 15.7 in" in grey, and the pad shows the same number as a hint until
   something is typed. Leaving with something typed asks first.
 - A percent sign sits against its number at the number's size ("17.8%"). Other units stand apart, smaller.
+  That holds in the boxes you type in, too.
 
 ## Calculators
 
@@ -376,9 +387,13 @@ Resting:
 - With the pad up it folds to a line 34 tall.
 - When rest ends it becomes a white "Go: set N" button; white, because red is kept for Start, Resume and Finish.
 
+The pad's keys, its fields and the rest line end on the page's margins.
+
 The receipt after Finish leads with three numbers at one size, the largest that fits (34 / 28 at most): minutes, sets
 and weight. Share and Done sit at the foot; Done is the strong secondary. On the small phone at the accessibility text
 sizes only Done is docked, and Share is at the receipt's end, so the numbers are on the first screen.
+There the numbers also come before the record and the week, minutes and sets on one line and the weight under them. The
+week is Home's strip, the same tiles from margin to margin, but its days are not buttons.
 
 ## Onboarding
 
@@ -391,7 +406,7 @@ Source: `Features/Onboarding/OnboardingFlow.swift`, `HealthStepsAsk.swift`, `Onb
   name". There is no Skip.
 - Continue is white and 56 tall, at one height on every step. Until a question is answered it is inert: an 8% fill with
   `grey2` words. The one time it moves is on the small phone, down 52 while an equipment choice is open, to give its
-  chips room.
+  chips room. The answers there are also closer, so two rows of chips are clear of the fade.
 - Apple Health has a white "Connect Apple Health" key and "Not now".
 - The last page shows day one as Home's card, the program and the units, with a red Start and "Go to Home".
 - The paywall (`PaywallView.swift`) is built but not shown while `Store.offersPro` is false.
@@ -407,12 +422,12 @@ One page of rows, each opening a full page:
 - Training: Units, Weekly target, Workout, Equipment. In Equipment, a plate or a dumbbell you have is white with ink
   words; one you don't have has a dashed `grey3` edge and `grey2` words. The picked bar is white too.
 - Body: Height and weight, Measurements, Water, Calculators. Water is a page with the daily goal, the unit and your
-  drink.
+  drink. The goal is one row: minus and plus, and a tap on the number types it.
 - App: Apple Health, Notifications, Sounds and haptics, Appearance (nine app icons, earned by training).
 - Your data: Export workouts, a page with three figures (workouts, sets, "CSV file"), a line on what is in the file, and
   an Export key. With no sets the key reads "Nothing to export yet".
 - About: Privacy, Terms of use, Restore purchases.
-- Erase all data, last and in red. It asks before it does anything.
+- Erase all data, last and in red. It asks before it does anything, and says that Apple Health keeps its copy.
 
 Units go together: pounds, inches and miles, or kilograms, centimeters and kilometers.
 

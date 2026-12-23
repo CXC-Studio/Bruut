@@ -149,7 +149,7 @@ struct TrnTabModel {
             var top = ""
             if let item = w.items.first {
                 let wt = TrainBoardState.weight(item.lift, top: item.top)
-                top = item.lift.name + (wt.value == "–" || wt.value == "BW" ? "" : " " + wt.value)
+                top = HomeLiftName.shown(item.lift.name) + (wt.value == "–" || wt.value == "BW" ? "" : " " + wt.value)
             }
             out.append(TrnComing(index: d.index, weekday: date.formatted(.dateTime.weekday(.abbreviated)),
                                  day: ctx.cal.component(.day, from: date), name: HomeBuild.word(w), top: top,
@@ -389,7 +389,7 @@ struct TrnTabHeader: View {
 
 // MARK: - The day strip
 
-/// This week's seven days, on Home and on Train: the letter, the tile with
+/// This week's seven days, on Home, Train and the finish receipt: the letter, the tile with
 /// the workout's lift, the date. Done is emerald and today is the one solid
 /// white tile (emerald once it's done, its date still red), with no ring
 /// round it. Another day chosen has a white edge on its own tile, which
@@ -410,7 +410,8 @@ struct TrnDayStrip: View {
     var behind: Color = BruutColor.surface
     /// Home: the splash lands on the days.
     var splash = false
-    let select: (Int) -> Void
+    /// Nil on the finish receipt, where the week is only to look at.
+    let select: ((Int) -> Void)?
     @Namespace private var ring
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -419,46 +420,55 @@ struct TrnDayStrip: View {
         let side = m.weekTile
         HomeWeekColumns(side: side) {
             ForEach(days) { d in
-                Button { select(d.index) } label: {
-                    VStack(spacing: m.small ? HomeGrid.small.day : HomeGrid.tall.day) {
-                        Text(HomeWeek.letters[d.index])
-                            .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
-                            .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
-                            .frame(minHeight: 16)
-                        tile(d, side: side)
-                            .overlay {
-                                if d.index == selected, !d.isToday {
-                                    RoundedRectangle(cornerRadius: BruutRadius.tile(side), style: .continuous)
-                                        .strokeBorder(BruutColor.text, lineWidth: 2)
-                                        .matchedGeometryEffect(id: "ring", in: ring)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            // Over the edge, so a record day chosen keeps
-                            // its medal whole. While today fills (S7) it waits.
-                            .modifier(TrnDayMedal(on: d.record && !(d.isToday && fill != nil), behind: behind))
-                            .modifier(TrnDaySplash(index: d.index, on: splash))
-                        Text("\(Calendar.current.component(.day, from: d.date))")
-                            .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
-                            .monospacedDigit()
-                            .foregroundStyle(d.isToday ? BruutColor.redText : (d.index == selected ? BruutColor.text : BruutColor.grey2))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .frame(minHeight: 16)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(.rect)
+                if let select {
+                    Button { select(d.index) } label: { face(d, side: side) }
+                        .buttonStyle(BruutPressStyle())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(d.spoken)
+                        .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityIdentifier("\(dayID)\(d.index)")
+                } else {
+                    face(d, side: side)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(d.spoken)
                 }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(d.spoken)
-                .accessibilityAddTraits(d.index == selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier("\(dayID)\(d.index)")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This week")
         .accessibilityIdentifier(stripID ?? "")
+    }
+
+    /// The letter, the tile and the date.
+    private func face(_ d: HomeRowDay, side: CGFloat) -> some View {
+        VStack(spacing: m.small ? HomeGrid.small.day : HomeGrid.tall.day) {
+            Text(HomeWeek.letters[d.index])
+                .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
+                .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
+                .frame(minHeight: 16)
+            tile(d, side: side)
+                .overlay {
+                    if d.index == selected, !d.isToday {
+                        RoundedRectangle(cornerRadius: BruutRadius.tile(side), style: .continuous)
+                            .strokeBorder(BruutColor.text, lineWidth: 2)
+                            .matchedGeometryEffect(id: "ring", in: ring)
+                            .allowsHitTesting(false)
+                    }
+                }
+                // Over the edge, so a record day chosen keeps
+                // its medal whole. While today fills (S7) it waits.
+                .modifier(TrnDayMedal(on: d.record && !(d.isToday && fill != nil), behind: behind))
+                .modifier(TrnDaySplash(index: d.index, on: splash))
+            Text("\(Calendar.current.component(.day, from: d.date))")
+                .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
+                .monospacedDigit()
+                .foregroundStyle(d.isToday ? BruutColor.redText : (d.index == selected ? BruutColor.text : BruutColor.grey2))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(minHeight: 16)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(.rect)
     }
 
     /// Today is white until it's done, a rest day too: the strip's one mark
