@@ -1,7 +1,7 @@
 # BRUUT
 
 BRUUT is a lifting log for iPhone (iOS 26, SwiftUI, Swift 6) with a widget extension and a Watch app (watchOS 26).
-This file was checked against commit 60b1b50 (build 29), and what it says of build 30 against 4218fe6. If it disagrees
+This file was checked against commit 60b1b50 (build 29), and what it says of build 30 against cf57d95. If it disagrees
 with the code, the code is right; fix this file.
 
 ## Names and layout
@@ -81,7 +81,7 @@ regenerated. From the repository root, after committing the source:
 
 1. `git ls-files ios | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > .github/v13c/candidate.sha256`
 2. Put `sha256sum .github/v13c/candidate.sha256` in the digest assert in `.github/v13c/stage.py`. If files were added
-   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 742 at build 30).
+   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 743 at build 30).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
@@ -111,11 +111,11 @@ The READMEs in both folders start with this warning.
 
 This goes out of date quickly. Check `git branch -r`, the pin commits and the Actions runs before relying on it.
 
-- Build 30 is in progress on `claude/nice-allen-m6ecnh` and `review/bruut-30`. Its first push (da71227, run of
-  2026-12-22) compiled in Xcode: the Release archive, both screenshot walks, the performance suite and both manual
-  suites passed, and standard Debug passed 1,590 of 1,591 tests (a calculator UI test in `NavClearanceTests`).
-  standard Release did not run for lack of runners. The design fixes made after that (tree of 4218fe6, 742 files,
-  which the pins in `.github/` match) have passed only the Linux check until their run finishes.
+- Build 30 is in progress on `claude/nice-allen-m6ecnh` and `review/bruut-30`. Its second push (486e9f0, run of
+  2026-12-23) compiled in Xcode and passed all four simulator suites, the Release archive and the iPhone SE
+  screenshot walk; the iPhone 16 Pro walk and the performance suite were cancelled for lack of runners. The fixes
+  from that walk's review (tree of cf57d95, 743 files, which the pins in `.github/` match) have passed only the Linux
+  check until their run finishes.
 - Latest uploaded to TestFlight: 0.2.0 (28), from 97f9c6e, on 2026-12-18. Apple had processed it (`VALID`,
   `READY_FOR_BETA_TESTING`), but at the 12:06 UTC check that day (run 50291755425) it was not in the internal tester
   group, and at 16:20 it was still not `IN_BETA_TESTING`. The upload does not add a build to the group; that appears to

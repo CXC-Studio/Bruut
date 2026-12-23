@@ -8,6 +8,18 @@ mkdir "$dir"
 xcrun simctl install "$id" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/GymMaxx.app"
 xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
+# The page has appeared; its first frame may not have: on a busy runner a slow page was still behind the launch
+# screen when its picture was taken. "drawn" is written once the app's main thread is free again. Never fatal:
+# the picture is taken anyway, and the log says it can't be trusted.
+drawn() {
+  local i
+  for i in {1..8}; do
+    if grep -q "^drawn" "$note" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  echo "NOT DRAWN $1: its first frame was not confirmed, so check the picture"
+  sed 's/^/STAGE /' "$note" 2>/dev/null | tail -20 || true
+}
 # Every main screen and each rebuilt page: Train, the logger, Progress, Health with its calculators and
 # measurements (build 25), and the profile's pages.
 for screen in setup home train library plans programs preview logger loggerPad loggerMid loggerPlates loggerPlatesOdd loggerEZ loggerDumbbells loggerGreen done doneNormal doneShort share progress calendar lift records health steps body water profile settings \
@@ -37,6 +49,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
       sleep 1
     done
     grep -q "$want" "$note" || { echo "No stage confirmation for $screen"; sed 's/^/STAGE /' "$note" 2>/dev/null | tail -20; exit 1; }
+    drawn "$screen"
   fi
   sleep 2
   xcrun simctl io "$id" screenshot "$dir/$screen.png" 2>/dev/null
@@ -58,6 +71,7 @@ shoot() {
     sleep 1
   done
   grep -q "$want" "$note" || { echo "No stage confirmation for $name"; sed 's/^/STAGE /' "$note" 2>/dev/null | tail -20; exit 1; }
+  drawn "$name"
   sleep 2
   xcrun simctl io "$id" screenshot "$dir/$name.png" 2>/dev/null
   test -s "$dir/$name.png"
