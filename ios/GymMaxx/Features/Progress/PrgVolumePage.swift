@@ -50,6 +50,12 @@ struct PrgVolumePage: View {
         let label = week.map { $0.current ? "This week" : PrgVolumeModel.span($0.start) } ?? "This week"
         let workouts = week?.workouts ?? 0
         return PrgCard(m: m, bottom: m.pad - 2) {
+            if model.all.count > 8 {
+                PrgSegment(options: [(false, "8 weeks"), (true, "All weeks")], selected: $all,
+                           identifier: { $0 ? "volumeAll" : "volumeEight" }, label: "Weeks shown")
+                    .padding(.bottom, m.small ? 12 : 16)
+                    .onChange(of: all) { selected = nil }
+            }
             PrgCardLabel(label: label, note: countLabel(workouts, "workout"))
             PrgNumberRow(value: PrgVolume.short(week?.volume ?? 0), unit: Units.current.symbol, size: m.tileNumber)
             PrgCaption(week.map { model.line(for: $0) } ?? "Finished weeks line up here")
@@ -80,12 +86,6 @@ struct PrgVolumePage: View {
                 case .decrement: pick(weeks, max(0, index - 1))
                 @unknown default: break
                 }
-            }
-            if model.all.count > 8 {
-                PrgSegment(options: [(false, "8 weeks"), (true, "All weeks")], selected: $all,
-                           identifier: { $0 ? "volumeAll" : "volumeEight" }, label: "Weeks shown")
-                    .padding(.top, m.small ? 10 : 12)
-                    .onChange(of: all) { selected = nil }
             }
         }
     }

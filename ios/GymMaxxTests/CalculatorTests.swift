@@ -265,7 +265,8 @@ struct CalcInputTests {
         i.values[.bodyFat] = 17.8
         let known = CalcFacts(input: i, lifts: [])
         #expect(known[.maintenance].value != nil)
-        #expect(known[.bodyFat].value == "17.8")
+        #expect(known[.bodyFat].value == "17.8%")
+        #expect(known[.bodyFat].spoken == "17.8 percent")
         #expect(known.kinds == CalcKind.allCases)
     }
 }

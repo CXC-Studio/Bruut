@@ -24,7 +24,7 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 | `rim`, `rim2`, `rim3` | #D0D0D0 6%, #D9D9D9 13%, #DFDFDF 22% | Outlines: surface, key, small pill |
 | `text` | #F2F2F3 | Text |
 | `grey1` | #B3B3B8 | Secondary text, icons |
-| `grey2` | #909096 | Labels, captions, units, a row's end chevron, a toggle that is on |
+| `grey2` | #909096 | Labels, captions, units, a row's end chevron, a switch's knob when it is off |
 | `grey3` | #5F5F65 | Some chevrons, dashes and quiet marks. Not for text, except the small line on the pad's white key |
 | `red` | #FF2A14 | The brand, the primary button, the current tab |
 | `redText` | #FF5843 | Red words, such as today's date |
@@ -57,7 +57,7 @@ Source: `DesignSystem/BruutKit.swift` (`BruutSurface`), `DesignSystem/BruutToken
 | Card number | 22 / 20 |
 | Week tile | 38 / 34, corner 30% of its side |
 | Lift row | 44 / 44 |
-| Avatar | 36 / 32 |
+| Avatar | 40 / 36 |
 
 Spacing steps are 4, 8, 12, 16, 20, 24 and 32. The smallest tap target is 44.
 
@@ -75,7 +75,10 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutFont`), `DesignSystem/BruutKit.s
 - Section heads (`BruutSectionHeader`) are 17 semibold with a link or a note at the right, 13 medium `grey2`.
 - Tab header: the logo mark, a title at 19 / 17 semibold and a line at 15 medium `grey2`, then the avatar. On
   Progress and Health the title is the tab's name and the line is the date, which drops to 13 on the small phone.
-- Page titles: 30 / 26 with −4% tracking in `PrgTitleBlock`; 28 with −1.1 tracking in `ProgressDetailPage`.
+- Page titles are 30 / 26 with −4% tracking (`BruutPageTitle`).
+- Large Unbounded words are set tighter than the font through `Text.tight` (`Shared/HomeTileKit.swift`), which leaves the
+  last letter untracked. Tracked whole, a word's box is narrower than its ink and the last letter loses its edge. The
+  rest countdowns the system draws (Live Activity, widgets) can't use it.
 
 ## Buttons and chips
 
@@ -96,8 +99,14 @@ Source: `DesignSystem/BruutButtons.swift`, `DesignSystem/ProgressKit.swift` (`Sw
 - Anything that can be tapped dips to 0.97 while pressed (`BruutPressStyle`); cards dip less, 0.98. Under Reduce Motion
   it dims to 60% instead.
 - A switch between a few choices is one control everywhere (`SwitchTrack`): a `raised` track 32 tall, corner 10, with a
-  white pick inset 2, corner 8, and ink words on it. The words are 13 semibold and the tap area is 44 tall.
-- A toggle is the system switch, `grey2` when on.
+  white pick inset 2, corner 8, and ink words on it. The words are 13 semibold and the tap area is 44 tall. The choices
+  are equal columns until a word needs more; then it takes its width plus 6 a side and the others share the rest, so
+  every word keeps one size (`SwitchFit`). If they are all too wide, they all shrink alike.
+- An on/off switch is drawn (`BruutSwitchStyle`): 56 × 30 in a target 44 tall, white with an ink knob when on, `raised`
+  with a `rim2` edge and a `grey2` knob when off. Only the switch takes the tap, and it plays the selection tick.
+  VoiceOver gets a system switch in its place. Menus keep the system's check mark.
+- A search field is one capsule everywhere (`BruutSearchField`, in `BruutKit.swift`): `raised`, 44 tall, with a clear
+  key once there is something to clear.
 
 ## Motion
 
@@ -158,39 +167,48 @@ Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `Ap
 
 ## Pushed pages
 
-Source: `Features/Progress/PrgKit.swift` (`PrgPage`, `PrgBackKey`, `PrgTitleBlock`), `Features/Health/HltPage.swift`
-(`HltRefreshPage`), `Features/Profile/PrfKit.swift` (`PrfPage`), `DesignSystem/SwipeBack.swift`,
-`DesignSystem/ProgressComponents.swift` (`ProgressDetailPage`).
+Source: `DesignSystem/BruutPageHeader.swift` (`BruutPageLayout`, `BruutPageHeader`, `BruutPageTitle`),
+`Features/Progress/PrgKit.swift` (`PrgPage`, `PrgTitleBlock`), `Features/Health/HltPage.swift` (`HltRefreshPage`),
+`Features/Profile/PrfKit.swift` (`PrfPage`), `Features/Train/TrnKit.swift` (`TrnPage`, `TrnHeaderBar`),
+`DesignSystem/SwipeBack.swift`, `DesignSystem/ProgressComponents.swift` (`ProgressDetailPage`).
 
-- The back button is a 40 circle in `raised` with a `rim2` outline and a 44 target. A text action can sit at the right.
-- `PrgPage` is the usual page: a header 44 tall that stays put, then the title with an optional small line over it.
-  Once the title has scrolled away it shows in the header at 17 semibold. `HltRefreshPage` is the same page with
-  pull to refresh; Steps and Body weight use it. `PrfPage` is the profile's version.
+- Every pushed page has one top, so the back key and the title are at one place in the whole app.
+- The back key is a 40 circle in `raised` with a `rim2` outline and a 44 target; the circle's edge is on the page's
+  margin. At the right there can be a word (17 semibold, its last letter on the margin) or a round key like the back
+  key's.
+- The header is 50 tall under the status bar, a 44 row and 6 under it, and stays put. The title starts 12 below it.
+- The title is Unbounded 30 / 26 with one line of facts under it, 15 medium `grey1`, the parts joined by dots. A title of
+  several words wraps and keeps its size; one long word shrinks to its line.
+- After 46 / 40 of scrolling, when the title is under the header, its words show there at 17 semibold.
+- `PrgPage`, `PrfPage`, `TrnPage` and `ProgressDetailPage` (Badges) are the pages of Progress and Health, Profile, Train
+  and Badges on this one top. `HltRefreshPage` adds pull to refresh; Steps and Body weight use it.
 - A page with unsaved changes asks "Discard changes?" when you press Back, and does not swipe back.
-- `ProgressDetailPage` is an older page, used only by Badges: a bar 61 tall (53 where the top safe area is 24 or less)
-  and a hairline under it once the page scrolls. It adjusts the space around its title once so that the nav does not cut
-  through a line marked with `progressLine()`; the gap stays between 8 and 32.
 
 ## Home
 
 Source: `Features/Home/HomeView.swift`, `HomeCardViews.swift`, `HomeLineup.swift`, `HomeQuietLine.swift`; the week strip
 is `TrnDayStrip` in `Features/Train/TrnTab.swift`.
 
+One margin (`gutter`, 20 or 16) holds every edge, and the spaces come from one grid (`HomeGrid` in
+`DesignSystem/HomeLook.swift`), which has four sizes by the screen's height: 860 and up, 830, 700, and under 700.
+
 From the top:
 
 1. Header: today's date, with the program and week or a greeting under it.
-2. Week strip: seven day tiles with the letter above and the date below. The selected day has a 2 pt white ring, and
-   today's date is `redText`. A record day has a medal on its corner. Selecting a day slides the card's content 24
-   sideways, later days from the right; the hero behind it stays still. The last day tapped always wins.
+2. Week strip: seven day tiles with the letter above and the date below, the first and the last on the margins. Today is
+   a solid white tile (green once it's done) and its date is `redText`. Another day selected has a 2 pt white edge.
+   A record day has a medal on its corner. Selecting a day slides the card's content 24 sideways, later days from the
+   right; the hero behind it stays still. The last day tapped always wins.
 3. Day card, the hero: the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
    the lineup, a hairline, the focus line and the button.
-4. Quiet line, 52 tall: steps, water and supplements on the page itself, with no card. Supplements read "3 of 5 taken",
-   or "none added". It opens Health.
+4. The day's numbers: steps, water and supplements in three equal columns on the page itself, with no card, each a label,
+   a number and a 4 pt bar, over a hairline. Supplements read "3 of 5", or a dash with none added. It opens Health.
 5. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
 
-The lineup shows each lift as an icon with its weight under it. Up to six lifts share the width equally; from seven the
-row scrolls sideways. A circle (56, or 50 on the small phone and at six or more lifts) appears only for a state: a white
-ring for the next lift, green when done, white while previewed; a record adds a medal. The lift under way shows a dot
+The lineup shows each lift as an icon in a circle (50, or 44 on the small phone and at six lifts or more) with its
+weight under it. Four to six lifts share the width, the first and the last on the card's margins; fewer keep to the left,
+40 apart; from seven the row scrolls sideways. The circle is `heroKey` grey for a lift to do, a white ring
+for the next lift, green when done, white while previewed; a record adds a medal. The lift under way shows a dot
 per set in place of its weight, and a short bar joins a superset. The focus line reads the next lift in full: "Deadlift
 · 1 × 5" over "2×45 + 25 + 5 a side", with the weight in Unbounded 44 / 38 at the right (26 / 22 each for a superset's
 two). Tapping another lift previews it there for 6 seconds.
@@ -210,7 +228,7 @@ The button is a red Start, or Resume with the rest countdown. "Train anyway" and
 Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`.
 
 - With a program: a header with the program's name and week, the week strip on the page, then the selected day's card.
-  Without one, the strip sits inside the card, and the card's top row opens the programs.
+  Without one, the strip is in the same place, and the card's top row opens the programs.
 - The card is the hero, padded 20. With a program and lifts to show, it has the day's name in Unbounded 40 / 34 on one
   line (it may shrink to 60%), and the plate art (`TodayHeroBar`, 150 square) running 44 past the top right corner.
 - Lifts are listed in full up to 11. From 12, the first five show with an "N more lifts" row that opens the rest in
@@ -242,6 +260,10 @@ With history, from the top:
 The streak is the number of weeks in a row on the weekly target, `TrainingLog.summary(now:).streak`. Progress, History,
 the profile, the receipt and the widgets all show that one number.
 
+A finished workout is corrected on one page (`WorkoutEditPage.swift`), opened by Edit: when it started, its length, each
+lift's sets with weight, reps and a Done tick, lifts added, moved or removed, and the note. Save is at the top right.
+Delete workout is at the foot and asks first. Saving works the records out again.
+
 With no workouts there is one card, "Your progress starts with one workout", with "See today's workout", and a short
 More.
 
@@ -257,22 +279,25 @@ The header is "Health" with today's date under it. Then:
    goal. The number and segments rise with the bottle over 0.6 s.
 2. Steps: the count, a meter and what is left. Without access it has a Connect chip, which opens a page that explains
    Apple Health; the tab itself never asks for access.
-3. Supplements, grouped by time of day. One on its own is a single row that says when, with no head over it.
+3. Supplements, grouped by time of day. One on its own is a single row that says when, with no head over it. When the
+   dose and the time don't fit on one line they take a line each, without the dot.
 4. Body weight: the latest entry as typed, the trend in words, and a trend chart once there are two days.
 5. Measurements.
 6. One row that opens Calculators.
 
 The pages behind them:
 
-- Steps: a Goal action at the top right and, over the title, where the count comes from ("Today · from Apple Health").
-  Then the count against the goal and what is left, the week and awards. Distances are in miles beside pounds and in
+- Steps: a Goal action at the top right and, under the title, where the count comes from ("Today · from Apple Health").
+  Then the count against the goal and what is left, the week and awards. A streak reads "Met yesterday · 2 days in a
+  row"; one day alone is not called a streak. Distances are in miles beside pounds and in
   kilometers beside kilograms.
 - Water: the amount against the goal, a row of glasses where the next empty one adds your drink, up to three sizes and
   Other, today's log (tap to edit, hold to delete), the last seven days and the settings.
-- Body weight: the date of the latest weigh-in over the title, the number, the chart, then recent weigh-ins, each with
-  the change on the one before.
+- Body weight: the date of the latest weigh-in under the title, the number, the chart, then recent weigh-ins, each with
+  the change on the one before. The page's key is "Log weight", and the pad is the whole screen on the small phone.
 - Measure: a row per part. An empty one shows "Last 15.7 in" in grey, and the pad shows the same number as a hint until
   something is typed. Leaving with something typed asks first.
+- A percent sign sits against its number at the number's size ("17.8%"). Other units stand apart, smaller.
 
 ## Calculators
 
@@ -282,7 +307,10 @@ Source: `Features/Calculators/CalcKit.swift` (`CalcPage`, `CalcResult`), `CalcPa
 - Eight: Maintenance, Protein, Macros, BMI, Body fat, FFMI, One-rep max and Strength score. The hub is a grid of tiles
   under "Rough estimates".
 - A page leads with its result card, then the inputs. Maintenance, Protein and Macros lead with a range ("2,450–2,850
-  kcal"), with the single figure second, in the caption. The number is Unbounded 38 / 32.
+  kcal"), with the single figure second, in the caption. The number is Unbounded 38 / 32. For a lean bulk, Protein
+  draws the low end of its range in grey, because the target is the top end.
+- One-rep max names no formula: the caption gives the other estimate "by a second formula". Each weight's plates read
+  "45 + 45 + 2.5 a side", as in the logger.
 - The goals are always Cut, Maintain and Lean bulk, in that order.
 - Tapping a value docks the set pad and scrolls the result back into view, so it moves as you type. Once the card has
   scrolled away the header shows the result in place of the page's name.
@@ -304,11 +332,16 @@ The rows:
 - An open tick is an empty box, brighter on the next set. A check only ever means done.
 - Logging a set sweeps solid green across the row from the left. After a quarter of a second it settles to the `upChip`
   tint, with white numbers and a solid green tick. Under Reduce Motion it fades to the tint.
-- A record puts a medal in the set number's place and one line under the row: "New record · est. max 276, was 270".
+- A record puts a medal in the set number's place and one line under the row: "New record · est. max 276, was 270". A tap
+  on the line opens the record while it is new. The banner in the dock says the same thing, so it shows only when that
+  line can't be read: scrolled out of the list, or another lift on screen (`RecordSeen`).
 - The chips under the lift's name are the rest time, the bar and the plates. The plate dock has a "Plates you
   have" key, which turns it into the list of plates to tap on and off, then reads Done.
 - The list moves by itself only after something you did, such as logging a set or opening a box, and not once you have
-  scrolled. When the lift's name has scrolled away the header shows it in place of the workout's name.
+  scrolled. When the lift's name has scrolled away the header shows it in place of the workout's name, at every text
+  size. The list never rests with a sliver of a line showing under the header.
+- On the small phone the plate and dumbbell dock is shorter (its key is 50 tall, not 56), so the set after the one being
+  loaded stays readable.
 
 An empty workout says "Add your first lift" with one white key, "Add a lift", and then "Or start from" with rows for
 today's plan, your plans and the last workout. The header has a quiet Discard, which asks first, until there is a
@@ -344,7 +377,8 @@ Resting:
 - When rest ends it becomes a white "Go: set N" button; white, because red is kept for Start, Resume and Finish.
 
 The receipt after Finish leads with three numbers at one size, the largest that fits (34 / 28 at most): minutes, sets
-and weight. Share and Done sit at the foot; Done is the strong secondary.
+and weight. Share and Done sit at the foot; Done is the strong secondary. On the small phone at the accessibility text
+sizes only Done is docked, and Share is at the receipt's end, so the numbers are on the first screen.
 
 ## Onboarding
 
@@ -355,7 +389,9 @@ Source: `Features/Onboarding/OnboardingFlow.swift`, `HealthStepsAsk.swift`, `Onb
   row of bars, 4 tall, counts the steps up to the last page, which has none.
 - The first page says "Four questions, then your first workout." With no name typed its key reads "Continue without a
   name". There is no Skip.
-- Continue is white and 56 tall. Until a question is answered it is inert: an 8% fill with `grey2` words.
+- Continue is white and 56 tall, at one height on every step. Until a question is answered it is inert: an 8% fill with
+  `grey2` words. The one time it moves is on the small phone, down 52 while an equipment choice is open, to give its
+  chips room.
 - Apple Health has a white "Connect Apple Health" key and "Not now".
 - The last page shows day one as Home's card, the program and the units, with a red Start and "Go to Home".
 - The paywall (`PaywallView.swift`) is built but not shown while `Store.offersPro` is false.
@@ -368,11 +404,13 @@ Source: `Features/Profile/ProfileView.swift`, `PrfPages.swift`, `PrfUnitsPage.sw
 One page of rows, each opening a full page:
 
 - Your name and three numbers: workouts, streak and records.
-- Training: Units, Weekly target, Workout, Equipment.
+- Training: Units, Weekly target, Workout, Equipment. In Equipment, a plate or a dumbbell you have is white with ink
+  words; one you don't have has a dashed `grey3` edge and `grey2` words. The picked bar is white too.
 - Body: Height and weight, Measurements, Water, Calculators. Water is a page with the daily goal, the unit and your
   drink.
 - App: Apple Health, Notifications, Sounds and haptics, Appearance (nine app icons, earned by training).
-- Your data: Export workouts, a page with how many workouts and sets are in the file and an Export key.
+- Your data: Export workouts, a page with three figures (workouts, sets, "CSV file"), a line on what is in the file, and
+  an Export key. With no sets the key reads "Nothing to export yet".
 - About: Privacy, Terms of use, Restore purchases.
 - Erase all data, last and in red. It asks before it does anything.
 

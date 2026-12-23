@@ -73,7 +73,7 @@ final class ScreenshotTests: XCTestCase {
         // The pad reads 60 as 6′0″ (as the energy test's 5,060 kcal does):
         // at 500 lb, lean mass stops at the 184.3 lb cap for that height.
         XCTAssertEqual(element("proteinRange").label, "Rough estimate: 155 to 215 grams a day")
-        XCTAssertEqual(element("proteinRange").value as? String, "About 215 g for a lean bulk, the top end")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 215 g, the top end: 4 meals of 54 g")
         XCTAssertTrue(waitFor("proteinBodyFat"))
 
         relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg", "-proteinGoal", "bulk"])
@@ -85,7 +85,7 @@ final class ScreenshotTests: XCTestCase {
         pad("180", into: "calc-height")
         pad("80", into: "calc-weight")
         XCTAssertEqual(element("proteinRange").label, "Rough estimate: 120 to 165 grams a day")
-        XCTAssertEqual(element("proteinRange").value as? String, "About 165 g for a lean bulk, the top end")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 165 g, the top end: 4 meals of 41 g")
         XCTAssertFalse(element("proteinBodyFat").exists)
         back()
         openProteinCalculator()
@@ -135,10 +135,10 @@ final class ScreenshotTests: XCTestCase {
         pad("63.52", into: "calc-weight")
         XCTAssertEqual(element("calc-weight").value as? String, "63.52 kilograms")
         XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
-        XCTAssertEqual(element("proteinRange").value as? String, "About 135 g for a lean bulk, the top end")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 135 g, the top end: 4 meals of 34 g")
         pad("63.53", into: "calc-weight")
         XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 140 grams a day")
-        XCTAssertEqual(element("proteinRange").value as? String, "About 140 g for a lean bulk, the top end")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 140 g, the top end: 4 meals of 35 g")
 
         relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb", "-proteinGoal", "bulk"])
         openYourNumbers()
@@ -150,10 +150,10 @@ final class ScreenshotTests: XCTestCase {
         pad("140.05", into: "calc-weight")
         XCTAssertEqual(element("calc-weight").value as? String, "140.05 pounds")
         XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
-        XCTAssertEqual(element("proteinRange").value as? String, "About 135 g for a lean bulk, the top end")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 135 g, the top end: 4 meals of 34 g")
         pad("140.06", into: "calc-weight")
         XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 140 grams a day")
-        XCTAssertEqual(element("proteinRange").value as? String, "About 140 g for a lean bulk, the top end")
+        XCTAssertEqual(element("proteinRange").value as? String, "About 140 g, the top end: 4 meals of 35 g")
     }
 
     @MainActor
@@ -286,11 +286,12 @@ final class ScreenshotTests: XCTestCase {
         tap("warmupToggle")
         tap("check-0")
         // 230 × 6 beats the bench's estimated max: the set logs and rest
-        // starts as usual, and the gold banner lands in the dock above rest.
-        // Tapping it opens the whole record as a sheet.
-        waitFor("recordBanner", 5)
-        snap("08a2-record-banner", expect: "recordBanner")
-        tap("recordBanner")
+        // starts as usual, and the set's own row says the record (the dock's
+        // banner is only for a row that's off screen). Tapping it opens the
+        // whole record as a sheet.
+        waitFor("recordLine", 5)
+        snap("08a2-record-banner", expect: "recordLine")
+        tap("recordLine")
         waitFor("recordHero", 5)
         snap("08b-record-moment", expect: "recordHero")
         tap("recordNext")

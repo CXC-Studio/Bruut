@@ -234,7 +234,7 @@ private struct LiveLiftRow: View {
 
     private var spoken: String {
         let tag = record ? ", Record" : ""
-        return "\(lift.name)\(tag), \(scheme), \(lift.equipment.hasWeight ? lift.weightText(top) : "body weight")"
+        return "\(HomeLiftName.shown(lift.name))\(tag), \(scheme), \(lift.equipment.hasWeight ? lift.weightText(top) : "body weight")"
     }
 }
 
@@ -358,7 +358,7 @@ struct LoggerFinishPage: View {
                     if let lift = session.newRecords.first, !session.recoveryConflict {
                         HStack(spacing: 8) {
                             BruutMedal(size: 15)
-                            Text(session.newRecords.count > 1 ? "\(session.newRecords.count) new bests" : "New best · \(lift)")
+                            Text(session.newRecords.count > 1 ? "\(session.newRecords.count) new bests" : "New best · \(HomeLiftName.shown(lift))")
                                 .font(BruutFont.text(13, .semibold, typeSize))
                                 .foregroundStyle(BruutColor.gold)
                                 .lineLimit(1)
@@ -368,7 +368,7 @@ struct LoggerFinishPage: View {
                         .frame(minHeight: 32)
                         .background(Capsule().fill(BruutColor.raised))
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(session.newRecords.count > 1 ? "\(session.newRecords.count) new bests" : "New best, \(lift)")
+                        .accessibilityLabel(session.newRecords.count > 1 ? "\(session.newRecords.count) new bests" : "New best, \(HomeLiftName.shown(lift))")
                         .accessibilityIdentifier("finishRecord")
                     }
                     if !notLogged.isEmpty {
@@ -378,7 +378,7 @@ struct LoggerFinishPage: View {
                                 .padding(.bottom, 4)
                             ForEach(Array(notLogged.enumerated()), id: \.offset) { i, row in
                                 HStack(spacing: 12) {
-                                    Text(row.name)
+                                    Text(HomeLiftName.shown(row.name))
                                         .font(BruutFont.text(15, .semibold, typeSize))
                                         .foregroundStyle(BruutColor.text)
                                         .lineLimit(2)

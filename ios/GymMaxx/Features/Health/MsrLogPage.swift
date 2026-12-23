@@ -113,7 +113,7 @@ nonisolated struct MsrForm: Equatable, Sendable {
             let r = s.validRange
             let low = BodyFormat.trimmed(units.shown(r.lowerBound, site: s))
             let high = BodyFormat.trimmed(units.shown(r.upperBound, site: s))
-            return "\(low)–\(high) \(units.symbol(for: s))"
+            return MsrWords.amount("\(low)–\(high)", units.symbol(for: s))
         }
     }
 
@@ -264,6 +264,10 @@ struct MsrLogPage: View {
             .buttonStyle(BruutPillStyle(ink: on ? BruutColor.ink : BruutColor.grey2, fill: on ? BruutColor.text : BruutColor.raised,
                                         outline: on ? nil : BruutColor.rim2))
             .disabled(!on)
+            // The header's row is one height, so its key stops growing.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // The header's row runs past the margin by a circle's inset.
+            .padding(.trailing, BruutPageLayout.inset)
             .accessibilityIdentifier("measureSave")
     }
 
@@ -379,18 +383,20 @@ struct MsrLogPage: View {
                 if typed.isEmpty {
                     // Small, grey and named: what you had last time, not
                     // what Save will keep.
-                    Text(hint.map { "Last \($0) \(symbol)" } ?? "–")
+                    Text(hint.map { "Last \(MsrWords.amount($0, symbol))" } ?? "–")
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
                 } else {
-                    Text(typed)
-                        .font(BruutFont.text(17, .semibold, type))
-                        .foregroundStyle(bad ? BruutColor.redText : BruutColor.text)
-                        .monospacedDigit()
-                    Text(symbol)
-                        .font(BruutFont.text(13, .semibold, type))
-                        .foregroundStyle(BruutColor.grey2)
+                    HStack(alignment: .firstTextBaseline, spacing: symbol == "%" ? 0 : 3) {
+                        Text(typed)
+                            .font(BruutFont.text(17, .semibold, type))
+                            .foregroundStyle(bad ? BruutColor.redText : BruutColor.text)
+                            .monospacedDigit()
+                        Text(symbol)
+                            .font(BruutFont.text(13, .semibold, type))
+                            .foregroundStyle(BruutColor.grey2)
+                    }
                 }
             }
             .lineLimit(1)
@@ -479,7 +485,6 @@ struct MsrLogPage: View {
                       }) {
             PrgCaption(bad ? form.rangeText(row) : lastText(row), color: bad ? BruutColor.redText : BruutColor.grey1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 4)
                 .accessibilityIdentifier("measureLast")
         }
         .padding(.horizontal, m.gutter)
@@ -502,7 +507,7 @@ struct MsrLogPage: View {
     /// "Last 15.7 in · Dec 2".
     private func lastText(_ row: MsrRow) -> String {
         guard let last = last(row) else { return "First time" }
-        return "Last \(last.text) \(row.symbol(form.units)) · \(BodyDates.relative(last.date, calendar: store.calendar))"
+        return "Last \(MsrWords.amount(last.text, row.symbol(form.units))) · \(BodyDates.relative(last.date, calendar: store.calendar))"
     }
 
     private func press(_ key: String, _ row: MsrRow) {

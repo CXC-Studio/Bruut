@@ -29,7 +29,7 @@ struct MsrHealthCard: View {
                                 .foregroundStyle(BruutColor.text)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                            PrgNumberRow(value: fact.number, unit: fact.symbol, size: m.tileNumber) {
+                            PrgNumberRow(value: fact.figure, unit: fact.figureUnit, size: m.tileNumber) {
                                 if !type.isAccessibilitySize {
                                     MsrSpark(part: fact.site.part, points: MsrFacts.line(fact.site.part, store))
                                         .frame(width: m.small ? 72 : 84, height: 28)
@@ -61,8 +61,8 @@ struct MsrHealthCard: View {
                 measure()
             }
             .buttonStyle(.bruutChip)
-            .padding(.top, 10)
-            .padding(.trailing, 10)
+            .padding(.top, m.pad - 2)
+            .padding(.trailing, m.pad)
             .accessibilityIdentifier("healthMeasure")
         }
     }
@@ -89,7 +89,7 @@ struct MsrPage: View {
                 .padding(.horizontal, m.gutter)
             NavigationLink { MsrLogPage() } label: {
                 HStack(spacing: 8) {
-                    PrgGlyphView(glyph: .plus, size: 13, color: BruutColor.text)
+                    PrgGlyphView(glyph: .plus, size: HomeType.size(18, type), color: BruutColor.text)
                     Text("Measure")
                 }
             }
@@ -193,7 +193,7 @@ struct MsrTile: View {
                 }
             }
         } else if let f = facts.first {
-            BruutNumber(value: f.number, unit: f.symbol, size: m.tileNumber, unitSize: 13)
+            BruutNumber(value: f.figure, unit: f.figureUnit, size: m.tileNumber, unitSize: 13)
         }
     }
 
@@ -256,7 +256,7 @@ struct MsrPartPage: View {
                 .padding(.top, m.small ? 10 : 14)
             NavigationLink { MsrLogPage(start: site) } label: {
                 HStack(spacing: 8) {
-                    PrgGlyphView(glyph: .plus, size: 13, color: BruutColor.text)
+                    PrgGlyphView(glyph: .plus, size: HomeType.size(18, type), color: BruutColor.text)
                     Text("Measure")
                 }
             }
@@ -296,7 +296,7 @@ struct MsrPartPage: View {
         let fact = MsrFacts.fact(site, store)
         return HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                BruutNumber(value: fact?.number ?? "–", unit: units.symbol(for: site), size: m.small ? 34 : 40,
+                BruutNumber(value: fact?.figure ?? "–", unit: MsrWords.unitApart(units.symbol(for: site)), size: m.small ? 34 : 40,
                             color: fact == nil ? BruutColor.grey2 : BruutColor.text, unitSize: 15)
                     .contentTransition(.numericText())
                 PrgCaption(fact?.changeText(store.calendar) ?? "Not measured yet")
@@ -357,7 +357,8 @@ struct MsrPartPage: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 8)
-                BruutNumber(value: BodyFormat.one(units.shown(r.value, site: site)), unit: units.symbol(for: site),
+                BruutNumber(value: MsrWords.figure(BodyFormat.one(units.shown(r.value, site: site)), units.symbol(for: site)),
+                            unit: MsrWords.unitApart(units.symbol(for: site)),
                             size: m.small ? 16 : 17, unitSize: 11)
                 BruutEndChevron(size: 9)
             }

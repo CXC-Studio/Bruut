@@ -31,7 +31,7 @@ struct LiftHowToPage: View {
             history = lift
         }
         TrnPage(title: "How to", action: "History", actionID: "howToHistory", onAction: onHistory) {
-            TrnTitle(label: kitLine(lift), title: name)
+            TrnTitle(label: kitLine(lift), title: HomeLiftName.shown(name))
                 .accessibilityIdentifier("howToName")
             liftCard(main: mainWords, helpers: helperWords)
                 .padding(.top, 12)
@@ -46,7 +46,7 @@ struct LiftHowToPage: View {
                 }
             } else {
                 section("How to do it",
-                        lines: ["Step-by-step coaching for \(name) isn't written yet. The muscles and kit come from the exercise library."],
+                        lines: ["Step-by-step coaching for \(name) isn’t written yet. The muscles and kit come from the exercise library."],
                         numbered: false, id: "howToNotWritten")
             }
             swaps
@@ -198,7 +198,7 @@ struct LiftHowToPage: View {
             VStack(spacing: 0) {
                 ForEach(Array(alternatives.enumerated()), id: \.element.id) { i, e in
                     NavigationLink(value: Route.howTo(e.name)) {
-                        TrnRow(title: e.name, sub: e.detail, last: i == alternatives.count - 1, inset: true) {
+                        TrnRow(title: HomeLiftName.shown(e.name), sub: e.detail, last: i == alternatives.count - 1, inset: true) {
                             TrnLiftGlyph(name: e.name)
                         }
                     }

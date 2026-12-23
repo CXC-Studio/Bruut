@@ -83,16 +83,14 @@ struct PlansView: View {
     /// 12,480 lb", and Repeat.
     private func recentRow(_ w: PastWorkout, index: Int, last: Bool) -> some View {
         let log = TrainingLog.logs.first { $0.date == w.date }
-        var bits: [String] = [TrainKit.date(w.date)]
-        if let end = log?.finished {
-            let m = Int((end.timeIntervalSince(w.date) / 60).rounded())
-            if (1...300).contains(m) { bits.append("\(m) min") }
-        }
-        if let v = log?.volume, v > 0 { bits.append("\(Units.total(v)) \(Units.current.symbol)") }
-        else { bits.append("\(w.setCount) sets") }
+        let minutes = log?.finished.map { Int(($0.timeIntervalSince(w.date) / 60).rounded()) }
+        let volume = log.map { $0.volume > 0 ? "\(Units.total($0.volume)) \(Units.current.symbol)" : "" } ?? ""
+        let words = TrnWords.recent(day: TrainKit.date(w.date), minutes: minutes,
+                                    amount: volume.isEmpty ? "\(w.setCount) sets" : volume)
         let record = !(log?.records.isEmpty ?? true)
-        return HStack(spacing: 8) {
-            TrnRow(title: w.name, sub: bits.joined(separator: " · "), chevron: false, last: last) {
+        // The row brings its own margin, which is the gap before Repeat.
+        return HStack(spacing: 0) {
+            TrnRow(title: w.name, sub: words.full, chevron: false, last: last, subShort: words.short) {
                 TrnLiftGlyph(name: w.items.first?.name ?? w.name, record: record)
             }
             .allowsHitTesting(false)
@@ -108,7 +106,7 @@ struct PlansView: View {
             .workoutZoomSource(workoutZoom)
             .accessibilityLabel("Repeat \(w.name)")
             .accessibilityIdentifier("recent-\(index)")
-            .padding(.trailing, TrnMetrics(m: .phone).gutter)
+            .trnGutter(.trailing)
         }
     }
 }

@@ -29,7 +29,7 @@ struct MachineStations: View {
                     MachineStationEditor(exercise: exercise)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(exercise.name)
+                        Text(HomeLiftName.shown(exercise.name))
                         Text(kit + " · " + (profile?.name ?? "Unassigned"))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -68,7 +68,7 @@ private struct MachineStationEditor: View {
                     choice(item)
                 }
             } header: {
-                Text("Use for " + exercise.name)
+                Text("Use for " + HomeLiftName.shown(exercise.name))
             } footer: {
                 Text("Selecting another machine keeps each setup’s history separate. Unassigning a machine does not delete its profile.")
             }

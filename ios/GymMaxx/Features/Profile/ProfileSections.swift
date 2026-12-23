@@ -207,7 +207,7 @@ struct ProfileRecordsBoard: View {
 
     private var spoken: String {
         guard let newest = plates.first else { return "Plate Wall, no records yet." }
-        return "Plate Wall, \(countLabel(plates.count, "record")). Newest: \(newest.lift) \(newest.fullText), \(newest.dateText)."
+        return "Plate Wall, \(countLabel(plates.count, "record")). Newest: \(HomeLiftName.shown(newest.lift)) \(newest.fullText), \(newest.dateText)."
     }
 }
 
@@ -221,7 +221,7 @@ private struct ProfileRecordRow: View {
     var body: some View {
         HStack(spacing: Space.g3) {
             BoardPlate(size: 15)
-            Text(plate.lift)
+            Text(HomeLiftName.shown(plate.lift))
                 .tTitle()
                 .lineLimit(1)
             Spacer(minLength: Space.g2)

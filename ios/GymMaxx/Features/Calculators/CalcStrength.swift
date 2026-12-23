@@ -59,7 +59,7 @@ struct MaxCalcPage: View {
         guard let reps = input.reps else { return "" }
         if reps == 1 { return "What you lifted" }
         let other = CalcInput.lifted(max.brzycki, input.liftUnit)
-        return "From \(input.text(.load) ?? "") × \(reps) · \(other) by Brzycki"
+        return "From \(input.text(.load) ?? "") × \(reps) · \(other) by a second formula"
     }
 
     /// Opens on a lift's best recent set.
@@ -166,31 +166,30 @@ struct MaxCalcPage: View {
         .accessibilityIdentifier("pct-\(p)")
     }
 
-    /// "45 · 45 · 2.5" a side on your bar, with the plates drawn.
+    /// "45 + 45 + 2.5 a side" on your bar, with the bar drawn as the logger
+    /// draws it. Picking another percent slides the plates on and off.
     private func loading(_ weight: Double, unit: WeightUnit) -> some View {
         let total = Units.pounds(weight, unit)
         let side = Loading.perSide(total)
         let fits = total >= Loading.barPounds && side.left == 0
-        let plates = !fits ? "Doesn’t fit your plates" : side.list.isEmpty ? "Just the bar" : SmartSets.plateText(side.list)
+        let plates = !fits ? "Doesn’t fit your plates" : side.list.isEmpty ? "Just the bar" : "\(Plates.line(side.list)) a side"
         return HStack(spacing: 12) {
-            if fits, !side.list.isEmpty, side.list.count <= PlateStack.maxPerSide, !type.isAccessibilitySize {
-                BarSide(plates: side.list)
-                    .frame(width: 104, alignment: .leading)
+            if fits, side.list.count <= PlateStack.maxPerSide, !type.isAccessibilitySize {
+                BarbellLoadView(perSide: side.list, barWeight: Int(Loading.bar),
+                                bar: LiftBar.home(Loading.bar, Loading.unit).type ?? .standard, animated: !reduceMotion)
+                    .frame(width: 96, height: 74)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(plates)
-                    .font(BruutFont.text(15, .semibold, type))
-                    .foregroundStyle(fits ? BruutColor.text : BruutColor.grey1)
-                    .monospacedDigit()
-                    .fixedSize(horizontal: false, vertical: true)
-                if fits, !side.list.isEmpty { PrgCaption("Each side", color: BruutColor.grey2) }
-            }
+            Text(plates)
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(fits ? BruutColor.text : BruutColor.grey1)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Units.trim(weight)) \(unit.spoken). \(fits && !side.list.isEmpty ? "Each side: " : "")\(plates)")
+        .accessibilityLabel("\(Units.trim(weight)) \(unit.spoken). \(plates)")
         .accessibilityIdentifier("maxPlates")
     }
 }

@@ -64,9 +64,8 @@ struct HealthHeadline: View {
     var body: some View {
         let size = Wide.verdict.rawValue
         HStack(alignment: .firstTextBaseline, spacing: size * 0.06) {
-            Text(text)
+            Text.tight(text, -0.05 * size)
                 .font(.wide(.verdict))
-                .tracking(-0.05 * size)
             if let unit {
                 Text(unit)
                     .font(.wide(.judge))
@@ -232,9 +231,8 @@ struct HealthQuietHero<Pills: View>: View {
                 .foregroundStyle(Sprint.faint)
                 .lineLimit(1)
                 .padding(.bottom, 12)
-            Text(title)
-                .wide(.judge)
-                .tracking(-0.04 * Wide.judge.rawValue)
+            Text.tight(title, -0.04 * Wide.judge.rawValue)
+                .font(.wide(.judge))
                 .foregroundStyle(Color.white)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -470,9 +468,8 @@ struct HealthTitleBlock: View {
         // ui.js UI.TITLE: the caps label, then the name in Unbounded.
         VStack(alignment: .leading, spacing: 4) {
             BruutEyebrow(text: eyebrow)
-            Text(title)
+            Text.tight(title, -0.04 * 30)
                 .font(BruutFont.wide(30, type))
-                .tracking(-0.04 * 30)
                 .foregroundStyle(BruutColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

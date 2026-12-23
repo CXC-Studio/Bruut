@@ -204,8 +204,8 @@ struct PrgLift: Identifiable {
     /// Up over the range, as the row's change says it.
     var rose: Bool { (change ?? 0) > 0 && changeText != "0" }
 
-    /// "Bench Press", "Overhead Press".
-    var name: String { lift == .press ? "Overhead Press" : lift.exercise }
+    /// "Bench Press", "Standing Overhead Press".
+    var name: String { HomeLiftName.shown(lift.exercise) }
 
     /// The four lifts, in Home's order.
     static func current(from: Date, now: Date) -> [PrgLift] {

@@ -262,7 +262,7 @@ struct PrfLegalPage: View {
 /// A neutral key's label: white words on the raised fill.
 struct PrfGreyKeyLabel: View {
     let title: String
-    var height: CGFloat = 48
+    var height: CGFloat = BruutButton.secondaryHeight
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -327,6 +327,7 @@ struct PrfEditProfilePage: View {
         let small = height < 700
         let side: CGFloat = small ? 96 : 112
         PrfPage(title: "Edit profile", id: "editProfilePage", isDirty: isDirty) {
+            PrfTitle(title: "Edit profile")
             VStack(spacing: 14) {
                 PhotosPicker(selection: $pick, matching: .images) { [shown, name, loading] in
                     ZStack {
@@ -380,7 +381,7 @@ struct PrfEditProfilePage: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, small ? 16 : 20)
-            .padding(.top, small ? 4 : 12)
+            .padding(.top, small ? 12 : 16)
 
             if let problem {
                 PrfNote(text: problem, top: 12, color: BruutColor.redText)
@@ -411,7 +412,7 @@ struct PrfEditProfilePage: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button("Save") { save() }
-                .buttonStyle(BruutSecondaryStyle(height: small ? 48 : 54))
+                .buttonStyle(BruutSecondaryStyle(height: PrfMetrics(small: small).key))
                 .disabled(loading)
                 .padding(.horizontal, small ? 16 : 20)
                 .padding(.top, 8)

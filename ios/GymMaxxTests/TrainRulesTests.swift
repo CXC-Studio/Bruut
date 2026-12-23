@@ -162,7 +162,7 @@ struct TrainRulesTests {
     @Test func anEasedTopSetNeverCountsAgainstTheMax() {
         let line = TrainTileRules.wavesLine(week: 2, lift: "Squat", trainingMax: 300, lower: true,
                                             top: (weight: 255, reps: 3), eased: true, when: "today")
-        #expect(line.string.contains("won't count"))
+        #expect(line.string.contains("won’t count"))
         for week in 0...2 {
             let temporary = TrainTileRules.wavesLine(week: week, lift: "Bench", trainingMax: 200, lower: false,
                                                      top: (weight: 155, reps: 5), eased: true, when: "today")

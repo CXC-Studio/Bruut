@@ -351,7 +351,7 @@ struct ProgramsView: View {
             TrnTitle(label: "\(TrainingProgram.all.count) programs", title: "Programs")
             TrnSegmented(options: Self.kits.enumerated().map { (value: $0.offset, title: $0.element) }, selected: kitFilter,
                          id: "programKit") { kitFilter = $0 }
-                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .trnGutter()
                 .padding(.top, 14)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
@@ -362,7 +362,7 @@ struct ProgramsView: View {
                         }
                     }
                 }
-                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .trnGutter()
             }
             .scrollIndicators(.hidden)
             .padding(.top, 4)
@@ -585,14 +585,21 @@ struct ProgramDetailView: View {
                                             : Voice.programStart(current: current))
                         .padding(.top, 20)
                         .accessibilityIdentifier("programScope")
+                    if resumable, k.m.small {
+                        restartButton
+                            .padding(.horizontal, k.gutter)
+                            .padding(.top, 4)
+                    }
                 }
             }, foot: {
                 if isCurrent {
                     onItStrip
-                } else if fits || resumable {
+                } else if fits || (resumable && !k.m.small) {
                     VStack(spacing: 4) {
                         if fits { startButton.disabled(session.isActive) }
-                        if resumable { restartButton.frame(maxWidth: .infinity) }
+                        // On the small iPhone it is at the page's end instead:
+                        // two keys and the nav left the week too little room.
+                        if resumable, !k.m.small { restartButton.frame(maxWidth: .infinity) }
                     }
                 }
             })
@@ -612,9 +619,9 @@ struct ProgramDetailView: View {
             let label = choice.prescription.trainingMax != nil ? "training max" : "working weight"
             if choice.prescription.eased, let previous = choice.preview.memory[choice.prescription.key],
                let unit = previous.loadUnit {
-                Text("\(choice.lift) will use \(to) as its new starting weight in place of \(Units.text(previous.weight, unit)). This clears the previous target and miss count. Your log stays unchanged. Confirm only if this weight is familiar.")
+                Text("\(HomeLiftName.shown(choice.lift)) will use \(to) as its new starting weight in place of \(Units.text(previous.weight, unit)). This clears the previous target and miss count. Your log stays unchanged. Confirm only if this weight is familiar.")
             } else {
-                Text("\(choice.lift) \(label) will change from \(from) to \(to). This replaces its progression target. Your log stays unchanged. Choose only a weight you already know you can manage.")
+                Text("\(HomeLiftName.shown(choice.lift)) \(label) will change from \(from) to \(to). This replaces its progression target. Your log stays unchanged. Choose only a weight you already know you can manage.")
             }
         }
         .confirmationDialog("Restart \(program.name) from day 1?", isPresented: $confirmRestart, titleVisibility: .visible) {
@@ -741,7 +748,7 @@ struct ProgramDetailView: View {
         if run.foundationVolume == nil {
             TrnSub(text: "Your saved plan keeps its original sets and A/B rotation.")
         } else if !run.edits.isEmpty {
-            TrnSub(text: "You’ve customised this plan. Use Edit on the workout to change sets.")
+            TrnSub(text: "You’ve customized this plan. Use Edit on the workout to change sets.")
         } else if run.foundationVolume?.validatedExtras == nil {
             TrnSub(text: "Your extra set count couldn’t be read. The plan uses the starting sets. Your progress is saved.")
         } else if let volume = run.foundationVolume, let extras = volume.validatedExtras,
@@ -783,7 +790,7 @@ struct ProgramDetailView: View {
                         return
                     }
                     resets += 1
-                    setsMessage = "Updated for the next time you train \(change.lift)."
+                    setsMessage = "Updated for the next time you train \(HomeLiftName.shown(change.lift))."
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { change in
@@ -791,7 +798,7 @@ struct ProgramDetailView: View {
                 let after = before + (change.adding ? 1 : -1)
                 let target = change.adding ? "2 × 5 to 3 × 5" : "3 × 5 to 2 × 5"
                 let tip = change.adding ? "This won’t also increase the weight for that lift. You can remove extra sets between workouts." : "You can add another set after at least 7 days and fresh progress."
-                Text("\(change.lift) will go from \(target). The full plan goes from \(before) to \(after) sets per week. \(tip)")
+                Text("\(HomeLiftName.shown(change.lift)) will go from \(target). The full plan goes from \(before) to \(after) sets per week. \(tip)")
             }
         }
     }
@@ -808,6 +815,7 @@ struct ProgramDetailView: View {
                     TrnSub(text: "2 sets of 10 to 15 reps on every lift for the first six weeks.")
                 }
             }
+            .toggleStyle(.bruutSwitch)
             .accessibilityIdentifier("gentleStart")
         }
     }
@@ -822,7 +830,7 @@ struct ProgramDetailView: View {
             pendingSets = change
             confirmSets = true
         } label: {
-            Text(change.adding ? "Add one set · \(change.lift)" : "Remove one set · \(change.lift)")
+            Text(change.adding ? "Add one set · \(HomeLiftName.shown(change.lift))" : "Remove one set · \(HomeLiftName.shown(change.lift))")
                 .font(BruutFont.text(15, .semibold, dynamicType))
                 .foregroundStyle(BruutColor.text)
                 .frame(minHeight: 44)
@@ -856,7 +864,7 @@ struct ProgramDetailView: View {
                 Button("Use this weight") { useTyped(choice) }
                 Button("Cancel", role: .cancel) {}
             } message: { choice in
-                Text("Type the weight you use for \(choice.lift) now. It snaps to the nearest weight your equipment loads and replaces this lift’s progression target. Your log stays unchanged.")
+                Text("Type the weight you use for \(HomeLiftName.shown(choice.lift)) now. It snaps to the nearest weight your equipment loads and replaces this lift’s progression target. Your log stays unchanged.")
             }
         }
     }
@@ -872,7 +880,7 @@ struct ProgramDetailView: View {
             TrnLiftGlyph(name: choice.lift)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(choice.lift)
+                Text(HomeLiftName.shown(choice.lift))
                     .font(BruutFont.text(15, .semibold, dynamicType))
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(dynamicType.isAccessibilitySize ? 3 : 1)
@@ -905,7 +913,7 @@ struct ProgramDetailView: View {
                     .frame(minHeight: 44)
                     .contentShape(.rect)
             }
-            .accessibilityLabel(adopting ? "Review temporary weight of \(weight) for \(choice.lift)" : "Change working weight for \(choice.lift)")
+            .accessibilityLabel(adopting ? "Review temporary weight of \(weight) for \(HomeLiftName.shown(choice.lift))" : "Change working weight for \(HomeLiftName.shown(choice.lift))")
             .accessibilityIdentifier("workingWeight-\(choice.id)")
         }
         .frame(minHeight: 56)
@@ -1045,7 +1053,7 @@ struct ProgramDetailView: View {
             NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
                 Text("Start program")
             }
-            .buttonStyle(BruutRedKeyStyle(height: 54))
+            .buttonStyle(BruutRedKeyStyle(height: BruutButton.primaryHeight))
             .accessibilityIdentifier("startProgram")
         } else {
             Button(resumable ? "Resume program" : "Start program") {
@@ -1057,7 +1065,7 @@ struct ProgramDetailView: View {
                 Feel.entered()
                 onFinish()
             }
-            .buttonStyle(BruutRedKeyStyle(height: 54))
+            .buttonStyle(BruutRedKeyStyle(height: BruutButton.primaryHeight))
             .accessibilityIdentifier("startProgram")
         }
     }
@@ -1142,9 +1150,9 @@ struct ProgramDetailView: View {
             run.done = index
             guard let day = ProgramEngine.slots(plan, run: run)?.day else { return nil }
             let lines: [String] = day.slots.map { slot in
-                guard let e = ProgramEngine.exercise(for: slot, kit: kit) else { return "\(slot.lift) · unavailable" }
-                let change = e.name == slot.lift ? "" : " in place of \(slot.lift)"
-                return "\(e.name)  \(slot.target)\(change)"
+                guard let e = ProgramEngine.exercise(for: slot, kit: kit) else { return "\(HomeLiftName.shown(slot.lift)) · unavailable" }
+                let change = e.name == slot.lift ? "" : " in place of \(HomeLiftName.shown(slot.lift))"
+                return "\(HomeLiftName.shown(e.name))  \(slot.target)\(change)"
             }
             return (day.name, lines.joined(separator: "\n"))
         }
@@ -1317,9 +1325,8 @@ private struct ProgramTitle: View {
                     line(words[k...].joined(separator: " "))
                 }
             }
-            Text(name)
+            Text.tight(name, -0.045 * TrainLook.titleSize)
                 .font(TrainLook.title)
-                .tracking(-0.045 * TrainLook.titleSize)
                 .lineLimit(2).minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1329,9 +1336,8 @@ private struct ProgramTitle: View {
     }
 
     private func line(_ text: String) -> some View {
-        Text(text)
+        Text.tight(text, -0.045 * TrainLook.titleSize)
             .font(TrainLook.title)
-            .tracking(-0.045 * TrainLook.titleSize)
             .lineLimit(1)
             .fixedSize()
             .unboundedLine(TrainLook.titleSize, 0.88)
@@ -1400,7 +1406,7 @@ struct TrainingMaxView: View {
                 Feel.entered()
                 onFinish()
             } label: { Text("Looks right") }
-                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .opacity(blocked ? 0.4 : 1)
                 .disabled(blocked)
                 .accessibilityIdentifier("maxesLookRight")
@@ -1542,7 +1548,7 @@ struct ProgramDayView: View {
             }
         } foot: {
             Button { start() } label: { BruutPlayLabel(session.isActive ? "Resume" : "Start") }
-                .buttonStyle(BruutRedKeyStyle(height: 54))
+                .buttonStyle(BruutRedKeyStyle(height: BruutButton.primaryHeight))
                 .opacity(unavailable ? 0.4 : 1)
                 .disabled(unavailable)
                 .accessibilityLabel(session.isActive ? "Resume workout" : "Start day \(ProgramState.day + 1)")
@@ -1727,7 +1733,7 @@ struct WaveDoneCard: View {
                     ForEach(Array(results.enumerated()), id: \.offset) { i, r in
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(r.lift)
+                                Text(HomeLiftName.shown(r.lift))
                                     .font(BruutFont.text(15, .semibold, dynamicType))
                                     .foregroundStyle(BruutColor.text)
                                 TrnSub(text: r.topSet)
@@ -1760,14 +1766,14 @@ struct WaveDoneCard: View {
             }
             if results.count < MainLift.allCases.count {
                 TrnSub(text: results.isEmpty ? "No 3+ set counted this wave, so every training max stays where it was."
-                       : "Lifts without a counted 3+ set keep their training max. A temporary lighter day doesn't count.")
+                       : "Lifts without a counted 3+ set keep their training max. A temporary lighter day doesn’t count.")
             }
             Button {
                 Self.apply(results)
                 Feel.entered()
                 dismiss()
             } label: { Text("Start wave \(ProgramState.wave)") }
-                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .accessibilityIdentifier("startWave")
         }
     }
@@ -1806,7 +1812,7 @@ struct WelcomeBackCard: View {
             .bruutSurface()
             .accessibilityElement(children: .combine)
             Button { start(percent) } label: { Text("Pick up day \(ProgramState.day + 1)") }
-                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .accessibilityIdentifier("pickUpDay")
         }
     }

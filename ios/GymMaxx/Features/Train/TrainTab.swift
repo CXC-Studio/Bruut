@@ -41,6 +41,14 @@ struct TrainView: View {
     @State private var weekFill: CGFloat?
     /// The empty workout's page (t-empty).
     @State private var emptyPage = false
+    /// Where the day's card ends, where all above Your routines ends, and
+    /// how tall the page shows, in the page's own points: they place the
+    /// two section heads after them (`TrnFold`).
+    @State private var cardEnd: CGFloat = 0
+    @State private var aboveEnd: CGFloat = 0
+    @State private var pageHeight: CGFloat = 0
+    @Environment(\.navRoom) private var navRoom
+    nonisolated private static let pageSpace = "trainPage"
 
     private var quiet: Bool { session.hasStoppedWork || NotificationPlanner.isSuppressed }
 
@@ -50,6 +58,7 @@ struct TrainView: View {
         let _ = routinesData
         let _ = program
         let m = BruutMetrics.pick(height: screen.height)
+        let grid = HomeGrid.pick(height: screen.height)
         let model = TrnTabModel.make(session: session, program: program, firstDone: firstDone, quiet: quiet)
         let today = model.ctx.today
         let shown = min(6, max(0, picked ?? today))
@@ -65,28 +74,36 @@ struct TrainView: View {
                              program: model.program, open: { openProgram(model) })
                     .padding(.horizontal, m.gutter)
                     .id("trainTop")
-                // Build 29: the week strip sits on the page; today's card
-                // under it is the tab's one hero.
-                if model.program != nil {
-                    TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill,
-                                behind: BruutColor.homePage) { i in select(i, today: model.ctx.today) }
-                        .padding(.horizontal, m.gutter)
-                        // Home's strip sits this far under its header too.
-                        .padding(.top, 10)
+                // Build 30: Home's week strip in Home's place, with a program
+                // or without; the card under it is the tab's one hero.
+                TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill,
+                            behind: BruutColor.homePage) { i in select(i, today: model.ctx.today) }
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, grid.strip)
+                VStack(alignment: .leading, spacing: 0) {
+                    programCard(model, line: line, key: key, card: card, shown: shown, m: m)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.frame(in: .named(Self.pageSpace)).maxY
+                        } action: { cardEnd = $0 }
+                        // Home's card sits this far under its strip too.
+                        .padding(.top, grid.section)
+                    comingUp(model, m: m)
+                    if !quiet, let n = currentNotice() {
+                        noticeRow(n, m: m)
+                    }
                 }
-                programCard(model, line: line, key: key, card: card, shown: shown, m: m)
-                    .padding(.top, model.program == nil ? (m.small ? 12 : 16) : 20)
-                comingUp(model, m: m)
-                if !quiet, let n = currentNotice() {
-                    noticeRow(n, m: m)
-                }
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named(Self.pageSpace)).maxY
+                } action: { aboveEnd = $0 }
                 routines(plans, logs: model.ctx.logs, m: m)
                 library(m)
             }
             .environment(\.trnMetrics, TrnMetrics(m: m))
             .padding(.top, 4)
+            .coordinateSpace(.named(Self.pageSpace))
             .clearsNav()
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pageHeight = $0 }
         .scrollIndicators(.hidden)
         .tabTop(.train)
         // The screenshot walk's look at the tab's foot (-homeScrolled).
@@ -175,9 +192,8 @@ struct TrainView: View {
                         TrnLabel(text: model.label.text, note: weekFill == 0 ? model.doneNote(back: 1) : model.label.note,
                                  chevron: true)
                         if let name = model.program {
-                            Text(name)
+                            Text.tight(name, -0.04 * m.title)
                                 .font(BruutFont.wide(m.title, type))
-                                .tracking(-0.04 * m.title)
                                 .foregroundStyle(BruutColor.text)
                                 .lineLimit(type.isAccessibilitySize ? 3 : 1)
                                 .minimumScaleFactor(0.6)
@@ -191,11 +207,6 @@ struct TrainView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(model.program == nil ? "Choose a program" : "Open your program")
                 .accessibilityIdentifier("changeProgram")
-            }
-
-            if model.program == nil {
-                TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill) { i in select(i, today: model.ctx.today) }
-                    .padding(.top, m.small ? 12 : 14)
             }
 
             Group {
@@ -446,37 +457,41 @@ struct TrainView: View {
     @ViewBuilder
     private func comingUp(_ model: TrnTabModel, m: BruutMetrics) -> some View {
         let next = model.comingUp()
+        let k = TrnMetrics(m: m)
         if !next.isEmpty, !quiet {
             VStack(alignment: .leading, spacing: 0) {
-                // Polish notes §5 (at rest): a wider gap over Coming up puts
-                // the nav's top edge above its first row's letters rather
-                // than through them. The SE's own geometry needs less.
-                // On a 402 × 874 phone the head itself ends about 24 pt
-                // above the nav's edge with five lifts on the card, and
-                // starts about 6 pt below it, under the fade, with six (45
-                // to 70 clears both). What `top` gives up the rows' own
-                // padding takes, so the rows stay where they are.
                 TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
-                           onLink: { openProgram(model) }, top: m.small ? 46 : 50)
+                           onLink: { openProgram(model) }, top: sectionTop(after: cardEnd, m: m))
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
                         if i > 0 {
-                            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 40).accessibilityHidden(true)
+                            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, k.textX - k.gutter).accessibilityHidden(true)
                         }
                         comingRow(c, model: model, m: m)
                     }
                 }
                 .padding(.horizontal, m.gutter)
-                .padding(.top, m.small ? 4 : 24)
+                .padding(.top, TrnFold.rowsTop)
             }
         }
     }
 
+    /// The space over a section that starts after `end`: the tab's own, and
+    /// more where the nav would cover the section's first row.
+    private func sectionTop(after end: CGFloat, m: BruutMetrics) -> CGFloat {
+        let top = TrnMetrics(m: m).sectionTop
+        guard navRoom > 0, end > 0, pageHeight > 0 else { return top }
+        return top + TrnFold.extra(top: end + top, factor: HomeType.factor(type),
+                                   navTop: pageHeight - BottomNav.floating(workout: false), solid: NavEdgeFade.solid)
+    }
+
     private func comingRow(_ c: TrnComing, model: TrnTabModel, m: BruutMetrics) -> some View {
-        Button {
+        // The date takes the other rows' glyph column, so the words line up.
+        let k = TrnMetrics(m: m)
+        return Button {
             if c.index < 7 { select(c.index, today: model.ctx.today) } else { openProgram(model) }
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: k.textX - k.gutter - Self.dateWidth) {
                 VStack(spacing: 0) {
                     Text(c.weekday)
                         .font(BruutFont.text(11, .medium, type))
@@ -486,7 +501,7 @@ struct TrainView: View {
                         .foregroundStyle(BruutColor.text)
                         .monospacedDigit()
                 }
-                .frame(width: 28)
+                .frame(width: Self.dateWidth)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(c.name)
                         .font(BruutFont.text(15, .semibold, type))
@@ -510,7 +525,7 @@ struct TrainView: View {
                 }
                 BruutEndChevron(size: 11, color: BruutColor.grey3)
             }
-            .frame(minHeight: 52)
+            .frame(minHeight: TrnFold.row)
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
@@ -518,13 +533,16 @@ struct TrainView: View {
         .accessibilityIdentifier("trainComing\(c.index)")
     }
 
+    /// "Mon" over "14", at the left of a coming-up row.
+    private static let dateWidth: CGFloat = 28
+
     // MARK: Your routines
 
     private func routines(_ plans: [SavedPlan], logs: [WorkoutLog], m: BruutMetrics) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             TrnSection(title: "Your routines", note: plans.isEmpty ? "" : "\(plans.count) saved",
                        link: plans.isEmpty ? (logs.isEmpty ? nil : "Recent") : "All", linkID: "trainPlans",
-                       onLink: { Feel.selection(); path.append(Route.plans) })
+                       onLink: { Feel.selection(); path.append(Route.plans) }, top: sectionTop(after: aboveEnd, m: m))
             VStack(alignment: .leading, spacing: 0) {
                 if plans.isEmpty {
                     TrnNote(text: "None yet")
@@ -1246,7 +1264,7 @@ struct TrainDayCard: View {
                 .tracking(0.9)
                 .foregroundStyle(l.done ? TrainLook.quietInk : Color.white)
                 .frame(width: 62, alignment: .leading)
-            Text(l.name)
+            Text(HomeLiftName.shown(l.name))
                 .font(TrainLook.rowName)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)

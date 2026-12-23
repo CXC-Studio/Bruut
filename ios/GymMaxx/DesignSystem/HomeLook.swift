@@ -145,6 +145,144 @@ enum HomeLook {
     }
 }
 
+/// Home's vertical rhythm, on a 4 pt grid (build 30, "Refined"): one margin
+/// (`BruutMetrics.gutter`) for the week's tiles, the card, the day's numbers
+/// and This week, one space between them, and one set of spaces inside the
+/// card. The drawing is the 402 x 874 iPhone's; a shorter phone takes the
+/// same page with less space, so This week still ends clear of the nav.
+nonisolated struct HomeGrid: Equatable, Sendable {
+    /// From the header's row to the week strip.
+    let strip: CGFloat
+    /// Between the strip, the card and the day's numbers.
+    let section: CGFloat
+    /// On each side of the hairline under the day's numbers.
+    let rule: CGFloat
+    /// The card's padding, the same on all four sides.
+    let pad: CGFloat
+    /// In the card: under the title, and over the key.
+    let block: CGFloat
+    /// In the card: on each side of the hairline.
+    let line: CGFloat
+    /// From a lift's circle to its weight.
+    let value: CGFloat
+    /// From a day's tile to its letter and its date.
+    let day: CGFloat
+    /// The day's numbers: from the label to the number, and on to the bar.
+    let label: CGFloat
+    let bar: CGFloat
+
+    /// 402 x 874 and taller, as drawn.
+    static let tall = HomeGrid(strip: 18, section: 20, rule: 16, pad: 24, block: 24, line: 20, value: 10, day: 9,
+                               label: 8, bar: 12)
+    /// 390 x 844 and 393 x 852: the same card, closer to its neighbours.
+    static let medium = HomeGrid(strip: 14, section: 16, rule: 12, pad: 24, block: 24, line: 20, value: 10, day: 9,
+                                 label: 8, bar: 12)
+    /// 375 x 812: a tighter card too.
+    static let short = HomeGrid(strip: 14, section: 16, rule: 12, pad: 20, block: 20, line: 16, value: 10, day: 9,
+                                label: 8, bar: 12)
+    /// 375 x 667.
+    static let small = HomeGrid(strip: 12, section: 12, rule: 12, pad: 16, block: 12, line: 12, value: 8, day: 4,
+                                label: 6, bar: 10)
+
+    /// By the screen's height, safe areas included. Under 700 it is always
+    /// `small`, where `BruutMetrics` is too.
+    static func pick(height: CGFloat) -> HomeGrid {
+        if height < 700 { return small }
+        if height < 830 { return short }
+        return height < 860 ? medium : tall
+    }
+}
+
+/// Unbounded's line box, and where its letters start in it. A big title sits
+/// in a line much taller than its capitals, and its first letter stands in
+/// from the margin; with both taken off, the letters themselves are on the
+/// page's edges and spaces.
+nonisolated enum HomeInk {
+    /// The font's line, in its own size.
+    static let line: CGFloat = 1.24
+    /// The lines Home gives it, in its own size: the day's title, a lift's
+    /// weight, the focus line's number, the day's numbers, the week's.
+    static let title: CGFloat = 0.8
+    static let value: CGFloat = 0.8
+    static let big: CGFloat = 34 / 44
+    static let stat: CGFloat = 16 / 17
+    static let week: CGFloat = 24 / 28
+
+    /// What comes off the top and the bottom of text drawn at `size`.
+    static func trim(_ em: CGFloat, size: CGFloat) -> CGFloat { max(0, (line - em) * size / 2) }
+
+    /// The empty space before a word's first letter, in its own size (the
+    /// font's side bearings).
+    static func lead(_ word: String) -> CGFloat {
+        guard let first = word.first else { return 0 }
+        switch first {
+        case "D", "F", "H", "I", "K", "L", "M", "N", "P", "R": return 0.070
+        case "1": return 0.067
+        case "U": return 0.060
+        case "B", "E": return 0.047
+        case "Z": return 0.042
+        case "C", "G", "O", "Q", "S": return 0.037
+        case "0", "2", "3", "4", "5", "6", "7", "8", "9": return 0.028
+        case "J", "T": return 0.018
+        default: return 0
+        }
+    }
+}
+
+extension View {
+    /// Unbounded in the line Home gives it (`HomeInk`): `size` is the size
+    /// before Dynamic Type, `word` the text when its first letter should
+    /// stand on the margin.
+    func homeInk(_ em: CGFloat, size: CGFloat, _ type: DynamicTypeSize, from word: String = "") -> some View {
+        let drawn = BruutFont.wideSize(size, type)
+        return padding(.vertical, -HomeInk.trim(em, size: drawn))
+            .padding(.leading, -HomeInk.lead(word) * drawn)
+    }
+}
+
+/// Where the seven day tiles stand: the first and the last with their outer
+/// edges on the strip's, the others evenly between. A day's column, which
+/// takes the tap, runs half way to its neighbours, so the two outer ones run
+/// a little past the strip.
+nonisolated enum HomeWeekFit {
+    static let days = 7
+
+    /// From one tile's middle to the next.
+    static func column(width: CGFloat, side: CGFloat) -> CGFloat {
+        max(side, (width - side) / CGFloat(days - 1))
+    }
+
+    /// A tile's middle, from the strip's left edge.
+    static func middle(_ index: Int, width: CGFloat, side: CGFloat) -> CGFloat {
+        side / 2 + CGFloat(index) * column(width: width, side: side)
+    }
+}
+
+/// The week strip's seven columns (`HomeWeekFit`).
+struct HomeWeekColumns: Layout {
+    var side: CGFloat
+
+    private func height(column: CGFloat, subviews: Subviews) -> CGFloat {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // With no width given: the tiles 16 apart, as on the 402 pt iPhone.
+        let ideal = side * CGFloat(HomeWeekFit.days) + 16 * CGFloat(HomeWeekFit.days - 1)
+        let asked = proposal.width ?? ideal
+        let width = asked.isFinite ? asked : ideal
+        return CGSize(width: width, height: height(column: HomeWeekFit.column(width: width, side: side), subviews: subviews))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let column = HomeWeekFit.column(width: bounds.width, side: side)
+        for (i, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + HomeWeekFit.middle(i, width: bounds.width, side: side), y: bounds.minY),
+                       anchor: .top, proposal: ProposedViewSize(width: column, height: bounds.height))
+        }
+    }
+}
+
 /// The workout card's sizes at the height Home gives it (home.html, CE2,
 /// whose card is 353 x 366): the eyebrow at 22, the title's box at 46 (86
 /// pt, line height 0.8), the rows from 140, the hairline 74 from the foot,

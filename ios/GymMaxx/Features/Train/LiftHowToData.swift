@@ -83,7 +83,7 @@ enum LiftHowTo {
     static let aliases: [String: (base: String, note: String)] = [
         "weighted pull-up": ("Pull-Up", "Hang the plate from a dip belt, chain short so it sits between your knees."),
         "assisted pull-up": ("Pull-Up", "Kneel or stand on the pad; more weight on the stack means more help."),
-        "weighted dip": ("Dip", "Hang the plate from a dip belt, chain short so it doesn't swing."),
+        "weighted dip": ("Dip", "Hang the plate from a dip belt, chain short so it doesn’t swing."),
         "assisted dip": ("Dip", "Kneel on the pad; more weight on the stack means more help."),
         "weighted push-up": ("Push-Up", "A plate flat across your upper back, or a partner sets it there."),
         "ez-bar curl": ("Barbell Curl", "Hold the angled grips: palms turned slightly in, easier on the wrists."),
@@ -104,7 +104,7 @@ enum LiftHowTo {
                     "Pinch your shoulder blades together. Grip just outside shoulder width.",
                     "Lower to your lower chest in about two seconds, elbows near 45°.",
                     "Press up and slightly back until your arms lock out."],
-            cues: ["Wrists stacked over elbows. The bar touches your chest, it doesn't bounce.",
+            cues: ["Wrists stacked over elbows. The bar touches your chest, it doesn’t bounce.",
                    "Drive your feet into the floor and keep your glutes on the bench."],
             mistakes: ["Flaring the elbows straight out, which loads the shoulders instead of the chest.",
                        "Lifting the hips off the bench to finish a rep."],
@@ -188,7 +188,7 @@ enum LiftHowTo {
                     "Stand tall with hips through, then lower it the same way."],
             cues: ["Chest up, lats tight, bar close.", "Hips and shoulders rise together."],
             mistakes: ["Hips shooting up first, so the back does the lifting.", "The bar drifting away from your legs."],
-            safety: "Stop the set when your back starts to round. Use collars so plates can't slide."))
+            safety: "Stop the set when your back starts to round. Use collars so plates can’t slide."))
         ,
         ("Romanian Deadlift", g(main: "hamstrings and glutes", "lower back and forearms",
             setup: ["Start standing, bar from the rack or the floor. Grip just outside your legs."],
@@ -208,7 +208,7 @@ enum LiftHowTo {
             mistakes: ["Arching the lower back instead of extending the hips.", "Feet too far out, which shifts it to the hamstrings."]))
         ,
         ("Barbell Curl", g(main: "biceps", "forearms",
-            setup: ["Stand tall, bar at arm's length, palms forward, hands about shoulder width."],
+            setup: ["Stand tall, bar at arm’s length, palms forward, hands about shoulder width."],
             steps: ["Curl the bar up, elbows staying at your sides.",
                     "Squeeze at the top, just short of the shoulders.",
                     "Lower slowly until your arms are straight."],
@@ -374,7 +374,7 @@ enum LiftHowTo {
             steps: ["Stand tall, shoulders down.",
                     "Walk with short, quick steps for the distance or time.",
                     "Set them down the way you picked them up."],
-            cues: ["Crush the handles.", "Walk tall, don't lean."],
+            cues: ["Crush the handles.", "Walk tall, don’t lean."],
             mistakes: ["Shoulders creeping up to the ears."]))
         ,
 
@@ -384,7 +384,7 @@ enum LiftHowTo {
             steps: ["Hinge and grab the bell, then hike it back between your legs.",
                     "Snap your hips forward to float it to chest height.",
                     "Let it fall back and hinge again to meet it."],
-            cues: ["It's a hinge, not a squat.", "Arms are ropes; the hips do the work."],
+            cues: ["It’s a hinge, not a squat.", "Arms are ropes; the hips do the work."],
             mistakes: ["Lifting the bell with the arms.", "Squatting down instead of pushing the hips back."],
             safety: "Clear space in front of and behind you."))
         ,
@@ -468,7 +468,7 @@ enum LiftHowTo {
             safety: "Follow the machine instructions to secure the platform before getting out. Skip this exercise if you are unsure."))
         ,
         ("Leg Extension", g(main: "quads", "",
-            setup: ["Knees in line with the machine's pivot. Pad just above your ankles."],
+            setup: ["Knees in line with the machine’s pivot. Pad just above your ankles."],
             steps: ["Hold the handles and sit back.",
                     "Straighten your legs fully.",
                     "Lower slowly."],
@@ -538,7 +538,7 @@ enum LiftHowTo {
             steps: ["Raise your legs, knees bent or straight, until your thighs pass parallel.",
                     "Curl your pelvis up at the top.",
                     "Lower slowly without swinging."],
-            cues: ["Tilt the pelvis, don't just lift the legs."],
+            cues: ["Tilt the pelvis, don’t just lift the legs."],
             mistakes: ["Swinging to get the legs up."]))
         ,
         // MARK: More barbell
@@ -559,7 +559,7 @@ enum LiftHowTo {
             steps: ["Lower the dumbbells until your upper arms rest on the floor.",
                     "Pause for a moment with the weight still in your hands.",
                     "Press back up until your arms are straight."],
-            cues: ["Elbows near 45° from your sides.", "Settle the elbows down, don't bounce them."],
+            cues: ["Elbows near 45° from your sides.", "Settle the elbows down, don’t bounce them."],
             mistakes: ["Dropping the elbows into the floor to rebound out of the bottom."]))
         ,
         ("Incline DB Fly", g(main: "upper chest", "front delts",
@@ -575,7 +575,7 @@ enum LiftHowTo {
             steps: ["Keep a slight bend in the elbows.",
                     "Lower the dumbbell back behind your head until you feel a stretch in your lats and chest.",
                     "Pull it back up over your chest in the same arc."],
-            cues: ["Elbows keep the same slight bend.", "Ribs stay down; don't arch to reach further."],
+            cues: ["Elbows keep the same slight bend.", "Ribs stay down; don’t arch to reach further."],
             mistakes: ["Bending the elbows so it becomes a triceps extension."],
             safety: "The dumbbell passes over your face: hold it firmly by the top plate, and only use one with tight, fixed plates."))
         ,
@@ -611,7 +611,7 @@ enum LiftHowTo {
                     "Lock out over your shoulder.",
                     "Lower back to shoulder height.",
                     "Finish all reps, then switch sides."],
-            cues: ["Stay square; don't lean away from the weight.", "Ribs down."],
+            cues: ["Stay square; don’t lean away from the weight.", "Ribs down."],
             mistakes: ["Side-bending to get the dumbbell up."]))
         ,
         ("Leaning Lateral Raise", g(main: "side delts", "upper traps",
@@ -628,7 +628,7 @@ enum LiftHowTo {
             steps: ["Raise the dumbbells in front of you, elbows soft.",
                     "Stop at about shoulder height.",
                     "Lower slowly."],
-            cues: ["Stay tall; don't lean back.", "Slow on the way down."],
+            cues: ["Stay tall; don’t lean back.", "Slow on the way down."],
             mistakes: ["Swinging the weight up with your hips."]))
         ,
         ("DB Y Raise", g(main: "traps and side delts", "rear delts",
@@ -669,10 +669,10 @@ enum LiftHowTo {
             setup: ["High plank with your hands on two dumbbells, feet wider than hips."],
             steps: ["Brace and row one dumbbell to your hip.",
                     "Set it back down under control.",
-                    "Row the other side; that's one rep."],
+                    "Row the other side; that’s one rep."],
             cues: ["Hips stay square to the floor.", "Push the floor away with the other hand."],
             mistakes: ["Twisting the hips to lift the dumbbell."],
-            safety: "Use hex dumbbells that sit flat, so they can't roll under your hands."))
+            safety: "Use hex dumbbells that sit flat, so they can’t roll under your hands."))
         ,
         ("DB Seal Row", g(main: "mid back and lats", "rear delts and biceps",
             setup: ["Lie face down on a flat bench raised high enough that your arms hang straight without the dumbbells touching the floor."],
@@ -690,7 +690,7 @@ enum LiftHowTo {
             steps: ["Curl the dumbbells up, upper arms staying still.",
                     "Squeeze at the top.",
                     "Lower slowly all the way down."],
-            cues: ["Let the arms hang back for the stretch.", "Elbows don't drift forward."],
+            cues: ["Let the arms hang back for the stretch.", "Elbows don’t drift forward."],
             mistakes: ["Lifting the shoulders off the bench to swing the weight."]))
         ,
         ("Concentration Curl", g(main: "biceps", "forearms",
@@ -707,7 +707,7 @@ enum LiftHowTo {
             steps: ["Curl the dumbbells up, upper arms staying vertical.",
                     "Squeeze at the top.",
                     "Lower slowly to straight arms."],
-            cues: ["Upper arms don't move.", "Chest stays on the pad."],
+            cues: ["Upper arms don’t move.", "Chest stays on the pad."],
             mistakes: ["Swinging the elbows forward to finish the rep."]))
         ,
         ("Zottman Curl", g(main: "biceps and forearms", "",
@@ -768,9 +768,9 @@ enum LiftHowTo {
                     "Drive through that foot to stand up on it.",
                     "Step back down with control.",
                     "Finish all reps, then switch legs."],
-            cues: ["The top leg does the work; don't push off the back foot.", "Stand tall at the top."],
+            cues: ["The top leg does the work; don’t push off the back foot.", "Stand tall at the top."],
             mistakes: ["A box so high your hips drop below your knee and you lean far forward."],
-            safety: "Use a box or bench that can't slide or tip."))
+            safety: "Use a box or bench that can’t slide or tip."))
         ,
         ("Single-Leg DB RDL", g(main: "hamstrings and glutes", "lower back and core",
             setup: ["Stand on one leg, knee soft, a dumbbell in the opposite hand. Hold a rack with your free hand if you need balance."],
@@ -778,7 +778,7 @@ enum LiftHowTo {
                     "Lower until you feel a hamstring stretch, back flat.",
                     "Drive the hip forward to stand tall.",
                     "Finish all reps, then switch legs."],
-            cues: ["Hips stay level; don't let them open up.", "Back leg in line with your body."],
+            cues: ["Hips stay level; don’t let them open up.", "Back leg in line with your body."],
             mistakes: ["Rounding the back to reach the floor."]))
         ,
         ("DB Sumo Squat", g(main: "glutes and adductors", "quads",
@@ -822,7 +822,7 @@ enum LiftHowTo {
             steps: ["Stand tall, shoulders level.",
                     "Walk with short, steady steps for the distance or time.",
                     "Set it down, switch hands and walk back."],
-            cues: ["Don't lean towards the weight or away from it.", "Crush the handle."],
+            cues: ["Don’t lean towards the weight or away from it.", "Crush the handle."],
             mistakes: ["Letting the loaded shoulder drop."]))
         ,
         ("DB Thruster", g(main: "quads, glutes and shoulders", "triceps and core",
@@ -832,7 +832,7 @@ enum LiftHowTo {
                     "Use that drive to press the dumbbells overhead in one movement.",
                     "Lower them to your shoulders as you sit into the next squat."],
             cues: ["Legs start the press.", "Lock out overhead, ribs down."],
-            mistakes: ["Pressing before you've stood up, so the arms do all the work."]))
+            mistakes: ["Pressing before you’ve stood up, so the arms do all the work."]))
         ,
         ("DB Snatch", g(main: "glutes, hamstrings and shoulders", "traps, quads and core",
             setup: ["One dumbbell on the floor between your feet, feet hip width."],
@@ -900,7 +900,7 @@ enum LiftHowTo {
             steps: ["Stand tall and brace.",
                     "Walk with short, steady steps for the distance or time.",
                     "Lower the bells under control."],
-            cues: ["Ribs down; don't lean back.", "Elbows stay tucked in."],
+            cues: ["Ribs down; don’t lean back.", "Elbows stay tucked in."],
             mistakes: ["Arching the lower back under the weight."]))
         ,
 
@@ -928,7 +928,7 @@ enum LiftHowTo {
             steps: ["Hips stay still.",
                     "Crunch your ribs down towards your hips, rounding your back.",
                     "Return slowly until you feel a stretch in your stomach."],
-            cues: ["Curl the spine; the hips don't move.", "Exhale as you crunch."],
+            cues: ["Curl the spine; the hips don’t move.", "Exhale as you crunch."],
             mistakes: ["Sitting back on your heels so the hips do the work."]))
         ,
         ("Cable Glute Kickback", g(main: "glutes", "hamstrings",
@@ -1036,13 +1036,13 @@ enum LiftHowTo {
         ,
         ("Couch Hip Thrust", g(main: "glutes", "hamstrings and quads",
             setup: ["Upper back against the edge of a sturdy couch or bench, knees bent, feet flat and hip width.",
-                    "Check the couch can't slide before the first rep."],
+                    "Check the couch can’t slide before the first rep."],
             steps: ["Drive your hips up until your thighs and torso are level.",
                     "Squeeze your glutes for a second at the top.",
                     "Lower your hips under control."],
             cues: ["Chin tucked, ribs down.", "Shins about vertical at the top."],
             mistakes: ["Over-arching the lower back to get higher.", "Pushing through the toes."],
-            safety: "Use furniture that is stable and can't slide. A couch against a wall is the usual way."))
+            safety: "Use furniture that is stable and can’t slide. A couch against a wall is the usual way."))
         ,
         ("Single-Leg Glute Bridge", g(main: "glutes", "hamstrings and core",
             setup: ["Lie on your back, one knee bent with the foot flat, the other leg straight or held to your chest."],
@@ -1061,7 +1061,7 @@ enum LiftHowTo {
                     "Push back to straight arms."],
             cues: ["Body moves as one piece.", "Squeeze your glutes."],
             mistakes: ["Hips sagging.", "Flaring the elbows straight out."],
-            safety: "Use a surface that can't slide or tip."))
+            safety: "Use a surface that can’t slide or tip."))
         ,
         ("Decline Push-Up", g(main: "upper chest", "front delts, triceps and core",
             setup: ["Feet on a low, sturdy step or bench, hands on the floor just outside your shoulders."],
@@ -1111,7 +1111,7 @@ enum LiftHowTo {
                     "Rise as high as you can onto your toes."],
             cues: ["Full range, slow.", "Pause at the top."],
             mistakes: ["Bouncing through short reps."],
-            safety: "Hold something solid so you can't slip off the step."))
+            safety: "Hold something solid so you can’t slip off the step."))
         ,
 
         // MARK: Build 22: bands

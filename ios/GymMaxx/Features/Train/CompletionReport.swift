@@ -551,7 +551,7 @@ struct CompletionReport {
         }
         if plan.choice == .repeatLast && zip(last, plan.sets).contains(where: { $0.weight != $1.weight }) {
             verdict = "Adjusted"
-            text = "Adjusted for today's equipment. \(numbers)."
+            text = "Adjusted for today’s equipment. \(numbers)."
         } else if plan.choice == .progress {
             if varied {
                 verdict = "By set"
@@ -590,7 +590,7 @@ struct CompletionReport {
             } else if Set(plan.sets.map(\.weight)).count == 1 {
                 text = "Repeat \(lift.weightText(first.weight)) until every set hits \(target)"
             } else {
-                text = "Repeat today's weights until every set hits \(target)"
+                text = "Repeat today’s weights until every set hits \(target)"
             }
         }
         if scoredMiss, review?.complete == true, plan.choice == .repeatLast, plan.sets == last,

@@ -68,12 +68,13 @@ struct WorkoutPreview: View {
                 liftsCard(day, lifts: lifts, groups: groups)
                     .padding(.top, 12)
             }
-            if let note = day?.note {
+            // One note under the lifts: what the day asks you to know, else
+            // when you'd be done.
+            if let note = guidance(day) {
                 TrnNote(text: note)
                     .padding(.top, 12)
                     .accessibilityIdentifier("previewProgramGuidance")
-            }
-            if !NotificationPlanner.isSuppressed, let line = mathsLine(now: now) {
+            } else if !NotificationPlanner.isSuppressed, let line = mathsLine(now: now) {
                 TrnNote(text: line)
                     .padding(.top, 12)
                     .accessibilityIdentifier("previewMaths")
@@ -124,6 +125,16 @@ struct WorkoutPreview: View {
         saveFailed = !TodayPlan.save(name: session.title, lifts: session.lifts, pairs: session.pairs, pairRest: session.pairRest)
     }
 
+    /// The day's own note, a sentence a line so none leaves a word behind,
+    /// and why there's no Edit on a day that can't be edited.
+    private func guidance(_ day: TodayWorkout?) -> String? {
+        guard let day else { return nil }
+        let words = [day.note?.replacingOccurrences(of: ". ", with: ".\n"),
+                     day.isProgramDay && !day.editable ? "The program sets this day, so it isn’t edited here." : nil]
+        let shown = words.compactMap { $0 }.filter { !$0.isEmpty }
+        return shown.isEmpty ? nil : shown.joined(separator: "\n")
+    }
+
     /// START, RESUME, or Review log once work has stopped.
     @ViewBuilder
     private func startKey(_ preview: TodayWorkout?) -> some View {
@@ -133,7 +144,7 @@ struct WorkoutPreview: View {
                 Feel.selection()
                 if session.isActive { session.showsLogger = true } else { session.start() }
             } label: { Text(reviewing ? "Review log" : session.isActive ? "Resume" : "Start") }
-                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .accessibilityLabel(label)
                 .accessibilityIdentifier("previewStart")
         } else {
@@ -141,7 +152,7 @@ struct WorkoutPreview: View {
                 Feel.play(.start)
                 if session.isActive { session.showsLogger = true } else { session.start() }
             } label: { BruutPlayLabel(session.isActive ? "Resume" : "Start") }
-                .buttonStyle(BruutRedKeyStyle(height: 54))
+                .buttonStyle(BruutRedKeyStyle(height: BruutButton.primaryHeight))
                 .workoutZoomSource(workoutZoom)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier("previewStart")
@@ -163,18 +174,17 @@ struct WorkoutPreview: View {
             .accessibilityIdentifier("previewTitle")
     }
 
-    /// Every lift, supersets as one block, then Add a lift on your plan or
-    /// the program day's word.
+    /// Every lift, supersets as one block, then Add a lift on your plan.
     private func liftsCard(_ day: TodayWorkout?, lifts: [Lift], groups: [LiftGroup]) -> some View {
         let readOnly = day != nil || session.isActive
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
                 if let second = g.second {
                     supersetBlock(g.first, second, rest: g.rest, readOnly: readOnly, day: day,
-                                  last: i == groups.count - 1 && readOnly && day?.isProgramDay != true)
+                                  last: i == groups.count - 1 && readOnly)
                 } else {
                     liftRow(g.first, day: day, linkable: !readOnly && lifts.count > 1,
-                            last: i == groups.count - 1 && readOnly && day?.isProgramDay != true)
+                            last: i == groups.count - 1 && readOnly)
                 }
             }
             if !readOnly {
@@ -187,13 +197,6 @@ struct WorkoutPreview: View {
                 }
                 .buttonStyle(BruutPressStyle())
                 .accessibilityIdentifier("previewAddLift")
-            } else if let day, day.isProgramDay {
-                Text(day.editable ? "The program's day. Edit changes it each time it comes round."
-                                  : "The program's day, so it isn't edited here.")
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
         }
         .trnCard(top: 2, bottom: 2)
@@ -253,7 +256,7 @@ struct WorkoutPreview: View {
                                     .font(BruutFont.text(11, .bold, type))
                                     .foregroundStyle(BruutColor.grey2)
                             }
-                            Text(lift.name)
+                            LiftNameText(lift.name)
                                 .font(BruutFont.text(15, .semibold, type))
                                 .foregroundStyle(BruutColor.text)
                                 .lineLimit(large ? 3 : 1)
@@ -267,9 +270,8 @@ struct WorkoutPreview: View {
                     Spacer(minLength: 4)
                     if let weight {
                         if weight.unit == nil {
-                            Text(weight.value)
-                                .font(BruutFont.text(13, .semibold, type))
-                                .foregroundStyle(BruutColor.grey1)
+                            BruutNumber(value: weight.value, size: 17)
+                                .accessibilityLabel("Body weight")
                         } else {
                             BruutNumber(value: weight.value, unit: weight.unit, size: 17)
                         }
@@ -298,7 +300,7 @@ struct WorkoutPreview: View {
                 }
                 .buttonStyle(BruutPressStyle())
                 .padding(.trailing, -8)
-                .accessibilityLabel("Superset \(lift.name) with another lift")
+                .accessibilityLabel("Superset \(HomeLiftName.shown(lift.name)) with another lift")
                 .accessibilityIdentifier("pair-\(lift.id)")
             }
         }
@@ -344,6 +346,13 @@ struct WorkoutPreview: View {
     }
 }
 
+/// The page's side margin, read inside the page, which picks it.
+private struct PageSides: ViewModifier {
+    @Environment(\.trnMetrics) private var k
+
+    func body(content: Content) -> some View { content.padding(.horizontal, k.gutter) }
+}
+
 /// Superset a lift with a neighbour, and the rest after both: a page.
 private struct PairSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -365,7 +374,7 @@ private struct PairSheet: View {
 
     var body: some View {
         TrnPage(title: "Superset") {
-            TrnTitle(label: "Superset", title: lift.name)
+            TrnTitle(label: "Superset", title: HomeLiftName.shown(lift.name))
             TrnNote(text: "One set of each back to back, then rest once.")
                 .padding(.top, 8)
             TrnSection(title: "With")
@@ -378,11 +387,13 @@ private struct PairSheet: View {
                                 id: "pairWith-\(other.id)") { partnerID = other.id }
                     }
                 }
+                .modifier(PageSides())
             }
             TrnSection(title: "Rest after both")
             TrnStepper(value: TimeInterval(rest).clock, canDown: rest > 15, canUp: rest < 600,
                        label: "Rest after both", id: "pairRest",
                        down: { rest = max(15, rest - 15) }, up: { rest = min(600, rest + 15) })
+                .modifier(PageSides())
         } foot: {
             Button {
                 if let other = partnerID ?? neighbours.first?.id {
@@ -392,7 +403,7 @@ private struct PairSheet: View {
                 }
                 dismiss()
             } label: { Text("Make superset") }
-                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .disabled(neighbours.isEmpty)
                 .accessibilityIdentifier("makeSuperset")
         }

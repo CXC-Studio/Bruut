@@ -70,7 +70,7 @@ struct DoneReceipt: Equatable {
         }
         let line = [today, t.was.map { "was \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return Up(id: row.id, lift: row.lift, glyph: row.glyph, line: line, gain: gain,
-                  spoken: "\(row.lift), \(t.spoken)")
+                  spoken: "\(HomeLiftName.shown(row.lift)), \(t.spoken)")
     }
 
     /// A finished workout's row carries no trend: the saved visit has to
@@ -87,7 +87,7 @@ struct DoneReceipt: Equatable {
             ? "\(facts.today.total) reps · was \(before.total)"
             : "\(plus)\(Units.number(now.load)) × \(now.reps) · was \(plus)\(Units.number(was.load)) × \(was.reps)"
         return Up(id: row.id, lift: row.lift, glyph: row.glyph, line: line, gain: gain,
-                  spoken: "\(row.lift), \(change.spoken)")
+                  spoken: "\(HomeLiftName.shown(row.lift)), \(change.spoken)")
     }
 
     /// "▲ 240 lb on last Pull Day".

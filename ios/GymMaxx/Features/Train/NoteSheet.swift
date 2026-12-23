@@ -117,7 +117,7 @@ struct NoteSheet: View {
                 Button("Save") {
                     save(Notes.clean(text))
                 }
-                .buttonStyle(LgrKey.primary(52))
+                .buttonStyle(LgrKey.primary(BruutButton.primaryHeight))
                 .accessibilityIdentifier("noteSave")
                 if !initial.isEmpty {
                     Button("Remove note", role: .destructive) {

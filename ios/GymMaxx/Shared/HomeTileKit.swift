@@ -821,3 +821,18 @@ struct TileDrinkChip: View {
             .frame(maxWidth: maxWidth * k, alignment: alignment)
     }
 }
+
+// MARK: - Tight words
+
+extension Text {
+    /// Words set closer than the font does (`tracking` under zero), the last
+    /// letter left as it is. Tracking takes its room after every letter, the
+    /// last one too, so a word tracked whole gets a box narrower than its
+    /// ink and the last letter's edge is cut off. The app and the widgets
+    /// both use it.
+    nonisolated static func tight(_ words: String, _ tracking: CGFloat) -> Text {
+        guard tracking < 0, let last = words.last else { return Text(verbatim: words).tracking(tracking) }
+        let head = Text(verbatim: String(words.dropLast())).tracking(tracking)
+        return Text("\(head)\(Text(verbatim: String(last)))")
+    }
+}

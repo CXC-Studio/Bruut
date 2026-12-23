@@ -77,7 +77,7 @@ struct TrnPage<Content: View, Foot: View>: View {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
+            .padding(.top, BruutPageLayout.contentTop)
             // The last line scrolls clear of the docked foot, or of the
             // floating nav when nothing docks.
             .padding(.bottom, Foot.self == EmptyView.self ? NavClearance.foot(navRoom: navRoom, rest: 24) : 24)
@@ -85,7 +85,7 @@ struct TrnPage<Content: View, Foot: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > (k.m.small ? 52 : 60)
+            geo.contentOffset.y + geo.contentInsets.top > BruutPageLayout.titleGone(small: k.m.small)
         } action: { _, now in
             guard now != scrolled else { return }
             withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
@@ -141,59 +141,17 @@ struct TrnHeaderBar: View {
     var onBack: (() -> Void)? = nil
     let k: TrnMetrics
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        ZStack {
-            Text(title)
-                .font(BruutFont.text(17, .semibold, type))
-                .foregroundStyle(BruutColor.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 96)
-                .opacity(scrolled ? 1 : 0)
-                .accessibilityHidden(!scrolled)
-            HStack {
-                Button {
-                    Feel.selection()
-                    if let onBack { onBack() } else { dismiss() }
-                } label: {
-                    Circle().fill(BruutColor.raised)
-                        .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
-                        .overlay {
-                            BruutGlyphShape(d: "M8.6 2.4L4 7l4.6 4.6")
-                                .stroke(BruutColor.text, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-                                .frame(width: 14, height: 14)
-                        }
-                        .frame(width: 40, height: 40)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityLabel("Back")
-                .accessibilityIdentifier(backID)
-                Spacer(minLength: 8)
-                if let action, let onAction {
-                    Button(action: onAction) {
-                        Text(action)
-                            .font(BruutFont.text(17, .semibold, type))
-                            .foregroundStyle(actionEnabled ? BruutColor.text : BruutColor.grey3)
-                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(BruutPressStyle())
-                    .disabled(!actionEnabled)
+        BruutPageHeader(title: title, titleShown: scrolled, gutter: k.gutter, backID: backID, back: {
+            Feel.selection()
+            if let onBack { onBack() } else { dismiss() }
+        }, action: {
+            if let action, let onAction {
+                BruutHeaderAction(title: action, enabled: actionEnabled, action: onAction)
                     .accessibilityIdentifier(actionID ?? "pageAction")
-                }
             }
-            .padding(.leading, k.gutter - 2)
-            .padding(.trailing, k.gutter)
-        }
-        .frame(height: 56)
-        .background(BruutColor.page.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(BruutColor.hair).frame(height: 1).opacity(scrolled ? 1 : 0)
-        }
+        })
     }
 }
 
@@ -213,17 +171,17 @@ extension TrnPage where Foot == EmptyView {
 
 // MARK: - Title block
 
-/// A pushed page's title (TK.TITLE): the caps label and its quiet note,
-/// then the name in Unbounded. A long name wraps and keeps its size.
+/// A pushed page's title: the shared `BruutPageTitle` in the page's margin,
+/// with the label and its note as the line of facts under the name.
 struct TrnTitle<After: View>: View {
     let label: String
     var note: String = ""
     let title: String
-    var labelColor: Color = BruutColor.grey2
+    var labelColor: Color = BruutColor.grey1
     let after: After
 
     /// A title with something after the name (a medal, a tag).
-    init(label: String, note: String = "", title: String, labelColor: Color = BruutColor.grey2,
+    init(label: String, note: String = "", title: String, labelColor: Color = BruutColor.grey1,
          @ViewBuilder after: () -> After) {
         self.label = label
         self.note = note
@@ -232,41 +190,16 @@ struct TrnTitle<After: View>: View {
         self.after = after()
     }
     @Environment(\.trnMetrics) private var k
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                BruutEyebrow(text: label, color: labelColor)
-                Spacer(minLength: 8)
-                if !note.isEmpty {
-                    Text(note)
-                        .font(BruutFont.text(11, .semibold, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
-            }
-            .frame(minHeight: 16)
-            HStack(alignment: .center, spacing: 10) {
-                Text(title)
-                    .font(BruutFont.wide(k.title, type))
-                    .tracking(-0.04 * k.title)
-                    .foregroundStyle(BruutColor.text)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.7)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                after
-            }
-            .frame(minHeight: k.m.small ? 30 : 32, alignment: .leading)
-        }
-        .padding(.horizontal, k.gutter)
+        BruutPageTitle(title: title, facts: BruutPageLayout.facts(label, note), factsColor: labelColor,
+                       size: k.title) { after }
+            .padding(.horizontal, k.gutter)
     }
 }
 
 extension TrnTitle where After == EmptyView {
-    init(label: String, note: String = "", title: String, labelColor: Color = BruutColor.grey2) {
+    init(label: String, note: String = "", title: String, labelColor: Color = BruutColor.grey1) {
         self.label = label
         self.note = note
         self.title = title
@@ -326,6 +259,9 @@ struct TrnSection: View {
 struct TrnRow<Glyph: View, Tag: View>: View {
     let title: String
     var sub: String = ""
+    /// The second line with its least part left out, for when all of it
+    /// doesn't fit on one: a number is never cut short.
+    var subShort: String = ""
     var value: String = ""
     var valueColor: Color = BruutColor.grey1
     var chevron = true
@@ -338,10 +274,11 @@ struct TrnRow<Glyph: View, Tag: View>: View {
 
     /// A row with a tag after its title (Yours, For you).
     init(title: String, sub: String = "", value: String = "", valueColor: Color = BruutColor.grey1, chevron: Bool = true,
-         last: Bool = false, dim: Bool = false, inset: Bool = false,
+         last: Bool = false, dim: Bool = false, inset: Bool = false, subShort: String = "",
          @ViewBuilder glyph: () -> Glyph, @ViewBuilder tag: () -> Tag) {
         self.title = title
         self.sub = sub
+        self.subShort = subShort
         self.value = value
         self.valueColor = valueColor
         self.chevron = chevron
@@ -363,7 +300,7 @@ struct TrnRow<Glyph: View, Tag: View>: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 8) {
-                        Text(title)
+                        LiftNameText(title)
                             .font(BruutFont.text(15, .semibold, type))
                             .foregroundStyle(dim ? BruutColor.grey1 : BruutColor.text)
                             .lineLimit(large ? 3 : 1)
@@ -371,15 +308,25 @@ struct TrnRow<Glyph: View, Tag: View>: View {
                         tag
                     }
                     if !sub.isEmpty {
-                        Text(sub)
-                            .font(BruutFont.text(13, .medium, type))
-                            .foregroundStyle(BruutColor.grey2)
-                            .monospacedDigit()
-                            .lineLimit(large ? 3 : 1)
+                        Group {
+                            if subShort.isEmpty || large {
+                                Text(sub)
+                            } else {
+                                ViewThatFits(in: .horizontal) {
+                                    Text(sub)
+                                    Text(subShort)
+                                }
+                            }
+                        }
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .monospacedDigit()
+                        .lineLimit(large ? 3 : 1)
                     }
                 }
                 .padding(.vertical, sub.isEmpty ? 0 : (k.m.small ? 7 : 9))
-                Spacer(minLength: 4)
+                // No spacer: with nothing after them the words run to the edge.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if !value.isEmpty {
                     Text(value)
                         .font(BruutFont.text(15, .medium, type))
@@ -404,9 +351,11 @@ struct TrnRow<Glyph: View, Tag: View>: View {
 
 extension TrnRow where Tag == EmptyView {
     init(title: String, sub: String = "", value: String = "", valueColor: Color = BruutColor.grey1, chevron: Bool = true,
-         last: Bool = false, dim: Bool = false, inset: Bool = false, @ViewBuilder glyph: () -> Glyph) {
+         last: Bool = false, dim: Bool = false, inset: Bool = false, subShort: String = "",
+         @ViewBuilder glyph: () -> Glyph) {
         self.title = title
         self.sub = sub
+        self.subShort = subShort
         self.value = value
         self.valueColor = valueColor
         self.chevron = chevron
@@ -540,6 +489,8 @@ struct TrnStepper: View {
             .frame(minWidth: 56)
             key(minus: false, enabled: canUp, action: up)
         }
+        // The circles' edges, not their targets', meet the row's.
+        .padding(.horizontal, -4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(value + (unit.isEmpty ? "" : " " + unit))
@@ -623,7 +574,8 @@ struct TrnSegmented<Value: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 0) {
+        let words = SwitchTrack.words(options.map { $0.title }, type)
+        SwitchColumns(words: words) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, option in
                 let on = option.value == selected
                 Button {
@@ -636,7 +588,7 @@ struct TrnSegmented<Value: Hashable>: View {
                         .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, SwitchFit.pad)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)
                 }
@@ -646,7 +598,7 @@ struct TrnSegmented<Value: Hashable>: View {
             }
         }
         .frame(height: max(36, SwitchTrack.height(type)))
-        .background { SwitchTrack(count: options.count, picked: options.firstIndex { $0.value == selected }) }
+        .background { SwitchTrack(words: words, picked: options.firstIndex { $0.value == selected }) }
     }
 }
 
@@ -762,6 +714,8 @@ struct TrnRemoveKey: View {
                 .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
+        // The circle's edge, not its target's, meets the row's.
+        .padding(.trailing, -8)
         .accessibilityLabel(label)
     }
 }
@@ -777,6 +731,14 @@ enum TrnWords {
         var s = Self.lifts(lifts.count)
         if let m = TrainPace.estimate(lifts) { s += " · \(m) min" }
         return s
+    }
+
+    /// A recent workout's second line, "Mon, Nov 30 · 56 min · 25,520 lb",
+    /// and the same without its minutes for a narrow row.
+    static func recent(day: String, minutes: Int?, amount: String) -> (full: String, short: String) {
+        let short = "\(day) · \(amount)"
+        guard let minutes, (1...300).contains(minutes) else { return (short, short) }
+        return ("\(day) · \(minutes) min · \(amount)", short)
     }
 
     /// "3 × 10", with " · each hand" for a pair.
@@ -820,11 +782,12 @@ struct TrnSub: View {
 }
 
 private struct TrnGutterModifier: ViewModifier {
+    let edges: Edge.Set
     @Environment(\.trnMetrics) private var k
-    func body(content: Content) -> some View { content.padding(.horizontal, k.gutter) }
+    func body(content: Content) -> some View { content.padding(edges, k.gutter) }
 }
 
 extension View {
     /// The page's side margin for this phone (smaller on the small iPhone).
-    func trnGutter() -> some View { modifier(TrnGutterModifier()) }
+    func trnGutter(_ edges: Edge.Set = .horizontal) -> some View { modifier(TrnGutterModifier(edges: edges)) }
 }

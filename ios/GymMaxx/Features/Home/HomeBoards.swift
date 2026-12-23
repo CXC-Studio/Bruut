@@ -56,7 +56,7 @@ extension LiftRow {
     init(lift: Lift, divider: Bool = true) {
         self.init(name: lift.name, glyph: lift.equipment.glyph, scheme: lift.target, weight: Self.top(lift),
                   unit: lift.isPair && lift.today > 0 ? "each" : nil, divider: divider,
-                  spoken: "\(lift.name), \(lift.sets) sets of \(lift.reps)\(Self.spokenTop(lift))")
+                  spoken: "\(HomeLiftName.shown(lift.name)), \(lift.sets) sets of \(lift.reps)\(Self.spokenTop(lift))")
     }
 
     /// "230", "BW", "+25"; a dash before a weight is known.

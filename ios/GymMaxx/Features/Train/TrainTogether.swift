@@ -42,7 +42,7 @@ struct TrainTogetherView: View {
             TrnNote(text: "Same lifts, each with your own weights.")
                 .padding(.top, 6)
             avatarRow
-                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .trnGutter()
                 .padding(.top, 14)
             if adding {
                 panel
@@ -57,7 +57,7 @@ struct TrainTogetherView: View {
                 }
                 .trnCard(top: 2, bottom: 2)
                 .transition(.opacity)
-                TrnNote(text: "Each person's weights come from their own history.")
+                TrnNote(text: "Each person’s weights come from their own history.")
                     .padding(.top, 8)
             }
         }
@@ -117,7 +117,7 @@ struct TrainTogetherView: View {
         .frame(minHeight: 44)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BruutColor.raised))
         .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
-        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        .trnGutter()
         VStack(spacing: 0) {
             ForEach(Array(found.enumerated()), id: \.element.id) { i, f in
                 HStack(spacing: 12) {

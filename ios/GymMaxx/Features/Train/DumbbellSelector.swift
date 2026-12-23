@@ -117,7 +117,7 @@ struct DumbbellSelector: View {
         return HStack(spacing: Space.g3) {
             stepButton("minus", label: "Lighter dumbbell", id: "loadMinus", up: false, enabled: down != nil)
             VStack(spacing: 2) {
-                BruutEyebrow(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
+                BruutEyebrow(text: lift.hands >= 2 ? "Each hand" : "One dumbbell")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(Self.number(w, rack.unit)).font(BruutFont.wide(40, typeSize)).foregroundStyle(BruutColor.text)
                         .contentTransition(.numericText(value: Double(w)))

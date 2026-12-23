@@ -77,9 +77,8 @@ private struct SessionTimer: View {
                 .accessibilityAddTraits(.isHeader)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let seconds = Int(elapsed + (started.map { max(0, context.date.timeIntervalSince($0)) } ?? 0))
-                Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                Text.tight(String(format: "%02d:%02d", seconds / 60, seconds % 60), -0.04 * 56)
                     .font(BruutFont.wide(56, type))
-                    .tracking(-0.04 * 56)
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)

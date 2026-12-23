@@ -65,7 +65,7 @@ struct CustomExerciseSheet: View {
                 .padding(.top, 10)
             TrnNote(text: "The muscle map counts a set as 1 for each muscle it works most and ½ for each it also works.")
                 .padding(.top, 6)
-            TrnSection(title: "How it's done")
+            TrnSection(title: "How it’s done")
             TrnToggleRow(title: "One side at a time", sub: "Logs left and right reps", isOn: $draft.unilateral,
                          id: "customUnilateral", last: !(kit == .dumbbell || kit == .kettlebell))
             if kit == .dumbbell || kit == .kettlebell {
@@ -79,7 +79,7 @@ struct CustomExerciseSheet: View {
                         .frame(width: 170)
                 }
                 .frame(minHeight: 52)
-                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .trnGutter()
             }
             if !isNew { deleteRow.padding(.top, 28) }
         } foot: {
@@ -92,7 +92,7 @@ struct CustomExerciseSheet: View {
                         .accessibilityIdentifier("customProblem")
                 }
                 Button { save() } label: { Text(isNew ? "Save lift" : "Save changes") }
-                    .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                    .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                     .accessibilityIdentifier("customSave")
             }
         }
@@ -115,7 +115,7 @@ struct CustomExerciseSheet: View {
             .frame(minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BruutColor.surface))
             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
-            .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+            .trnGutter()
             .onChange(of: draft.name) { problem = nil }
             .accessibilityLabel("Name")
             .accessibilityIdentifier("customName")
@@ -133,7 +133,7 @@ struct CustomExerciseSheet: View {
                     .padding(.vertical, type.isAccessibilitySize ? 0 : -6)
             }
         }
-        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        .trnGutter()
     }
 
     /// What the kit means for logging.
@@ -142,7 +142,7 @@ struct CustomExerciseSheet: View {
         case .bodyweight: "Logs reps only."
         case .weighted: "Logs the weight you add to your body weight."
         case .assisted: "Logs how much help the machine or band gives."
-        case .dumbbell, .kettlebell: draft.hands == 2 && !draft.unilateral ? "Logs the weight of one, per hand." : "Logs the weight of the one you hold."
+        case .dumbbell, .kettlebell: draft.hands == 2 && !draft.unilateral ? "Logs the weight in each hand." : "Logs the weight of the one you hold."
         default: "Logs the weight on it."
         }
     }
@@ -203,7 +203,7 @@ struct CustomExerciseSheet: View {
                     .accessibilityIdentifier("customDelete")
             }
         }
-        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        .trnGutter()
     }
 
     private func save() {

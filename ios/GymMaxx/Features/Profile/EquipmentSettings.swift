@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The bar, the plates on the floor, the dumbbell rack, stacks and body
 /// weight (p-equip). The plate loader, the dumbbell strip and the +/− keys
-/// all read these. The bar you use is the white chip; kit you have is
-/// grey, and what's missing is dashed, so the gaps stand out.
+/// all read these. White is on, for the bar you use and for the kit you
+/// have alike; what's missing is a dashed outline with grey words.
 struct EquipmentSettingsView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -157,12 +157,12 @@ struct EquipmentSettingsView: View {
         }
     }
 
-    /// The plates on the floor as chips: filled when you have them, dashed
+    /// The plates on the floor as chips: white when you have them, dashed
     /// when you don't. And the smallest jump they make.
     private var platesBoard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PrfSection(title: "Plates you own",
-                       note: "per side · jump \(Plates.text((plates.min() ?? 2.5) * 2)) \(u)")
+            PrfSection(title: "Plates you have",
+                       note: "smallest jump \(Plates.text((plates.min() ?? 2.5) * 2)) \(u)")
             PrfFlow(spacing: 8) {
                 ForEach(Loading.platesOffered(unit), id: \.self) { p in
                     plateKey(p)
@@ -170,7 +170,7 @@ struct EquipmentSettingsView: View {
             }
             .modifier(PrfGutter())
             .padding(.top, 6)
-            PrfNote(text: "Check pairs and sleeve space before loading")
+            PrfNote(text: "Check you have enough of each and they fit the bar")
         }
         .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: kilos ? platesKgText : platesText)
     }
@@ -179,7 +179,7 @@ struct EquipmentSettingsView: View {
         let on = plates.contains(p)
         return PrfChip(title: Plates.text(p), on: on, owns: true) { toggle(p) }
             .accessibilityLabel("\(Plates.text(p)) \(u) plates")
-            .accessibilityValue(on ? "You have these" : "Not on your floor")
+            .accessibilityValue(on ? "You have these" : "You don’t have these")
             .accessibilityIdentifier("plate-\(Plates.text(p))")
     }
 
@@ -221,7 +221,7 @@ struct EquipmentSettingsView: View {
     }
 
     /// The rack's name and one-line summary with a preset menu, every size
-    /// as a key (filled when you have it, dashed when your gym is missing
+    /// as a key (white when you have it, dashed when your gym is missing
     /// it), and a field to add a size of your own.
     private var dumbbellSection: some View {
         let rack = self.rack
@@ -261,10 +261,10 @@ struct EquipmentSettingsView: View {
                         .foregroundStyle(BruutColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(kilos ? "Kilograms per hand. Tap a size your gym is missing."
+                Text(kilos ? "Kilograms in each hand. Tap a size your gym is missing."
                      : rack.leavesOutHalfSizes
-                     ? "Pounds per hand. Tap a size your gym is missing. Only whole-pound pairs are supported."
-                     : "Pounds per hand. Tap a size your gym is missing.")
+                     ? "Pounds in each hand. Tap a size your gym is missing. Only whole-pound pairs are supported."
+                     : "Pounds in each hand. Tap a size your gym is missing.")
                     .font(BruutFont.text(13, .medium, type))
                     .foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -349,11 +349,11 @@ struct EquipmentSettingsView: View {
                 .font(BruutFont.text(15, .semibold, type))
                 .monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? BruutColor.text : BruutColor.grey2)
+                .foregroundStyle(on ? BruutColor.ink : BruutColor.grey2)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background {
                     if on {
-                        shape.fill(BruutColor.key)
+                        shape.fill(BruutColor.text)
                     } else {
                         shape.strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     }
@@ -368,9 +368,9 @@ struct EquipmentSettingsView: View {
                 save(edited)
             }
         }
-        .accessibilityLabel("\(text) \(u) per hand")
+        .accessibilityLabel("\(text) \(u) in each hand")
         .accessibilityValue(on ? "You have these" : "Missing")
-        .accessibilityHint(on ? "Double-tap if your gym doesn't have this pair" : "Double-tap to add it back")
+        .accessibilityHint(on ? "Double-tap if your gym doesn’t have this pair" : "Double-tap to add it back")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityAction(named: "Remove from list") {
             var edited = rack
@@ -402,7 +402,7 @@ struct EquipmentSettingsView: View {
                     .frame(minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BruutColor.raised))
                     .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BruutColor.rim2, lineWidth: 1) }
-                    .accessibilityLabel("New size, \(unit.spoken) per hand")
+                    .accessibilityLabel("New size, \(unit.spoken) in each hand")
                     .accessibilityIdentifier("dumbbellNewSize")
                 let blank = kilos ? Double(newSize.replacingOccurrences(of: ",", with: ".")) == nil : Int(newSize) == nil
                 Button(action: addSize) {

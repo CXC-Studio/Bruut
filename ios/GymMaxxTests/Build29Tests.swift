@@ -23,16 +23,16 @@ struct Build29Tests {
         for n in 1...6 { #expect(!HomeLineupFit.scrolls(n), "\(n) lifts should fit as columns") }
         #expect(HomeLineupFit.scrolls(7))
         #expect(HomeLineupFit.scrolls(8))
-        // A scrolling column leaves part of a sixth showing at the edge, so
-        // the row says there is more without a "+N".
-        let column = HomeLineupFit.column(width: 362, small: false)
-        #expect(column <= 64)
-        #expect(column * 5.5 <= 362 - 10 + 0.5)
-        #expect(HomeLineupFit.column(width: 0, small: true) == 61)
-        // Six columns or the small phone take the 50 pt circle.
-        #expect(HomeLineupFit.circle(count: 5, small: false) == 56)
-        #expect(HomeLineupFit.circle(count: 6, small: false) == 50)
-        #expect(HomeLineupFit.circle(count: 3, small: true) == 50)
+        // A scrolling row cuts the sixth circle in half at the edge, so it
+        // says there is more without a "+N".
+        let circle = HomeLineupFit.circle(count: 7, small: false)
+        let column = HomeLineupFit.column(width: 314, circle: circle)
+        #expect(abs(column * 5 + circle / 2 - 314) < 0.01)
+        // Build 30 ("Refined"): every lift has a circle, 50 pt, and 44 from
+        // six lifts or on the small phone (they were 56 and 50).
+        #expect(HomeLineupFit.circle(count: 5, small: false) == 50)
+        #expect(HomeLineupFit.circle(count: 6, small: false) == 44)
+        #expect(HomeLineupFit.circle(count: 3, small: true) == 44)
     }
 
     @Test func eachStateMarksItsCircles() {

@@ -203,7 +203,7 @@ struct HltSupplementCard: View {
                     .foregroundStyle(BruutColor.grey1)
                 Spacer(minLength: 8)
                 if done {
-                    SuppDoneMark(size: 14)
+                    SuppDoneMark(size: HomeType.size(14, type))
                     Text("Done")
                         .font(BruutFont.text(13, .semibold, type))
                         .foregroundStyle(BruutColor.green)
@@ -214,7 +214,7 @@ struct HltSupplementCard: View {
                         .monospacedDigit()
                 }
                 if !open {
-                    BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+                    BruutGlyphView(glyph: .chevron, size: HomeType.size(10, type), color: BruutColor.grey2)
                         .rotationEffect(.degrees(90))
                         .accessibilityHidden(true)
                 }
@@ -267,10 +267,17 @@ struct HltSupplementCard: View {
                     VStack(alignment: .leading, spacing: 1) {
                         name(item)
                             .fixedSize(horizontal: false, vertical: true)
-                        let under = [item.dose, when ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                        let under = [item.dose, when ?? ""].filter { !$0.isEmpty }
+                        // On one line with a dot, or a line each without it.
                         if !under.isEmpty {
-                            note(under)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ViewThatFits(in: .horizontal) {
+                                note(under.joined(separator: " · ")).lineLimit(1)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    ForEach(under, id: \.self) { words in
+                                        note(words).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -280,7 +287,8 @@ struct HltSupplementCard: View {
                 SuppTick(on: on)
                     .padding(.trailing, -4)
             }
-            .padding(.vertical, 2)
+            // Rows of two and three lines need more between them than in them.
+            .padding(.vertical, type.isAccessibilitySize ? 8 : 2)
             .frame(maxWidth: .infinity, minHeight: m.small ? 44 : 48, alignment: .leading)
             .contentShape(.rect)
         }
@@ -356,8 +364,9 @@ extension EnvironmentValues {
     @Entry var suppPressed = false
 }
 
-/// A 36 pt square, radius 11: raised with a rim and a grey check, or solid
-/// emerald with the dark check stroked in over 0.2 s.
+/// A 36 pt square, radius 11: raised with a rim and empty until it's taken,
+/// then solid emerald with the dark check stroked in over 0.2 s. A check
+/// only ever means done, as in the logger.
 struct SuppTick: View {
     let on: Bool
     @Environment(\.suppPressed) private var pressed
@@ -368,9 +377,6 @@ struct SuppTick: View {
         ZStack {
             shape.fill(on ? BruutColor.green : BruutColor.raised)
             if !on { shape.strokeBorder(BruutColor.rim3, lineWidth: 1) }
-            SuppCheck()
-                .stroke(BruutColor.grey2, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                .opacity(on ? 0 : 1)
             SuppCheck()
                 .trim(from: 0, to: on ? 1 : 0)
                 .stroke(BruutColor.onGreen, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))

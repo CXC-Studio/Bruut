@@ -143,9 +143,8 @@ private struct LaunchNotice<Keys: View>: View {
                     BruutLogoMark(width: 33)
                         .accessibilityHidden(true)
                         .padding(.bottom, 12)
-                    Text(title)
+                    Text.tight(title, -0.04 * 25)
                         .font(BruutFont.wide(25, type))
-                        .tracking(-0.04 * 25)
                         .foregroundStyle(BruutColor.text)
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
@@ -809,7 +808,7 @@ struct RootView: View {
              "doneNormal", "doneShort", "doneFirst",
              "loggerNotes", "loggerNoteSheet", "doneNotes",
              "loggerPlates", "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen",
-             "loggerPadReps", "loggerRestPad", "loggerGo", "loggerSuperset", "loggerBodyweight", "loggerKgPad":
+             "loggerPadReps", "loggerRestPad", "loggerGo", "loggerSuperset", "loggerBodyweight", "loggerKgPad", "loggerSwap":
             ScreenStage.inline = true
             // Once a process: a second appearance mustn't tick the sets again.
             guard !ScreenStage.workoutStaged else { break }
@@ -916,7 +915,7 @@ struct RootView: View {
             }
         case "profile", "iconPicker", "settings", "equipment", "prfWorkout", "prfBody", "prfHealth",
              "prfNotifications", "prfFeel", "prfAppearance", "prfPrivacy", "prfTerms", "prfEdit", "prfLessons",
-             "prfVoice", "prfData", "prfExport", "prfErase", "prfUnits":
+             "prfVoice", "prfData", "prfExport", "prfErase", "prfUnits", "prfWater":
             // Profile drawn over the tabs from the first frame, as its cover
             // shows it: a cover asked for during a busy launch was dropped
             // about one run in two. The page asked for is on its stack.
@@ -996,6 +995,7 @@ enum ScreenStage {
              "loggerPlatesOdd", "loggerEZ", "loggerDumbbells", "loggerGreen", "loggerGo", "loggerSuperset": "logger"
         case "loggerPad", "loggerPadReps", "loggerRestPad", "loggerBodyweight", "loggerKgPad": "pad"
         case "done", "share", "doneNotes", "doneNormal", "doneShort", "doneFirst": "done"
+        case "loggerSwap": "library"
         case "editor": "editor"
         case "trainActive", "homeActive", "homeGo": "active"
         default: nil

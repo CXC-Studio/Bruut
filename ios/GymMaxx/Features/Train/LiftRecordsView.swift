@@ -65,11 +65,11 @@ struct LiftRecordsView: View {
                     HStack(alignment: .center, spacing: 14) {
                         Group {
                             if plate != nil {
-                                GoldPlateView(title: lift.name, detail: series.compactSet(set))
+                                GoldPlateView(title: HomeLiftName.shown(lift.name), detail: series.compactSet(set))
                             } else {
                                 // A best from the first workout is a baseline,
                                 // not a record: the plate waits, dimmed.
-                                GoldPlateView(title: lift.name, detail: series.compactSet(set))
+                                GoldPlateView(title: HomeLiftName.shown(lift.name), detail: series.compactSet(set))
                                     .saturation(0.4)
                                     .opacity(0.5)
                             }
@@ -122,11 +122,11 @@ struct LiftRecordsView: View {
     }
 
     @ViewBuilder private func share(_ plate: RecordPlate) -> some View {
-        let text = "\(plate.lift) record: \(plate.fullText), \(plate.dateText). Logged with Bruut."
+        let text = "\(HomeLiftName.shown(plate.lift)) record: \(plate.fullText), \(plate.dateText). Logged with Bruut."
         Group {
             if let card {
-                ShareLink(item: card, subject: Text("\(plate.lift) record"), message: Text(text),
-                          preview: SharePreview("\(plate.lift) record", image: card)) {
+                ShareLink(item: card, subject: Text("\(HomeLiftName.shown(plate.lift)) record"), message: Text(text),
+                          preview: SharePreview("\(HomeLiftName.shown(plate.lift)) record", image: card)) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
             } else {
@@ -156,7 +156,7 @@ struct LiftRecordsView: View {
             let when = b.beatDate.map { " from \(LiftSeries.shortDay($0))" } ?? ""
             return "\(day) · beat \(v.formatted())\(when)"
         }
-        return "\(day) · your first workout's best"
+        return "\(day) · your first workout’s best"
     }
 
     /// What the logger counts as a record, in the order it checks: the
@@ -166,7 +166,7 @@ struct LiftRecordsView: View {
         case .reps: [("Most reps", "More reps in a set than ever before.")]
         case .assist: [("Least assistance", "Less help than ever before."),
                        ("More reps", "More reps than ever with this much help or less.")]
-        case .load: [("Heaviest weight", "Heavier than you've ever lifted it."),
+        case .load: [("Heaviest weight", "Heavier than you’ve ever lifted it."),
                      ("More reps", "More reps than ever at this weight or heavier."),
                      ("Best est. 1RM", "A higher estimated max, from a set of 1 to 10 reps.")]
         }
@@ -260,7 +260,7 @@ struct LiftRecordsView: View {
     /// "Nov 6 · beat 1,290 (215 × 6) from Oct 23".
     private func volumeBeat(_ v: BoardBest) -> String {
         let day = LiftSeries.shortDay(v.date)
-        guard let before = v.beat else { return "\(day) · your first workout's best" }
+        guard let before = v.beat else { return "\(day) · your first workout’s best" }
         let set = v.beatSet.map { " (\(series.compactSet($0)))" } ?? ""
         let when = v.beatDate.map { " from \(LiftSeries.shortDay($0))" } ?? ""
         return "\(day) · beat \(Units.whole(before).grouped)\(set)\(when)"
@@ -268,7 +268,7 @@ struct LiftRecordsView: View {
 
     private func estimateBeat(_ e: BoardBest) -> String {
         let day = LiftSeries.shortDay(e.date)
-        guard let before = e.beat else { return "\(day) · your first workout's best" }
+        guard let before = e.beat else { return "\(day) · your first workout’s best" }
         if Units.current == .kg { return "\(day) · up \(Units.gap(e.value, before)) from \(Units.number(before))" }
         return "\(day) · up \((e.value - before).formatted()) from \(before.formatted())"
     }
@@ -362,8 +362,8 @@ struct LiftRecordsView: View {
                 }
                 BoardRule()
                 Text(series.rule == .assist
-                     ? "The most reps you've done with this much help or less. Beat one for a record."
-                     : "The most reps you've done at each weight or heavier. Beat one for a record.")
+                     ? "The most reps you’ve done with this much help or less. Beat one for a record."
+                     : "The most reps you’ve done at each weight or heavier. Beat one for a record.")
                     .font(.footnote)
                     .foregroundStyle(Sprint.faint)
                     .fixedSize(horizontal: false, vertical: true)
@@ -404,7 +404,7 @@ struct LiftRecordsView: View {
                         BoardPlate(size: 26, color: Sprint.faint)
                         Text(lift.keepsRecords
                              ? "No records yet. Your first workout set the baseline; beat any best above and it lands here."
-                             : "Extra volume sets don't count records.")
+                             : "Extra volume sets don’t count records.")
                             .tSub()
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -470,7 +470,7 @@ struct LiftRecordsView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("See all on Plate Wall").boardTag(17)
-                    Text("Every record you've set, every lift").tSub()
+                    Text("Every record you’ve set, every lift").tSub()
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -485,7 +485,7 @@ struct LiftRecordsView: View {
         .pressFeel()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("See all on Plate Wall")
-        .accessibilityHint("Every record you've set, every lift")
+        .accessibilityHint("Every record you’ve set, every lift")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("recordsPlateWall")
     }

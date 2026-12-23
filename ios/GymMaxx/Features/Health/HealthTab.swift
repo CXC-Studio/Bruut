@@ -148,8 +148,8 @@ struct HealthTab: View {
                     asksHealth = true
                 }
                 .buttonStyle(.bruutChip)
-                .padding(.top, 12)
-                .padding(.trailing, 10)
+                .padding(.top, m.pad - 2)
+                .padding(.trailing, m.pad)
                 .accessibilityIdentifier("healthConnect")
             }
         }
@@ -189,12 +189,14 @@ struct HealthTab: View {
         // 5:12, so 96 wide stands 230 tall: its base 16 off the card's foot,
         // level with the quick adds, and the pour clear of the top.
         let bottleWidth: CGFloat = m.small ? 84 : 96
+        let size: CGFloat = m.small ? 54 : 64
         return Button { path.append(Route.water) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(amount.formatted())
-                        .font(BruutFont.wide(m.small ? 54 : 64, type))
-                        .tracking(-0.06 * 64)
+                    // Tight, the last digit at its own width: tightened too,
+                    // the text's box is narrower than the "8" and cuts it.
+                    Text.tight(amount.formatted(), -0.06 * size)
+                        .font(BruutFont.wide(size, type))
                         .foregroundStyle(BruutColor.text)
                         .contentTransition(.numericText(value: Double(amount)))
                         .animation(pour, value: amount)
@@ -318,7 +320,8 @@ struct HealthTab: View {
                     Text("No weigh-ins yet")
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.grey1)
-                        .padding(.top, 3)
+                        // As tall as the chip beside it, so they share a line.
+                        .frame(minHeight: BruutButton.chipHeight)
                 }
             }
             .contentShape(.rect)
@@ -334,10 +337,11 @@ struct HealthTab: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthBody")
         .overlay(alignment: .topTrailing) {
-            Button("Add weight") { adding = true }
+            // On the card's own margins, like everything else in it.
+            Button("Log weight") { adding = true }
                 .buttonStyle(.bruutChip)
-                .padding(.top, 10)
-                .padding(.trailing, 10)
+                .padding(.top, m.pad - 2)
+                .padding(.trailing, m.pad)
                 .accessibilityIdentifier("healthAddWeight")
         }
     }

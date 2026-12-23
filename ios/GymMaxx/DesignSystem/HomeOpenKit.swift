@@ -313,16 +313,15 @@ struct HomeHeroName: View {
             let space = HomeMeasure.name(" ", size: fit.size, long: false) + HomeNameLine.wordSpace * fit.size
             HStack(spacing: space) {
                 ForEach(Array(line.split(separator: " ").enumerated()), id: \.offset) { _, word in
-                    Text(String(word)).tracking(tracking)
+                    Text.tight(String(word), tracking)
                 }
             }
             .font(HomeType.wide(fit.size))
             .foregroundStyle(Color.white)
             .lineLimit(1)
         } else {
-            Text(line)
+            Text.tight(line, tracking)
                 .font(HomeType.wide(fit.size))
-                .tracking(tracking)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
         }
@@ -499,9 +498,8 @@ struct HomeMeasureRow<Track: View, Trailing: View>: View {
 
     private var numberLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(number)
+            Text.tight(number, -0.045 * 22)
                 .font(HomeType.wide(22))
-                .tracking(-0.045 * 22)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -714,9 +712,8 @@ struct HomeNumberLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(number)
+            Text.tight(number, -0.045 * size)
                 .font(HomeType.wide(size))
-                .tracking(-0.045 * size)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

@@ -116,6 +116,9 @@ struct CalcResult<Below: View>: View {
     var identifier = "calcResult"
     /// What VoiceOver reads for the number, when the text alone won't do.
     var spoken: String? = nil
+    /// The start of the number drawn grey: a range's low end, when it's the
+    /// top that counts.
+    var quiet: String? = nil
     /// The card's foot, when rows end it.
     var bottom: CGFloat? = nil
     let m: BruutMetrics
@@ -129,10 +132,8 @@ struct CalcResult<Below: View>: View {
             PrgCardLabel(label: label, note: note)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(value ?? "–")
+                    number(-0.04 * size)
                         .font(BruutFont.wide(size, type))
-                        .tracking(-0.04 * size)
-                        .foregroundStyle(value == nil ? BruutColor.grey2 : BruutColor.text)
                         .contentTransition(.numericText())
                         .minimumScaleFactor(0.5)
                     if value != nil, !unit.isEmpty {
@@ -155,13 +156,22 @@ struct CalcResult<Below: View>: View {
             below
         }
     }
+
+    /// The number, set tight with its last digit whole.
+    private func number(_ tracking: CGFloat) -> Text {
+        guard let value else { return Text(verbatim: "–").foregroundStyle(BruutColor.grey2) }
+        guard let quiet, value.hasPrefix(quiet) else { return Text.tight(value, tracking).foregroundStyle(BruutColor.text) }
+        let low = Text(verbatim: quiet).tracking(tracking).foregroundStyle(BruutColor.grey2)
+        let top = Text.tight(String(value.dropFirst(quiet.count)), tracking).foregroundStyle(BruutColor.text)
+        return Text("\(low)\(top)")
+    }
 }
 
 extension CalcResult where Below == EmptyView {
     init(label: String = "Rough estimate", note: String? = nil, value: String?, unit: String = "", caption: String,
-         identifier: String = "calcResult", spoken: String? = nil, m: BruutMetrics) {
+         identifier: String = "calcResult", spoken: String? = nil, quiet: String? = nil, m: BruutMetrics) {
         self.init(label: label, note: note, value: value, unit: unit, caption: caption, identifier: identifier,
-                  spoken: spoken, m: m) { EmptyView() }
+                  spoken: spoken, quiet: quiet, m: m) { EmptyView() }
     }
 }
 
@@ -333,7 +343,7 @@ struct CalcFieldRow: View {
             Feel.selection()
             withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { editing = field }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: input.unit(field) == "%" ? 0 : 3) {
                 Text(shown ?? "Add")
                     .font(shown == nil ? BruutFont.text(15, .semibold, type) : BruutFont.wide(16, type))
                     .tracking(shown == nil ? 0 : -0.5)
@@ -526,7 +536,6 @@ struct CalcPad: View {
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(BruutColor.redText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
                     .accessibilityIdentifier("calcPadRange")
             }
         }
@@ -584,7 +593,7 @@ struct CalcPad: View {
 
     /// "78–551 lb".
     private var rangeText: String {
-        "\(input.text(range.lowerBound, field))–\(input.text(range.upperBound, field)) \(input.unit(field))"
+        MsrWords.amount("\(input.text(range.lowerBound, field))–\(input.text(range.upperBound, field))", input.unit(field))
             .trimmingCharacters(in: .whitespaces)
     }
 
@@ -629,10 +638,11 @@ struct CalcTile: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let size: CGFloat = fact.long ? m.tileNumber - 5 : m.tileNumber
+        // One size on every tile, the one a range fits at.
+        let size: CGFloat = m.tileNumber - 5
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                PrgGlyphView(glyph: kind.glyph, size: 16, color: BruutColor.grey1)
+                PrgGlyphView(glyph: kind.glyph, size: HomeType.size(16, type), color: BruutColor.grey1)
                 BruutEyebrow(text: kind.short)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 2)
@@ -640,9 +650,8 @@ struct CalcTile: View {
             }
             .frame(minHeight: 16)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(fact.value ?? "–")
+                Text.tight(fact.value ?? "–", -0.03 * size)
                     .font(BruutFont.wide(size, type))
-                    .tracking(-0.03 * size)
                     .foregroundStyle(fact.value == nil ? BruutColor.grey2 : BruutColor.text)
                 if fact.value != nil, !fact.unit.isEmpty {
                     Text(fact.unit)

@@ -363,12 +363,19 @@ struct BackHeader<Trailing: View>: View {
     var body: some View {
         HStack(spacing: Space.g3) {
             Button { if let back { back() } else { dismiss() } } label: {
-                Image(systemName: "chevron.left")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 40, height: 40)
-                    .background(onWash ? Ahead.onWash : Sprint.s2, in: .circle)
-                    .contentShape(MinHitShape())
+                Group {
+                    if onWash {
+                        Image(systemName: "chevron.left")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 40, height: 40)
+                            .background(Ahead.onWash, in: .circle)
+                    } else {
+                        // The one back circle (BruutPageHeader).
+                        BruutBackCircle()
+                    }
+                }
+                .contentShape(MinHitShape())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Back")

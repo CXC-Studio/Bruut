@@ -185,7 +185,7 @@ struct ShareRoutineSheet: View {
                 TrnSection(title: "What goes", note: "\(routine.items.count)", bottom: 10)
                 VStack(spacing: 0) {
                     ForEach(Array(routine.items.enumerated()), id: \.element.id) { i, item in
-                        TrnRow(title: item.name, sub: Self.line(item), value: item.weight.map { "\($0) lb" } ?? "",
+                        TrnRow(title: HomeLiftName.shown(item.name), sub: Self.line(item), value: item.weight.map { "\($0) lb" } ?? "",
                                chevron: false, last: i == routine.items.count - 1, inset: true) {
                             TrnLiftGlyph(name: item.name)
                         }
@@ -219,7 +219,7 @@ struct ShareRoutineSheet: View {
                         .padding(.top, 8)
                 }
             } else {
-                TrnNote(text: "This workout can't be shared accurately as a routine link.")
+                TrnNote(text: "This workout can’t be shared accurately as a routine link.")
                     .padding(.top, 8)
                 if weights { weightsRow.padding(.top, 12) }
             }
@@ -229,7 +229,7 @@ struct ShareRoutineSheet: View {
                     Text("Share link")
                 }
                 .id(link)
-                .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.text))
+                .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .accessibilityIdentifier("shareRoutine")
             }
         }
@@ -253,7 +253,7 @@ struct ShareRoutineSheet: View {
                              weights = enabled
                          }), id: "includeWeights", last: true)
         } else {
-            TrnNote(text: "Some weights can't be sent accurately, so none are.")
+            TrnNote(text: "Some weights can’t be sent accurately, so none are.")
         }
     }
 }
@@ -311,7 +311,7 @@ struct ReceivedRoutineView: View {
                 TrnSection(title: "Lifts", note: "\(routine.items.count)", bottom: 10)
                 VStack(spacing: 0) {
                     ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in
-                        TrnRow(title: item.name, sub: Self.detail(item), chevron: false,
+                        TrnRow(title: HomeLiftName.shown(item.name), sub: Self.detail(item), chevron: false,
                                last: i == routine.items.count - 1, inset: true) {
                             TrnLiftGlyph(name: item.name)
                         }

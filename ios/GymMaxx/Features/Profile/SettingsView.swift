@@ -147,7 +147,7 @@ struct NotificationSettingsView: View {
                 PrfSwitchRow(title: "Workout reminder", isOn: $reminder, id: "notify-\(NotificationKind.reminder.rawValue)")
                 PrfSwitchRow(title: "Rest timer ends", isOn: $rest, id: "notify-\(NotificationKind.rest.rawValue)")
                 PrfSwitchRow(title: "Monday recap", isOn: $recap, id: "notify-\(NotificationKind.recap.rawValue)")
-                PrfSwitchRow(title: "Comeback nudge", isOn: $comeback, last: true, id: "notify-\(NotificationKind.comeback.rawValue)")
+                PrfSwitchRow(title: "Reminder after two weeks off", isOn: $comeback, last: true, id: "notify-\(NotificationKind.comeback.rawValue)")
             }
             .padding(.top, 12)
             if voice == CoachVoice.raw.rawValue {
@@ -205,9 +205,9 @@ struct FeelSettingsView: View {
     private var moments: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Moments")
-            PrfSwitchRow(title: "Rest-over knocks", isOn: $knocks, id: "feelKnocks")
-            PrfSwitchRow(title: "Record clink", isOn: $clink, id: "feelClink")
-            PrfSwitchRow(title: "Finish sound", isOn: $finishSound, last: true, id: "feelFinishSound")
+            PrfSwitchRow(title: "Knock when rest ends", isOn: $knocks, id: "feelKnocks")
+            PrfSwitchRow(title: "Sound for a new record", isOn: $clink, id: "feelClink")
+            PrfSwitchRow(title: "Sound when you finish", isOn: $finishSound, last: true, id: "feelFinishSound")
         }
     }
 
@@ -283,7 +283,7 @@ private struct PrfExportContent: View {
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 12)
-            PrfNote(text: "With notes, in lb and kg", top: 12)
+            PrfNote(text: "Opens in Numbers or Excel, with your notes, in lb and kg", top: 12)
             Group {
                 if sets.isEmpty {
                     Text("Nothing to export yet")
@@ -309,9 +309,8 @@ private struct PrfExportContent: View {
     private func figure(_ value: String, _ label: String) -> some View {
         let size: CGFloat = m.small ? 20 : 22
         return VStack(alignment: .leading, spacing: 0) {
-            Text(value)
+            Text.tight(value, -0.03 * size)
                 .font(BruutFont.wide(size, type))
-                .tracking(-0.03 * size)
                 .foregroundStyle(BruutColor.text)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -327,7 +326,7 @@ private struct PrfExportContent: View {
 
 /// A neutral key's face for a label that isn't a button (nothing to do).
 struct PrfGreyKeyFace: ViewModifier {
-    var height: CGFloat = 54
+    var height: CGFloat = BruutButton.primaryHeight
     @Environment(\.dynamicTypeSize) private var type
 
     func body(content: Content) -> some View {
@@ -503,7 +502,7 @@ struct EraseProfileData: View {
         }) {
             PrfConfirmSheet(title: "Erase all data?",
                             line: Self.what(workouts: PrfFacts.current().workouts),
-                            sub: "A workout in progress goes too. Apple Health keeps its copy."
+                            sub: "A workout in progress goes too. Health keeps its copy."
                                 + (store.isPro ? " Your subscription bills until you cancel it in Settings." : ""),
                             key: "Erase", armedKey: "Tap again to erase", id: "eraseConfirm",
                             firstKey: "Export first", firstID: "eraseExportFirst",

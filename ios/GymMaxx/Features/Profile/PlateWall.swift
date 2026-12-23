@@ -77,10 +77,9 @@ struct PlateWallView: View {
         let thisYear = cal.component(.year, from: HomeDemo.now)
         return VStack(alignment: .leading, spacing: 0) {
             if !standing.isEmpty {
-                BruutEyebrow(text: "Standing", color: BruutColor.gold)
-                    .padding(.top, m.prgSectionTop - 6)
+                PrgSection(title: "Current records")
+                    .padding(.top, m.prgSectionTop)
                     .padding(.bottom, 2)
-                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("recordsStanding")
                 ForEach(standing.indices, id: \.self) { i in
                     recordRow(standing[i], last: i == standing.count - 1)
@@ -88,12 +87,11 @@ struct PlateWallView: View {
             }
             ForEach(keys, id: \.self) { month in
                 let list = (months[month] ?? []).sorted { $0.date > $1.date }
-                BruutEyebrow(text: cal.component(.year, from: month) == thisYear
+                PrgSection(title: cal.component(.year, from: month) == thisYear
                              ? month.formatted(.dateTime.month(.wide))
                              : month.formatted(.dateTime.month(.wide).year()))
-                    .padding(.top, m.prgSectionTop - 6)
+                    .padding(.top, m.prgSectionTop)
                     .padding(.bottom, 2)
-                    .accessibilityAddTraits(.isHeader)
                 ForEach(list.indices, id: \.self) { i in
                     recordRow(list[i], last: i == list.count - 1)
                 }
@@ -122,7 +120,7 @@ struct PlateWallView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PlateWall.spoken(p))
-        .accessibilityValue(fell.map { RecordStanding.beatenText($0) } ?? "Standing")
+        .accessibilityValue(fell.map { RecordStanding.beatenText($0) } ?? "Current record")
         .accessibilityHint("Opens the lift")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Share record") { selected = p }
@@ -199,7 +197,7 @@ private struct PlateRackBoard: View {
         let still = reduceMotion || Motion.uiTesting
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(rack.lift)
+                Text(HomeLiftName.shown(rack.lift))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
@@ -362,9 +360,8 @@ struct EngravedPlate: View {
             GoldPlateView()
                 .frame(width: side, height: side)
             VStack(spacing: 0) {
-                Text(number)
+                Text.tight(number, -0.05 * side * 0.25)
                     .font(TileType.number(side * 0.25))
-                    .tracking(-0.05 * side * 0.25)
                     .foregroundStyle(BruutColor.gold)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -535,7 +532,7 @@ struct PlateDetailSheet: View {
                           rebound: 10, onImpact: impact) {
                     // In the hand: it leans with the phone, a shake spins it.
                     TiltPlate {
-                        GoldPlateView(title: plate.lift, detail: plate.setText)
+                        GoldPlateView(title: HomeLiftName.shown(plate.lift), detail: plate.setText)
                     }
                 }
                 .frame(width: 200, height: 200)
@@ -568,9 +565,8 @@ struct PlateDetailSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 BruutEyebrow(text: plate.kindTitle, color: BruutColor.gold)
                     .lineLimit(1)
-                Text(ProgressInk.name(plate.lift))
+                Text.tight(ProgressInk.name(plate.lift), -0.8)
                     .font(BruutFont.wide(22, type))
-                    .tracking(-0.8)
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
@@ -587,9 +583,8 @@ struct PlateDetailSheet: View {
         PrgCard(m: .phone) {
             PrgCardLabel(label: "The set", note: PlateWall.tagText(plate.date))
             VStack(alignment: .leading, spacing: 2) {
-                Text(plate.fullText)
+                Text.tight(plate.fullText, -1)
                     .font(BruutFont.wide(28, type))
-                    .tracking(-1)
                     .foregroundStyle(BruutColor.gold)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -665,11 +660,11 @@ struct PlateDetailSheet: View {
     }
 
     @ViewBuilder private var share: some View {
-        let text = "New record on \(plate.lift): \(plate.fullText), \(plate.dateText). Logged with Bruut."
+        let text = "New record on \(HomeLiftName.shown(plate.lift)): \(plate.fullText), \(plate.dateText). Logged with Bruut."
         Group {
             if let card {
-                ShareLink(item: card, subject: Text("\(plate.lift) record"), message: Text(text),
-                          preview: SharePreview("\(plate.lift) record", image: card)) {
+                ShareLink(item: card, subject: Text("\(HomeLiftName.shown(plate.lift)) record"), message: Text(text),
+                          preview: SharePreview("\(HomeLiftName.shown(plate.lift)) record", image: card)) {
                     Text("Share").frame(maxWidth: .infinity, minHeight: 48)
                 }
             } else {
@@ -708,13 +703,13 @@ struct PlateShareCard: View {
                 Text(plate.dateText).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
             }
             Spacer(minLength: 0)
-            GoldPlateView(title: plate.lift, detail: plate.setText)
+            GoldPlateView(title: HomeLiftName.shown(plate.lift), detail: plate.setText)
                 .frame(width: 260, height: 260)
             VStack(spacing: 6) {
                 Text("New record")
                     .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
                     .foregroundStyle(BruutColor.gold)
-                Text(plate.lift)
+                Text(HomeLiftName.shown(plate.lift))
                     .font(YearShareCard.face(34)).textCase(.uppercase)
                     .lineLimit(2).minimumScaleFactor(0.6)
                     .foregroundStyle(Color.white)
@@ -757,7 +752,7 @@ extension PlateWall {
             .replacingOccurrences(of: " kg", with: " kilograms")
             .replacingOccurrences(of: " × ", with: " for ")
         let day = plate.date.formatted(.dateTime.month(.wide).day())
-        return "\(plate.lift), \(set), \(day), record. \(plate.kindTitle)."
+        return "\(HomeLiftName.shown(plate.lift)), \(set), \(day), record. \(plate.kindTitle)."
     }
 }
 

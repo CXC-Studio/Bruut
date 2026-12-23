@@ -153,7 +153,7 @@ enum RecordWording {
                 let r = reps - prior.reps
                 let was = "\(w(prior.weight)) × \(prior.reps)"
                 return Beat(gain: "+\(r)", label: r == 1 ? "rep at \(n(set.weight))" : "reps at \(n(set.weight))",
-                            line: "\(reps) reps at \(n(set.weight)): \(r) more than you've done at that weight or heavier (\(was))",
+                            line: "\(reps) reps at \(n(set.weight)): \(r) more than you’ve done at that weight or heavier (\(was))",
                             previous: nil, kind: .moreReps, before: was, was: "was \(was)")
             }
             return Beat(gain: "", label: "", line: "Your best set yet", previous: nil, kind: .best, before: "", was: "")
@@ -187,7 +187,7 @@ struct RecordMoment: Identifiable, Equatable {
         liftID = lift.id
         setID = set.id
         liftName = lift.name
-        setLabel = "\(lift.name) · Set \(number + 1) of \(ofSets)"
+        setLabel = "\(HomeLiftName.shown(lift.name)) · Set \(number + 1) of \(ofSets)"
         let beat = RecordWording.describe(set: set, lift: lift, over: best)
         kind = beat.kind
         over = beat.line
@@ -426,7 +426,7 @@ struct RecordDropLayer: View {
 
     /// VoiceOver hears the record as it lands; the banner stays to open it.
     private func announce() {
-        let words: String = "New record. \(moment.liftName), \(moment.bannerLine)"
+        let words: String = "New record. \(HomeLiftName.shown(moment.liftName)), \(moment.bannerLine)"
         AccessibilityNotification.Announcement(words).post()
     }
 }
@@ -444,7 +444,7 @@ private struct DropWords: View {
             Text(moment.kind.title)
                 .font(.caption.weight(.heavy)).textCase(.uppercase).tracking(1.2)
                 .foregroundStyle(Sprint.gold)
-            Text(moment.liftName)
+            Text(HomeLiftName.shown(moment.liftName))
                 .wide(.row)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
@@ -499,7 +499,7 @@ struct RecordBanner: View {
             .contentShape(.rect)
         }
         .pressFeel()
-        .accessibilityLabel("New record, \(moment.liftName): \(moment.bannerLine)")
+        .accessibilityLabel("New record, \(HomeLiftName.shown(moment.liftName)): \(moment.bannerLine)")
         .accessibilityHint("Opens the record")
         .accessibilityIdentifier("recordBanner")
     }
@@ -557,7 +557,7 @@ struct RecordMomentView: View {
                 BruutHangingMedal(size: 132, id: "record-page-\(moment.liftID)-\(moment.setText)", drop: 48)
                     .frame(width: 200, height: 200)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Medal: \(moment.liftName), \(moment.setText)")
+                    .accessibilityLabel("Medal: \(HomeLiftName.shown(moment.liftName)), \(moment.setText)")
                     .accessibilityIdentifier("recordHero")
 
                 VStack(spacing: 8) {
@@ -586,12 +586,12 @@ struct RecordMomentView: View {
                 .accessibilityElement(children: .combine)
 
                 HStack(spacing: 10) {
-                    ShareLink(item: "New record on \(moment.liftName): \(moment.setText). Logged with Bruut.") {
+                    ShareLink(item: "New record on \(HomeLiftName.shown(moment.liftName)): \(moment.setText). Logged with Bruut.") {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
-                    .buttonStyle(LgrKey.plain(52))
+                    .buttonStyle(LgrKey.plain(BruutButton.primaryHeight))
                     Button("Done") { dismiss() }
-                        .buttonStyle(LgrKey.primary(52))
+                        .buttonStyle(LgrKey.primary(BruutButton.primaryHeight))
                         .accessibilityIdentifier("recordNext")
                 }
                 .padding(.top, 16)

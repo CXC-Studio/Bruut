@@ -1,37 +1,46 @@
 import SwiftUI
 
 // Steps in the prototype's kit (b-pages.js P_STEPS): today's count over a
-// meter with your usual by now as a tick, the last seven days against
-// each day's own goal, and the goal days of the last five weeks, a day a
-// cell, where five of seven keep a week. Every number comes from the
-// steps store and the chart model the page already builds; nothing here
-// reads Apple Health on its own.
+// meter, the last seven days against each day's own goal, and the goal days
+// of the last five weeks, a day a cell, where five of seven keep a week.
+// Every number comes from the steps store and the chart model the page
+// already builds; nothing here reads Apple Health on its own.
 
 // MARK: - Today's meter
 
-/// A 6 pt meter: today's share white (green at the goal), a tick at your
-/// usual by now.
+/// A 6 pt meter: today's share white, green at the goal. How you stand
+/// against your usual is said in words under it, not marked on it.
 struct HltStepMeter: View {
     let share: Double
-    let usual: Double?
     let met: Bool
 
     var body: some View {
-        let ink = met ? BruutColor.green : BruutColor.text
-        BruutMeter(fraction: share, color: ink)
-            .overlay {
-                GeometryReader { g in
-                    if let usual, !met, usual > 0 {
-                        Capsule()
-                            .fill(BruutColor.grey1)
-                            .frame(width: 2, height: 12)
-                            .position(x: CGFloat(min(1, usual)) * g.size.width, y: g.size.height / 2)
-                    }
-                }
-            }
+        BruutMeter(fraction: share, color: met ? BruutColor.green : BruutColor.text)
             .frame(height: 12)
             .accessibilityHidden(true)
             .accessibilityIdentifier("stepLane")
+    }
+}
+
+// MARK: - Days in a row
+
+/// How the page says your days at goal in a row. Pure, for the tests.
+nonisolated enum HltStepWords {
+    /// "2 in a row", beside "Goal days"; nil until there are two.
+    static func streakNote(_ days: Int) -> String? {
+        days > 1 ? "\(days) in a row" : nil
+    }
+
+    /// The two lines under the number in the chart's foot: "2", "days in a
+    /// row at goal".
+    static func streakLabel(_ days: Int) -> String {
+        days == 1 ? "Day at goal" : "Days in a row\nat goal"
+    }
+
+    /// The goal row's second line: "Met yesterday · 2 days in a row".
+    static func lastMet(_ when: String, streak: Int) -> String {
+        let met = "Met \(when)"
+        return streak > 1 ? "\(met) · \(streak) days in a row" : met
     }
 }
 
@@ -184,7 +193,7 @@ struct HltGoalDays: View {
         let left = after + (todayMet ? 0 : 1)
         let need = max(0, Self.keep - hits)
         return PrgCard(m: m, bottom: m.pad - 1) {
-            PrgCardLabel(label: "Goal days", note: model.streak > 0 ? "\(model.streak)-day run" : nil)
+            PrgCardLabel(label: "Goal days", note: HltStepWords.streakNote(model.streak))
             PrgNumberRow(value: "\(hits) of 7", unit: "this week", size: m.tileNumber)
             PrgCaption(needLine(need: need, left: left))
             grid(weeks, thisWeek: thisWeek, today: today)

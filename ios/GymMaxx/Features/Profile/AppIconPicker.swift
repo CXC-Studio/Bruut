@@ -120,9 +120,8 @@ private struct IconHero: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(choice.title)
+                    Text.tight(choice.title, -0.03 * size)
                         .font(BruutFont.wide(size, type))
-                        .tracking(-0.03 * size)
                         .foregroundStyle(BruutColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(current ? "In use" : AppIconWords.standing(choice.unlock, progress))
@@ -197,7 +196,7 @@ private struct IconGrid: View {
         let earned = all.filter { $0.unlock.isMet(by: progress) }.count
         VStack(alignment: .leading, spacing: 0) {
             PrgCardLabel(label: "Nine icons", note: "\(earned) earned")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 0) {
                 ForEach(all) { choice in cell(choice) }
             }
             .padding(.top, 6)
@@ -233,7 +232,8 @@ private struct IconGrid: View {
                         .font(BruutFont.text(11, .medium, type))
                         .foregroundStyle(inUse ? BruutColor.green : BruutColor.grey2)
                         .monospacedDigit()
-                        .lineLimit(1)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.75)
                 }
             }

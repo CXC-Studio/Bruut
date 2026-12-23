@@ -60,6 +60,22 @@ nonisolated struct LegacyHealthArchive {
         let dailyTargets: [String: StepTarget]
     }
 
+    /// Whether there is anything older to save or erase. Files that can't be
+    /// read count, so the way to retry or erase them stays.
+    static func isWorthShowing(files: [String: Data]?, sleep: Bool, stepGoals: Int, restCredits: Int) -> Bool {
+        guard let files else { return true }
+        return !files.isEmpty || sleep || stepGoals > 0 || restCredits > 0
+    }
+
+    @MainActor var isWorthShowing: Bool {
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return false }
+        var sleep = false
+        if case .items(let logs) = TrainingLog.store.read() { sleep = logs.contains { $0.sleep != nil } }
+        return Self.isWorthShowing(files: try? files(), sleep: sleep,
+                                   stepGoals: UserDefaults.standard.dictionary(forKey: StepLedger.legacyKey)?.count ?? 0,
+                                   restCredits: UserDefaults.standard.array(forKey: TrainingLog.restDaysKey)?.count ?? 0)
+    }
+
     /// No active dashboard, preview or HealthKit query opens this archive.
     @MainActor func snapshot() throws -> Data {
         guard ExternalAccess.featuresOn, !Motion.uiTesting else { throw CocoaError(.fileReadNoPermission) }

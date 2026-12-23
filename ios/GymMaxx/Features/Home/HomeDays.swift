@@ -133,9 +133,6 @@ struct HomeCardModel {
     var focusRecord = false
     /// The focus line's own name ("Deadlift × 5" on a day done).
     var focusTitle: String? = nil
-    /// Build 30, a rest day: one calm sentence under the title
-    /// ("Next: Pull tomorrow, 29 min."), over the lifts without weights.
-    var restNote = ""
 
     var hasCoach: Bool { coachLead != nil }
 }
@@ -598,7 +595,8 @@ enum HomeBuild {
             m.focusRecord = lifts[best].record || lifts[best].name.lowercased() == recordLift
             if m.focusRecord, best < m.lineup.count { m.lineup[best].mark = .record }
             let reps = lifts[best].reps
-            m.focusTitle = lifts[best].weight > 0 ? "\(lifts[best].name) × \(reps)" : lifts[best].name
+            let name = HomeLiftName.shown(lifts[best].name)
+            m.focusTitle = lifts[best].weight > 0 ? "\(name) × \(reps)" : name
         }
         m.homeMeta = (t?.minutes).flatMap { $0 > 0 ? "\($0) min" : nil } ?? (isToday ? "" : c.dayText(index))
         if count == 1 { m.coachLead = "A record today." }
@@ -627,14 +625,15 @@ enum HomeBuild {
         // Home: "Rest", and the next workout's first lift.
         m.homeEyebrow = "Rest day"
         m.homeTitle = "Rest"
-        m.homeMeta = c.week.target > 0 ? "\(c.week.done) of \(c.week.target) done" : ""
+        // Each fact once: what is next is on the card, and the week's count
+        // is in This week under it.
         if let d = TrainDays.next(in: c.trainDays), let k = d.ahead, let w = c.workout(ahead: k) {
             let plan = planCard(w, c, eyebrow: "")
             // The next workout's lifts, quiet: none ringed, no weights and
             // none in focus. A tap reads one.
             m.lineup = plan.lineup.map { var l = $0; l.mark = .plain; l.value = ""; return l }
             let when = d.index - c.today == 1 ? "tomorrow" : c.date(d.index).formatted(.dateTime.weekday(.wide))
-            m.restNote = HomeLineupWords.restNote(name: word(w), when: when, minutes: TrainPace.estimate(w))
+            m.homeMeta = HomeLineupWords.restMeta(name: word(w), when: when, minutes: TrainPace.estimate(w))
             if var first = plan.first {
                 let day = c.date(d.index).formatted(.dateTime.weekday(.wide))
                 first.label = d.index - c.today == 1 ? "Next up · Tomorrow" : "Next up · " + day

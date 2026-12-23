@@ -181,11 +181,11 @@ struct TrnEmptyWorkout: View {
                 VStack(spacing: 0) {
                     ForEach(Array(picked.enumerated()), id: \.element.id) { i, e in
                         HStack(spacing: 8) {
-                            TrnRow(title: e.name, sub: "\(TrnEmptyWorkout.kitWords(e)) · \(e.muscle)", chevron: false,
+                            TrnRow(title: HomeLiftName.shown(e.name), sub: "\(TrnEmptyWorkout.kitWords(e)) · \(e.muscle)", chevron: false,
                                    last: i == picked.count - 1, inset: true) {
                                 TrnLiftGlyph(name: e.name, record: false)
                             }
-                            TrnRemoveKey(label: "Remove \(e.name)") {
+                            TrnRemoveKey(label: "Remove \(HomeLiftName.shown(e.name))") {
                                 Feel.selection()
                                 withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
                                     picked.removeAll { $0.id == e.id }
@@ -212,11 +212,11 @@ struct TrnEmptyWorkout: View {
                     Feel.selection()
                     adding = true
                 } label: { Text("Add a lift to start") }
-                    .buttonStyle(BruutKeyStyle(height: 54, ink: BruutColor.grey1))
+                    .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.grey1))
                     .accessibilityIdentifier("emptyStart")
             } else {
                 Button { start() } label: { BruutPlayLabel("Start") }
-                    .buttonStyle(BruutRedKeyStyle(height: 54))
+                    .buttonStyle(BruutRedKeyStyle(height: BruutButton.primaryHeight))
                     .workoutZoomSource(workoutZoom)
                     .accessibilityLabel("Start with \(picked.count) \(picked.count == 1 ? "lift" : "lifts")")
                     .accessibilityIdentifier("emptyStart")

@@ -309,7 +309,7 @@ nonisolated enum TrainTileRules {
                           bar: Int? = nil, plates: [Double]? = nil) -> TileWords {
         let name = lift.lowercased()
         if eased {
-            return TileWords([.bold("Temporary session."), .plain(" It won't count, so your \(name) max holds.")])
+            return TileWords([.bold("Temporary session."), .plain(" It won’t count, so your \(name) max holds.")])
         }
         switch week {
         case 2:

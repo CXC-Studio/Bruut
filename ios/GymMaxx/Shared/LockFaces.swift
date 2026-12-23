@@ -60,9 +60,8 @@ nonisolated struct FaceCheck: Shape {
 /// Lock Screen type: Unbounded numbers, white; small caps at 72%.
 private enum LockType {
     static func number(_ text: String, _ size: CGFloat) -> some View {
-        Text(text)
+        Text.tight(text, -0.045 * size)
             .font(TileType.number(size))
-            .tracking(-0.045 * size)
             .foregroundStyle(Color.white)
             .lineLimit(1)
             .minimumScaleFactor(0.6)

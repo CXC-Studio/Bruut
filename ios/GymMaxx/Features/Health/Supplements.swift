@@ -257,12 +257,7 @@ struct SupplementsPage: View {
         let taken = store.takenToday
         let total = store.items.count
         let all = total > 0 && taken == total
-        PrgPage(title: "Supplements", identifier: "supplementsPage", action: {
-            if total > 0 {
-                PrgRoundKey(systemName: "plus", label: "Add supplement") { addNew() }
-                    .accessibilityIdentifier("addSupplementTop")
-            }
-        }, content: {
+        PrgPage(title: "Supplements", identifier: "supplementsPage") {
             PrgTitleBlock(label: total == 0 ? "Today" : "Today · \(taken) of \(total)",
                           labelColor: all ? BruutColor.green : BruutColor.grey2, title: "Supplements", m: m)
                 .padding(.horizontal, m.gutter)
@@ -284,7 +279,7 @@ struct SupplementsPage: View {
             PrgNote(text: "Stays on this phone")
                 .padding(.horizontal, m.gutter)
                 .padding(.top, 16)
-        })
+        }
         .prgMetrics($m)
         .onAppear { store.reload() }
         .sheet(item: $editor) { entry in

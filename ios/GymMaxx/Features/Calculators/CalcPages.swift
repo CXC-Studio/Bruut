@@ -12,13 +12,36 @@ nonisolated enum CalcWords {
 
     static func goal(_ goal: TDEE.Goal) -> String { ProteinEstimate.Goal(goal).rawValue }
 
-    /// The single figure behind the range, always second to it.
-    static func protein(_ goal: ProteinEstimate.Goal, grams: Int) -> String {
-        switch goal {
-        case .leanBulk: "About \(grams) g for a lean bulk, the top end"
+    /// The one sentence under the range: the figure for the goal picked, and
+    /// what it is a meal. A lean bulk has Maintain's range, so it says the
+    /// figure is the top of it. `older` is 65 and over, where each meal
+    /// needs a floor of its own.
+    static func protein(_ goal: ProteinEstimate.Goal, grams: Int, perMeal: Int, older: Bool = false) -> String {
+        let figure = switch goal {
+        case .leanBulk: "About \(grams) g, the top end"
         case .maintain: "About \(grams) g to maintain"
         case .cut: "About \(grams) g on a cut"
         }
+        return older ? "\(figure), 35–40 g+ a meal" : "\(figure): \(ProteinEstimate.meals) meals of \(perMeal) g"
+    }
+
+    /// The low end of a range with its dash ("125–"), drawn grey on a lean
+    /// bulk, whose figure is the top. Nil for the goals inside the range.
+    static func proteinQuiet(_ goal: ProteinEstimate.Goal, _ range: ClosedRange<Int>) -> String? {
+        guard goal == .leanBulk, range.lowerBound < range.upperBound else { return nil }
+        return range.lowerBound.formatted() + "–"
+    }
+
+    /// How the protein page works its range out, with your figure per lb
+    /// (or kg) of body weight.
+    static func proteinHow(_ goal: ProteinEstimate.Goal, perBodyWeight: String?, kilograms: Bool) -> String {
+        var parts = ["From lean mass, capped at a very muscular build for your height."]
+        if let perBodyWeight {
+            parts.append("Yours is \(perBodyWeight) g per \(kilograms ? "kg" : "lb") of body weight.")
+            if goal == .leanBulk { parts.append("Most of the gain comes by \(kilograms ? "1.6–2.0" : "0.7–0.9").") }
+        }
+        parts.append("Age only changes the meals.")
+        return parts.joined(separator: " ")
     }
 
     /// "About 2,880 in the middle · 1,860 at rest".
@@ -109,10 +132,10 @@ struct EnergyCalcPage: View {
 
 // MARK: - Protein
 
-/// Protein a day from lean mass (`ProteinEstimate`): the range, the figure
-/// for your goal under it and a line on what that means. Lean bulk's figure
-/// is the top of the range; Maintain's and Cut's sit inside it. It opens on
-/// Maintain, as Macros does.
+/// Protein a day from lean mass (`ProteinEstimate`): the range, and one
+/// sentence with the figure for your goal. Lean bulk has Maintain's range
+/// and its figure is the top of it, so the low end goes grey; Maintain's and
+/// Cut's sit inside theirs. It opens on Maintain, as Macros does.
 struct ProteinCalcPage: View {
     @State private var input = CalcInput.known()
     @State private var editing: CalcField?
@@ -130,35 +153,23 @@ struct ProteinCalcPage: View {
 
     var body: some View {
         let protein = input.protein(goal)
+        let older = (input.age ?? 0) >= ProteinEstimate.olderAge
+        let perBodyWeight: String? = protein.flatMap { p in
+            input.weightKg.map { p.perBodyWeight(weightLb: $0 / ProteinEstimate.kgPerLb, kilograms: input.units == .metric) }
+        }
         CalcPage(kind: .protein, result: protein.map { "Protein \(CalcRange.text($0.range)) g" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
             CalcResult(note: "a day", value: protein.map { CalcRange.text($0.range) }, unit: "g",
-                       caption: protein.map { CalcWords.protein(goal, grams: $0.grams) }
+                       caption: protein.map { CalcWords.protein(goal, grams: $0.grams, perMeal: $0.perMeal, older: older) }
                            ?? input.missing([.weight, .height]) ?? "Check your numbers",
                        identifier: "proteinRange",
-                       spoken: protein.map { "\(CalcWords.spoken($0.range)) grams" }, m: m) {
-                if let protein, let weight = input.weightKg {
-                    PrgNote(text: line(protein, weightLb: weight / ProteinEstimate.kgPerLb), size: 15, color: BruutColor.grey1)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier("proteinLine")
-                }
-            }
+                       spoken: protein.map { "\(CalcWords.spoken($0.range)) grams" },
+                       quiet: protein.flatMap { CalcWords.proteinQuiet(goal, $0.range) }, m: m)
             CalcChoice(label: "Goal", options: CalcWords.proteinGoals.map { ($0, $0.rawValue) }, selected: $goal,
                        identifier: { "proteinGoal-\(Self.key($0))" }, m: m)
-            if let protein {
-                VStack(alignment: .leading, spacing: 8) {
-                    if protein.asksForBodyFat {
-                        PrgNote(text: "Muscular? Add your body fat to count your full weight.", color: BruutColor.text)
-                            .accessibilityIdentifier("proteinBodyFat")
-                    }
-                    if let age = input.age, age >= ProteinEstimate.olderAge {
-                        PrgNote(text: "4 meals of at least 35–40 g.", color: BruutColor.grey1)
-                            .accessibilityIdentifier("proteinMeals")
-                    } else {
-                        PrgNote(text: "\(ProteinEstimate.meals) meals of about \(protein.perMeal) g.", color: BruutColor.grey1)
-                            .accessibilityIdentifier("proteinMeals")
-                    }
-                }
-                .padding(.top, 14)
+            if let protein, protein.asksForBodyFat {
+                PrgNote(text: "Muscular? Add your body fat to count your full weight.", color: BruutColor.text)
+                    .padding(.top, 14)
+                    .accessibilityIdentifier("proteinBodyFat")
             }
             BruutSectionHeader(title: "About you")
                 .padding(.top, m.prgSectionTop)
@@ -170,7 +181,7 @@ struct ProteinCalcPage: View {
                     .padding(.top, 6)
                     .accessibilityIdentifier("proteinSexAssumed")
             }
-            CalcHow(text: "From lean mass, capped at a very muscular build for your height. Range 0.8–1.1 × the middle. Age only changes the meal note.")
+            CalcHow(text: CalcWords.proteinHow(goal, perBodyWeight: perBodyWeight, kilograms: input.units == .metric))
             PrgNote(text: "Kidney disease? Ask your doctor first.")
                 .padding(.top, 8)
                 .accessibilityIdentifier("proteinKidney")
@@ -186,17 +197,6 @@ struct ProteinCalcPage: View {
         }
     }
 
-    /// "That’s 1 g per lb. Most of the gain comes by 0.7–0.9." In g per kg
-    /// for kilogram users.
-    private func line(_ protein: ProteinEstimate, weightLb: Double) -> String {
-        let kg = input.units == .metric
-        let about = "That’s \(protein.perBodyWeight(weightLb: weightLb, kilograms: kg)) g per \(kg ? "kg" : "lb")."
-        switch protein.goal {
-        case .leanBulk: return about + " Most of the gain comes by \(kg ? "1.6–2.0" : "0.7–0.9")."
-        case .maintain: return about + " Enough to keep your muscle."
-        case .cut: return about + " The extra holds muscle while you lose fat."
-        }
-    }
 }
 
 // MARK: - Macros
@@ -394,9 +394,9 @@ struct BodyFatCalcPage: View {
     var body: some View {
         let fat = input.tapeBodyFat
         CalcPage(kind: .bodyFat, result: fat.map { "Body fat \(BodyFormat.one($0))%" }, fields: fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(value: fat.map { BodyFormat.one($0) }, unit: "%",
+            CalcResult(value: fat.map { BodyFormat.one($0) + "%" },
                        caption: fat == nil ? (input.missing(fields) ?? "Check your numbers") : CalcWords.bodyFat(logged: saved ?? input.bodyFat),
-                       identifier: "bodyFatResult", m: m)
+                       identifier: "bodyFatResult", spoken: fat.map { BodyFormat.one($0) + " percent" }, m: m)
             CalcSexChoice(input: $input, m: m)
             BruutSectionHeader(title: "Your tape")
                 .padding(.top, m.prgSectionTop)

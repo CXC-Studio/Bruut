@@ -108,8 +108,8 @@ struct LiftPage: View {
     @Environment(\.dynamicTypeSize) private var type
 
     // The Lift page (mockups/app-v1 src/c-pages2.js P_LIFT): the title,
-    // the hero (est. max, the chart with gold medals on records, the held
-    // session's line, the range), the compact goal, bests, sessions, then
+    // the hero (the range, est. max, the chart with gold medals on
+    // records, the held session's line), the compact goal, bests, sessions, then
     // the muscles, the how-to and All lifts.
     var body: some View {
         let board = LiftRecordBoard.build(series)
@@ -181,11 +181,17 @@ struct LiftPage: View {
     // MARK: Hero
 
     private var hero: some View {
-        // Always what the switches under it say: this metric, this range.
+        // Always what the two switches say: this metric, this range.
         let head = LiftHeadline.make(series, metric, in: span, now: HomeDemo.now)
         let newBest = head?.newBest ?? false
         let label = (newBest ? "New best " : "Best ") + metricTitle(metric).lowercased()
         return PrgCard(m: m, bottom: m.pad - 2) {
+            // The range first, as on Body and Steps: it changes everything
+            // under it, the number included.
+            PrgSegment(options: LiftSeries.Span.allCases.map { ($0, $0.short) },
+                       selected: Binding(get: { span }, set: { span = $0; reload() }),
+                       identifier: { "span-\($0.rawValue)" }, label: "Range")
+                .padding(.bottom, m.small ? 12 : 16)
             PrgCardLabel(label: label, note: head?.source, labelColor: newBest ? BruutColor.gold : BruutColor.grey2)
             if let head {
                 PrgNumberRow(value: LiftSeries.valueText(head.value), unit: series.unit(metric),
@@ -240,10 +246,6 @@ struct LiftPage: View {
                 heldLine
                     .padding(.top, m.small ? 6 : 8)
             }
-            PrgSegment(options: LiftSeries.Span.allCases.map { ($0, $0.short) },
-                       selected: Binding(get: { span }, set: { span = $0; reload() }),
-                       identifier: { "span-\($0.rawValue)" }, label: "Range")
-                .padding(.top, m.small ? 8 : 10)
         }
     }
 
@@ -436,7 +438,7 @@ struct LiftPage: View {
                     .padding(.top, 6)
             } else {
                 NavigationLink { BodyPage() } label: {
-                    PrgRow(glyph: .scale, title: "Add weight", sub: "Shows your max against body weight", last: true, m: m)
+                    PrgRow(glyph: .scale, title: "Log weight", sub: "Shows your max against body weight", last: true, m: m)
                 }
                 .buttonStyle(PrgRowButtonStyle())
             }

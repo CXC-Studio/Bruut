@@ -48,18 +48,13 @@ struct WorkoutDetailView: View {
         // The streak as it stood then: weeks on target, Progress's rule.
         let streak = TrainingLog.summary(now: date).streak
         PrgPage(title: workout.title, identifier: "workoutDetail", action: {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 if canEdit(receipt) {
-                    Button("Edit") { openEditor(at: date) }
-                        .font(BruutFont.text(17, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(.rect)
-                        .buttonStyle(BruutPressStyle())
+                    BruutHeaderAction(title: "Edit") { openEditor(at: date) }
                         .accessibilityHint("Correct or delete this workout")
                         .accessibilityIdentifier("editWorkout")
                 }
-                PrgRoundKey(systemName: "square.and.arrow.up", label: "Share workout", action: { sharing = true })
+                BruutHeaderKey(systemName: "square.and.arrow.up", label: "Share workout") { sharing = true }
                     .accessibilityIdentifier("sharePastWorkout")
             }
         }, content: {

@@ -221,9 +221,8 @@ struct HomeWorkoutCard: View {
             // line height 0.8), the next a full em lower, its left bearing
             // pulled back onto the padding.
             ForEach(Array(title.lines.enumerated()), id: \.offset) { i, text in
-                Text(text)
+                Text.tight(text, -0.05 * title.size)
                     .font(TileType.number(title.size))
-                    .tracking(-0.05 * title.size)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .fixedSize()

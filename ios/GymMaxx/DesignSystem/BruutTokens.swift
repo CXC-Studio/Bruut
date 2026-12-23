@@ -159,9 +159,9 @@ struct BruutMetrics: Equatable {
     var textColumn: CGFloat { (small ? 56 : 62) - gutter - pad }
 
     static let phone = BruutMetrics(small: false, gutter: 20, pad: 16, gap: 10, title: 30, weekTile: 38, row: 44,
-                                    more: 32, key: 48, tileNumber: 22, smallTile: 92, mediumTile: 156, avatar: 36, header: 40)
+                                    more: 32, key: 48, tileNumber: 22, smallTile: 92, mediumTile: 156, avatar: 40, header: 40)
     static let compact = BruutMetrics(small: true, gutter: 16, pad: 14, gap: 9, title: 26, weekTile: 34, row: 44,
-                                      more: 32, key: 44, tileNumber: 20, smallTile: 88, mediumTile: 144, avatar: 32, header: 32)
+                                      more: 32, key: 44, tileNumber: 20, smallTile: 88, mediumTile: 144, avatar: 36, header: 32)
 
     static func pick(height: CGFloat) -> BruutMetrics { height < 700 ? compact : phone }
 }

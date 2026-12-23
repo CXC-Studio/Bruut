@@ -156,7 +156,12 @@ final class NavClearanceTests: XCTestCase {
         calculators.tap()
         let tile = find("calcTile-maintenance", app)
         XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        // The tile is there while its page still slides in, and a tap then
+        // can be lost. Let the page land before the tap.
+        Thread.sleep(forTimeInterval: 0.8)
         tile.tap()
+        // The page itself: the nav shows on the hub too, so it can't tell.
+        XCTAssertTrue(find("energyResult", app).waitForExistence(timeout: 10), "The calculator didn't open")
         XCTAssertTrue(find("bottomNav", app).waitForExistence(timeout: 5), "No nav on the calculator")
         let weight = find("calc-weight", app)
         XCTAssertTrue(weight.waitForExistence(timeout: 10))

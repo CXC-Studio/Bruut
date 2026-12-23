@@ -200,7 +200,7 @@ struct HomeStepsTile: View {
                 TileNameRow(icon: .shoe, title: "Steps", k: k, textSize: 12.5, gap: 5)
                     .frame(height: 13 * k)
                     .padding(.bottom, 4 * k)
-                TileNumber(text: Text(countText).font(TileType.number(m.number)).tracking(-0.045 * m.number)
+                TileNumber(text: Text.tight(countText, -0.045 * m.number).font(TileType.number(m.number))
                                .foregroundStyle(met ? Sprint.done : Color.white),
                            size: m.number, width: width - 10 * k, minimum: m.numberMin, alignment: .center)
                 TileType.text(message ?? StepsTileWords.track(steps: count, goal: goal), size: m.sentence)
@@ -231,7 +231,7 @@ struct HomeStepsTile: View {
         return ZStack(alignment: .topLeading) {
             TileNameRow(icon: .shoe, title: "Steps", k: k)
                 .offset(x: 16 * k, y: 16 * k)
-            TileNumber(text: Text(countText).font(TileType.number(26 * k)).tracking(-0.04 * 26 * k)
+            TileNumber(text: Text.tight(countText, -0.04 * 26 * k).font(TileType.number(26 * k))
                            .foregroundStyle(met ? Sprint.done : Color.white),
                        size: 26 * k, width: 118 * k, minimum: 16 * k)
                 .offset(x: 16 * k, y: 42 * k)

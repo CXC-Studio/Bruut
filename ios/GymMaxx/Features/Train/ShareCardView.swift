@@ -60,9 +60,9 @@ struct ShareCardView: View {
                     Spacer(minLength: 0)
                 }
             }
-            .frame(height: 44)
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .frame(height: BruutPageLayout.target)
+            .padding(.horizontal, BruutPageLayout.side(gutter: Space.gutter))
+            .padding(.bottom, BruutPageLayout.foot)
             // The card takes the height the controls leave, so Save and
             // Share are on screen on every phone. At the accessibility sizes
             // the controls are too tall for that: they scroll with the card
@@ -72,7 +72,9 @@ struct ShareCardView: View {
                     VStack(spacing: 0) {
                         pane
                             .frame(maxWidth: .infinity)
-                            .frame(height: 360)
+                            // On the small iPhone the weights switch under it
+                            // is on screen as well.
+                            .frame(height: compact ? 300 : 360)
                         formats
                             .padding(.top, 12)
                         controls
@@ -81,6 +83,12 @@ struct ShareCardView: View {
                     }
                 }
                 .scrollIndicators(.hidden)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 16)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             } else {
                 pane
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -120,23 +128,35 @@ struct ShareCardView: View {
         }
     }
 
-    /// Story, Square, Text: chips under the card, white when picked.
+    /// Story, Square, Text: the app's one switch (`SwitchTrack`), drawn as
+    /// `TrnSegmented` draws it, with a name of its own on each choice.
     private var formats: some View {
-        HStack(spacing: 8) {
+        let words = SwitchTrack.words(Format.allCases.map { $0.title }, type)
+        return SwitchColumns(words: words) {
             ForEach(Format.allCases, id: \.self) { f in
+                let on = f == format
                 Button {
-                    withAnimation(reduceMotion ? nil : Motion.fade) { format = f }
+                    guard !on else { return }
+                    Feel.selection()
+                    withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { format = f }
                     note = nil
                 } label: {
                     Text(f.title)
-                        .minimumScaleFactor(0.6)
-                        .padding(.vertical, 6)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, SwitchFit.pad)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
                 }
-                .buttonStyle(BruutChipStyle(tone: f == format ? .picked : .plain))
-                .accessibilityAddTraits(f == format ? .isSelected : [])
+                .buttonStyle(PrgRowButtonStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("shareFormat-\(f.rawValue)")
             }
         }
+        .frame(height: max(36, SwitchTrack.height(type)))
+        .background { SwitchTrack(words: words, picked: Format.allCases.firstIndex(of: format)) }
         .padding(.horizontal, Space.gutter)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shareFormats")
@@ -270,7 +290,7 @@ struct ShareCardView: View {
                 }
             }
         }
-        .tint(BruutToggleStyle.on)
+        .toggleStyle(.bruutSwitch)
         .accessibilityIdentifier("storyWeights")
         .padding(.horizontal, 14)
         .frame(minHeight: 56)
@@ -386,7 +406,7 @@ struct ShareCardView: View {
                 note = "Saved to Photos."
                 Feel.success()
             } else {
-                note = "Couldn't save. Allow Bruut to add photos in Settings."
+                note = "Couldn’t save. Allow Bruut to add photos in Settings."
             }
         }
     }

@@ -18,7 +18,7 @@ import SwiftUI
 // `SprintButtonStyle`) are kept as thin doors into these faces, so a call
 // site can't draw anything the system doesn't have.
 
-enum BruutButton {
+nonisolated enum BruutButton {
     /// The primary's heights: the card's key and a page header's.
     static let primaryHeight: CGFloat = 56
     static let headerHeight: CGFloat = 36
@@ -67,15 +67,17 @@ struct BruutPrimaryFace<Label: View>: View {
 }
 
 /// The play mark and its word, as every Start and Resume shows them: the
-/// drawn triangle at 15, 12 before the word.
+/// drawn triangle at 15, 12 before the word, growing with it (to twice its
+/// size: past that the word shrinks to fit and the triangle can't).
 struct BruutPlayLabel: View {
     let title: String
+    @Environment(\.dynamicTypeSize) private var type
 
     init(_ title: String) { self.title = title }
 
     var body: some View {
         HStack(spacing: 12) {
-            BruutGlyphView(glyph: .play, size: 15, color: BruutColor.ink)
+            BruutGlyphView(glyph: .play, size: 15 * min(HomeType.factor(type), 2), color: BruutColor.ink)
             Text(title)
         }
     }

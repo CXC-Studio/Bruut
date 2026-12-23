@@ -525,7 +525,7 @@ struct MonthlyRecapView: View {
                         HStack(spacing: Space.g3) {
                             PlateMark(size: 24)
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(r.lift).font(ProgressLook.rowName).foregroundStyle(Color.white).lineLimit(1)
+                                Text(HomeLiftName.shown(r.lift)).font(ProgressLook.rowName).foregroundStyle(Color.white).lineLimit(1)
                                 if !r.day.isEmpty {
                                     Text(r.day).font(ProgressLook.rowSub).foregroundStyle(ProgressLook.quiet)
                                 }
@@ -536,7 +536,7 @@ struct MonthlyRecapView: View {
                         .frame(minHeight: 48)
                         .overlay(alignment: .top) { if i > 0 { TrainRule() } }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(r.lift), \(r.set)\(r.day.isEmpty ? "" : ", \(r.day)"), a record")
+                        .accessibilityLabel("\(HomeLiftName.shown(r.lift)), \(r.set)\(r.day.isEmpty ? "" : ", \(r.day)"), a record")
                     }
                 }
             }

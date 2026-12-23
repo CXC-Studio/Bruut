@@ -263,7 +263,7 @@ struct LiftHowToView: View {
 
     private var notWritten: some View {
         card("How to do it") {
-            Text("Step-by-step coaching for \(name) isn't written yet. The muscles and kit above come from the exercise library.")
+            Text("Step-by-step coaching for \(HomeLiftName.shown(name)) isn’t written yet. The muscles and kit above come from the exercise library.")
                 .font(BruutFont.text(15, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
                 .fixedSize(horizontal: false, vertical: true)
@@ -289,7 +289,7 @@ struct LiftHowToView: View {
                                 TrnLiftGlyph(name: e.name)
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(e.name)
+                                    Text(HomeLiftName.shown(e.name))
                                         .font(BruutFont.text(15, .semibold, type))
                                         .foregroundStyle(BruutColor.text)
                                         .lineLimit(type.isAccessibilitySize ? 3 : 1)

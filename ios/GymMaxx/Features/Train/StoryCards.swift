@@ -271,7 +271,7 @@ private struct StoryLiftRows: View {
 
     private func row(_ l: StoryWorkout.LiftLine) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(l.name)
+            Text(HomeLiftName.shown(l.name))
                 .font(StoryType.text(13, .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -358,7 +358,7 @@ private struct StoryRecord: View {
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let r {
-                GoldPlateView(title: r.lift, detail: showsWeights ? r.set : nil)
+                GoldPlateView(title: HomeLiftName.shown(r.lift), detail: showsWeights ? r.set : nil)
                     .frame(width: 228)
                     .frame(maxWidth: .infinity)
                 if showsWeights, let was = r.was {
@@ -525,9 +525,8 @@ private struct StoryReceipt: View {
             LoadedMarkShape()
                 .fill(BruutColor.red)
                 .frame(width: 34, height: 34 * LoadedMark.aspect)
-            Text(workout.number.map { "Workout \($0)" } ?? workout.title)
+            Text.tight(workout.number.map { "Workout \($0)" } ?? workout.title, -1.4)
                 .font(BruutFont.wide(34, .large))
-                .tracking(-1.4)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.top, 14)
@@ -549,7 +548,7 @@ private struct StoryReceipt: View {
                 Text("New record")
                     .font(StoryType.text(13, .semibold))
                     .foregroundStyle(BruutColor.gold)
-                Text(record.lift)
+                Text(HomeLiftName.shown(record.lift))
                     .font(StoryType.text(15, .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -563,7 +562,7 @@ private struct StoryReceipt: View {
                         .padding(.top, 2)
                 }
             } else if showsWeights, let feature {
-                Text(feature.lift)
+                Text(HomeLiftName.shown(feature.lift))
                     .font(StoryType.text(15, .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

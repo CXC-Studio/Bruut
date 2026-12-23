@@ -6,11 +6,11 @@ import SwiftUI
 
 extension TrnWords {
     /// The weight Start opens a lift on, as the row shows it: "165" and the
-    /// unit, "body weight", or nothing to show.
+    /// unit, "BW" as Home and Train write it, or nothing to show.
     static func weight(_ lift: Lift, top: Int) -> (value: String, unit: String?)? {
         let w = lift.boardWeight(top)
         switch w.value {
-        case "BW": return ("body weight", nil)
+        case "BW": return ("BW", nil)
         case "–": return nil
         default: return (w.value, w.unit == "assist" ? "assist" : Units.current.symbol)
         }
@@ -70,7 +70,7 @@ struct TrnLiftRow<Trailing: View>: View {
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(lift.name)
+                    LiftNameText(lift.name)
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(dim ? BruutColor.grey1 : BruutColor.text)
                         .lineLimit(large ? 3 : 1)
@@ -78,10 +78,8 @@ struct TrnLiftRow<Trailing: View>: View {
                     Spacer(minLength: 4)
                     if Trailing.self == EmptyView.self, let weight {
                         if weight.unit == nil {
-                            Text(weight.value)
-                                .font(BruutFont.text(13, .semibold, type))
-                                .foregroundStyle(BruutColor.grey1)
-                                .fixedSize()
+                            BruutNumber(value: weight.value, size: k.m.small ? 16 : 17)
+                                .accessibilityLabel("Body weight")
                         } else if let pen, weight.unit == Units.current.symbol {
                             TrnPenNumber(lift: lift, pen: pen, play: penPlays, size: k.m.small ? 16 : 17)
                         } else {

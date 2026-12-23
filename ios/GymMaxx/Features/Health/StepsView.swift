@@ -231,8 +231,8 @@ struct StepsView: View {
 
 /// Today (P_STEPS hero): the count as the hero number with the goal beside
 /// it (a green tick once it's met, gold only for a new best day, which is a
-/// record), what's left at the right, the meter with your usual by now
-/// marked, then distance, floors and today against your usual.
+/// record), what's left at the right, the meter, then distance, floors and
+/// today against your usual.
 struct StepsHero: View {
     let store: StepsStore
     let usual: Int?
@@ -270,7 +270,6 @@ struct StepsHero: View {
                 }
             }
             HltStepMeter(share: goal > 0 ? Double(count) / Double(goal) : 0,
-                         usual: comparing ? usual.map { Double($0) / Double(goal) } : nil,
                          met: met)
                 .padding(.top, 8)
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: count)
@@ -481,15 +480,14 @@ struct StepGoalRow: View {
         .accessibilityIdentifier("stepGoal")
     }
 
-    /// "1-day run · goal met Saturday", or the floor before any day met.
+    /// "Met yesterday · 2 days in a row", or the floor before any day met.
     private var detail: String {
         let cal = model.calendar
         let today = cal.startOfDay(for: HomeDemo.now)
-        let streak = "\(model.streak)-day run"
         let last = model.days.values.filter { $0.met && !$0.excused && $0.date < today }.map(\.date).max()
         guard let last else { return "Step floor \(store.floor.formatted())" }
         let when = cal.isDateInYesterday(last) ? "yesterday" : last.formatted(.dateTime.month(.abbreviated).day())
-        return "\(streak) · goal met \(when)"
+        return HltStepWords.lastMet(when, streak: model.streak)
     }
 }
 
@@ -527,7 +525,7 @@ struct StepGoalSheet: View {
                                  sub: "For 36 hours after the workout")
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .tint(BruutToggleStyle.on)
+                    .toggleStyle(.bruutSwitch)
                     .padding(.vertical, Space.g3)
                     .accessibilityIdentifier("stepAdjustAfterLegs")
                     if store.usualGoal > 4_000 || store.personalGoal != nil {
@@ -548,7 +546,7 @@ struct StepGoalSheet: View {
                         TitleSub(title: "Pause step goals", sub: "For when you’re sick or away")
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .tint(BruutToggleStyle.on)
+                    .toggleStyle(.bruutSwitch)
                     .padding(.vertical, Space.g3)
                     .accessibilityIdentifier("stepSick")
                 }
@@ -631,7 +629,7 @@ struct StepTileStyleBoard: View {
             Toggle(isOn: Binding(get: { tileStyles.walker }, set: { tileStyles.setWalker($0) })) {
                 TitleSub(title: "Walker", sub: "Walks the lane on Track and the line on Stride")
             }
-            .tint(BruutToggleStyle.on)
+            .toggleStyle(.bruutSwitch)
             .padding(.vertical, Space.g3)
             .accessibilityIdentifier("stepsTileWalker")
         }

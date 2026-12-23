@@ -882,8 +882,8 @@ struct MusclesView: View {
     }
 
     private var controls: some View {
-        WashSwitch(options: MuscleWindow.allCases, selected: window, title: { $0 == .week ? "7 days" : "4 wks" },
-                   identifier: { "muscleWindow-\($0.days)" }, label: "Window") { w in
+        MiniTrack(options: MuscleWindow.allCases, selected: window, title: { $0.title },
+                  identifier: { "muscleWindow-\($0.days)" }, label: "Window") { w in
             Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
         }
         .accessibilityIdentifier("muscleWindow")
@@ -1243,7 +1243,7 @@ struct MuscleDetailSheet: View {
         let lift = LiftKit.lift(named: line.lift)
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
-                Text(line.lift).tTitle()
+                Text(HomeLiftName.shown(line.lift)).tTitle()
                 Spacer(minLength: Space.g2)
                 Text("\(line.sets.count) \(line.sets.count == 1 ? "set" : "sets")")
                     .font(.subheadline.weight(.semibold)).monospacedDigit()

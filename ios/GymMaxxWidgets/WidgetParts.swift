@@ -408,9 +408,8 @@ struct NumberText: View {
     }
 
     var body: some View {
-        let base = Text(text)
+        let base = Text.tight(text, -0.04 * size)
             .font(WS.numeral(size))
-            .tracking(-0.04 * size)
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.6)

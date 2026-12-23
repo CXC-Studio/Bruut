@@ -58,7 +58,7 @@ private struct PlanHistorySheet: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if TrainingMode.featuresOn, sameSetup {
-                        Text(report.name)
+                        Text(HomeLiftName.shown(report.name))
                             .font(.title2.bold())
                             .accessibilityAddTraits(.isHeader)
                         if report.items.isEmpty {

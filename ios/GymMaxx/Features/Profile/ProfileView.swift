@@ -350,9 +350,8 @@ struct PrfWho: View {
             .accessibilityLabel("Edit photo and name")
             .accessibilityIdentifier("profilePhoto")
             VStack(alignment: .leading, spacing: 6) {
-                Text(trimmed.isEmpty ? "You" : trimmed)
+                Text.tight(trimmed.isEmpty ? "You" : trimmed, -0.04 * size)
                     .font(BruutFont.wide(size, type))
-                    .tracking(-0.04 * size)
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(3)
                     .minimumScaleFactor(0.6)
@@ -477,9 +476,8 @@ private struct PrfStatFace: View {
         let size: CGFloat = m.small ? 20 : 22
         return HStack(spacing: 6) {
             if medal { BruutMedal(size: m.small ? 15 : 16) }
-            Text(value.formatted())
+            Text.tight(value.formatted(), -0.03 * size)
                 .font(BruutFont.wide(size, type))
-                .tracking(-0.03 * size)
                 .foregroundStyle(grey ? BruutColor.grey2 : BruutColor.text)
                 .monospacedDigit()
                 .lineLimit(1)

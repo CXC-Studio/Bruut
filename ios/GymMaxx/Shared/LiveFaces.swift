@@ -73,9 +73,8 @@ nonisolated enum LiveInk {
 /// The Live Activity's type.
 enum LiveType {
     static func wide(_ text: String, _ size: CGFloat, color: Color = .white, tracking: CGFloat = -0.035) -> some View {
-        Text(text)
+        Text.tight(text, tracking * size)
             .font(TileType.number(size))
-            .tracking(tracking * size)
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -313,9 +312,8 @@ struct LiveGoBar: View {
     var body: some View {
         Button(intent: LogSetIntent(token: face.s.controlToken)) {
             HStack {
-                Text("UP NOW")
+                Text.tight("UP NOW", -0.03 * go)
                     .font(TileType.number(go * 0.6))
-                    .tracking(-0.03 * go)
                     .foregroundStyle(LiveInk.checkInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -811,8 +809,8 @@ struct LiveBannerFace: View {
                 }
                 .offset(x: 16, y: 40)
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(s.volume.map { WidgetText.number(Units.whole($0)) } ?? "\(s.done)")
-                        .font(TileType.number(40)).tracking(-2).foregroundStyle(Color.white)
+                    Text.tight(s.volume.map { WidgetText.number(Units.whole($0)) } ?? "\(s.done)", -2)
+                        .font(TileType.number(40)).foregroundStyle(Color.white)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .fixedSize(horizontal: false, vertical: true)
                     LiveType.words(s.volume == nil ? "sets" : "\(Units.current.symbol) moved", 13.5, color: LiveInk.second)

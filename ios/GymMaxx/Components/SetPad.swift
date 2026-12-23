@@ -119,8 +119,8 @@ struct SetPad<Line: View>: View {
                     .foregroundStyle(BruutColor.grey2)
                     .lineLimit(1)
                 HStack(spacing: 2) {
-                    Text(field.value)
-                        .font(BruutFont.wide(small ? 22 : 26, type)).tracking(-0.8)
+                    Text.tight(field.value, -0.8)
+                        .font(BruutFont.wide(small ? 22 : 26, type))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .foregroundStyle(field.active && !field.placeholder ? BruutColor.text : BruutColor.grey2)

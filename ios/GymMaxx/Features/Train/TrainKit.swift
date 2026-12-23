@@ -125,7 +125,7 @@ struct TrainTarget: View {
         HStack(spacing: 12) {
             if library { LiftThumb(name: lift.name, glyph: lift.glyph, size: 40) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(lift.name).font(TrainKit.row)
+                Text(HomeLiftName.shown(lift.name)).font(TrainKit.row)
                 Text(subtitle)
                     .font(TrainKit.note).foregroundStyle(TrainKit.muted)
             }.fixedSize(horizontal: false, vertical: true)
@@ -298,34 +298,6 @@ struct TrainSnapshot {
         muscles = quiet ? "View your log" : liftNames.isEmpty ? "Add lifts as you go" : HomeHeroWords.line(groups)
     }
 }
-
-struct LibraryHeader<Trailing: View>: View {
-    let title: String
-    let scrolled: Bool
-    @ViewBuilder let trailing: () -> Trailing
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.subheadline.bold()).frame(width: 36, height: 36)
-                    .background(TrainKit.key, in: .circle)
-                    .overlay { Circle().strokeBorder(.white.opacity(0.24)) }.frame(width: 44, height: 44)
-            }.accessibilityLabel("Back").accessibilityIdentifier("back")
-            Spacer()
-            trailing().font(TrainKit.row)
-        }.buttonStyle(.plain).padding(.horizontal, 13)
-        .overlay {
-            if scrolled {
-                Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
-                    .padding(.horizontal, 116).allowsHitTesting(false)
-            }
-        }
-        .frame(height: 54).background(Sprint.bg.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { if scrolled { TrainRule() } }
-    }
-}
-
 
 /// Open a unique visit directly. If a date holds several visits, let
 /// the user choose between them on the calendar.

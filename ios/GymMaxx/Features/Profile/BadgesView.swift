@@ -17,7 +17,7 @@ struct BadgesView: View {
         let tile = ProgressTileRules.badges(all, now: now)
         let ladders = Self.ladders(liftBadges, stepList)
         let closest = lifts.filter(\.locked).max { $0.progress < $1.progress }
-        ProgressDetailPage(title: "Badges", eyebrow: "Progress", facts: "\(tile.earned) of \(tile.total) earned") {
+        ProgressDetailPage(title: "Badges", facts: "\(tile.earned) of \(tile.total) earned") {
             if let next = closest {
                 Button { open = next } label: {
                     VStack(spacing: 10) {
@@ -44,7 +44,7 @@ struct BadgesView: View {
                         let earned = items.filter { !$0.locked }.count
                         let next = items.first(where: \.locked)
                         NavigationLink {
-                            ProgressDetailPage(title: section.title, eyebrow: "Badges", facts: "\(earned) of \(items.count) earned") {
+                            ProgressDetailPage(title: section.title, facts: "\(earned) of \(items.count) earned") {
                                 VStack(spacing: 0) {
                                     ForEach(items) { badge in
                                         if badge.id != items.first?.id { TileRule() }

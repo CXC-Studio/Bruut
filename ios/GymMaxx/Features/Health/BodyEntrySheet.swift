@@ -83,7 +83,7 @@ struct WeightEntrySheet: View {
         }
         // Tall enough for the number and the pad with no gap between them;
         // the whole screen on a small phone, at large text and for a warning.
-        .presentationDetents(type > .xLarge || failedSave ? [.large] : [.height(680), .large])
+        .presentationDetents(type > .xLarge || failedSave || ObLayout.compact ? [.large] : [.height(680), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Ahead.sheet)
         .presentationCornerRadius(34)
@@ -159,9 +159,9 @@ struct WeightEntrySheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: Space.g2) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(draft.display)
+                    // The last digit keeps its width, or its edge is cut.
+                    Text.tight(draft.display, -0.05 * Wide.verdict.rawValue)
                         .font(.wide(.verdict))
-                        .tracking(-0.05 * Wide.verdict.rawValue)
                         .foregroundStyle(draft.value == nil ? Sprint.faint : isValid ? Color.white : Sprint.amber)
                         .contentTransition(.numericText())
                         .lineLimit(1)
@@ -406,7 +406,7 @@ struct AllWeighInsSheet: View {
             }
             .overlay {
                 if store.readings.isEmpty {
-                    EmptyState(systemImage: "scalemass", title: "No weigh-ins", message: "Log one from Progress › Body.")
+                    EmptyState(systemImage: "scalemass", title: "No weigh-ins", message: "Log one from Health › Body weight.")
                 }
             }
         }

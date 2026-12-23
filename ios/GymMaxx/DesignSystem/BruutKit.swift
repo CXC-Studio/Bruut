@@ -80,9 +80,8 @@ struct BruutNumber: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: (size * 0.18).rounded()) {
-            Text(value)
+            Text.tight(value, -0.03 * size)
                 .font(BruutFont.wide(size, type))
-                .tracking(-0.03 * size)
                 .foregroundStyle(color)
             if let unit, !unit.isEmpty {
                 Text(unit)
@@ -228,6 +227,47 @@ struct BruutSectionHeader: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+    }
+}
+
+/// The one search field: a capsule on the raised fill, no outline, a clear
+/// key once there is something to clear.
+struct BruutSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var identifier = ""
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.grey1)
+                .accessibilityHidden(true)
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(BruutColor.grey2))
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.text)
+                .tint(BruutColor.text)
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier(identifier)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    BruutGlyphShape(d: "M3 3l8 8M11 3l-8 8")
+                        .stroke(BruutColor.grey1, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: 10, height: 10)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(BruutPressStyle())
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, text.isEmpty ? 16 : 2)
+        .frame(minHeight: 44)
+        .background(Capsule().fill(BruutColor.raised))
     }
 }
 

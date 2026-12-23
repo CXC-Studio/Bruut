@@ -102,6 +102,8 @@ struct ProgressTab: View {
         // Strength first: "am I getting stronger?" before how much you did.
         PrgSection(title: "Strength", link: "All lifts", linkIdentifier: "allLifts") { path.append(Route.allLifts) }
             .padding(.top, m.small ? 14 : 18)
+        // The number is always over 90 days. On 3M (13 weeks) the line above
+        // is the same span to within a week, so it isn't said twice.
         liftsCard(PrgLift.current(from: s.from, now: now), strength: ProgressMax.strengthWords(ProgressMax.stronger(now: now)))
             .padding(.top, 8)
         PrgSection(title: "Records", link: "All", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
@@ -201,10 +203,10 @@ struct ProgressTab: View {
         VStack(alignment: .leading, spacing: 0) {
             if let strength {
                 VStack(alignment: .leading, spacing: 0) {
-                    PrgCardLabel(label: "Last 90 days")
+                    PrgCardLabel(label: "Main lifts")
                     PrgNumberRow(value: strength.value, color: strength.up ? BruutColor.green : BruutColor.text,
                                  size: m.small ? 26 : 30)
-                    PrgCaption("across your main lifts")
+                    PrgCaption(Self.strengthCaption(range))
                 }
                 .padding(.bottom, 14)
                 .accessibilityElement(children: .ignore)
@@ -229,6 +231,12 @@ struct ProgressTab: View {
         .accessibilityIdentifier("maxesBoard")
     }
 
+    /// What the strength number measures, with its days only when the range
+    /// above isn't the same 90.
+    nonisolated static func strengthCaption(_ range: PrgRange) -> String {
+        range == .quarter ? "change in est. max" : "change in est. max, last 90 days"
+    }
+
     private func liftRow(_ l: PrgLift, last: Bool) -> some View {
         let icon: CGFloat = 20
         let text = m.textColumn
@@ -238,7 +246,7 @@ struct ProgressTab: View {
                 BruutLiftIcon(key: BruutIcons.key(lift: l.lift.exercise), size: icon, color: BruutColor.grey1)
                     .frame(width: text, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(l.name)
+                    LiftNameText(l.name)
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(l.value == nil ? BruutColor.grey1 : BruutColor.text)
                         .lineLimit(1)
@@ -302,7 +310,9 @@ struct ProgressTab: View {
         let beaten = PlateWall.beaten(s.records)
         return Button { path.append(Route.records) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                PrgCardLabel(label: "Newest", note: countLabel(s.records.count, "record"), chevron: true)
+                // The section's "All" is the one arrow to the page; the
+                // card still opens it.
+                PrgCardLabel(label: "Newest", note: countLabel(s.records.count, "record"))
                 if shown.isEmpty {
                     PrgCaption("None in this range")
                         .padding(.top, 6)
@@ -331,6 +341,22 @@ struct ProgressTab: View {
         .accessibilityIdentifier("plateWall")
     }
 
+    private func recordLine(_ p: RecordPlate, name: String, beaten: Date?) -> some View {
+        HStack(spacing: 0) {
+            Text("\(Text(name + " ").foregroundStyle(BruutColor.text))\(Text(p.setText).foregroundStyle(beaten == nil ? BruutColor.gold : BruutColor.text))")
+                .font(BruutFont.text(15, .semibold, type))
+                .monospacedDigit()
+                .lineLimit(1)
+                .layoutPriority(1)
+            Spacer(minLength: 8)
+            Text(beaten.map { RecordStanding.beatenText($0) } ?? p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey2)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
     /// Gold only while the record stands (build 29); a beaten one is white.
     private func recordRow(_ p: RecordPlate, beaten: Date?, last: Bool) -> some View {
         HStack(spacing: 0) {
@@ -342,17 +368,11 @@ struct ProgressTab: View {
                 }
             }
             .frame(width: m.textColumn, alignment: .leading)
-            Text("\(Text(ProgressInk.name(p.lift) + " ").foregroundStyle(BruutColor.text))\(Text(p.setText).foregroundStyle(beaten == nil ? BruutColor.gold : BruutColor.text))")
-                .font(BruutFont.text(15, .semibold, type))
-                .monospacedDigit()
-                .lineLimit(1)
-                .layoutPriority(1)
-            Spacer(minLength: 8)
-            Text(beaten.map { RecordStanding.beatenText($0) } ?? p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey2)
-                .monospacedDigit()
-                .lineLimit(1)
+            // The short name where the whole of it would cut the date.
+            ViewThatFits(in: .horizontal) {
+                recordLine(p, name: ProgressInk.name(p.lift), beaten: beaten)
+                recordLine(p, name: HomeLiftName.brief(p.lift), beaten: beaten)
+            }
         }
         .frame(minHeight: m.small ? 40 : 44)
         .overlay(alignment: .bottom) {
@@ -473,8 +493,8 @@ struct ProgressMax: Identifiable {
     var sessions: Int = 0
     var id: String { lift.rawValue }
 
-    /// "Bench Press", "Overhead Press".
-    var name: String { lift == .press ? "Overhead Press" : lift.exercise }
+    /// "Bench Press", "Standing Overhead Press".
+    var name: String { HomeLiftName.shown(lift.exercise) }
 
     var words: MaxCellWords {
         // Whole kilograms in kilograms; the gain as the gap between them.

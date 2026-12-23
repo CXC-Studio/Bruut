@@ -10,8 +10,6 @@ struct CalcFact: Equatable {
     var unit = ""
     let caption: String
     var spoken: String? = nil
-    /// Three numbers in one: a size smaller.
-    var long = false
 }
 
 /// Your number for each calculator, from what the app already knows.
@@ -31,15 +29,14 @@ struct CalcFacts {
         if let energy = input.energy {
             let kcal = CalcRange.kcal(energy.kcal(.maintain))
             out[.maintenance] = CalcFact(value: CalcRange.text(kcal), unit: "kcal", caption: "A day · " + input.activity.title.lowercased(),
-                                         spoken: "roughly \(kcal.lowerBound.formatted()) to \(kcal.upperBound.formatted()) calories a day",
-                                         long: true)
+                                         spoken: "roughly \(kcal.lowerBound.formatted()) to \(kcal.upperBound.formatted()) calories a day")
         } else {
             out[.maintenance] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
         if let protein = input.protein(.leanBulk) {
             let grams = CalcRange.grams(low: protein.low, high: protein.high)
             out[.protein] = CalcFact(value: CalcRange.text(grams), unit: "g", caption: "A day · rough",
-                                     spoken: "roughly \(grams.lowerBound) to \(grams.upperBound) grams a day", long: true)
+                                     spoken: "roughly \(grams.lowerBound) to \(grams.upperBound) grams a day")
         } else {
             out[.protein] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
@@ -48,8 +45,7 @@ struct CalcFacts {
                                          protein: CalcRange.grams(low: protein.low, high: protein.high))
             out[.macros] = CalcFact(value: CalcRange.text(split.carbs), unit: "g carbs",
                                     caption: "Fat \(CalcRange.text(split.fat)) g · rough",
-                                    spoken: "roughly \(CalcRange.text(split.carbs)) grams of carbs and \(CalcRange.text(split.fat)) grams of fat",
-                                    long: true)
+                                    spoken: "roughly \(CalcRange.text(split.carbs)) grams of carbs and \(CalcRange.text(split.fat)) grams of fat")
         } else {
             out[.macros] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
@@ -59,9 +55,9 @@ struct CalcFacts {
             out[.bmi] = CalcFact(caption: input.missing([.weight, .height]) ?? "Check your details")
         }
         if let fat = input.bodyFat {
-            out[.bodyFat] = CalcFact(value: Units.trim(fat), unit: "%", caption: "Last logged")
+            out[.bodyFat] = CalcFact(value: Units.trim(fat) + "%", caption: "Last logged", spoken: Units.trim(fat) + " percent")
         } else if let fat = input.tapeBodyFat {
-            out[.bodyFat] = CalcFact(value: BodyFormat.one(fat), unit: "%", caption: "From your tape")
+            out[.bodyFat] = CalcFact(value: BodyFormat.one(fat) + "%", caption: "From your tape", spoken: BodyFormat.one(fat) + " percent")
         } else {
             out[.bodyFat] = CalcFact(caption: "From a tape")
         }

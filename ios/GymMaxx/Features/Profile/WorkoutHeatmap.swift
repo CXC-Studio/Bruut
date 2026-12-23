@@ -280,7 +280,7 @@ nonisolated struct HeatmapDay: Hashable, Sendable, Identifiable {
         let summary = LiftSummary(first, style: styles[first.id] ?? .load, record: true)
         var line: String
         if let chosen = summary.recordSet ?? summary.top {
-            line = "\(first.name) · \(summary.setText(chosen))"
+            line = "\(HomeLiftName.shown(first.name)) · \(summary.setText(chosen))"
         } else if let best = workouts.compactMap({ $0.topSet }).first {
             line = best
         } else {

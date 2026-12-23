@@ -184,7 +184,7 @@ struct ExerciseLibraryView: View {
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                 }
-                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .trnGutter()
                 .padding(.top, 20)
             }
             createButton
@@ -250,7 +250,7 @@ struct ExerciseLibraryView: View {
                     }
                 }
             }
-            .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+            .trnGutter()
         }
         .scrollIndicators(.hidden)
     }
@@ -270,39 +270,11 @@ struct ExerciseLibraryView: View {
         .accessibilityIdentifier("createExercise")
     }
 
+    /// The app's one search field.
     private var searchField: some View {
-        HStack(spacing: 8) {
-            ZStack {
-                Circle().stroke(BruutColor.grey2, lineWidth: 1.8).frame(width: 9.6, height: 9.6).offset(x: -1.5, y: -1.5)
-                Capsule().fill(BruutColor.grey2).frame(width: 1.8, height: 5).rotationEffect(.degrees(-45)).offset(x: 4, y: 4)
-            }
-            .frame(width: 16, height: 16)
-            .accessibilityHidden(true)
-            TextField(kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search a lift or a muscle", text: $query)
-                .font(BruutFont.text(15, .medium, type))
-                .foregroundStyle(BruutColor.text)
-                .tint(BruutColor.red)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .accessibilityIdentifier("librarySearch")
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    BruutGlyphShape(d: "M3 3l8 8M11 3l-8 8")
-                        .stroke(BruutColor.grey1, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .frame(width: 10, height: 10)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.leading, 12)
-        .frame(minHeight: 44)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BruutColor.raised))
-        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
-        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        BruutSearchField(prompt: kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search a lift or a muscle",
+                         text: $query, identifier: "librarySearch")
+            .trnGutter()
     }
 
     private func row(_ e: Exercise, best: LoggedSet?, isLast: Bool) -> some View {
@@ -314,7 +286,7 @@ struct ExerciseLibraryView: View {
         let on = multi && added(e)
         let value: String = multi ? (on ? "\u{2713} Added" : "Add")
             : onPick != nil ? (swapping ? "Swap" : "Add") : best.map { lastSet($0, equipment: e.equipment) } ?? ""
-        let face = TrnRow(title: e.name, sub: sub, value: value,
+        let face = TrnRow(title: HomeLiftName.shown(e.name), sub: sub, value: value,
                           valueColor: on ? BruutColor.green : record && !multi ? BruutColor.gold : BruutColor.grey1,
                           chevron: onPick == nil && !multi, last: isLast) {
             TrnLiftGlyph(name: e.name, record: record)

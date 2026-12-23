@@ -654,7 +654,7 @@ final class WorkoutSession {
     /// "First up · Bench Press, 4 sets" while nothing is logged yet.
     var firstUp: String? {
         guard !hasStoppedWork, !isEmptyWorkout, setsDone == 0 else { return nil }
-        return Self.firstUpText(name: lift.name, sets: currentSets.count)
+        return Self.firstUpText(name: HomeLiftName.shown(lift.name), sets: currentSets.count)
     }
 
     static func firstUpText(name: String, sets: Int) -> String {

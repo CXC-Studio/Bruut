@@ -34,6 +34,11 @@ struct DoneView: View {
     /// The SE's sizes: the plate at 104, the numbers at 28.
     @State private var compact = false
 
+    /// The small iPhone at the accessibility sizes: one key docks, not two,
+    /// and the big words give up the font's own space, so the workout's
+    /// numbers are on the first screen.
+    private var tight: Bool { compact && typeSize.isAccessibilitySize }
+
     /// Badges are out for now (owner's call): they're still awarded and
     /// stored with the workout, but the receipt neither lists them nor plays
     /// their earn moment.
@@ -90,10 +95,10 @@ struct DoneView: View {
                     lead(k)
                     if k.receipt.gold, let plate = k.report.plate {
                         record(plate, others: k.report.otherRecords)
-                            .padding(.top, 18)
+                            .padding(.top, tight ? 12 : 18)
                     }
                     numbers(k)
-                        .padding(.top, k.receipt.gold ? 18 : 22)
+                        .padding(.top, tight ? 12 : k.receipt.gold ? 18 : 22)
                     if session.programAdvancePending {
                         StateHeadline(kind: .caution, title: "Program day unconfirmed",
                                       line: "Your workout is saved. Reopen Bruut before starting another workout.",
@@ -109,6 +114,7 @@ struct DoneView: View {
                         ups(k)
                     }
                     if k.receipt.skipped > 0 { skippedLine(k) }
+                    if tight, !session.hasStoppedWork { shareButton.padding(.top, 20) }
                 }
                 if session.healthSave == .failed {
                     notSavedCard.padding(.top, 18)
@@ -127,15 +133,16 @@ struct DoneView: View {
                 .padding(.horizontal, compact ? 16 : 20)
                 .padding(.top, 10)
                 .padding(.bottom, compact ? 6 : 12)
-                .background(alignment: .top) {
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 28)
-                            .offset(y: -28)
-                        BruutColor.page
-                    }
-                    .ignoresSafeArea(edges: .bottom)
-                    .allowsHitTesting(false)
+                // Solid from the keys' own top edge: the keys are
+                // translucent, so nothing may scroll behind them. The fade
+                // hangs above it (as `TrnPage`'s foot does).
+                .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 28)
+                        .offset(y: -28)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
         }
         .background(BruutColor.page.ignoresSafeArea())
@@ -169,12 +176,12 @@ struct DoneView: View {
         let r = k.receipt
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Workout \(r.number)")
+                Text.tight("Workout \(r.number)", compact ? -1.6 : -2.2)
                     .font(BruutFont.wide(compact ? 38 : 46, typeSize))
-                    .tracking(compact ? -1.6 : -2.2)
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .modifier(DoneTight(on: tight, size: 38))
                 Text("\(name(s)) · \(Day.header(s.finished))")
                     .font(BruutFont.text(16, .medium, typeSize))
                     .foregroundStyle(BruutColor.grey1)
@@ -195,7 +202,7 @@ struct DoneView: View {
                     weekText(k)
                 }
             }
-            .padding(.top, compact ? 16 : 22)
+            .padding(.top, tight ? 12 : compact ? 16 : 22)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("doneStreak")
             DoneWeekRow(days: k.weekDays, side: compact ? 30 : 34, medal: r.gold && landed)
@@ -226,7 +233,7 @@ struct DoneView: View {
         return VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
                 TiltPlate {
-                    GoldPlateView(title: plate.lift, detail: Self.bare(plate.set))
+                    GoldPlateView(title: HomeLiftName.shown(plate.lift), detail: Self.bare(plate.set))
                 }
                 .frame(width: side, height: side)
                 .offset(y: plateDown ? 0 : -36)
@@ -235,7 +242,7 @@ struct DoneView: View {
                     Text("New record")
                         .font(BruutFont.text(14, .semibold, typeSize))
                         .foregroundStyle(BruutColor.gold)
-                    Text(plate.lift)
+                    Text(HomeLiftName.shown(plate.lift))
                         .font(BruutFont.text(16, .semibold, typeSize))
                         .foregroundStyle(BruutColor.text)
                         .lineLimit(2)
@@ -246,6 +253,7 @@ struct DoneView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .contentTransition(.numericText())
+                        .modifier(DoneTight(on: tight, size: 28))
                     Text(plate.was)
                         .font(BruutFont.text(14, .regular, typeSize))
                         .foregroundStyle(BruutColor.grey2)
@@ -254,14 +262,15 @@ struct DoneView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
+            .accessibilityLabel("New record: \(HomeLiftName.shown(plate.lift)), \(plate.set). \(plate.line)")
             .accessibilityIdentifier("donePlate")
             ForEach(Array(others.enumerated()), id: \.offset) { i, r in
                 otherRecord(r)
                     .accessibilityIdentifier("doneRecordRow-\(i)")
             }
         }
-        .padding(EdgeInsets(top: 18, leading: compact ? 14 : 18, bottom: others.isEmpty ? 18 : 10, trailing: compact ? 14 : 18))
+        .padding(EdgeInsets(top: tight ? 12 : 18, leading: compact ? 14 : 18,
+                            bottom: !others.isEmpty ? 10 : tight ? 12 : 18, trailing: compact ? 14 : 18))
         .frame(maxWidth: .infinity, alignment: .leading)
         .bruutHero()
         .accessibilityElement(children: .contain)
@@ -273,7 +282,7 @@ struct DoneView: View {
     private func otherRecord(_ r: CompletionReport.RecordRow) -> some View {
         HStack(spacing: 10) {
             BruutMedal(size: 16)
-            Text(r.lift)
+            Text(HomeLiftName.shown(r.lift))
                 .font(BruutFont.text(15, .semibold, typeSize))
                 .foregroundStyle(BruutColor.text)
                 .lineLimit(1)
@@ -289,7 +298,7 @@ struct DoneView: View {
         .overlay(alignment: .top) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
         .padding(.top, 8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Record: \(r.lift), \(r.set). \(r.line)")
+        .accessibilityLabel("Record: \(HomeLiftName.shown(r.lift)), \(r.set). \(r.line)")
     }
 
     /// "250 × 6" from "250 lb × 6": the unit is said once, by the page.
@@ -320,13 +329,14 @@ struct DoneView: View {
                             Stat(value: volume, unit: Units.current.symbol)]
         return Group {
             if typeSize.isAccessibilitySize {
-                VStack(spacing: 10) {
+                VStack(spacing: tight ? 6 : 10) {
                     ForEach(list, id: \.unit) { stat in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             unit(stat)
                             Spacer(minLength: 0)
                             figure(stat, size: 28)
                                 .minimumScaleFactor(0.6)
+                                .modifier(DoneTight(on: tight, size: 28))
                         }
                     }
                 }
@@ -339,7 +349,7 @@ struct DoneView: View {
                 }
             }
         }
-        .padding(.vertical, 18)
+        .padding(.vertical, tight ? 12 : 18)
         .overlay(alignment: .top) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
         .accessibilityElement(children: .ignore)
@@ -445,7 +455,7 @@ struct DoneView: View {
             BruutLiftIcon(key: BruutIcons.key(lift: up.lift), size: 24, color: BruutColor.grey1, centred: true)
                 .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(up.lift)
+                Text(HomeLiftName.shown(up.lift))
                     .font(BruutFont.text(16, .semibold, typeSize))
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
@@ -500,11 +510,12 @@ struct DoneView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(row.lift), \(row.best ?? row.top)")
+                    .accessibilityLabel("\(HomeLiftName.shown(row.lift)), \(row.best ?? row.top)")
                 }
             }
+            // A sentence a line, so neither leaves a word or two behind.
             (Text("Starting numbers saved.").fontWeight(.semibold).foregroundStyle(BruutColor.text)
-                + Text(" Next time shows what went up.").foregroundStyle(BruutColor.grey1))
+                + Text("\nNext time shows what went up.").foregroundStyle(BruutColor.grey1))
                 .font(BruutFont.text(15, .medium, typeSize))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -558,8 +569,8 @@ struct DoneView: View {
     /// phone. When it saved, the receipt says nothing about saving.
     private var notSavedCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StateHeadline(kind: .caution, title: "Didn't reach Apple Health",
-                          line: "Your workout is safe in Bruut. Health didn't take it, so it won't count in Fitness until it does.",
+            StateHeadline(kind: .caution, title: "Didn’t reach Apple Health",
+                          line: "Your workout is safe in Bruut. Health didn’t take it, so it won’t count in Fitness until it does.",
                           size: .compact) {
                 cautionMark
             }
@@ -600,12 +611,13 @@ struct DoneView: View {
 
     /// Share (128 wide) and Done (the rest): both quiet pills, Done the
     /// brighter. Red is only Start, Resume and Finish.
-    /// At the accessibility sizes they stack, Done first.
+    /// At the accessibility sizes they stack, Done first; on the small
+    /// iPhone Share is then at the receipt's end instead.
     @ViewBuilder private var actions: some View {
         if typeSize.isAccessibilitySize {
             VStack(spacing: 10) {
                 doneButton
-                if !session.hasStoppedWork { shareButton }
+                if !session.hasStoppedWork, !tight { shareButton }
             }
         } else {
             HStack(spacing: 10) {
@@ -619,13 +631,13 @@ struct DoneView: View {
         Button { path.append(.share) } label: {
             Label("Share", systemImage: "square.and.arrow.up")
         }
-        .buttonStyle(BruutSecondaryStyle(height: 56))
+        .buttonStyle(BruutSecondaryStyle(height: BruutButton.primaryHeight))
         .accessibilityIdentifier("shareWorkout")
     }
 
     private var doneButton: some View {
         Button { session.close() } label: { Text("Done") }
-            .buttonStyle(BruutSecondaryStyle(height: 56, strong: true))
+            .buttonStyle(BruutSecondaryStyle(height: BruutButton.primaryHeight, strong: true))
             .accessibilityLabel("Done")
             .accessibilityIdentifier("saveWorkout")
     }
@@ -762,6 +774,19 @@ struct DoneView: View {
 /// The receipt's own pages: Share, and the workout page.
 enum DoneRoute: Hashable {
     case share, workout
+}
+
+/// Unbounded without its own space over and under it (`HomeInk`), where the
+/// receipt has no height to spare.
+private struct DoneTight: ViewModifier {
+    let on: Bool
+    let size: CGFloat
+    @Environment(\.dynamicTypeSize) private var type
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if on { content.homeInk(HomeInk.value, size: size, type) } else { content }
+    }
 }
 
 /// The receipt's week: Train's squares with no dates. Done is emerald with
@@ -953,7 +978,7 @@ struct DoneSummary {
         for lift in session.lifts {
             let children = Dictionary(grouping: session.drops[lift.id] ?? [], by: \.parent)
             for (i, row) in (session.sets[lift.id] ?? []).enumerated() {
-                let label = "\(lift.name) · set \(i + 1)"
+                let label = "\(HomeLiftName.shown(lift.name)) · set \(i + 1)"
                 if row.done, let note = row.note { lines.append("\(label): \(note)") }
                 for (k, drop) in (children[row.id] ?? []).enumerated() where drop.done {
                     if let note = drop.note { lines.append("\(label) · drop \(DropSets.label(k)): \(note)") }

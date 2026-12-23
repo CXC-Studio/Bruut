@@ -6,9 +6,9 @@ import SwiftUI
 //     Home's tiles;
 //   - navigation lists are flat rows under a section head (17 semibold, a
 //     quiet link on the right);
-//   - a pushed page has the round back key, a centred title that shows once
-//     the page's own title block has gone under it, and that title block
-//     (a caps label over the name in Unbounded).
+//   - a pushed page has the shared header and title (BruutPageHeader.swift):
+//     the round back key, a centred title that shows once the page's own
+//     has gone under it, and the name with its facts under it.
 
 // MARK: - Glyphs
 
@@ -178,10 +178,11 @@ struct PrgTabHeader: View {
 
     var body: some View {
         let large = type.isAccessibilitySize
-        HStack(alignment: .center, spacing: 10) {
+        // The mark, the words and the avatar where Home has them.
+        HStack(alignment: .center, spacing: 12) {
             BruutLogoMark(width: m.small ? 28 : 33)
                 .accessibilityLabel("Bruut")
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(BruutFont.text(m.small ? 17 : 19, .semibold, type))
                     .foregroundStyle(BruutColor.text)
@@ -361,7 +362,7 @@ struct PrgRow<Leading: View>: View {
                 .frame(width: m.prgIcon)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text(title)
+                    LiftNameText(title)
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(dim ? BruutColor.grey1 : BruutColor.text)
                         .lineLimit(large ? 3 : 1)
@@ -442,7 +443,8 @@ struct PrgSegment<Option: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 0) {
+        let words = SwitchTrack.words(options.map { $0.1 }, type)
+        SwitchColumns(words: words) {
             ForEach(options.indices, id: \.self) { i in
                 let option = options[i].0
                 let on = option == selected
@@ -456,7 +458,7 @@ struct PrgSegment<Option: Hashable>: View {
                         .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, SwitchFit.pad)
                         .frame(maxWidth: .infinity, minHeight: max(SwitchTrack.height(type), Space.minHit))
                         .contentShape(.rect)
                 }
@@ -465,7 +467,7 @@ struct PrgSegment<Option: Hashable>: View {
                 .accessibilityIdentifier(identifier(option))
             }
         }
-        .background { SwitchTrack(count: options.count, picked: options.firstIndex { $0.0 == selected }) }
+        .background { SwitchTrack(words: words, picked: options.firstIndex { $0.0 == selected }) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -742,10 +744,8 @@ struct PrgPage<Content: View, Action: View>: View {
     @ViewBuilder var action: Action
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
     @State private var confirmsDiscard = false
     @State private var titleShown = false
-    @State private var scrolled = false
     @State private var m = BruutMetrics.phone
 
     var body: some View {
@@ -753,7 +753,7 @@ struct PrgPage<Content: View, Action: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 content
             }
-            .padding(.top, 12)
+            .padding(.top, BruutPageLayout.contentTop)
             .clearsNav(else: 28)
             .onPreferenceChange(PrgTitleGone.self) { gone in
                 if gone != titleShown {
@@ -762,41 +762,14 @@ struct PrgPage<Content: View, Action: View>: View {
             }
         }
         .scrollIndicators(.hidden)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 4 } action: { _, now in
-            if scrolled != now { scrolled = now }
-        }
         // The page's id goes on its scroll view, before the header, as in
         // PrfPage. Set on the whole page it also replaced the header keys'
         // own ids ("back", the action's), so UI tests couldn't find them.
         .accessibilityIdentifier(identifier)
         .safeAreaInset(edge: .top, spacing: 0) {
-            ZStack {
-                Text(title)
-                    .font(BruutFont.text(17, .semibold, type))
-                    .foregroundStyle(BruutColor.text)
-                    .lineLimit(1)
-                    .padding(.horizontal, 56)
-                    .opacity(titleShown ? 1 : 0)
-                    .accessibilityHidden(!titleShown)
-                HStack {
-                    PrgBackKey {
-                        if isDirty { confirmsDiscard = true } else { dismiss() }
-                    }
-                    Spacer(minLength: 8)
-                    action
-                }
-            }
-            .frame(height: 44)
-            // The back circle sits 2 pt inside its 44 pt target, so its edge
-            // lands on the page's margin.
-            .padding(.horizontal, m.gutter - 2)
-            .padding(.bottom, 6)
-            .background {
-                BruutColor.page
-                    .opacity(scrolled ? 1 : 0)
-                    .ignoresSafeArea(edges: .top)
-                    .animation(Motion.fade, value: scrolled)
-            }
+            BruutPageHeader(title: title, titleShown: titleShown, gutter: m.gutter, back: {
+                if isDirty { confirmsDiscard = true } else { dismiss() }
+            }, action: { action })
         }
         .background(BruutColor.page.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -813,24 +786,12 @@ extension PrgPage where Action == EmptyView {
     }
 }
 
-/// The round back key: 40 pt, the raised fill, a 44 pt target.
+/// The shared round back key, under Progress's name.
 struct PrgBackKey: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            BruutGlyphView(glyph: .chevron, size: 15, color: BruutColor.text)
-                .scaleEffect(x: -1, y: 1)
-                .offset(x: -1.5)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(BruutColor.raised))
-                .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(BruutPressStyle())
-        .accessibilityLabel("Back")
-        .accessibilityIdentifier("back")
+        BruutBackKey(action: action)
     }
 }
 
@@ -839,19 +800,10 @@ struct PrgTextAction: View {
     let title: String
     var identifier = ""
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(BruutFont.text(15, .semibold, type))
-                .foregroundStyle(BruutColor.text)
-                .lineLimit(1)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(BruutPressStyle())
-        .accessibilityIdentifier(identifier)
+        BruutHeaderAction(title: title, action: action)
+            .accessibilityIdentifier(identifier)
     }
 }
 
@@ -862,80 +814,46 @@ nonisolated struct PrgTitleGone: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
-/// A page's title block (ui.js UI.TITLE): the caps label and a quiet note,
-/// then the name in Unbounded, which wraps between words. One long word
-/// shrinks to its line instead of breaking in the middle.
+/// A page's title block: the shared `BruutPageTitle`, with the label and
+/// the note as its line of facts, and the mark that tells the page when the
+/// block has gone under the header.
 struct PrgTitleBlock<After: View>: View {
     let label: String
-    var labelColor: Color = BruutColor.grey2
+    var labelColor: Color = BruutColor.grey1
     var note: String? = nil
     let title: String
     let m: BruutMetrics
     @ViewBuilder var after: After
-    @Environment(\.dynamicTypeSize) private var type
-
-    private var oneWord: Bool { !title.contains(where: \.isWhitespace) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !label.isEmpty || note != nil {
-                HStack(spacing: 8) {
-                    BruutEyebrow(text: label, color: labelColor)
-                    Spacer(minLength: 4)
-                    if let note {
-                        Text(note)
-                            .font(BruutFont.text(11, .semibold, type))
-                            .foregroundStyle(BruutColor.grey2)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
+        BruutPageTitle(title: title, facts: BruutPageLayout.facts(label, note),
+                       // Callers from when the label was a caption pass its
+                       // grey; the facts are one grey on every page.
+                       factsColor: labelColor == BruutColor.grey2 ? BruutColor.grey1 : labelColor,
+                       size: m.title) { after }
+            .background {
+                GeometryReader { g in
+                    Color.clear.preference(key: PrgTitleGone.self, value: g.frame(in: .scrollView).maxY < 0)
                 }
-                .frame(minHeight: 16)
             }
-            HStack(spacing: 10) {
-                Text(title)
-                    .font(BruutFont.wide(m.title, type))
-                    .tracking(-0.04 * m.title)
-                    .foregroundStyle(BruutColor.text)
-                    .lineLimit(oneWord ? 1 : nil)
-                    .minimumScaleFactor(oneWord ? 0.6 : 1)
-                    .fixedSize(horizontal: false, vertical: !oneWord)
-                    .accessibilityAddTraits(.isHeader)
-                after
-            }
-            .frame(minHeight: m.small ? 30 : 32, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            GeometryReader { g in
-                Color.clear.preference(key: PrgTitleGone.self, value: g.frame(in: .scrollView).maxY < 0)
-            }
-        }
     }
 }
 
 extension PrgTitleBlock where After == EmptyView {
-    init(label: String, labelColor: Color = BruutColor.grey2, note: String? = nil, title: String, m: BruutMetrics) {
+    init(label: String, labelColor: Color = BruutColor.grey1, note: String? = nil, title: String, m: BruutMetrics) {
         self.init(label: label, labelColor: labelColor, note: note, title: title, m: m) { EmptyView() }
     }
 }
 
 /// The top of a pushed page: the title, then one line of facts under it.
-/// Nothing sits above a title.
 struct PrgPageTitle: View {
     let title: String
     var facts = ""
     let m: BruutMetrics
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            PrgTitleBlock(label: "", title: title, m: m)
-            if !facts.isEmpty {
-                PrgNote(text: facts, size: 15, color: BruutColor.grey1)
-                    .monospacedDigit()
-            }
-        }
-        .padding(.horizontal, m.gutter)
+        PrgTitleBlock(label: facts, title: title, m: m)
+            .padding(.horizontal, m.gutter)
     }
 }
 
@@ -971,12 +889,11 @@ struct PrgBackRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             PrgBackKey { dismiss() }
-                .padding(.leading, -2)
+                .padding(.leading, -BruutPageLayout.inset)
             Spacer(minLength: 8)
             trailing
         }
-        .frame(minHeight: 44)
-        .padding(.top, 4)
+        .frame(minHeight: BruutPageLayout.target)
     }
 }
 

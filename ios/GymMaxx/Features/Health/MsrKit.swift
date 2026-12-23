@@ -34,6 +34,20 @@ nonisolated enum MsrWords {
         return first.hasSuffix(".") ? String(first.dropLast()) : first
     }
 
+    /// A number and its unit in a line of words: "33.5 in", "17.8%".
+    static func amount(_ number: String, _ symbol: String) -> String {
+        symbol == "%" ? number + symbol : "\(number) \(symbol)"
+    }
+
+    /// A number drawn large carries its percent sign with it ("17.8%");
+    /// any other unit stands apart from it, small and grey.
+    static func figure(_ number: String, _ symbol: String) -> String {
+        symbol == "%" ? number + symbol : number
+    }
+
+    /// The unit `figure` leaves to be drawn after the number.
+    static func unitApart(_ symbol: String) -> String? { symbol == "%" ? nil : symbol }
+
     /// "inches", "centimeters" or "percent".
     static func spokenUnit(_ site: BodySite, _ units: BodyUnits) -> String {
         site.isPercent ? "percent" : units.lengthSpoken
@@ -57,8 +71,11 @@ struct MsrFact {
     var title: String { MsrWords.title(site) }
     var symbol: String { units.symbol(for: site) }
     var number: String { BodyFormat.one(value) }
-    /// "33.5 in".
-    var text: String { "\(number) \(symbol)" }
+    /// "33.5 in", "17.8%".
+    var text: String { MsrWords.amount(number, symbol) }
+    /// The number drawn large, and the unit after it.
+    var figure: String { MsrWords.figure(number, symbol) }
+    var figureUnit: String? { MsrWords.unitApart(symbol) }
 
     /// "−0.4 since Nov 29", or the day with one reading.
     func changeText(_ calendar: Calendar = .current) -> String {

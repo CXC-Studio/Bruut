@@ -591,7 +591,7 @@ struct StrengthHistoryView: View {
 
     private var emptySpan: some View {
         let message: String = unplotted > 0
-            ? (metric == .estimate ? "No set of 1 to 10 reps in this range, so there's no estimate."
+            ? (metric == .estimate ? "No set of 1 to 10 reps in this range, so there’s no estimate."
                                    : "No set at this weight in this range.")
             : "No sessions in the \(span.spoken.lowercased())."
         return VStack(spacing: Space.g3) {

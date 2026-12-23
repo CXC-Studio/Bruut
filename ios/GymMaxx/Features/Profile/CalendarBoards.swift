@@ -242,7 +242,7 @@ struct DayBand: View {
         return HStack(spacing: Space.g3) {
             MarkView(mark: .plate, size: .row)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.lift)
+                Text(HomeLiftName.shown(record.lift))
                     .tTitle()
                     .foregroundStyle(Color.white)
                     .lineLimit(2)

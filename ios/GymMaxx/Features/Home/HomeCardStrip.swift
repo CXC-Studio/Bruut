@@ -79,9 +79,8 @@ struct HomeCardStrip: View {
     /// The day's title in the card's face.
     private var title: some View {
         let size = 20 * k
-        return Text(content.title)
+        return Text.tight(content.title, -0.05 * size)
             .font(TileType.number(size))
-            .tracking(-0.05 * size)
             .foregroundStyle(Color.white)
             .lineLimit(1)
             .minimumScaleFactor(0.6)

@@ -7,6 +7,32 @@ import SwiftUI
 // tabs never disagree about a day. Nothing here prescribes: the keys start
 // what Start opens today (`WorkoutSession.today`).
 
+// MARK: - The fold
+
+/// Where a section starts after the day's card, at rest: with its head and
+/// first row in the clear above the nav, or all of it under the nav's fade.
+/// Never a head with a row under it that can't be read. Heights in points
+/// at the standard type size.
+nonisolated enum TrnFold {
+    /// A section's head.
+    static let head: CGFloat = 22
+    /// The space between the head and its rows.
+    static let rowsTop: CGFloat = 4
+    /// A row.
+    static let row: CGFloat = 52
+    /// The first row ends this far above the nav, where its fade begins to
+    /// take the words.
+    static let clear: CGFloat = 8
+
+    /// The extra space over a head that would start at `top`, with the type
+    /// `factor` times its standard size and the nav's top edge at `navTop`,
+    /// both in the page's own points.
+    static func extra(top: CGFloat, factor: CGFloat, navTop: CGFloat, solid: CGFloat) -> CGFloat {
+        guard navTop > clear else { return 0 }
+        return NavFold.extra(top: top, height: rowsTop + (head + row) * factor, navTop: navTop - clear, solid: solid + clear)
+    }
+}
+
 // MARK: - The model
 
 /// Everything the tab reads once a pass, built the way Home builds its own.
@@ -303,12 +329,12 @@ struct TrnTabHeader: View {
 
     var body: some View {
         let large = type.isAccessibilitySize
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
             BruutLogoMark(width: m.small ? 28 : 33)
                 .accessibilityLabel("Bruut")
             if let program {
                 Button(action: open) {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(program)
                                 .font(BruutFont.text(m.small ? 17 : 19, .semibold, type))
@@ -363,10 +389,12 @@ struct TrnTabHeader: View {
 
 // MARK: - The day strip
 
-/// This week's seven days: the letter, the tile with the workout's lift,
-/// the date; done emerald, the chosen day ringed, the ring sliding to a new
-/// day. Train's program card, and Home's week (build 28: Home's own strip
-/// of bars is gone; one strip for both).
+/// This week's seven days, on Home and on Train: the letter, the tile with
+/// the workout's lift, the date. Done is emerald and today is the one solid
+/// white tile (emerald once it's done, its date still red), with no ring
+/// round it. Another day chosen has a white edge on its own tile, which
+/// slides to the next. The first and the last tile stand on the page's
+/// margins (`HomeWeekColumns`).
 struct TrnDayStrip: View {
     let days: [HomeRowDay]
     let selected: Int
@@ -389,33 +417,34 @@ struct TrnDayStrip: View {
 
     var body: some View {
         let side = m.weekTile
-        HStack(spacing: 0) {
+        HomeWeekColumns(side: side) {
             ForEach(days) { d in
                 Button { select(d.index) } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: m.small ? HomeGrid.small.day : HomeGrid.tall.day) {
                         Text(HomeWeek.letters[d.index])
-                            .font(BruutFont.text(11, d.isToday ? .bold : .semibold, type))
+                            .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
                             .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
+                            .frame(minHeight: 16)
                         tile(d, side: side)
                             .overlay {
-                                if d.index == selected {
-                                    RoundedRectangle(cornerRadius: BruutRadius.tile(side) + 4, style: .continuous)
-                                        .stroke(BruutColor.text, lineWidth: 2)
-                                        .padding(-4)
+                                if d.index == selected, !d.isToday {
+                                    RoundedRectangle(cornerRadius: BruutRadius.tile(side), style: .continuous)
+                                        .strokeBorder(BruutColor.text, lineWidth: 2)
                                         .matchedGeometryEffect(id: "ring", in: ring)
                                         .allowsHitTesting(false)
                                 }
                             }
-                            // Over the ring, so a record day chosen keeps
+                            // Over the edge, so a record day chosen keeps
                             // its medal whole. While today fills (S7) it waits.
                             .modifier(TrnDayMedal(on: d.record && !(d.isToday && fill != nil), behind: behind))
                             .modifier(TrnDaySplash(index: d.index, on: splash))
                         Text("\(Calendar.current.component(.day, from: d.date))")
-                            .font(BruutFont.text(13, d.isToday ? .bold : .medium, type))
+                            .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
                             .monospacedDigit()
                             .foregroundStyle(d.isToday ? BruutColor.redText : (d.index == selected ? BruutColor.text : BruutColor.grey2))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
+                            .frame(minHeight: 16)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(.rect)
@@ -432,15 +461,22 @@ struct TrnDayStrip: View {
         .accessibilityIdentifier(stripID ?? "")
     }
 
+    /// Today is white until it's done, a rest day too: the strip's one mark
+    /// for where you are.
+    static func look(_ d: HomeRowDay) -> BruutWeekTile.Look {
+        d.isToday && d.look != .done ? .today : d.look
+    }
+
     @ViewBuilder
     private func tile(_ d: HomeRowDay, side: CGFloat) -> some View {
-        let face = BruutWeekTile(look: d.look, iconKey: d.icon, record: false, selected: false,
-                                 side: side, iconSize: (side * 0.53).rounded(), medalSize: 13,
+        let icon = (side * 0.5).rounded()
+        let face = BruutWeekTile(look: Self.look(d), iconKey: d.icon, record: false, selected: false,
+                                 side: side, iconSize: icon, medalSize: 13,
                                  behind: behind)
         if d.isToday, let fill {
             ZStack {
                 BruutWeekTile(look: .today, iconKey: d.icon, selected: false, side: side,
-                              iconSize: (side * 0.53).rounded(), medalSize: 13, behind: behind)
+                              iconSize: icon, medalSize: 13, behind: behind)
                 // Reduce Motion: the trained face fades in, nothing travels.
                 face
                     .mask(alignment: .bottom) {
@@ -601,9 +637,8 @@ struct TrnDayLifts: View {
                     .lineLimit(1)
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(line.name)
+                Text.tight(line.name, -0.04 * size)
                     .font(BruutFont.wide(size, type))
-                    .tracking(-0.04 * size)
                     .foregroundStyle(BruutColor.text)
                     .lineLimit(type.isAccessibilitySize ? 3 : 1)
                     .minimumScaleFactor(0.6)

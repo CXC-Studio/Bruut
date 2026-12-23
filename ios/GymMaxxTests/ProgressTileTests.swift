@@ -331,7 +331,8 @@ struct ProgressTileTests {
         let cal = calendar()
         #expect(AllLifts.dayWord(at(12, 6, 6), now: sunday, calendar: cal) == "Today")
         #expect(AllLifts.dayWord(at(12, 5), now: sunday, calendar: cal) == "Yesterday")
-        #expect(AllLifts.dayWord(at(11, 30), now: sunday, calendar: cal) == "Mon 30")
+        #expect(AllLifts.dayWord(at(11, 30), now: sunday, calendar: cal)
+            == at(11, 30).formatted(.dateTime.month(.abbreviated).day()))
     }
 
     @Test func allLiftsSearchesNamesAndMuscles() {

@@ -240,6 +240,8 @@ struct OnboardingFlow: View {
         }
         .padding(.horizontal, (compact ? BruutMetrics.compact : BruutMetrics.phone).gutter)
         .padding(.bottom, compact ? 14 : 8)
+        // An open kit moves Continue on the small iPhone (`foot`).
+        .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: openKit)
     }
 
     /// The foot of a step's page.
@@ -325,8 +327,22 @@ struct OnboardingFlow: View {
                 }
             }, notNow: advance)
         default:
-            ObGo("Continue", enabled: answered.contains(step), action: advance)
-                .accessibilityIdentifier("obContinue")
+            // The other steps have a quiet line under their button (Quick
+            // log, Not now, Go to Home). Its room is kept here, so Continue
+            // is in one place from the first step to the last. The one
+            // exception is an open kit on the small iPhone: the chips need it.
+            VStack(spacing: 8) {
+                ObGo("Continue", enabled: answered.contains(step), action: advance)
+                    .accessibilityIdentifier("obContinue")
+                if !(ObLayout.compact && step == .kit && openKit != 0) {
+                    Button("Quick log") {}
+                        .buttonStyle(BruutTertiaryStyle(chevron: false))
+                        .frame(minHeight: 44)
+                        .disabled(true)
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+            }
         }
     }
 
@@ -549,7 +565,7 @@ struct OnboardingFlow: View {
         let bench = have.contains(.incline) ? 1 : (have.contains(.bench) ? 0 : 2)
         let size: CGFloat = compact ? 13 : 14
         return VStack(alignment: .leading, spacing: 0) {
-            ObGroupHead(title: "Your dumbbells", note: kilos ? "Kilograms per hand" : "Pounds per hand")
+            ObGroupHead(title: "Your dumbbells", note: kilos ? "Kilograms in each hand" : "Pounds in each hand")
                 .padding(.top, compact ? 10 : 14)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {

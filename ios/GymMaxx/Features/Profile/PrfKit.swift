@@ -33,7 +33,7 @@ nonisolated struct PrfMetrics: Equatable, Sendable {
     /// A page's title.
     var title: CGFloat { small ? 26 : 30 }
     /// A key in a page's foot.
-    var key: CGFloat { small ? 48 : 54 }
+    var key: CGFloat { small ? BruutButton.secondaryHeight : BruutButton.primaryHeight }
     /// The avatar at the top of the profile.
     var avatar: CGFloat { small ? 54 : 68 }
 
@@ -77,13 +77,13 @@ struct PrfPage<Content: View, Action: View>: View {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, m.small ? 4 : 10)
+            .padding(.top, BruutPageLayout.contentTop)
             .clearsNav(else: 40)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { g in
-            g.contentOffset.y + g.contentInsets.top > (m.small ? 36 : 44)
+            g.contentOffset.y + g.contentInsets.top > BruutPageLayout.titleGone(small: m.small)
         } action: { _, shown in
             guard shown != titleShown else { return }
             withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { titleShown = shown }
@@ -108,34 +108,8 @@ struct PrfPage<Content: View, Action: View>: View {
     }
 
     private func header(_ m: PrfMetrics) -> some View {
-        HStack(spacing: 0) {
-            Button {
-                if isDirty { confirmsDiscard = true } else { leave() }
-            } label: {
-                PrfBackCircle()
-            }
-            .buttonStyle(BruutPressStyle())
-            .accessibilityLabel(backLabel)
-            .accessibilityIdentifier(backID)
-            Spacer(minLength: 8)
-            action
-        }
-        .overlay {
-            Text(title)
-                .font(HomeType.font(17, .semibold, type, cap: .xxxLarge))
-                .foregroundStyle(BruutColor.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 56)
-                .opacity(titleShown ? 1 : 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .frame(height: 44)
-        .padding(.horizontal, m.gutter)
-        .padding(.top, m.small ? 4 : 2)
-        .padding(.bottom, 6)
-        .background(BruutColor.page.ignoresSafeArea(edges: .top))
+        BruutPageHeader(title: title, titleShown: titleShown, gutter: m.gutter, backLabel: backLabel, backID: backID,
+                        back: { if isDirty { confirmsDiscard = true } else { leave() } }, action: { action })
     }
 }
 
@@ -153,66 +127,27 @@ extension PrfPage where Action == EmptyView {
     }
 }
 
-/// The 40 pt back circle on the raised fill, 44 to tap.
-struct PrfBackCircle: View {
-    var body: some View {
-        BruutGlyphView(glyph: .chevron, size: 15, color: BruutColor.text)
-            .rotationEffect(.degrees(180))
-            .offset(x: -1)
-            .frame(width: 40, height: 40)
-            .background(Circle().fill(BruutColor.raised))
-            .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }
-            .contentShape(MinHitShape())
-    }
-}
-
 /// A text action on the right of a page's header ("Edit").
 struct PrfTextAction: View {
     let title: String
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(HomeType.font(15, .semibold, type, cap: .xxxLarge))
-                .foregroundStyle(BruutColor.text)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(BruutPressStyle())
+        BruutHeaderAction(title: title, action: action)
     }
 }
 
 // MARK: - Words
 
-/// A page's title block: the title in Unbounded, then one line of facts
-/// under it (Progress's `PrgPageTitle`). It wraps, keeping its size.
+/// A page's title block: the shared `BruutPageTitle` in the page's margin.
 struct PrfTitle: View {
     var facts = ""
     let title: String
     @Environment(\.prfMetrics) private var m
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(BruutFont.wide(m.title, type))
-                .tracking(-0.04 * m.title)
-                .foregroundStyle(BruutColor.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if !facts.isEmpty {
-                Text(facts)
-                    .font(BruutFont.text(15, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, m.gutter)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        BruutPageTitle(title: title, facts: facts, size: m.title)
+            .padding(.horizontal, m.gutter)
     }
 }
 
@@ -443,8 +378,7 @@ struct PrfControlRow<Control: View>: View {
     }
 }
 
-/// A row with a switch (the system switch, neutral when on). A switch
-/// plays Tick.
+/// A row with a switch (`BruutSwitchStyle`: white when on, plays Tick).
 struct PrfSwitchRow: View {
     let title: String
     @Binding var isOn: Bool
@@ -458,18 +392,15 @@ struct PrfSwitchRow: View {
         Toggle(isOn: Binding(get: { isOn }, set: { on in
             guard on != isOn else { return }
             isOn = on
-            Feel.selection()
         })) {
             Text(title)
                 .font(BruutFont.text(15, .semibold, type))
                 .foregroundStyle(enabled ? BruutColor.text : BruutColor.grey1)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
         }
-        .tint(BruutToggleStyle.on)
+        .toggleStyle(.bruutSwitch)
         .disabled(!enabled)
-        // The system switch draws 2 pt past its frame, over the gutter.
-        .padding(.trailing, 2)
-        .padding(.vertical, 4)
         .frame(minHeight: m.row1)
         .overlay(alignment: .bottom) { if !last { PrfHair() } }
         .padding(.horizontal, m.gutter)
@@ -580,12 +511,13 @@ struct PrfSegmented<Value: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 0) {
+        let words = SwitchTrack.words(options.map(title), type)
+        SwitchColumns(words: words) {
             ForEach(options, id: \.self) { v in
                 segment(v)
             }
         }
-        .background { SwitchTrack(count: options.count, picked: options.firstIndex(of: selected)) }
+        .background { SwitchTrack(words: words, picked: options.firstIndex(of: selected)) }
         .frame(width: type.isAccessibilitySize ? nil : width)
         .opacity(enabled ? 1 : 0.45)
         .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: selected)
@@ -605,7 +537,7 @@ struct PrfSegmented<Value: Hashable>: View {
                 .foregroundStyle(on ? BruutColor.ink : BruutColor.grey1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, SwitchFit.pad)
                 .frame(maxWidth: .infinity, minHeight: SwitchTrack.height(type))
                 .contentShape(MinHitShape())
         }
@@ -617,9 +549,9 @@ struct PrfSegmented<Value: Hashable>: View {
     }
 }
 
-/// A chip: white with ink when it's the one picked, the raised fill when
-/// not. With `owns`, for kit you have or don't: the key fill, or a dashed
-/// outline. 36 tall, 44 to tap.
+/// A chip: white with ink when it's on, the raised fill when not. With
+/// `owns`, for kit you have or don't, off is a dashed outline: something
+/// missing, not another choice. 36 tall, 44 to tap.
 struct PrfChip: View {
     let title: String
     let on: Bool
@@ -641,7 +573,7 @@ struct PrfChip: View {
                     if owns && !on {
                         Capsule().strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     } else {
-                        Capsule().fill(on ? (owns ? BruutColor.key : BruutColor.text) : BruutColor.raised)
+                        Capsule().fill(on ? BruutColor.text : BruutColor.raised)
                     }
                 }
                 .contentShape(MinHitShape())
@@ -651,8 +583,7 @@ struct PrfChip: View {
     }
 
     private var ink: Color {
-        if owns { return on ? BruutColor.text : BruutColor.grey2 }
-        return on ? BruutColor.ink : (dim ? BruutColor.grey2 : BruutColor.text)
+        on ? BruutColor.ink : (dim || owns ? BruutColor.grey2 : BruutColor.text)
     }
 }
 
@@ -742,6 +673,7 @@ struct PrfConfirmSheet: View {
                 Spacer(minLength: 8)
                 PrfTextAction(title: "Cancel") { dismiss() }
                     .accessibilityIdentifier("confirmCancel")
+                    .padding(.trailing, -BruutPageLayout.inset)
             }
             .padding(.top, 18)
             Text(line)
@@ -756,7 +688,7 @@ struct PrfConfirmSheet: View {
                 .padding(.top, 2)
             Spacer(minLength: 20)
             if let firstKey {
-                Button(action: first) { PrfGreyKeyLabel(title: firstKey) }
+                Button(action: first) { PrfGreyKeyLabel(title: firstKey, height: BruutButton.primaryHeight) }
                     .buttonStyle(PrfPress())
                     .accessibilityIdentifier(firstID)
                     .padding(.bottom, 8)
@@ -775,7 +707,7 @@ struct PrfConfirmSheet: View {
                     .foregroundStyle(armed ? BruutColor.ink : BruutColor.redText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .frame(maxWidth: .infinity, minHeight: BruutButton.primaryHeight)
                     .background(Capsule().fill(armed ? BruutColor.red : BruutColor.raised))
                     .contentShape(.capsule)
             }

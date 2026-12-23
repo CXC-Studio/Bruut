@@ -64,9 +64,10 @@ struct Build30WordsTests {
         let lastYear = AllLifts.dayWord(at(2025, 3, 30), now: now, calendar: cal)
         #expect(lastYear.contains("2025"))
         #expect(lastYear != spring)
-        // Six days back is still this week's weekday; seven isn't.
+        // This week's days too, as the other pages say them ("Dec 16", not
+        // "Wed 16").
         let six = AllLifts.dayWord(at(2026, 12, 16), now: now, calendar: cal)
-        #expect(six == "\(at(2026, 12, 16).formatted(.dateTime.weekday(.abbreviated))) 16")
+        #expect(six == at(2026, 12, 16).formatted(.dateTime.month(.abbreviated).day()))
         let seven = AllLifts.dayWord(at(2026, 12, 15), now: now, calendar: cal)
         #expect(seven == at(2026, 12, 15).formatted(.dateTime.month(.abbreviated).day()))
     }

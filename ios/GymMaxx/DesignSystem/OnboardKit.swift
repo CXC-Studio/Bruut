@@ -296,9 +296,8 @@ struct ObDayKey: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Button(action: action) {
-            Text("\(day)")
+            Text.tight("\(day)", -0.04 * 30)
                 .font(ObType.wide(30))
-                .tracking(-0.04 * 30)
                 .foregroundStyle(on ? BruutColor.ink : BruutColor.grey2)
                 .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .background(on ? BruutColor.text : BruutColor.surface, in: shape)
@@ -429,9 +428,9 @@ struct ObQuestion: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text("\(Text(line.0).foregroundStyle(Color.white))\(Text(line.1).foregroundStyle(tone.ink))")
+                let plain = line.1.isEmpty ? Text.tight(line.0, -0.04 * size) : Text(line.0).tracking(-0.04 * size)
+                Text("\(plain.foregroundStyle(Color.white))\(Text.tight(line.1, -0.04 * size).foregroundStyle(tone.ink))")
                     .font(ObType.wide(size))
-                    .tracking(-0.04 * size)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .frame(height: size * 1.08, alignment: .leading)

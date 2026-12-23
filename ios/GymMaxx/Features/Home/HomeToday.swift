@@ -91,9 +91,20 @@ nonisolated enum HomeLiftName {
     /// A lift's name as the screens print it. A program's extra volume sets
     /// are kept in the log as "<lift>, volume" (that key never changes); on
     /// screen they read "Back Squat · volume".
+    /// The two overhead presses the library keeps as "OHP" are written out,
+    /// here only: the log, the programs and the icons go by the short name.
     static func shown(_ name: String) -> String {
-        guard name.hasSuffix(volumeSuffix) else { return name }
-        return String(name.dropLast(volumeSuffix.count)) + " · volume"
+        guard name.hasSuffix(volumeSuffix) else { return written[name] ?? name }
+        let lift = String(name.dropLast(volumeSuffix.count))
+        return (written[lift] ?? lift) + " · volume"
+    }
+
+    static let written = ["Standing OHP": "Standing Overhead Press", "Seated OHP": "Seated Overhead Press"]
+
+    /// The short form of a name written out by `shown`, for a line it
+    /// doesn't fit; any other name as it is.
+    static func brief(_ name: String) -> String {
+        written.reduce(name) { $0.replacingOccurrences(of: $1.value, with: $1.key) }
     }
 
     static let volumeSuffix = ", volume"

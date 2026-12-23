@@ -460,7 +460,7 @@ struct TrnToggleRow: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Toggle(isOn: Binding(get: { isOn }, set: { Feel.selection(); isOn = $0 })) {
+        Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(BruutFont.text(15, .semibold, type))
@@ -473,6 +473,7 @@ struct TrnToggleRow: View {
                 }
             }
         }
+        .toggleStyle(.bruutSwitch)
         .frame(minHeight: k.row2)
         .padding(.vertical, 4)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(BruutColor.hair).frame(height: 1) } }
@@ -517,7 +518,7 @@ struct ProgressionSheet: View {
         let weight = draft.typedWeight ?? lift.today
         let now = lift.equipment.hasWeight && lift.today > 0
             ? "\(lift.sets) sets · now \(lift.weightText(lift.today)) × \(lift.reps)" : "\(lift.sets) sets · now \(lift.reps) reps"
-        TrnPage(title: lift.name, action: submit, actionEnabled: draft.result != nil, actionID: "saveRepStyle", onAction: {
+        TrnPage(title: HomeLiftName.shown(lift.name), action: submit, actionEnabled: draft.result != nil, actionID: "saveRepStyle", onAction: {
             guard TrainingMode.canTrain, let change = draft.result, commit(change) else {
                 Feel.play(.nope)
                 failed = true
@@ -526,7 +527,7 @@ struct ProgressionSheet: View {
             Feel.play(.done)
             dismiss()
         }) {
-            TrnTitle(label: "Progression", title: lift.name)
+            TrnTitle(label: "Progression", title: HomeLiftName.shown(lift.name))
             TrnNote(text: now, size: 15, color: BruutColor.grey1)
                 .padding(.top, 8)
             if let legacy = draft.legacy {
@@ -618,7 +619,7 @@ struct ProgressionSheet: View {
     }
 
     private var startingWeight: some View {
-        let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight per hand" : "Starting weight")
+        let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight in each hand" : "Starting weight")
         return HStack(spacing: 12) {
             Text(label)
                 .font(BruutFont.text(15, .semibold, type))
@@ -639,7 +640,7 @@ struct ProgressionSheet: View {
         }
         .frame(minHeight: TrnMetrics(m: .phone).row2)
         .overlay(alignment: .bottom) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
-        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        .trnGutter()
     }
 
     private var rest: some View {
@@ -673,7 +674,7 @@ struct ProgressionSheet: View {
             }
             .buttonStyle(BruutPressStyle())
         }
-        .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+        .trnGutter()
     }
 }
 
@@ -735,7 +736,7 @@ struct RoutineProgressionSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array(pending.enumerated()), id: \.offset) { i, lift in
                         let offer = SetupSuggestion.make(for: lift)
-                        TrnRow(title: lift.name, sub: TrnWords.rule(offer.setup), chevron: false, last: i == pending.count - 1) {
+                        TrnRow(title: HomeLiftName.shown(lift.name), sub: TrnWords.rule(offer.setup), chevron: false, last: i == pending.count - 1) {
                             BruutLiftIcon(key: BruutIcons.key(lift: lift.name), size: 22, color: BruutColor.grey1)
                         }
                     }
@@ -747,7 +748,7 @@ struct RoutineProgressionSheet: View {
                     dismiss()
                 }
                 .buttonStyle(BruutKeyStyle(height: 48))
-                .padding(.horizontal, TrnMetrics(m: .phone).gutter)
+                .trnGutter()
                 .padding(.top, 12)
                 .accessibilityIdentifier("routineUseSuggestions")
             }

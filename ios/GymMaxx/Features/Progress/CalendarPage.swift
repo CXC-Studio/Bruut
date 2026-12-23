@@ -178,10 +178,12 @@ struct WorkoutCalendarView: View {
                 }
             }
             ForEach(0..<weeks, id: \.self) { week in
+                let days = Array(dates[(week * 7)..<min(dates.count, week * 7 + 7)])
+                let ahead = Self.isAhead(days, today: log.today)
                 HStack(spacing: 0) {
-                    ForEach(Array(dates[(week * 7)..<min(dates.count, week * 7 + 7)]), id: \.self) { date in
+                    ForEach(days, id: \.self) { date in
                         cell(log, date: date, start: start, day: day, workouts: byDay[date] ?? [],
-                             record: recordDays.contains(date))
+                             record: recordDays.contains(date), ahead: ahead)
                     }
                 }
             }
@@ -196,8 +198,14 @@ struct WorkoutCalendarView: View {
         .accessibilityIdentifier("calendarGrid")
     }
 
+    /// A week still to come: no squares to draw and nothing to tap, so its
+    /// row is only the numbers.
+    nonisolated static func isAhead(_ days: [Date], today: Date) -> Bool {
+        !days.isEmpty && days.allSatisfy { $0 > today }
+    }
+
     private func cell(_ log: TrainingCalendar, date: Date, start: Date, day: Date, workouts: [CalendarWorkout],
-                      record: Bool) -> some View {
+                      record: Bool, ahead: Bool) -> some View {
         let here = log.month(date) == start
         let trained = !workouts.isEmpty
         let today = date == log.today
@@ -214,7 +222,7 @@ struct WorkoutCalendarView: View {
             Feel.selection()
         } label: {
             VStack(spacing: m.small ? 2 : 6) {
-                ZStack {
+                if !ahead { ZStack {
                     if trained {
                         shape.fill(BruutColor.green)
                         BruutLiftIcon(key: BruutIcons.key(workout: workouts[0].title), size: m.small ? 15 : 19,
@@ -234,7 +242,7 @@ struct WorkoutCalendarView: View {
                         BruutMedal(size: m.small ? 11 : 13, ring: BruutColor.surface)
                             .offset(x: 5, y: -5)
                     }
-                }
+                } }
                 Text("\(number)")
                     .font(BruutFont.text(13, on || today ? .bold : .medium, type))
                     .foregroundStyle(today ? BruutColor.redText : (on ? BruutColor.text : BruutColor.grey2))
@@ -243,7 +251,7 @@ struct WorkoutCalendarView: View {
             }
             // A day to come is only its number; another month's fall back.
             .opacity(here ? (future ? 0.55 : 1) : 0.28)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: ahead ? 28 : 44)
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
@@ -434,7 +442,7 @@ struct WorkoutCalendarView: View {
             guard let note = row.note else { return nil }
             let set = (row.dropOf ?? row.position) + 1
             let child = row.dropOf == nil ? "" : " · drop \(DropSets.label(row.position))"
-            return "\(row.lift) · set \(set)\(child): \(note)"
+            return "\(HomeLiftName.shown(row.lift)) · set \(set)\(child): \(note)"
         }
     }
 }

@@ -220,7 +220,7 @@ struct StepsSmallFace: View {
     }
 
     private func number(_ size: CGFloat) -> Text {
-        Text(countText).font(TileType.number(size)).tracking(-0.045 * size).foregroundStyle(numberColor)
+        Text.tight(countText, -0.045 * size).font(TileType.number(size)).foregroundStyle(numberColor)
     }
 
     // Track (`trackW3`): the centred column inside the inner lane.
@@ -333,8 +333,8 @@ struct StepsMediumFace: View {
             let bars = HourlyBars(hours: face.hours, usual: face.usual, hourNow: face.hourNow, goal: face.goal)
             ZStack(alignment: .topLeading) {
                 FaceHeader(trailing: .label("Steps", face.met ? FaceInk.green : FaceInk.quiet), width: size.width)
-                FaceNumber(text: Text(face.loaded ? face.steps.formatted() : "–").font(TileType.number(44))
-                    .tracking(-0.045 * 44).foregroundStyle(face.met ? FaceInk.green : .white),
+                FaceNumber(text: Text.tight(face.loaded ? face.steps.formatted() : "–", -0.045 * 44).font(TileType.number(44))
+                    .foregroundStyle(face.met ? FaceInk.green : .white),
                            size: 44, fit: w * 0.58, minimum: 24)
                     .offset(x: 16, y: 38)
                 VStack(alignment: .trailing, spacing: 6) {
@@ -411,8 +411,8 @@ struct StepsLargeFace: View {
             let ink: Color = face.met ? FaceInk.green : .white
             ZStack(alignment: .topLeading) {
                 FaceHeader(trailing: .label("Steps", face.met ? FaceInk.green : FaceInk.quiet), width: size.width)
-                FaceNumber(text: Text(face.loaded ? face.steps.formatted() : "–").font(TileType.number(60))
-                    .tracking(-0.045 * 60).foregroundStyle(ink), size: 60, fit: w, minimum: 30)
+                FaceNumber(text: Text.tight(face.loaded ? face.steps.formatted() : "–", -0.045 * 60).font(TileType.number(60))
+                    .foregroundStyle(ink), size: 60, fit: w, minimum: 30)
                     .offset(x: 16, y: 40)
                 TileType.text(face.largeWords,
                               size: 15, plain: FaceInk.second, plainWeight: .semibold)
@@ -740,9 +740,8 @@ struct WaterMediumFace: View {
                         .offset(x: 88, y: 36)
                 }
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(face.loaded ? face.amount.formatted() : "–")
+                    Text.tight(face.loaded ? face.amount.formatted() : "–", -0.045 * numberSize)
                         .font(TileType.number(numberSize))
-                        .tracking(-0.045 * numberSize)
                         .foregroundStyle(Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)

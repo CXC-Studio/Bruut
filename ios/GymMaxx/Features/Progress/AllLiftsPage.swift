@@ -65,18 +65,14 @@ enum AllLifts {
         }
     }
 
-    /// "Today", "Yesterday", "Mon 30" within the week, then "Mar 30", and
+    /// "Today", "Yesterday", then "Mar 30" as the other pages have it, and
     /// "Mar 30, 2025" in another year: the day a lift was last trained.
     static func dayWord(_ date: Date, now: Date, calendar cal: Calendar) -> String {
         if cal.isDate(date, inSameDayAs: now) { return "Today" }
         if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: y) { return "Yesterday" }
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day ?? 0
-        if days >= 7 {
-            return cal.isDate(date, equalTo: now, toGranularity: .year)
-                ? date.formatted(.dateTime.month(.abbreviated).day())
-                : date.formatted(.dateTime.month(.abbreviated).day().year())
-        }
-        return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(cal.component(.day, from: date))"
+        return cal.isDate(date, equalTo: now, toGranularity: .year)
+            ? date.formatted(.dateTime.month(.abbreviated).day())
+            : date.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
     /// The lifts whose estimated max rose over 90 days (or since their
@@ -142,22 +138,7 @@ struct AllLiftsPage: View {
     }
 
     private func search(count: Int) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(BruutFont.text(15, .semibold, type))
-                .foregroundStyle(BruutColor.grey1)
-                .accessibilityHidden(true)
-            TextField("", text: $query, prompt: Text("Search \(count) lifts or a muscle").foregroundStyle(BruutColor.grey2))
-                .font(BruutFont.text(15, .medium, type))
-                .foregroundStyle(BruutColor.text)
-                .tint(BruutColor.text)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("allLiftsSearch")
-        }
-        .padding(.horizontal, 15)
-        .frame(minHeight: 44)
-        .background(Capsule().fill(BruutColor.raised))
+        BruutSearchField(prompt: "Search \(count) lifts or a muscle", text: $query, identifier: "allLiftsSearch")
     }
 
     /// The last saved entry is neutral across machines and assistance.
@@ -178,7 +159,7 @@ struct AllLiftsPage: View {
                                     }
                                 }
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(ProgressInk.name(l.name))
+                                LiftNameText(l.name)
                                     .font(BruutFont.text(15, .semibold, type))
                                     .foregroundStyle(BruutColor.text)
                                     .lineLimit(type.isAccessibilitySize ? 3 : 1)

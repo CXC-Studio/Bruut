@@ -242,7 +242,7 @@ struct LgrSwitchRow: View {
                     .lineLimit(2)
             }
         }
-        .tint(BruutToggleStyle.on)
+        .toggleStyle(.bruutSwitch)
         .frame(minHeight: 48)
         .overlay(alignment: .bottom) {
             Rectangle().fill(BruutColor.hair).frame(height: 1)

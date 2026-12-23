@@ -34,9 +34,8 @@ enum ProgressInk {
     /// Records only.
     static var gold: Color { BruutColor.gold }
 
-    static func name(_ lift: String) -> String {
-        lift == "Standing OHP" ? "Overhead Press" : lift
-    }
+    /// The one display name (`HomeLiftName.shown`).
+    static func name(_ lift: String) -> String { HomeLiftName.shown(lift) }
 
     static func day(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
@@ -163,79 +162,42 @@ struct ProgressFigure: View {
     }
 }
 
-/// The buttons stay put. Measure the large title itself to avoid a fixed
-/// collapse threshold when it wraps or the user changes the type size.
+/// A badges page: the header and the title every pushed page has
+/// (`BruutPageHeader`), then its cards.
 struct ProgressDetailPage<Content: View>: View {
     let title: String
-    let eyebrow: String
     let facts: String
-    var action: AnyView?
-    var besideTitle: AnyView?
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
-    @State private var rest: CGFloat?
-    @State private var scrolled = false
-    @State private var collapsed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var m = BruutMetrics.phone
+    @State private var titleShown = false
 
     var body: some View {
-        GeometryReader { frame in
-            VStack(spacing: 0) {
-                HStack {
-                    PrgBackKey { dismiss() }
-                    Spacer()
-                    action
-                }
-                .overlay {
-                    if collapsed {
-                        Text(title).font(BruutFont.text(17, .semibold, type))
-                            .foregroundStyle(BruutColor.text)
-                            .lineLimit(1).padding(.horizontal, 82)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, frame.safeAreaInsets.top > 24 ? 8 : 4)
-                .frame(height: frame.safeAreaInsets.top > 24 ? 61 : 53)
-                .overlay(alignment: .bottom) {
-                    if scrolled { BruutColor.hair.frame(height: 1) }
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            if !eyebrow.isEmpty { ProgressHeading(text: eyebrow) }
-                            HStack(spacing: 0) {
-                                Text(title).font(BruutFont.wide(28, type)).tracking(-1.1)
-                                    .foregroundStyle(BruutColor.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityAddTraits(.isHeader)
-                                    .onGeometryChange(for: Bool.self) { proxy in
-                                        proxy.frame(in: .scrollView).maxY <= 0
-                                    } action: { collapsed = $0 }
-                                Spacer(minLength: 4)
-                                besideTitle
-                            }
-                            if !facts.isEmpty {
-                                Text(facts).font(BruutFont.text(15, .medium, type))
-                                    .foregroundStyle(BruutColor.grey1)
-                                    .monospacedDigit()
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(.top, 6 + (rest ?? 0) / 2)
-                        .padding(.bottom, (rest ?? 0) / 2)
-                        content()
-                    }
-                    .padding(.horizontal, BruutMetrics.pick(height: frame.size.height + frame.safeAreaInsets.top + frame.safeAreaInsets.bottom).gutter)
-                    .clearsNav(else: 32)
-                }
-                .progressRest($rest, gap: 16)
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, b in scrolled = b }
-                .scrollIndicators(.hidden)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                BruutPageTitle(title: title, facts: facts, size: m.title)
+                content()
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(BruutColor.text)
-            .background(BruutColor.page.ignoresSafeArea())
+            .padding(.horizontal, m.gutter)
+            .padding(.top, BruutPageLayout.contentTop)
+            .clearsNav(else: 32)
         }
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: Bool.self) { g in
+            g.contentOffset.y + g.contentInsets.top > BruutPageLayout.titleGone(small: m.small)
+        } action: { _, shown in
+            withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { titleShown = shown }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            BruutPageHeader(title: title, titleShown: titleShown, gutter: m.gutter, back: { dismiss() }) { EmptyView() }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(BruutColor.text)
+        .background(BruutColor.page.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { p in
+            p.size.height + p.safeAreaInsets.top + p.safeAreaInsets.bottom
+        } action: { m = BruutMetrics.pick(height: $0) }
         .accessibilityElement(children: .contain)
         .aheadPage()
         .background(BruutColor.page.ignoresSafeArea())
@@ -269,5 +231,30 @@ struct ProgressHeatmap: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Last 14 weeks, \(log.days.filter { $0 >= (starts.first ?? log.week) }.count) days trained")
+    }
+}
+
+/// A lift's name in a one-line row: written out where the line holds it,
+/// the short form where it doesn't ("Seated Overhead Press", "Seated OHP"),
+/// never cut in the middle. Takes the stored name or the shown one; the
+/// font, colour and line limit are the caller's.
+struct LiftNameText: View {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(_ name: String) { self.name = HomeLiftName.shown(name) }
+
+    var body: some View {
+        let brief = HomeLiftName.brief(name)
+        // At the accessibility sizes the rows give a name more lines.
+        if brief == name || type.isAccessibilitySize {
+            Text(name)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text(name)
+                // VoiceOver reads the whole name either way.
+                Text(brief).accessibilityLabel(name)
+            }
+        }
     }
 }

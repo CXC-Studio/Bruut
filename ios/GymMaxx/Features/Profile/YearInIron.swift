@@ -654,7 +654,7 @@ private struct YearRecordsPage: View {
                     VStack(spacing: 0) {
                         ForEach(Array(byLift(lifts).prefix(6).enumerated()), id: \.offset) { i, l in
                             HStack(spacing: 10) {
-                                Text(l.name).font(ProgressLook.rowName).foregroundStyle(Color.white).lineLimit(1)
+                                Text(HomeLiftName.shown(l.name)).font(ProgressLook.rowName).foregroundStyle(Color.white).lineLimit(1)
                                 Spacer(minLength: 6)
                                 HStack(spacing: 3) {
                                     ForEach(0..<min(5, l.count), id: \.self) { _ in PlateMark(size: 13) }
@@ -945,7 +945,7 @@ private struct YearFour: View {
                     ForEach(0..<2, id: \.self) { (c: Int) in
                         let item = items[r * 2 + c]
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(item.0).font(TileType.number(size)).tracking(-0.04 * size)
+                            Text.tight(item.0, -0.04 * size).font(TileType.number(size))
                                 .foregroundStyle(item.2 ? Sprint.gold : Color.white)
                             Text(item.1).font(ProgressLook.line).foregroundStyle(item.2 ? ProgressLook.goldWord : ProgressLook.quiet)
                         }
@@ -1027,9 +1027,8 @@ struct YearShareCard: View {
                 Spacer()
                 TrainCaps(text: "Year in Iron", color: Color.white.opacity(0.75))
             }
-            Text(String(recap.year))
+            Text.tight(String(recap.year), -0.06 * 84)
                 .font(TileType.number(84))
-                .tracking(-0.06 * 84)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

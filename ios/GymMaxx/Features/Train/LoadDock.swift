@@ -11,6 +11,9 @@ struct LoadDock: View {
     let lift: Lift
     /// "PLATES · SET 2".
     let title: String
+    /// The small iPhone: a shorter panel, so the set after this one can
+    /// still be read over it.
+    let small: Bool
     let use: (Int) -> Void
     let close: () -> Void
 
@@ -26,9 +29,11 @@ struct LoadDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
 
-    init(lift: Lift, weight: Int, title: String, use: @escaping (Int) -> Void, close: @escaping () -> Void) {
+    init(lift: Lift, weight: Int, title: String, small: Bool = false, use: @escaping (Int) -> Void,
+         close: @escaping () -> Void) {
         self.lift = lift
         self.title = title
+        self.small = small
         self.use = use
         self.close = close
         _weight = State(initialValue: max(0, weight))
@@ -42,11 +47,14 @@ struct LoadDock: View {
 
     static func title(_ e: Equipment) -> String { e == .dumbbell ? "Dumbbells" : "Plates" }
 
+    /// The Use key: the primary's height, 50 on the small iPhone.
+    static func keyHeight(small: Bool) -> CGFloat { small ? 50 : BruutButton.primaryHeight }
+
     private var unit: WeightUnit { Loading.unit }
     private var dumbbells: Bool { lift.equipment == .dumbbell }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: small ? 6 : 8) {
             header
             if dumbbells {
                 dumbbellHero
@@ -57,13 +65,13 @@ struct LoadDock: View {
                 bars
             }
             Button("Use \(Units.number(usable)) \(unit.symbol)") { use(usable) }
-                .buttonStyle(LgrKey.primary(50))
+                .buttonStyle(LgrKey.primary(Self.keyHeight(small: small)))
                 .accessibilityIdentifier("dockUse")
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.horizontal, LgrLook.gutter)
         .padding(.top, 4)
-        .padding(.bottom, 12)
+        .padding(.bottom, small ? 8 : 12)
         .background(BruutColor.page)
         .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
         // Taps between the controls don't reach the list.
@@ -167,8 +175,12 @@ struct LoadDock: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // The row runs on to the screen's edges, so a chip that doesn't fit
+        // leaves the screen instead of being cut at the margin.
+        .contentMargins(.horizontal, LgrLook.gutter, for: .scrollContent)
+        .padding(.horizontal, -LgrLook.gutter)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Bar for \(lift.name)")
+        .accessibilityLabel("Bar for \(HomeLiftName.shown(lift.name))")
     }
 
     private func barChip(_ choice: LiftBar) -> some View {
@@ -201,10 +213,10 @@ struct LoadDock: View {
 
     private var dumbbellHero: some View {
         let picked = usable
-        let each = lift.hands >= 2 ? "Per hand" : "One dumbbell"
+        let each = lift.hands >= 2 ? "Each hand" : "One dumbbell"
         return HStack(spacing: 12) {
             DumbbellArtView(pounds: picked, unit: unit, pair: lift.isPair)
-                .frame(width: 164, height: 110)
+                .frame(width: 164, height: small ? 104 : 110)
                 .accessibilityHidden(true)
             readout(number: Units.number(picked), unit: unit.symbol, line: each,
                     note: picked == weight ? nil : "Closest to \(Units.number(weight))",
@@ -233,6 +245,8 @@ struct LoadDock: View {
                     }
                 }
                 .scrollIndicators(.hidden)
+                .contentMargins(.horizontal, LgrLook.gutter, for: .scrollContent)
+                .padding(.horizontal, -LgrLook.gutter)
                 .onAppear { proxy.scrollTo(rack.tenths(forPounds: picked), anchor: .center) }
                 .onChange(of: picked) { _, new in
                     withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {

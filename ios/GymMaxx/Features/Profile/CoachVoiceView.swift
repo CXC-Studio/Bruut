@@ -219,7 +219,7 @@ private struct PrfLessonRow: View {
                         BruutGlyphView(glyph: .check, size: 16, color: BruutColor.grey1)
                             .accessibilityHidden(true)
                     }
-                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                    BruutEndChevron()
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .padding(.vertical, 6)

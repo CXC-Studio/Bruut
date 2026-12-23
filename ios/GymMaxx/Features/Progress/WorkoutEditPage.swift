@@ -46,13 +46,13 @@ struct WorkoutEditPage: View {
                 fields(k)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
+            .padding(.top, BruutPageLayout.contentTop)
             .padding(.bottom, NavClearance.foot(navRoom: navRoom, rest: 24))
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > (k.m.small ? 52 : 60)
+            geo.contentOffset.y + geo.contentInsets.top > BruutPageLayout.titleGone(small: k.m.small)
         } action: { _, now in
             guard now != scrolled else { return }
             withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
@@ -133,29 +133,31 @@ struct WorkoutEditPage: View {
     private var when: some View {
         VStack(alignment: .leading, spacing: 8) {
             TrnLabel(text: "When")
-            // At accessibility sizes the pickers and the stepper take their
-            // own lines, so "Started" never breaks and the minutes never
-            // shrink to dots.
+            // At accessibility sizes the date, the time and the stepper take
+            // their own lines, all from the left edge, so "Started" never
+            // breaks and the minutes never shrink to dots.
             if type.isAccessibilitySize {
                 Text("Started")
                     .font(BruutFont.text(15, .semibold, type))
                     .foregroundStyle(BruutColor.text)
                     .accessibilityHidden(true)
-                started
+                started([.date], label: "Started, date", id: "editStart")
+                    .labelsHidden()
+                started([.hourAndMinute], label: "Started, time", id: "editStartTime")
                     .labelsHidden()
             } else {
-                started
+                started([.date, .hourAndMinute], label: "Started", id: "editStart")
             }
             let stack = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                 : AnyLayout(HStackLayout())
             stack {
-                Text("Time")
+                Text("Length")
                     .font(BruutFont.text(15, .semibold, type))
                     .foregroundStyle(BruutColor.text)
                 if !type.isAccessibilitySize { Spacer(minLength: 8) }
                 TrnStepper(value: draft.minutes.map(String.init) ?? "—", unit: draft.minutes == nil ? "" : "min",
                            canDown: (draft.minutes ?? 2) > 1, canUp: (draft.minutes ?? 0) < 360,
-                           label: "Time", id: "editMinutes",
+                           label: "Length", id: "editMinutes",
                            down: { draft.minutes = WorkoutEditPage.step(draft.minutes, up: false) },
                            up: { draft.minutes = WorkoutEditPage.step(draft.minutes, up: true) })
             }
@@ -163,12 +165,12 @@ struct WorkoutEditPage: View {
         .trnCard()
     }
 
-    private var started: some View {
-        DatePicker("Started", selection: $draft.start, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
+    private func started(_ parts: DatePickerComponents, label: String, id: String) -> some View {
+        DatePicker(label, selection: $draft.start, in: ...Date.now, displayedComponents: parts)
             .font(BruutFont.text(15, .semibold, type))
             .foregroundStyle(BruutColor.text)
             .tint(BruutColor.text)
-            .accessibilityIdentifier("editStart")
+            .accessibilityIdentifier(id)
     }
 
     /// Minutes by fives (the first step off an odd time lands on a five).
@@ -192,7 +194,7 @@ struct WorkoutEditPage: View {
                 Spacer(minLength: 4)
                 moveKey(up: true, at: l)
                 moveKey(up: false, at: l)
-                TrnRemoveKey(label: "Remove \(lift.name)") { removeLift(at: l) }
+                TrnRemoveKey(label: "Remove \(HomeLiftName.shown(lift.name))") { removeLift(at: l) }
                     .accessibilityIdentifier("editRemoveLift-\(l)")
             }
             // Each heading starts where its box's number does.
@@ -203,11 +205,15 @@ struct WorkoutEditPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(lift.oneSide ? "REPS L · R" : "REPS")
                     .padding(.leading, EditNumberField.inset(tight: lift.oneSide))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(width: repsWidth(lift), alignment: .leading)
+                    .frame(maxWidth: repsWidth(lift) == nil ? .infinity : nil, alignment: .leading)
                 Text("DONE").frame(width: 44)
-                Color.clear.frame(width: 44, height: 1)
+                // The remove key's column: 28, and the room its target takes.
+                Color.clear.frame(width: 36, height: 1)
             }
-            .font(BruutFont.text(11, .bold, type))
+            // One size for the row: it stops growing where "DONE" fills its
+            // column, instead of each word shrinking on its own.
+            .font(HomeType.font(11, .bold, type, cap: .xxLarge))
             .tracking(0.9)
             .foregroundStyle(BruutColor.grey2)
             // One line each at every size: "DONE", never "DO / NE".
@@ -256,8 +262,16 @@ struct WorkoutEditPage: View {
                 .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
-        .accessibilityLabel(up ? "Move \(draft.lifts[l].name) up" : "Move \(draft.lifts[l].name) down")
+        .accessibilityLabel(up ? "Move \(HomeLiftName.shown(draft.lifts[l].name)) up" : "Move \(HomeLiftName.shown(draft.lifts[l].name)) down")
         .accessibilityIdentifier(up ? "editUp-\(l)" : "editDown-\(l)")
+    }
+
+    /// The reps' column at the accessibility sizes: two figures' width, so
+    /// the weight has room for "182.5" as large as the logger shows it.
+    /// Nil shares the row in half, as at every other size and for a
+    /// one-side lift's two boxes.
+    private func repsWidth(_ lift: EditLift) -> CGFloat? {
+        type.isAccessibilitySize && !lift.oneSide ? 62 : nil
     }
 
     private func setRow(_ set: EditSet, lift: EditLift, l: Int, s: Int) -> some View {
@@ -291,7 +305,8 @@ struct WorkoutEditPage: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: repsWidth(lift))
+            .frame(maxWidth: repsWidth(lift) == nil ? .infinity : nil, alignment: .leading)
             Button {
                 Feel.selection()
                 draft.lifts[l].sets[s].done.toggle()
@@ -408,8 +423,9 @@ private struct EditNumberField: View {
     var body: some View {
         TextField(label, text: $text)
             .keyboardType(decimal ? .decimalPad : .numberPad)
-            // The logger's figures, where there's room for them.
-            .font(tight || type.isAccessibilitySize ? BruutFont.text(15, .semibold, type) : BruutFont.wide(LgrLook.number, type))
+            // The logger's figures, at every size; smaller where two boxes
+            // share the column.
+            .font(tight ? BruutFont.wide(13, min(type, .xxxLarge)) : BruutFont.wide(LgrLook.number, type))
             .foregroundStyle(BruutColor.text)
             .monospacedDigit()
             .multilineTextAlignment(.leading)

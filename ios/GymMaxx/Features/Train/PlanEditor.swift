@@ -139,7 +139,7 @@ struct PlanEditorSheet: View {
         List {
             Group {
                 nameTitle(k)
-                    .padding(.top, 4)
+                    .padding(.top, BruutPageLayout.contentTop)
                 if newPlan { routineSetupRow.padding(.top, 8) }
                 TrnSection(title: "Lifts", note: draft.isEmpty ? "" : "\(draft.count)", top: k.m.small ? 20 : 24, bottom: 10)
                 if draft.isEmpty {
@@ -191,7 +191,7 @@ struct PlanEditorSheet: View {
         .environment(\.defaultMinListRowHeight, 1)
         .scrollDismissesKeyboard(.immediately)
         .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > (k.m.small ? 52 : 60)
+            geo.contentOffset.y + geo.contentInsets.top > BruutPageLayout.titleGone(small: k.m.small)
         } action: { _, now in
             guard now != scrolled else { return }
             withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
@@ -366,19 +366,8 @@ struct PlanEditorSheet: View {
     /// The page's title is the name itself (planName): tap it, or the
     /// pencil, and type. A long name wraps, as any title does.
     private func nameTitle(_ k: TrnMetrics) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                BruutEyebrow(text: label, color: BruutColor.grey2)
-                Spacer(minLength: 8)
-                if !draft.isEmpty {
-                    Text(TrnWords.liftsAndMinutes(draft))
-                        .font(BruutFont.text(11, .semibold, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
-            }
-            .frame(minHeight: 16)
+        // The facts sit under the name, as `BruutPageTitle` has them.
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
                 TextField("Name it", text: $name, axis: .vertical)
                     .font(BruutFont.wide(k.title, type))
@@ -411,6 +400,11 @@ struct PlanEditorSheet: View {
                 }
             }
             .frame(minHeight: 44)
+            Text(BruutPageLayout.facts(label, draft.isEmpty ? nil : TrnWords.liftsAndMinutes(draft)))
+                .font(BruutFont.text(15, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, k.gutter)
     }
@@ -504,7 +498,7 @@ struct PlanEditorSheet: View {
                                         .font(BruutFont.text(11, .bold, type))
                                         .foregroundStyle(BruutColor.grey2)
                                 }
-                                Text(lift.name)
+                                LiftNameText(lift.name)
                                     .font(BruutFont.text(15, .semibold, type))
                                     .foregroundStyle(BruutColor.text)
                                     .lineLimit(large ? 3 : 1)
@@ -514,19 +508,22 @@ struct PlanEditorSheet: View {
                                 .foregroundStyle(BruutColor.grey2)
                                 .monospacedDigit()
                                 .lineLimit(large ? 4 : 2)
+                                .fixedSize(horizontal: false, vertical: true)
                             if lift.repStyle?.isValid(count: lift.sets) == false {
                                 Text("Check the rep goal for this many sets.")
                                     .font(BruutFont.text(13, .semibold, type))
                                     .foregroundStyle(BruutColor.redText)
                             }
                         }
-                        Spacer(minLength: 0)
+                        // A button centres its words when they wrap.
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.vertical, k.m.small ? 7 : 9)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(lift.name)
+                .accessibilityLabel(HomeLiftName.shown(lift.name))
                 .accessibilityValue(line)
                 .accessibilityHint(TrainingMode.canTrain ? "Reps and progression" : "")
                 .accessibilityIdentifier("planStyle-\(lift.id)")
@@ -537,12 +534,15 @@ struct PlanEditorSheet: View {
                     Image(systemName: "ellipsis")
                         .font(BruutFont.text(15, .bold, type))
                         .foregroundStyle(BruutColor.grey1)
-                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
+                // Half its target runs into the card's own padding: the dots
+                // end on the margin and the name has the room.
+                .padding(.trailing, -14)
                 .menuOrder(.fixed)
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Options for \(lift.name)")
+                .accessibilityLabel("Options for \(HomeLiftName.shown(lift.name))")
                 .accessibilityIdentifier("planOptions-\(lift.id)")
             }
             .frame(minHeight: k.m.small ? 52 : 56)
@@ -627,7 +627,7 @@ struct PlanEditorSheet: View {
         .frame(height: 34)
         .background(Capsule().fill(BruutColor.raised))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sets of \(lift.name)")
+        .accessibilityLabel("Sets of \(HomeLiftName.shown(lift.name))")
         .accessibilityValue("\(lift.sets)")
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -764,7 +764,7 @@ struct PlanEditorSheet: View {
 
     private func remove(_ lift: Lift) {
         guard draft.count > 1 || newPlan else { return }
-        let before = Undo(message: "\(lift.name) removed", draft: draft, pairs: pairs, pairRest: pairRest, ranges: ranges)
+        let before = Undo(message: "\(HomeLiftName.shown(lift.name)) removed", draft: draft, pairs: pairs, pairRest: pairRest, ranges: ranges)
         withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
             draft.removeAll { $0.id == lift.id }
             ranges[lift.id] = nil
@@ -958,7 +958,7 @@ private struct RepStyleSheet: View {
         TrnPage(title: "Reps and rest", action: submit,
                 actionEnabled: draft.result != nil && (editable || editRest), actionID: "saveRepStyle",
                 onAction: save) {
-            TrnTitle(label: "Reps and rest", title: lift.name)
+            TrnTitle(label: "Reps and rest", title: HomeLiftName.shown(lift.name))
             TrnNote(text: scope, size: 15, color: BruutColor.grey1)
                 .padding(.top, 8)
             if editable {
@@ -1182,7 +1182,7 @@ private struct RepStyleSheet: View {
     }
 
     private var startingWeight: some View {
-        let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight per hand" : "Weight")
+        let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight in each hand" : "Weight")
         let unchecked = draft.style?.isValid(count: lift.sets) == true || draft.programRange != nil
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
@@ -1402,7 +1402,7 @@ struct RepStyleButton: View {
                 .frame(minHeight: 44)
         }
         .disabled(!session.canLog(lift.id))
-        .accessibilityHint("Review the rep style for \(lift.name). Today’s scoring targets stay unchanged.")
+        .accessibilityHint("Review the rep style for \(HomeLiftName.shown(lift.name)). Today’s scoring targets stay unchanged.")
         .accessibilityIdentifier("loggerStyle-\(lift.id)")
         .sheet(item: $route) { edit in
             RepStyleRouteSheet(edit: edit, lift: lift) { route = nil }
@@ -1445,7 +1445,7 @@ struct RepStyleRouteSheet: View {
     private func guidance(_ text: String) -> some View {
         NavigationStack {
             TrnPage(title: "Reps and rest", backID: "close") {
-                TrnTitle(label: "Reps and rest", title: lift.name)
+                TrnTitle(label: "Reps and rest", title: HomeLiftName.shown(lift.name))
                 if let style = lift.repStyle {
                     TrnSection(title: "Now", bottom: 10)
                     VStack(alignment: .leading, spacing: 6) {

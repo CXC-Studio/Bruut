@@ -74,7 +74,7 @@ struct BodyValueChart: View {
             if let shown {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(BodyDates.day(shown.date)).font(.caption.weight(.semibold)).foregroundStyle(BruutColor.grey1)
-                    Text("\(BodyFormat.one(u.shown(shown.value, site: s))) \(u.symbol(for: s))").font(.caption.weight(.bold))
+                    Text(MsrWords.amount(BodyFormat.one(u.shown(shown.value, site: s)), u.symbol(for: s))).font(.caption.weight(.bold))
                 }
                 .contentTransition(.numericText())
             }

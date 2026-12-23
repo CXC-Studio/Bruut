@@ -1,10 +1,11 @@
 import SwiftUI
 
 // Home's workout card, direction F "Lineup" (build 29,
-// mockups/home-firstlift/refined/notes.md): the day's lifts as bare glyphs
-// with their weights under them, a circle only when a lift has a state
-// (a white ring for the next, solid emerald when done, filled white while
-// previewed, the medal for a record); up to six as equal columns, from
+// mockups/home-firstlift/refined/notes.md; build 30, "Refined"): the day's
+// lifts in one row of equal circles with their weights under them. A
+// circle is quiet grey, a white ring for the next lift, solid emerald when
+// done, white while previewed, and wears the medal for a record; up to six
+// share the card's width, from
 // seven a row that scrolls sideways with a peek and never a "+N". Under a
 // hairline, the focus line: the lift in focus, its sets and plate maths,
 // and its weight big. A tap on a glyph previews that lift; Start always
@@ -15,7 +16,7 @@ import SwiftUI
 /// One lift in the lineup.
 nonisolated struct HomeLineupLift: Identifiable, Equatable, Sendable {
     enum Mark: Equatable, Sendable {
-        /// No state: the bare glyph.
+        /// No state: the quiet circle.
         case plain
         /// Where Start begins, or the lift under way: the white ring.
         case next
@@ -51,18 +52,18 @@ nonisolated struct HomeLineupLift: Identifiable, Equatable, Sendable {
     /// needs a second line. A detail that isn't the plan's own (a lift
     /// under way, day one's "Start light") stays whole under the name.
     var focusWords: (name: String, detail: String) {
-        guard !scheme.isEmpty, detail.hasPrefix(scheme) else { return (name, detail) }
+        guard !scheme.isEmpty, detail.hasPrefix(scheme) else { return (HomeLiftName.shown(name), detail) }
         let sets = scheme.replacingOccurrences(of: " ", with: "\u{A0}")
         var rest = String(detail.dropFirst(scheme.count))
         if rest.hasPrefix(" · ") { rest = String(rest.dropFirst(3)) }
-        return ("\(name)\u{A0}· \(sets)", rest)
+        return ("\(HomeLiftName.shown(name))\u{A0}· \(sets)", rest)
     }
 
     var isDone: Bool { mark == .done || mark == .record }
 
     /// What VoiceOver reads for the glyph.
     var spoken: String {
-        var parts = [name]
+        var parts = [HomeLiftName.shown(name)]
         if !value.isEmpty { parts.append(value + (unit.map { $0 == "s" ? " seconds" : " " + $0 } ?? "")) }
         switch mark {
         case .plain: break
@@ -74,24 +75,43 @@ nonisolated struct HomeLineupLift: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The lineup's geometry: equal columns up to six, a scrolling row from
-/// seven (notes §2 and §8).
+/// The lineup's geometry: circles spread over the card's width up to six, a
+/// scrolling row from seven (notes §2 and §8).
 nonisolated enum HomeLineupFit {
-    /// The most lifts that fit as equal columns.
+    /// The most lifts that fit side by side.
     static let columns = 6
-    /// The state circle: 56 pt, 50 at six lifts or on the small iPhone.
-    static func circle(count: Int, small: Bool) -> CGFloat { small || count >= columns ? 50 : 56 }
-    /// The glyph inside it: 30 pt, 28 on the small iPhone.
-    static func glyph(small: Bool) -> CGFloat { small ? 28 : 30 }
+    /// Every lift's circle: 50 pt, 44 from six lifts or on the small iPhone.
+    static func circle(count: Int, small: Bool) -> CGFloat { small || count >= columns ? 44 : 50 }
+    /// The glyph inside it: 26 pt, 24 in the smaller circle.
+    static func glyph(circle: CGFloat) -> CGFloat { circle < 50 ? 24 : 26 }
+    /// The most space between two circles: none from four lifts, which fill
+    /// the width, the first and the last on the card's margins; three or
+    /// fewer start on the left, 40 apart.
+    static func mostGap(count: Int) -> CGFloat { count >= 4 ? .infinity : 40 }
+    /// The space between two circles in a row `width` wide (0 while it isn't
+    /// measured yet).
+    static func gap(count: Int, width: CGFloat, circle: CGFloat) -> CGFloat {
+        guard width > 0, count > 1 else { return 16 }
+        return min(mostGap(count: count), max(0, (width - CGFloat(count) * circle) / CGFloat(count - 1)))
+    }
     /// From seven lifts the row scrolls.
     static func scrolls(_ count: Int) -> Bool { count > columns }
-    /// A scrolling column: 64 pt (61 on the small iPhone), never wider
-    /// than leaves half a sixth column showing at the edge, so there is
-    /// obviously more.
-    static func column(width: CGFloat, small: Bool) -> CGFloat {
-        let most: CGFloat = small ? 61 : 64
-        guard width > 0 else { return most }
-        return max(48, min(most, (width - 10) / 5.5))
+    /// From one scrolling circle to the next: the sixth is cut in half at
+    /// the edge, so there is obviously more.
+    static func column(width: CGFloat, circle: CGFloat) -> CGFloat {
+        guard width > 0 else { return 58 }
+        return max(circle + 4, (width - circle / 2) / 5)
+    }
+
+    /// The weights' type size before Dynamic Type. Six columns are 54 pt
+    /// each, five 66: there the numbers stop growing at 1.3 times, where
+    /// "140" is 44 pt wide, so neighbours stay apart. The focus line under
+    /// them has the weight at its full size.
+    static func valueSize(count: Int, _ type: DynamicTypeSize) -> CGFloat {
+        let base: CGFloat = 15
+        let grown = min(HomeType.factor(type), 1.6)
+        guard count >= columns - 1, grown > 1.3 else { return base }
+        return base * 1.3 / grown
     }
 }
 
@@ -289,6 +309,8 @@ struct HomeLineup: View {
     /// The lift being read in the focus line by a tap, if any.
     let preview: Int?
     let small: Bool
+    /// From a circle to its weight.
+    var value: CGFloat = HomeGrid.tall.value
     var tap: (Int) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
@@ -296,23 +318,28 @@ struct HomeLineup: View {
 
     var body: some View {
         let scrolls = HomeLineupFit.scrolls(lifts.count)
+        let circle = HomeLineupFit.circle(count: lifts.count, small: small)
         Group {
             if scrolls {
-                let column = HomeLineupFit.column(width: width, small: small)
+                let gap = HomeLineupFit.column(width: width, circle: circle) - circle
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 0) {
+                        HStack(alignment: .top, spacing: gap) {
                             ForEach(lifts) { lift in
-                                cell(lift, column: column)
-                                    .frame(width: column)
+                                cell(lift, circle: circle, gap: gap)
                                     .id(lift.id)
                             }
                         }
                         .scrollTargetLayout()
+                        .padding(.top, Self.overhang)
                     }
                     .scrollIndicators(.hidden)
                     .scrollTargetBehavior(.viewAligned)
-                    .contentMargins(.leading, 10, for: .scrollContent)
+                    .contentMargins(.leading, Self.overhang, for: .scrollContent)
+                    // The first circle stands on the margin, and the row
+                    // still has room for a medal or a wide weight past it.
+                    .padding(.leading, -Self.overhang)
+                    .padding(.top, -Self.overhang)
                     .onAppear { follow(proxy, animated: false) }
                     .onChange(of: activeIndex) { _, _ in follow(proxy, animated: true) }
                     .onChange(of: preview) { _, new in
@@ -324,18 +351,25 @@ struct HomeLineup: View {
                     }
                 }
             } else {
+                let gap = HomeLineupFit.gap(count: lifts.count, width: width, circle: circle)
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(lifts) { lift in
-                        cell(lift, column: width / CGFloat(max(1, lifts.count)))
-                            .frame(maxWidth: .infinity)
+                        if lift.id != lifts.first?.id {
+                            Color.clear.frame(maxWidth: HomeLineupFit.mostGap(count: lifts.count)).frame(height: 1)
+                        }
+                        cell(lift, circle: circle, gap: gap)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("homeLineup")
     }
+
+    /// How far a scrolling row draws past its left and top edges.
+    private static let overhang: CGFloat = 8
 
     /// The lift under way, or the next one.
     private var activeIndex: Int? { lifts.firstIndex { $0.mark == .next } }
@@ -351,33 +385,34 @@ struct HomeLineup: View {
         }
     }
 
-    private func cell(_ lift: HomeLineupLift, column: CGFloat) -> some View {
-        let circle = HomeLineupFit.circle(count: lifts.count, small: small)
+    private func cell(_ lift: HomeLineupLift, circle: CGFloat, gap: CGFloat) -> some View {
         let next = lifts.firstIndex(where: { $0.id == lift.id }).map { $0 + 1 < lifts.count ? lifts[$0 + 1] : nil } ?? nil
         let joins = lift.pair != nil && next?.pair == lift.pair
         return Button { tap(lift.id) } label: {
             // No weights to show (day one, a rest day): no blank row.
             let valued = lifts.contains { !$0.value.isEmpty || !$0.dots.isEmpty }
-            VStack(spacing: 8) {
+            VStack(spacing: value) {
                 HomeLineupGlyph(lift: lift, previewed: preview == lift.id, circle: circle,
-                                glyph: HomeLineupFit.glyph(small: small))
+                                glyph: HomeLineupFit.glyph(circle: circle))
                     .frame(width: circle, height: circle)
                     // A superset: a short grey bar to its partner.
                     .overlay(alignment: .trailing) {
                         if joins {
-                            let gap = max(10, column - circle)
+                            let bar = min(12, max(4, gap - 6))
                             Capsule().fill(BruutColor.grey3)
-                                .frame(width: gap * 0.6, height: 3)
-                                .offset(x: gap * 0.3 + gap * 0.6 / 2)
+                                .frame(width: bar, height: 3)
+                                .offset(x: (gap + bar) / 2)
                                 .accessibilityHidden(true)
                         }
                     }
                 if valued {
+                    // A wide weight may run a little past its circle.
                     under(lift)
-                        .frame(minHeight: 18)
+                        .frame(width: circle + max(0, gap - 4))
+                        .frame(minHeight: 12)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: circle)
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
@@ -392,31 +427,43 @@ struct HomeLineup: View {
     @ViewBuilder
     private func under(_ lift: HomeLineupLift) -> some View {
         if !lift.dots.isEmpty {
-            let current = lift.dots.firstIndex(of: false)
-            HStack(spacing: 4) {
-                ForEach(lift.dots.indices, id: \.self) { i in
-                    Circle()
-                        .fill(lift.dots[i] ? BruutColor.green : (i == current ? BruutColor.text : BruutColor.grey3))
-                        .frame(width: 6, height: 6)
-                }
-            }
-            .accessibilityHidden(true)
+            HomeSetDots(done: lift.dots)
         } else {
+            let size = HomeLineupFit.valueSize(count: lifts.count, type)
             Text(lift.value)
-                .font(BruutFont.wide(15, type))
-                .tracking(-0.03 * 15)
+                .font(BruutFont.wide(size, type))
+                .tracking(-0.02 * 15)
                 .foregroundStyle(lift.mark == .plain ? BruutColor.grey1 : BruutColor.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: lift.value)
+                .homeInk(HomeInk.value, size: size, type)
         }
     }
 }
 
-/// One glyph and its circle. The circle shows only for a state: the ring
-/// draws in for the next, emerald fills with a beat when the lift is done,
-/// white fills while it's previewed, and the medal sits on a record.
+/// The lift under way, a dot a set, on Home's and Train's cards: emerald
+/// done, white the next one, grey the rest.
+struct HomeSetDots: View {
+    let done: [Bool]
+
+    var body: some View {
+        let next = done.firstIndex(of: false)
+        HStack(spacing: 4) {
+            ForEach(done.indices, id: \.self) { i in
+                Circle()
+                    .fill(done[i] ? BruutColor.green : (i == next ? BruutColor.text : BruutColor.grey3))
+                    .frame(width: 6, height: 6)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One glyph and its circle, every circle the same size: quiet grey to do,
+/// a ring that draws in for the next, emerald with a beat when the lift is
+/// done, white while it's previewed, and the medal on a record.
 struct HomeLineupGlyph: View {
     let lift: HomeLineupLift
     let previewed: Bool
@@ -428,7 +475,8 @@ struct HomeLineupGlyph: View {
 
     private var fill: Color {
         if previewed { return BruutColor.text }
-        return lift.isDone ? BruutColor.green : .clear
+        if lift.isDone { return BruutColor.green }
+        return lift.mark == .next ? .clear : BruutColor.heroKey
     }
 
     private var ink: Color {
@@ -442,7 +490,7 @@ struct HomeLineupGlyph: View {
             Circle()
                 .fill(fill)
                 .scaleEffect(beat)
-                .animation(BruutSpring.pick(BruutSpring.confirm, reduceMotion: reduceMotion), value: lift.isDone)
+                .animation(BruutSpring.pick(BruutSpring.confirm, reduceMotion: reduceMotion), value: lift.mark)
                 .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: previewed)
             // The next lift's ring draws in from the top.
             Circle()
@@ -492,8 +540,9 @@ struct HomeFocusLine: View {
 
     private var name: String {
         if let title { return title }
-        if let partner { return "\(lift.name) + \(partner.name)" }
-        return lift.name
+        let first = HomeLiftName.shown(lift.name)
+        if let partner { return "\(first) + \(HomeLiftName.shown(partner.name))" }
+        return first
     }
 
     /// The words as drawn: a planned lift's sets sit beside its name.
@@ -526,25 +575,23 @@ struct HomeFocusLine: View {
     var body: some View {
         let large = type.isAccessibilitySize
         let words = shown
+        // The number stands on the last line of the words beside it.
         let layout = large
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: 12))
         layout {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(words.name)
-                    .font(BruutFont.text(17, .semibold, type))
-                    .foregroundStyle(BruutColor.text)
-                    .lineLimit(large ? 3 : 2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
+            VStack(alignment: .leading, spacing: 0) {
+                nameLine(words.name, large: large)
+                    .frame(minHeight: 24)
                 if record {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         BruutMedal(size: 13)
                         Text("New record")
                     }
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(BruutColor.gold)
                     .lineLimit(1)
+                    .frame(minHeight: 20)
                 } else if !words.detail.isEmpty {
                     Text(words.detail)
                         .font(BruutFont.text(13, .medium, type))
@@ -553,24 +600,26 @@ struct HomeFocusLine: View {
                         .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
+                        .frame(minHeight: 20)
                 }
             }
             .layoutPriority(1)
             .frame(maxWidth: large ? .infinity : nil, alignment: .leading)
             if !large { Spacer(minLength: 4) }
             if !big.isEmpty, big != "–" {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(big)
                         .font(BruutFont.wide(bigSize, type))
-                        .tracking(-0.04 * bigSize)
+                        .tracking(-0.03 * bigSize)
                         .foregroundStyle(record ? BruutColor.gold : BruutColor.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .contentTransition(.numericText(value: Double(lift.big.filter { $0.isNumber || $0 == "." }) ?? 0))
+                        .homeInk(HomeInk.big, size: bigSize, type)
                     if let unit {
                         Text(unit)
-                            .font(BruutFont.text(15, .semibold, type))
-                            .foregroundStyle(BruutColor.grey2)
+                            .font(BruutFont.text(15, .medium, type))
+                            .foregroundStyle(BruutColor.grey1)
                     }
                 }
                 // On its own line at the large sizes, it may shrink to fit.
@@ -578,10 +627,35 @@ struct HomeFocusLine: View {
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: big)
             }
         }
+        .frame(minHeight: 44)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue([record ? "New record" : detail, big.isEmpty || big == "–" ? "" : big + (unit.map { " " + $0 } ?? "")]
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityIdentifier("homeFocus")
+    }
+
+    /// The lift's name and sets. A name the app shortens in the library
+    /// ("Standing OHP") is written out where one line holds it, and stays
+    /// short beside a big weight, so the line under it keeps its place.
+    @ViewBuilder
+    private func nameLine(_ words: String, large: Bool) -> some View {
+        let short = words.replacingOccurrences(of: HomeLiftName.shown(lift.name), with: lift.name)
+        if large || partner != nil || short == words {
+            nameText(words).lineLimit(large ? 3 : 2)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                nameText(words).lineLimit(1)
+                nameText(short).lineLimit(2)
+            }
+        }
+    }
+
+    private func nameText(_ words: String) -> some View {
+        Text(words)
+            .font(BruutFont.text(17, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.opacity)
     }
 }

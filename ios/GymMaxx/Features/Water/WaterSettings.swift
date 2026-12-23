@@ -162,6 +162,7 @@ struct WaterSettingsRows: View {
                         }
                     }
                 }
+                .toggleStyle(.bruutSwitch)
                 .disabled(water.healthStatus == .unavailable || enabling)
                 .padding(.vertical, Space.g3)
                 .accessibilityIdentifier("waterHealth")

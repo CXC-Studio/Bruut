@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Build 29 (polish point 2, line B): under today's card, the day's three
-/// quiet numbers on the page itself, no card: steps with a white meter,
-/// water with its eight blue segments, supplements with five emerald ones.
-/// The whole row opens Health, where the full tiles and +12 oz live.
+/// Under today's card, the day's three numbers on the page itself, no card
+/// (build 30, "Refined"): steps with a white meter, water with its eight
+/// blue segments, supplements with an emerald one each. Three equal columns
+/// from margin to margin, each a label, a number and a bar, over a hairline.
+/// The whole of it opens Health, where the full tiles and +12 oz live.
 struct HomeQuietLine: View {
-    let m: BruutMetrics
+    let grid: HomeGrid
     let open: () -> Void
     @State private var steps = StepsStore.shared
     @State private var water = WaterStore.shared
@@ -13,39 +14,25 @@ struct HomeQuietLine: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The columns' widths on the 402 pt iPhone (steps, water, supplements)
-    /// and the gap between them; a narrower phone shares what's left.
-    static let widths: [CGFloat] = [104, 84, 104]
+    /// Between the columns.
     static let gap: CGFloat = 16
-    static let height: CGFloat = 52
 
     var body: some View {
         let reading = Reading(steps: steps, water: water, supplements: supplements)
+        // At the accessibility sizes the three stand one under another.
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Self.gap))
         Button {
             Feel.selection()
             open()
         } label: {
-            Group {
-                if type.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 12) {
-                        stepsColumn(reading)
-                        waterColumn(reading)
-                        supplementsColumn(reading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .topTrailing) { chevron }
-                    .padding(.vertical, 12)
-                } else {
-                    HStack(alignment: .center, spacing: Self.gap) {
-                        stepsColumn(reading).frame(maxWidth: Self.widths[0], alignment: .leading)
-                        waterColumn(reading).frame(maxWidth: Self.widths[1], alignment: .leading)
-                        supplementsColumn(reading).frame(maxWidth: Self.widths[2], alignment: .leading)
-                        Spacer(minLength: 0)
-                        chevron
-                    }
-                    .frame(minHeight: Self.height)
-                }
+            layout {
+                stepsColumn(reading)
+                waterColumn(reading)
+                supplementsColumn(reading)
             }
+            .padding(.bottom, grid.rule + 1)
             .overlay(alignment: .bottom) { BruutColor.hair.frame(height: 1) }
             .contentShape(.rect)
         }
@@ -58,53 +45,58 @@ struct HomeQuietLine: View {
         .accessibilityIdentifier("homeQuietLine")
     }
 
-    private var chevron: some View {
-        BruutEndChevron()
-    }
-
-    private func number(_ value: Int, shown: String, word: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(shown)
-                .font(BruutFont.wide(16, type))
-                .tracking(-0.64)
-                .foregroundStyle(BruutColor.text)
-                .contentTransition(.numericText(value: Double(value)))
-                .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
-            Text(word)
+    /// One column: what it is, the number with its unit, the bar.
+    private func column(_ label: String, _ value: Int, shown: String, word: String = "",
+                        @ViewBuilder bar: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label)
                 .font(BruutFont.text(13, .medium, type))
                 .foregroundStyle(BruutColor.grey2)
+                .frame(minHeight: 16)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(shown)
+                    .font(BruutFont.wide(17, type))
+                    .tracking(-0.03 * 17)
+                    .foregroundStyle(BruutColor.text)
+                    .contentTransition(.numericText(value: Double(value)))
+                    .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
+                    .homeInk(HomeInk.stat, size: 17, type, from: shown)
+                if !word.isEmpty {
+                    Text(word)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+            }
+            .padding(.top, grid.label)
+            bar()
+                .padding(.top, grid.bar)
         }
         .lineLimit(1)
         // One size at the usual text sizes; larger ones may shrink to fit.
-        .minimumScaleFactor(type > .large ? 0.75 : 1)
+        .minimumScaleFactor(type > .large ? 0.7 : 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func stepsColumn(_ r: Reading) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            number(r.steps, shown: r.hasSteps ? r.steps.formatted() : "–", word: "steps")
+        column("Steps", r.steps, shown: r.hasSteps ? r.steps.formatted() : "–") {
             BruutMeter(fraction: r.stepGoal > 0 ? Double(r.steps) / Double(r.stepGoal) : 0, height: 4)
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: r.steps)
         }
     }
 
     private func waterColumn(_ r: Reading) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            number(r.water, shown: r.water.formatted(), word: r.waterUnit)
+        column("Water", r.water, shown: r.water.formatted(), word: r.waterUnit) {
             BruutSegments(count: 8, filled: r.waterFilled, color: r.waterMet ? BruutColor.green : BruutColor.blue,
-                          height: 4, gap: 3)
+                          height: 4, gap: 4)
                 .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: r.waterFilled)
         }
     }
 
     private func supplementsColumn(_ r: Reading) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if r.supplementTotal == 0 {
-                number(0, shown: "–", word: "none added")
-            } else {
-                number(r.taken, shown: "\(r.taken)", word: "of \(r.supplementTotal) taken")
-            }
+        column("Supplements", r.taken, shown: r.supplementTotal == 0 ? "–" : "\(r.taken)",
+               word: r.supplementTotal == 0 ? "" : "of \(r.supplementTotal)") {
             BruutSegments(count: max(1, min(r.supplementTotal, 8)), filled: min(r.taken, 8),
-                          color: BruutColor.green, height: 4, gap: 3)
+                          color: BruutColor.green, height: 4, gap: 4)
                 .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: r.taken)
         }
     }
@@ -158,18 +150,19 @@ struct HomeWeekRow: View {
 
     var body: some View {
         let unit = Units.current.symbol
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
             BruutSectionHeader(title: "This week", link: "Progress", linkIdentifier: "homeProgress") {
                 Feel.selection()
                 open()
             }
+            .frame(minHeight: 24)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
                     lifted(unit)
                     Spacer(minLength: 8)
                     count
                 }
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     lifted(unit)
                     count
                 }
@@ -190,15 +183,17 @@ struct HomeWeekRow: View {
     private var countText: String { target > 0 ? "\(done) of \(target) done" : "\(done) done" }
 
     private func lifted(_ unit: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(HomeGlance.shortVolume(volume))
-                .font(BruutFont.wide(26, type))
-                .tracking(-0.04 * 26)
+        let shown = HomeGlance.shortVolume(volume)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(shown)
+                .font(BruutFont.wide(28, type))
+                .tracking(-0.03 * 28)
                 .foregroundStyle(BruutColor.text)
                 .contentTransition(.numericText(value: Double(volume)))
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: volume)
+                .homeInk(HomeInk.week, size: 28, type, from: shown)
             Text("\(unit) lifted")
-                .font(BruutFont.text(14, .medium, type))
+                .font(BruutFont.text(15, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
         }
         .lineLimit(1)
@@ -206,7 +201,7 @@ struct HomeWeekRow: View {
 
     private var count: some View {
         Text(countText)
-            .font(BruutFont.text(14, .medium, type))
+            .font(BruutFont.text(15, .medium, type))
             .foregroundStyle(target > 0 && done >= target ? BruutColor.green : BruutColor.grey1)
             .monospacedDigit()
             .contentTransition(.numericText(value: Double(done)))

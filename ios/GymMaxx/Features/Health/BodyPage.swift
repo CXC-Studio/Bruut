@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 /// Body weight (b-pages.js P_BODY): your latest weigh-in exactly as you
-/// entered it, with one quiet line for the trend, and Log weigh-in; the
+/// entered it, with one quiet line for the trend, and Log weight; the
 /// chart with its range; the newest weigh-ins (all of them on their own
 /// page); measurements and calculators; Apple Health. Historical weight
 /// goals are left off this screen, the chart and the empty state included.
@@ -52,7 +52,7 @@ struct BodyPage: View {
 
     var body: some View {
         HltRefreshPage(title: "Body weight", identifier: "bodyPane", refresh: { await store.refresh() }, action: {
-            PrgRoundKey(systemName: "questionmark", label: "What the trend is") { sheet = .trendInfo }
+            BruutHeaderKey(systemName: "questionmark", label: "What the trend is") { sheet = .trendInfo }
                 .accessibilityIdentifier("trendInfo")
         }, content: {
             PrgTitleBlock(label: titleLabel, title: "Body weight", m: m)
@@ -142,12 +142,12 @@ struct BodyPage: View {
         }
     }
 
-    /// "Log weigh-in", the page's one key.
+    /// "Log weight", the page's one key.
     private var logKey: some View {
         Button { sheet = .log } label: {
             HStack(spacing: 8) {
-                PrgGlyphView(glyph: .plus, size: 13, color: BruutColor.text)
-                Text("Log weigh-in")
+                PrgGlyphView(glyph: .plus, size: HomeType.size(18, type), color: BruutColor.text)
+                Text("Log weight")
             }
             .font(BruutFont.text(15, .semibold, type))
             .foregroundStyle(BruutColor.text)
@@ -162,7 +162,7 @@ struct BodyPage: View {
     // MARK: Hero
 
     /// Your latest weigh-in, the trend in one quiet line once there is one,
-    /// then Log weigh-in.
+    /// then Log weight.
     private var hero: some View {
         let latest = store.latest
         let trend = HltWeight.trendLine(store)
@@ -712,7 +712,7 @@ struct BodyHealthToggle: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(BruutToggleStyle.on)
+        .toggleStyle(.bruutSwitch)
         .disabled(store.healthStatus == .unavailable || enabling)
         .padding(.vertical, 12)
         .onAppear { store.refreshHealthStatus() }

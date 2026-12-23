@@ -106,14 +106,17 @@ struct LgrRestBar: View {
             VStack(spacing: 0) {
                 RestLine(fraction: fraction, height: 3, end: end)
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(TimeInterval(Motion.uiTesting ? max(0, Int(end.timeIntervalSinceNow.rounded(.up))) : remaining).clock)
-                            .font(BruutFont.wide(34, type)).tracking(-1.2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text.tight(TimeInterval(Motion.uiTesting ? max(0, Int(end.timeIntervalSinceNow.rounded(.up))) : remaining).clock, -1.2)
+                            .font(BruutFont.wide(34, type))
                             .monospacedDigit()
                             .contentTransition(.numericText(countsDown: true))
                             .animation(remaining <= 3 ? BruutSpring.pick(BruutSpring.rollFast, reduceMotion: reduceMotion) : nil,
                                        value: remaining)
                             .lineLimit(1).minimumScaleFactor(0.65)
+                            // Without the font's own space over and under the
+                            // digits the two lines stand clear of the bar's foot.
+                            .homeInk(HomeInk.value, size: 34, type)
                             .accessibilityLabel("Rest, \(remaining) seconds left")
                             .accessibilityIdentifier("restTime")
                         if let next = session.upNext {
@@ -122,7 +125,7 @@ struct LgrRestBar: View {
                                 .font(BruutFont.text(13, .semibold, type)).monospacedDigit()
                                 .foregroundStyle(BruutColor.grey1)
                                 .lineLimit(1).minimumScaleFactor(0.85)
-                                .accessibilityLabel("Next: \(next.lift.name), set \(next.set + 1), \(next.numbers)")
+                                .accessibilityLabel("Next: \(HomeLiftName.shown(next.lift.name)), set \(next.set + 1), \(next.numbers)")
                                 .accessibilityIdentifier("restNext")
                         }
                     }
@@ -194,7 +197,7 @@ struct LgrGoBar: View {
             }
             .buttonStyle(LgrPress())
             .padding(.horizontal, 16).padding(.vertical, 6)
-            .accessibilityLabel("Go. \(next.lift.name), set \(next.set + 1), \(next.numbers)")
+            .accessibilityLabel("Go. \(HomeLiftName.shown(next.lift.name)), set \(next.set + 1), \(next.numbers)")
             .accessibilityHint("Opens that set")
             .accessibilityIdentifier("restGo")
         }
@@ -345,7 +348,6 @@ struct PadLoadLine: View {
         }
         .foregroundStyle(BruutColor.text)
         .lineLimit(1).minimumScaleFactor(0.75)
-        .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -373,7 +375,7 @@ struct PadLoadLine: View {
         let i = rack.owned.firstIndex(of: rack.tenths(forPounds: picked)) ?? max(0, owned.count - 1)
         let around = owned.isEmpty ? [] : Array(owned[max(0, i - 1)...min(owned.count - 1, i + 1)])
         let rackText = around.map(Plates.text).joined(separator: ", ")
-        return "\(Units.number(picked)) a hand" + (rackText.isEmpty ? "" : " · rack \(rackText)")
+        return "\(Units.number(picked)) each hand" + (rackText.isEmpty ? "" : " · rack \(rackText)")
     }
 }
 
@@ -392,7 +394,6 @@ struct PadEffortLine: View {
             chip("Hard", 9)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("padEffort")
     }
@@ -490,9 +491,11 @@ struct RestPill: View {
                         .rotationEffect(.degrees(-90))
                         .modifier(RestDrain(fraction: fraction, end: end, still: still))
                     RestDigits(end: end, date: context.date)
-                        .font(BruutFont.wide(13, type))
+                        .font(BruutFont.wide(size < 58 ? 11 : 13, type))
                         .foregroundStyle(BruutColor.text)
                         .lineLimit(1).minimumScaleFactor(0.7)
+                        // Clear of the ring, "10:00" too.
+                        .padding(.horizontal, 5)
                 }
                 .padding(5)
             }
@@ -574,15 +577,15 @@ struct LiftRestPage: View {
                         BruutLiftIcon(key: BruutIcons.key(lift: lift.name), size: 22, color: BruutColor.text, centred: true)
                             .frame(width: 36, height: 36)
                             .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(BruutColor.text.opacity(0.16)) }
-                        Text(HomeLiftName.shown(lift.name))
-                            .font(BruutFont.wide(20, type)).tracking(-0.7)
+                        Text.tight(HomeLiftName.shown(lift.name), -0.7)
+                            .font(BruutFont.wide(20, type))
                             .lineLimit(2).minimumScaleFactor(0.8)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, BruutPageLayout.contentTop)
                     time.padding(.top, 28)
                     presets.padding(.top, 22)
                     card.padding(.top, 24)
-                    Text(paired ? "In a superset, rest starts after the last lift of the round. Set it from the round's last lift."
+                    Text(paired ? "In a superset, rest starts after the last lift of the round. Set it from the round’s last lift."
                          : "Steps of 15 s. In a superset, rest starts after the last lift of the round.")
                         .font(BruutFont.text(13, .regular, type))
                         .foregroundStyle(BruutColor.grey2)
@@ -594,15 +597,7 @@ struct LiftRestPage: View {
             }
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) {
-                HStack(spacing: 10) {
-                    PrgBackKey { close() }
-                        .accessibilityIdentifier("back")
-                    Text("Rest").font(BruutFont.text(17, .semibold, type))
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, LgrLook.gutter)
-                .frame(height: 52)
-                .background(BruutColor.page)
+                BruutPageHeader(title: "Rest", titleShown: true, gutter: LgrLook.gutter, back: { close() }) { EmptyView() }
             }
             .foregroundStyle(BruutColor.text)
             .bruutBackground(BruutColor.page)
@@ -617,8 +612,8 @@ struct LiftRestPage: View {
             round("minus", label: "15 seconds less", enabled: !paired && seconds > 15) { seconds = max(15, seconds - 15) }
             Spacer(minLength: 4)
             VStack(spacing: 4) {
-                Text(TimeInterval(seconds).clock)
-                    .font(BruutFont.wide(72, type)).tracking(-2.5)
+                Text.tight(TimeInterval(seconds).clock, -2.5)
+                    .font(BruutFont.wide(72, type))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .sprintAnimation(Motion.roll, value: seconds)
@@ -669,12 +664,12 @@ struct LiftRestPage: View {
     private var card: some View {
         VStack(spacing: 0) {
             Toggle("Start when I tick a set", isOn: $autoRest)
-                .toggleStyle(.bruut)
+                .toggleStyle(.bruutSwitch)
                 .frame(minHeight: 52)
                 .accessibilityIdentifier("restAuto")
             BruutColor.hair.frame(height: 1)
             Toggle("Every \(HomeLiftName.shown(lift.name)) from now on", isOn: $always)
-                .toggleStyle(.bruut)
+                .toggleStyle(.bruutSwitch)
                 .frame(minHeight: 52)
                 .disabled(!canKeep || paired)
                 .accessibilityHint(canKeep ? "Off keeps this time for today only" : "This workout has no saved plan to keep it in")
@@ -732,11 +727,6 @@ private struct RestDefaultPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            HStack(spacing: 10) {
-                PrgBackKey { dismiss() }.accessibilityIdentifier("back")
-                Text("Default rest").font(BruutFont.text(17, .semibold, type))
-            }
-            .frame(height: 52)
             PrfStepper(value: PrfTime.minSec(restMain), label: "Rest timer", canDown: restMain > 60, canUp: restMain < 300,
                        id: "restDefaultStepper", down: { restMain = max(60, restMain - 15) }, up: { restMain = min(300, restMain + 15) })
             Text("New lifts start with this. A lift you set keeps its own.")
@@ -744,6 +734,10 @@ private struct RestDefaultPage: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, LgrLook.gutter)
+        .padding(.top, BruutPageLayout.contentTop)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            BruutPageHeader(title: "Default rest", titleShown: true, gutter: LgrLook.gutter, back: { dismiss() }) { EmptyView() }
+        }
         .foregroundStyle(BruutColor.text)
         .bruutBackground(BruutColor.page)
         .toolbar(.hidden, for: .navigationBar)

@@ -31,6 +31,19 @@ final class RetainedRoutesV9Tests: XCTestCase {
         item.tap()
     }
 
+    /// A row with a switch takes the tap on the switch only, at its right
+    /// end.
+    @MainActor private func flip(_ id: String, _ app: XCUIApplication) {
+        let item = find(id, app)
+        _ = item.waitForExistence(timeout: 5)
+        for _ in 0..<8 {
+            if item.exists && item.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(item.exists && item.isHittable, "Inaccessible control \(id)")
+        item.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
     @MainActor func testMeasuredZeroIsVisibleAndTappableOnHome() {
         let app = launch(["-stepsToday", "0"])
         // Build 29: Home's quiet line (steps · water · supplements) opens
@@ -74,13 +87,13 @@ final class RetainedRoutesV9Tests: XCTestCase {
         let goal = find("stepCurrentGoal", app)
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
         XCTAssertEqual(goal.label.filter(\.isNumber), "8000")
-        open("stepAdjustAfterLegs", app)
+        flip("stepAdjustAfterLegs", app)
         XCTAssertEqual(goal.label.filter(\.isNumber), "5500")
-        open("stepSick", app)
+        flip("stepSick", app)
         XCTAssertEqual(goal.label, "Paused")
-        open("stepAdjustAfterLegs", app)
+        flip("stepAdjustAfterLegs", app)
         XCTAssertEqual(goal.label, "Paused")
-        open("stepSick", app)
+        flip("stepSick", app)
         XCTAssertEqual(goal.label.filter(\.isNumber), "8000")
     }
 

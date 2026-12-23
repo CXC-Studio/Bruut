@@ -335,9 +335,8 @@ struct TrainTitle: View {
     var size: CGFloat = TrainLook.titleSize
 
     var body: some View {
-        Text(text)
+        Text.tight(text, -0.045 * size)
             .font(TileType.number(size))
-            .tracking(-0.045 * size)
             .foregroundStyle(Color.white)
             .lineLimit(1)
             .minimumScaleFactor(0.5)

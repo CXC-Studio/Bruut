@@ -316,7 +316,7 @@ extension StoryWorkout {
             out.append("")
             for l in lifts {
                 let detail = showsWeights ? l.detail : countLabel(l.sets, "set")
-                out.append("\(l.name): \(detail)\(l.record ? " · record" : "")")
+                out.append("\(HomeLiftName.shown(l.name)): \(detail)\(l.record ? " · record" : "")")
             }
         }
         if !records.isEmpty {
@@ -324,7 +324,7 @@ extension StoryWorkout {
             out.append(records.count == 1 ? "New record" : "\(records.count) new records")
             for r in records {
                 if showsWeights, let set = r.set {
-                    out.append("\(r.lift) \(set)")
+                    out.append("\(HomeLiftName.shown(r.lift)) \(set)")
                 } else {
                     out.append(r.lift)
                 }
@@ -347,13 +347,13 @@ extension StoryWorkout {
             if volume > 0 { parts.append("\(Units.whole(volume).grouped) \(Units.current.spoken)") }
             parts.append(countLabel(sets, "set"))
             let liftsText = lifts.prefix(4).map { l in
-                showsWeights ? "\(l.name), \(l.detail)" : "\(l.name), \(countLabel(l.sets, "set"))"
+                showsWeights ? "\(HomeLiftName.shown(l.name)), \(l.detail)" : "\(HomeLiftName.shown(l.name)), \(countLabel(l.sets, "set"))"
             }.joined(separator: ". ")
             let lead = style == .sticker ? "Sticker, transparent background" : "Summary card"
             return "\(lead): \(title), \(day). \(parts.joined(separator: ", ")). \(liftsText)"
         case .record:
             guard let r = record else { return "Record card" }
-            var out = "Record card, gold plate: \(r.lift)"
+            var out = "Record card, gold plate: \(HomeLiftName.shown(r.lift))"
             if showsWeights, let set = r.set { out += ", \(set)" }
             if showsWeights, let was = r.was { out += ", \(was)" }
             return out + ". \(title), \(day)."

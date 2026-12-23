@@ -41,7 +41,10 @@ nonisolated enum LoggerScroll {
         // Nothing to keep in view (a row taller than the space under the
         // headings): only then does the page go as far as it must.
         if ideals.isEmpty, let farther = candidates.first(where: clean) { return farther }
-        return ideal
+        // The foot can't be tidied: it fades there. The top has no fade, so
+        // a line that would show as a sliver under the header goes.
+        func whole(_ y: CGFloat) -> Bool { !local.contains { $0.maxY > y && $0.minY < y } }
+        return candidates.first { $0 <= ideal + 24 && whole($0) } ?? ideal
     }
 
     /// Whether the row the list rested on has since moved enough to settle

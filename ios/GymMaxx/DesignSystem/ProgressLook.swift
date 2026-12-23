@@ -161,9 +161,8 @@ struct ProgressHero: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: size * 0.12) {
-            Text(number)
+            Text.tight(number, -0.06 * size)
                 .font(TileType.number(size))
-                .tracking(-0.06 * size)
                 .foregroundStyle(numberColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -311,9 +310,8 @@ struct ProgressStats: View {
     private var items: some View {
         ForEach(stats) { s in
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(s.value)
+                Text.tight(s.value, -0.03 * 20)
                     .font(ProgressLook.statNumber)
-                    .tracking(-0.03 * 20)
                     .foregroundStyle(s.gold ? Sprint.gold : Color.white)
                 if !s.word.isEmpty {
                     Text(s.word)
@@ -382,9 +380,8 @@ struct TileFoot: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(number)
+            Text.tight(number, -0.04 * size)
                 .font(ProgressLook.footNumber(size))
-                .tracking(-0.04 * size)
                 .foregroundStyle(color)
             Text(word)
                 .font(size > 20 ? ProgressLook.footWord : ProgressLook.footWordSmall)
@@ -473,54 +470,6 @@ extension ProgressPageHeader where Trailing == EmptyView {
 }
 
 // MARK: - On the wash
-
-/// A switch (ui.js UI.SEG): the raised track, the picked option on the key
-/// fill in white, the others in grey. The name is kept for its callers.
-struct WashSwitch<Option: Hashable>: View {
-    let options: [Option]
-    let selected: Option
-    let title: (Option) -> String
-    var height: CGFloat = 34
-    var small = false
-    var identifier: (Option) -> String = { _ in "" }
-    var label = ""
-    let select: (Option) -> Void
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.self) { o in
-                let on = o == selected
-                Button {
-                    guard !on else { return }
-                    Feel.selection()
-                    select(o)
-                } label: {
-                    Text(title(o))
-                        .font(BruutFont.text(small ? 12 : 13, .semibold, type))
-                        .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .padding(.horizontal, small ? 4 : 8)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: height - 4)
-                        .background(on ? BruutColor.key : Color.clear, in: .rect(cornerRadius: 8, style: .continuous))
-                        .frame(minHeight: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier(identifier(o))
-            }
-        }
-        .padding(2)
-        .frame(height: height)
-        .background(BruutColor.raised, in: .rect(cornerRadius: 10, style: .continuous))
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
-    }
-}
 
 /// A small pill on the wash, 28 tall: a kit glyph or a symbol and words.
 struct WashPill: View {

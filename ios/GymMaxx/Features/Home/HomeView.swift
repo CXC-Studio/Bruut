@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Home (build 29): the header with the date and the program's week; Train's
-/// week strip, done in emerald and the day shown ringed; that day's card
-/// (the lineup, the lift in focus and the red Start); one quiet line of
-/// steps, water and supplements that opens Health; and This week in one
-/// row that opens Progress. Every number is
+/// Home (build 30, "Refined"): the header with the date and the program's
+/// week; Train's week strip, done in emerald and today in white; the chosen
+/// day's card (the lineup, the lift in focus and the red Start); steps,
+/// water and supplements in three equal columns that open Health; and This
+/// week in one row that opens Progress. Every edge is on one margin and the
+/// spaces come from one grid (`HomeGrid`). Every number is
 /// from your own log, your program and Apple Health; the screenshot walk
 /// gets its states from its seeded log and its launch arguments
 /// (`HomeDemo`).
@@ -231,6 +232,7 @@ struct HomeView: View {
         let quiet = session.hasStoppedWork || NotificationPlanner.isSuppressed
         let numbers = glance(now: now, done: done, sets: sets, today: today, workout: workout)
         let m = BruutMetrics.pick(height: screen.height)
+        let grid = HomeGrid.pick(height: screen.height)
         let plan = weekPlan()
         let trainedSet = Set(thisWeek.days.filter { $0.kind == .trained }.map(\.index))
         let ctx = HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: thisWeek.today,
@@ -254,14 +256,14 @@ struct HomeView: View {
                             behind: BruutColor.homePage, splash: true) { i in
                     select(i, today: thisWeek.today)
                 }
-                .padding(.top, 10)
+                .padding(.top, grid.strip)
                 .rise(0, $shown)
 
-                HomeDayCard(model: card, m: m,
+                HomeDayCard(model: card, m: m, grid: grid,
                             actions: actions(card, today: today, workout: workout, routine: routine, back: back),
                             zoom: isToday ? workoutZoom : nil, pen: isToday,
                             day: shownDay, slide: slide, covered: session.showsLogger)
-                    .padding(.top, 16)
+                    .padding(.top, grid.section)
                     .rise(1, $shown)
                     .onChange(of: session.isActive) { _, active in
                         guard active else { return }
@@ -270,18 +272,18 @@ struct HomeView: View {
                         Feel.entered()
                     }
 
-                // Build 29: one quiet line (steps · water · supplements,
-                // opening Health), then This week in one row. Volume, the
+                // Steps, water and supplements (opening Health), then This
+                // week in one row. Volume, the
                 // last five weeks, the bench max and the weekly recap live in
                 // Progress; Edit Home is gone with the tiles it arranged.
-                HomeQuietLine(m: m) { AppNavigator.shared.request = .healthHub }
-                    .padding(.top, 10)
+                HomeQuietLine(grid: grid) { AppNavigator.shared.request = .healthHub }
+                    .padding(.top, grid.section)
                     .rise(2, $shown)
 
                 HomeWeekRow(volume: numbers.volume.last ?? 0, done: thisWeek.done, target: thisWeek.target) {
                     AppNavigator.shared.request = .progress
                 }
-                .padding(.top, m.small ? 20 : 32)
+                .padding(.top, grid.rule)
                 .rise(3, $shown)
             }
             .padding(.horizontal, m.gutter)

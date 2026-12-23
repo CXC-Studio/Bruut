@@ -42,12 +42,12 @@ struct HealthWordsB30Tests {
     @Test func proteinPutsItsFigureBehindTheRange() throws {
         let bulk = try #require(ProteinEstimate(weightKg: 80, heightCm: 180, sex: .male, goal: .leanBulk))
         #expect(bulk.grams == bulk.range.upperBound)
-        let top: String = CalcWords.protein(.leanBulk, grams: 175)
-        #expect(top == "About 175 g for a lean bulk, the top end")
-        let inside: String = CalcWords.protein(.maintain, grams: 160)
-        #expect(inside == "About 160 g to maintain")
-        let cut: String = CalcWords.protein(.cut, grams: 185)
-        #expect(cut == "About 185 g on a cut")
+        let top: String = CalcWords.protein(.leanBulk, grams: 175, perMeal: 44)
+        #expect(top == "About 175 g, the top end: 4 meals of 44 g")
+        let inside: String = CalcWords.protein(.maintain, grams: 160, perMeal: 40)
+        #expect(inside == "About 160 g to maintain: 4 meals of 40 g")
+        let cut: String = CalcWords.protein(.cut, grams: 185, perMeal: 46)
+        #expect(cut == "About 185 g on a cut: 4 meals of 46 g")
     }
 
     @Test func energyPutsItsFigureBehindTheRange() {
