@@ -460,7 +460,7 @@ struct LiftPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     muscleLine("Main", lift.primary)
                     if !lift.secondary.isEmpty { muscleLine("Helping", lift.secondary) }
-                    muscleLine("Kit", lift.kitLabel)
+                    muscleLine("Equipment", lift.kitLabel)
                 }
             }
             .padding(.top, 8)

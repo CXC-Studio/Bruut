@@ -133,7 +133,7 @@ struct PlateWallTests {
         ], lift: PlateWall.resolve)
         let plate = try #require(PlateWall.plates(from: sets, lift: PlateWall.resolve).first)
         #expect(plate.setText == "70 × 9")
-        #expect(plate.fullText == "70 lb each × 9")
+        #expect(plate.fullText == "70 lb each hand × 9")
     }
 
     @Test func aLiftTheLibraryDoesntKnowUsesTheLoadRule() throws {

@@ -270,7 +270,7 @@ struct ProgramsView: View {
     @Namespace private var zoom
 
     @AppStorage(KitFit.pullUpKey) private var pullUpBar = false
-    private let filters = ["All", "2 days", "3 days", "4 days", "5+ days"]
+    static let dayFilters = ["Any days", "2 days", "3 days", "4 days", "5+ days"]
 
     @AppStorage("goal") private var goal = 0
     /// Unanswered reads as a beginner (`ProgramChoice`).
@@ -353,19 +353,11 @@ struct ProgramsView: View {
                          id: "programKit") { kitFilter = $0 }
                 .trnGutter()
                 .padding(.top, 14)
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Array(filters.enumerated()), id: \.offset) { i, f in
-                        TrnChip(text: i == 0 ? "Any days" : f, on: filter == i, id: "programFilter-\(i)") {
-                            guard filter != i else { return }
-                            withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { filter = i }
-                        }
-                    }
-                }
+            // The same control for both, every choice inside the page.
+            TrnSegmented(options: Self.dayFilters.enumerated().map { (value: $0.offset, title: $0.element) }, selected: filter,
+                         id: "programFilter") { filter = $0 }
                 .trnGutter()
-            }
-            .scrollIndicators(.hidden)
-            .padding(.top, 4)
+                .padding(.top, 10)
             VStack(spacing: 0) {
                 if let top {
                     NavigationLink {
@@ -386,7 +378,7 @@ struct ProgramsView: View {
                     .accessibilityIdentifier(p.id == "ppl" ? "program-ppl" : "program-\(i + 1)")
                 }
                 if top == nil && shown.isEmpty {
-                    TrnNote(text: "No program for that kit and those days.")
+                    TrnNote(text: "No program for that equipment and those days.")
                         .padding(.vertical, 12)
                 }
             }
@@ -432,7 +424,7 @@ struct ProgramsView: View {
             .padding(.top, 4)
         } else if hero == nil {
             TrnSection(title: "Your own plan")
-            TrnNote(text: "No program fits \(daysPerWeek) days with your kit and experience. Keep your own plan or pick one above.")
+            TrnNote(text: "No program fits \(daysPerWeek) days with your equipment and experience. Keep your own plan or pick one above.")
                 .padding(.top, 6)
             VStack(spacing: 0) {
                 if let shorter = ProgramChoice.alternative(goal: goal, experience: experience, days: daysPerWeek, fits: KitFit.fits) {
@@ -543,17 +535,14 @@ struct ProgramDetailView: View {
         let k = TrnMetrics.pick(height: screenHeight)
         ScrollViewReader { proxy in
             TrnPage(title: program.name, content: {
-                TrnTitle(label: isCurrent ? "Your program" + (program.kind == .waves ? " · wave \(ProgramState.wave)" : "")
-                                          : fits ? program.level : "\(program.level) · \(Self.daysWords(program))",
-                         // When it fits, the line below has the days and minutes.
-                         note: isCurrent || fits ? "" : "\(program.minutes) min",
-                         title: program.name)
+                TrnTitle(label: Self.facts(program, current: isCurrent, wave: ProgramState.wave), title: program.name)
                 TrnNote(text: program.blurb, size: 15, color: BruutColor.grey1)
                     .padding(.top, 8)
-                TrnNote(text: fits ? "\(ProgramsView.daysNumber(program)) days a week · about \(program.minutes) min · fits your kit"
-                                   : "Needs \(KitFit.needs(program).lowercased()). Check your setup for this program.",
-                        color: fits ? BruutColor.grey2 : BruutColor.redText)
-                    .padding(.top, 6)
+                if !fits {
+                    TrnNote(text: "Needs \(KitFit.needs(program).lowercased()). Check your setup for this program.",
+                            color: BruutColor.redText)
+                        .padding(.top, 6)
+                }
                 if isCurrent, program.kind == .waves {
                     TrainBars(bars: TrainTileRules.wavesBars(week: ProgramState.week, weekDone: false).enumerated().map { pair in
                         TrainBar(id: pair.offset, label: pair.element.label,
@@ -633,6 +622,15 @@ struct ProgramDetailView: View {
                  ? Voice.programRestart + " Your edits will reset. Foundations will start with 12 sets across two or three days."
                  : Voice.programRestart)
         }
+    }
+
+    /// The one line of facts under the name: "Intermediate · 4 days a week ·
+    /// 65 min", or "Your program · wave 3 · 4 days · 60 min" on it.
+    static func facts(_ p: TrainingProgram, current: Bool, wave: Int) -> String {
+        let days = "\(ProgramsView.daysNumber(p)) days"
+        return current
+            ? BruutPageLayout.facts("Your program", p.kind == .waves ? "wave \(wave)" : nil, days, "\(p.minutes) min")
+            : BruutPageLayout.facts(p.level, "\(days) a week", "\(p.minutes) min")
     }
 
     /// "3 days", "2 or 3 days".
@@ -1186,9 +1184,8 @@ struct ProgramDetailView: View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 0) {
             ForEach(rows) { row in
                 GridRow(alignment: .center) {
-                    Text(row.caps)
-                        .font(BruutFont.text(11, .bold, dynamicType))
-                        .tracking(1.1)
+                    Text(String(HomeWeek.names[row.weekday].prefix(3)))
+                        .font(BruutFont.text(13, .semibold, dynamicType))
                         .foregroundStyle(row.quiet ? BruutColor.grey3 : BruutColor.grey1)
                         .lineLimit(1)
                         .fixedSize()

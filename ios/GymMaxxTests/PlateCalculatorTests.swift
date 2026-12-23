@@ -278,12 +278,12 @@ struct BarTouchTests {
     /// since kilograms (9 Dec 2026): 20 kg is stored as 44 lb.
     @Test func dumbbellWordsFollowTheRackUnit() {
         let twentyKilos = Units.pounds(20, .kg)
-        #expect(DumbbellSelector.title(weight: twentyKilos, hands: 2, unilateral: false, unit: .kg) == "20 kg each")
+        #expect(DumbbellSelector.title(weight: twentyKilos, hands: 2, unilateral: false, unit: .kg) == "20 kg each hand")
         #expect(DumbbellSelector.unit(hands: 1, unit: .kg) == "kg")
         #expect(DumbbellSelector.detail(weight: twentyKilos, hands: 2, unilateral: false, unit: .kg) == "40 kg total")
         #expect(DumbbellSelector.spoken(weight: twentyKilos, hands: 1, unit: .kg) == "one 20 kilogram dumbbell")
         // Pounds read as they always did.
-        #expect(DumbbellSelector.title(weight: 55, hands: 2, unilateral: false, unit: .lb) == "55 lb each")
+        #expect(DumbbellSelector.title(weight: 55, hands: 2, unilateral: false, unit: .lb) == "55 lb each hand")
         #expect(DumbbellSelector.detail(weight: 55, hands: 2, unilateral: false, unit: .lb) == "110 lb total")
         #expect(BarLoad.readout(weight: 100, bar: 20, plates: [20, 10], unit: .kg) == "100 kg · bar 20 + 40 a side")
     }

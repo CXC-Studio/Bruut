@@ -38,7 +38,7 @@ nonisolated struct LiftSets: Hashable, Sendable, Identifiable {
 nonisolated enum SetStyle: Hashable, Sendable {
     /// "185 lb": barbells, machines, cables, a single bell.
     case load
-    /// "50 lb each": a dumbbell or kettlebell pair.
+    /// "50 lb each hand": a dumbbell or kettlebell pair.
     case pair
     /// "+25 lb": weighted bodyweight lifts.
     case weighted
@@ -52,7 +52,7 @@ nonisolated enum SetStyle: Hashable, Sendable {
 nonisolated struct WorkoutSetRow: Hashable, Sendable, Identifiable {
     /// From 1.
     let number: Int
-    /// "185 lb × 5", "12 reps", "50 lb each × 10/9".
+    /// "185 lb × 5", "12 reps", "50 lb each hand × 10/9".
     let text: String
     let record: Bool
     /// The lift's best set this workout (the first of equal ones).
@@ -103,12 +103,12 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
     /// The reps that count: the weaker side's for a one-side lift.
     static func countedReps(_ s: LoggedSet) -> Int { min(s.reps, s.repsRight ?? s.reps) }
 
-    /// "185 lb", "50 lb each", "+25 lb", "40 lb assist", "Body weight".
+    /// "185 lb", "50 lb each hand", "+25 lb", "40 lb assist", "Body weight".
     func weightText(_ w: Int) -> String {
         let t = Units.text(w)
         switch style {
         case .load: return t
-        case .pair: return "\(t) each"
+        case .pair: return "\(t) each hand"
         case .weighted: return w > 0 ? "+\(t)" : "Body weight"
         case .assisted: return "\(t) assist"
         case .bodyweight: return "Body weight"
@@ -231,7 +231,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
 
     // MARK: VoiceOver
 
-    /// "185 pounds, 5 reps", "12 reps", "50 pounds each, 10 and 9 reps".
+    /// "185 pounds, 5 reps", "12 reps", "50 pounds each hand, 10 and 9 reps".
     func spokenSet(_ s: LoggedSet) -> String {
         let reps: String
         if let right = s.repsRight, right != s.reps {
@@ -248,7 +248,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
         let amount = Units.current == .kg ? Units.spoken(w, .kg) : countLabel(w, "pound")
         switch style {
         case .load: return amount
-        case .pair: return "\(amount) each"
+        case .pair: return "\(amount) each hand"
         case .weighted: return w > 0 ? "plus \(amount)" : "body weight"
         case .assisted: return "\(amount) of assistance"
         case .bodyweight: return "body weight"

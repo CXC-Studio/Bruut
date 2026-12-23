@@ -432,7 +432,7 @@ struct WorkoutHeatmapTests {
         #expect(lift(.load, [(185, 5), (185, 5), (185, 5), (185, 5)]).compact == "4 × 5 · 185 lb")
         #expect(lift(.load, [(185, 5), (185, 5), (185, 4)]).compact == "185 lb × 5, 5, 4")
         #expect(lift(.load, [(135, 8), (155, 6), (185, 5), (205, 3)]).compact == "4 sets · top 205 lb × 3")
-        #expect(lift(.pair, [(50, 10), (50, 10)]).compact == "2 × 10 · 50 lb each")
+        #expect(lift(.pair, [(50, 10), (50, 10)]).compact == "2 × 10 · 50 lb each hand")
         #expect(lift(.weighted, [(25, 8)]).compact == "+25 lb × 8")
         #expect(lift(.bodyweight, [(0, 12), (0, 12), (0, 12)]).compact == "3 × 12 reps")
         #expect(lift(.bodyweight, [(0, 12), (0, 10), (0, 8)]).compact == "12, 10, 8 reps")
@@ -551,7 +551,7 @@ struct WorkoutHeatmapTests {
                                        liftSets: [bench], sets: 2)])
         #expect(two.bandTitle == "New records")
         #expect(two.recordLifts.map(\.name) == ["Bench Press", "Deadlift"])
-        #expect(two.recordLine(styles: ["bench press": .pair]) == "Bench Press · 235 lb each × 5 + 1 more")
+        #expect(two.recordLine(styles: ["bench press": .pair]) == "Bench Press · 235 lb each hand × 5 + 1 more")
 
         // An older log with no sets: its saved best set.
         let old = day([CalendarWorkout(start: start, volume: 9_000, records: ["Bench Press"], topSet: "Bench 215 × 5")])

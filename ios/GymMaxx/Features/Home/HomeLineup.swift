@@ -94,6 +94,13 @@ nonisolated enum HomeLineupFit {
         guard width > 0, count > 1 else { return 16 }
         return min(mostGap(count: count), max(0, (width - CGFloat(count) * circle) / CGFloat(count - 1)))
     }
+    /// The grey bar between a superset's two circles: 3 clear of each, up to
+    /// 12 long.
+    static func bar(gap: CGFloat) -> CGFloat { min(12, max(4, gap - 6)) }
+    /// The middle of the space after circle `i`, from the row's left edge.
+    static func between(_ i: Int, circle: CGFloat, gap: CGFloat) -> CGFloat {
+        CGFloat(i + 1) * (circle + gap) - gap / 2
+    }
     /// From seven lifts the row scrolls.
     static func scrolls(_ count: Int) -> Bool { count > columns }
     /// From one scrolling circle to the next: the sixth is cut in half at
@@ -303,6 +310,52 @@ enum HomeLineupBuild {
 
 // MARK: - The lineup
 
+/// A superset's bar in the row: the circle it comes after.
+nonisolated struct HomeLineupJoin: LayoutValueKey {
+    static let defaultValue: Int? = nil
+}
+
+/// Up to six lifts side by side (`HomeLineupFit`) and the bars that join a
+/// superset, all placed from the row's own width in one pass, so a bar is
+/// always in the middle of the gap it's drawn in.
+nonisolated struct HomeLineupColumns: Layout {
+    var circle: CGFloat
+
+    private func cells(_ subviews: Subviews) -> [LayoutSubview] { subviews.filter { $0[HomeLineupJoin.self] == nil } }
+
+    private func gap(_ count: Int, width: CGFloat) -> CGFloat {
+        HomeLineupFit.gap(count: count, width: width, circle: circle)
+    }
+
+    /// A lift's column: a wide weight may run a little past its circle.
+    private func column(gap: CGFloat) -> CGFloat { circle + max(0, gap - 4) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let cells = cells(subviews)
+        let ideal = CGFloat(cells.count) * circle + 16 * CGFloat(max(0, cells.count - 1))
+        let asked = proposal.width ?? ideal
+        let width = asked.isFinite ? asked : ideal
+        let each = ProposedViewSize(width: column(gap: gap(cells.count, width: width)), height: nil)
+        return CGSize(width: width, height: cells.map { $0.sizeThatFits(each).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let cells = cells(subviews)
+        let gap = gap(cells.count, width: bounds.width)
+        let each = ProposedViewSize(width: column(gap: gap), height: nil)
+        for (i, cell) in cells.enumerated() {
+            cell.place(at: CGPoint(x: bounds.minX + circle / 2 + CGFloat(i) * (circle + gap), y: bounds.minY),
+                       anchor: .top, proposal: each)
+        }
+        for bar in subviews {
+            guard let i = bar[HomeLineupJoin.self] else { continue }
+            bar.place(at: CGPoint(x: bounds.minX + HomeLineupFit.between(i, circle: circle, gap: gap),
+                                  y: bounds.minY + circle / 2),
+                      anchor: .center, proposal: ProposedViewSize(width: HomeLineupFit.bar(gap: gap), height: 3))
+        }
+    }
+}
+
 /// The row of glyphs.
 struct HomeLineup: View {
     let lifts: [HomeLineupLift]
@@ -314,6 +367,7 @@ struct HomeLineup: View {
     var tap: (Int) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
+    /// The scrolling row's width.
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -326,7 +380,15 @@ struct HomeLineup: View {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: gap) {
                             ForEach(lifts) { lift in
-                                cell(lift, circle: circle, gap: gap)
+                                cell(lift, circle: circle, column: circle + max(0, gap - 4))
+                                    // A superset: a short grey bar to its partner.
+                                    .overlay(alignment: .topTrailing) {
+                                        if joined(lift) {
+                                            let bar = HomeLineupFit.bar(gap: gap)
+                                            joinBar.frame(width: bar)
+                                                .offset(x: (gap + bar) / 2, y: (circle - 3) / 2)
+                                        }
+                                    }
                                     .id(lift.id)
                             }
                         }
@@ -351,16 +413,12 @@ struct HomeLineup: View {
                     }
                 }
             } else {
-                let gap = HomeLineupFit.gap(count: lifts.count, width: width, circle: circle)
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(lifts) { lift in
-                        if lift.id != lifts.first?.id {
-                            Color.clear.frame(maxWidth: HomeLineupFit.mostGap(count: lifts.count)).frame(height: 1)
-                        }
-                        cell(lift, circle: circle, gap: gap)
+                HomeLineupColumns(circle: circle) {
+                    ForEach(lifts) { lift in cell(lift, circle: circle, column: nil) }
+                    ForEach(Array(lifts.enumerated()).filter { joined($0.element) }, id: \.element.id) { i, _ in
+                        joinBar.layoutValue(key: HomeLineupJoin.self, value: i)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -385,34 +443,38 @@ struct HomeLineup: View {
         }
     }
 
-    private func cell(_ lift: HomeLineupLift, circle: CGFloat, gap: CGFloat) -> some View {
-        let next = lifts.firstIndex(where: { $0.id == lift.id }).map { $0 + 1 < lifts.count ? lifts[$0 + 1] : nil } ?? nil
-        let joins = lift.pair != nil && next?.pair == lift.pair
-        return Button { tap(lift.id) } label: {
+    /// The lift after this one is its superset partner.
+    private func joined(_ lift: HomeLineupLift) -> Bool {
+        guard lift.pair != nil, let i = lifts.firstIndex(where: { $0.id == lift.id }), i + 1 < lifts.count else { return false }
+        return lifts[i + 1].pair == lift.pair
+    }
+
+    private var joinBar: some View {
+        Capsule().fill(BruutColor.grey3)
+            .frame(height: 3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// `column` is the room a weight has in the scrolling row; nil takes
+    /// all that `HomeLineupColumns` gives it.
+    private func cell(_ lift: HomeLineupLift, circle: CGFloat, column: CGFloat?) -> some View {
+        Button { tap(lift.id) } label: {
             // No weights to show (day one, a rest day): no blank row.
             let valued = lifts.contains { !$0.value.isEmpty || !$0.dots.isEmpty }
             VStack(spacing: value) {
                 HomeLineupGlyph(lift: lift, previewed: preview == lift.id, circle: circle,
                                 glyph: HomeLineupFit.glyph(circle: circle))
                     .frame(width: circle, height: circle)
-                    // A superset: a short grey bar to its partner.
-                    .overlay(alignment: .trailing) {
-                        if joins {
-                            let bar = min(12, max(4, gap - 6))
-                            Capsule().fill(BruutColor.grey3)
-                                .frame(width: bar, height: 3)
-                                .offset(x: (gap + bar) / 2)
-                                .accessibilityHidden(true)
-                        }
-                    }
                 if valued {
                     // A wide weight may run a little past its circle.
                     under(lift)
-                        .frame(width: circle + max(0, gap - 4))
+                        .frame(width: column)
                         .frame(minHeight: 12)
                 }
             }
-            .frame(width: circle)
+            .frame(width: column == nil ? nil : circle)
+            .frame(maxWidth: column == nil ? .infinity : nil)
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())

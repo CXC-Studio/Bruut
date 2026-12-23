@@ -131,8 +131,8 @@ struct LiftSeriesTests {
         let session = series.sessions[0]
         // The top set is the per-hand weight, labelled as such.
         #expect(session.top.weight == 75)
-        #expect(series.setText(session.top) == "75 lb each × 10")
-        #expect(series.unit(.topSet) == "lb each")
+        #expect(series.setText(session.top) == "75 lb each hand × 10")
+        #expect(series.unit(.topSet) == "lb each hand")
         // Volume counts both dumbbells, the same as the workout summary.
         #expect(session.volume == 75 * 2 * 18)
         let summary = [entry(75, 10), entry(75, 8)].reduce(0) { $0 + lift.volume(of: $1) }
@@ -401,7 +401,7 @@ struct LiftSeriesTests {
         #expect(LiftSeries.compare(L(weight: 225, reps: 7), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .up("+2 reps"))
         #expect(LiftSeries.compare(L(weight: 225, reps: 6), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .up("+1 rep"))
         #expect(LiftSeries.compare(L(weight: 225, reps: 5), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .same)
-        #expect(LiftSeries.compare(L(weight: 220, reps: 8), to: L(weight: 225, reps: 5), rule: .load, unit: "lb each") == .down("−5 lb each"))
+        #expect(LiftSeries.compare(L(weight: 220, reps: 8), to: L(weight: 225, reps: 5), rule: .load, unit: "lb each hand") == .down("−5 lb each hand"))
         #expect(LiftSeries.compare(L(weight: 40, reps: 6), to: L(weight: 50, reps: 6), rule: .assist, unit: "lb assist") == .up("10 lb less help"))
         #expect(LiftSeries.compare(L(weight: 0, reps: 12), to: L(weight: 0, reps: 10), rule: .reps, unit: "reps") == .up("+2 reps"))
 

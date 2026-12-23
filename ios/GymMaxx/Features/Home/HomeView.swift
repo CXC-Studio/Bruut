@@ -322,7 +322,7 @@ struct HomeView: View {
         } action: { size in
             screen = size
         }
-        .statusFade(BruutColor.homePage)
+        .statusFade(BruutColor.homePage, tab: true)
         .bruutBackground(BruutColor.homePage)
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)

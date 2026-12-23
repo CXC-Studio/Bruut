@@ -199,7 +199,7 @@ struct LiftHowToView: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Kit: \(kitLine)")
+                .accessibilityLabel("Equipment: \(kitLine)")
                 if let gap {
                     rule.padding(.leading, 14)
                     Text("Your home gym has no \(gap.title.lowercased()). Try a swap below.")
@@ -263,7 +263,7 @@ struct LiftHowToView: View {
 
     private var notWritten: some View {
         card("How to do it") {
-            Text("Step-by-step coaching for \(HomeLiftName.shown(name)) isn’t written yet. The muscles and kit above come from the exercise library.")
+            Text("Step-by-step coaching for \(HomeLiftName.shown(name)) isn’t written yet. The muscles and equipment above come from the exercise library.")
                 .font(BruutFont.text(15, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
                 .fixedSize(horizontal: false, vertical: true)

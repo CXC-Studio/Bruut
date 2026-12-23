@@ -143,6 +143,88 @@ nonisolated enum NavFold {
         guard navTop > 0, top + height > navTop, top < navTop + solid else { return 0 }
         return navTop + solid - top
     }
+
+    /// The pill's top edge in the points of a page that rests under the
+    /// status bar: the screen less its safe areas and what floats at the foot.
+    static func navTop(screen: CGFloat, top: CGFloat, bottom: CGFloat, floating: CGFloat) -> CGFloat {
+        screen - top - bottom - floating
+    }
+
+    /// The same, from the window: its insets are the phone's own, where a
+    /// size measured inside a tab's stack was wrong on the iPhone 16 Pro at
+    /// launch. Nil before there is a window.
+    @MainActor static func windowNavTop() -> CGFloat? {
+        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.compactMap(\.keyWindow).first ?? scenes.first?.windows.first,
+              window.bounds.height > 0 else { return nil }
+        let insets = window.safeAreaInsets
+        return navTop(screen: window.bounds.height, top: insets.top, bottom: insets.bottom,
+                      floating: BottomNav.floating(workout: false))
+    }
+
+    /// Where each part of a page starts, top to bottom, and where the page
+    /// ends. A part with a `NavFoldRest` moves down when the nav would cut it.
+    static func places(heights: [CGFloat], rests: [NavFoldRest?], navTop: CGFloat?, solid: CGFloat)
+        -> (tops: [CGFloat], end: CGFloat) {
+        var y: CGFloat = 0
+        var tops: [CGFloat] = []
+        for (i, height) in heights.enumerated() {
+            if let navTop, i < rests.count, let rest = rests[i], navTop > rest.clear {
+                y += extra(top: y + rest.lead, height: rest.height, navTop: navTop - rest.clear, solid: solid + rest.clear)
+            }
+            tops.append(y)
+            y += height
+        }
+        return (tops, y)
+    }
+}
+
+/// What of a section has to be readable above the nav for it to rest there.
+nonisolated struct NavFoldRest: Equatable, Sendable {
+    /// The space the section keeps over its head.
+    var lead: CGFloat
+    /// From the head's top to the end of its first row.
+    var height: CGFloat
+    /// How far above the nav that has to end.
+    var clear: CGFloat = 0
+}
+
+nonisolated struct NavFoldKey: LayoutValueKey {
+    static let defaultValue: NavFoldRest? = nil
+}
+
+/// A tab page's parts, top to bottom, as a column with no spacing. It
+/// places them in one pass, so nothing measured a moment earlier decides
+/// where a section rests against the nav.
+nonisolated struct NavFoldStack: Layout {
+    /// The nav's top edge in this column's points; nil for a plain column.
+    var navTop: CGFloat?
+    /// `NavEdgeFade.solid`.
+    var solid: CGFloat
+
+    private func places(width: CGFloat?, subviews: Subviews) -> (tops: [CGFloat], end: CGFloat) {
+        let heights: [CGFloat] = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        let rests: [NavFoldRest?] = subviews.map { $0[NavFoldKey.self] }
+        return NavFold.places(heights: heights, rests: rests, navTop: navTop, solid: solid)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: places(width: proposal.width, subviews: subviews).end)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let tops = places(width: bounds.width, subviews: subviews).tops
+        for (i, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX, y: bounds.minY + tops[i]), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+}
+
+extension View {
+    /// On a part of a `NavFoldStack`: it rests readable above the nav, or
+    /// wholly under it.
+    func navFold(_ rest: NavFoldRest) -> some View { layoutValue(key: NavFoldKey.self, value: rest) }
 }
 
 /// How many times each tab was asked to show its top (`RootView`): a tab's
@@ -506,20 +588,47 @@ extension View {
         background { DayWash(rest: rest) }
     }
 
-    /// Scroll behind solid page black right up to the status boundary.
-    func statusFade(_ color: Color = HomeOpen.page) -> some View {
-        overlay {
-            GeometryReader { g in
-                color.frame(height: g.safeAreaInsets.top)
-                    .ignoresSafeArea(edges: .top)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+    /// Scroll behind solid page black right up to the status boundary, and,
+    /// on a tab (`tab`), fade out over the last points under it once the
+    /// page is scrolled. Pages with a header of their own keep it clear.
+    func statusFade(_ color: Color = HomeOpen.page, tab: Bool = false) -> some View {
+        modifier(StatusFade(color: color, tab: tab))
     }
 
     func statusFade(wash rest: Bool, height: CGFloat = 580) -> some View {
         statusFade(HomeOpen.page)
+    }
+}
+
+/// The head's twin of `NavEdgeFade`: solid page colour behind the status
+/// bar, then, only while the page is scrolled, a short fade under it, so a
+/// line passing out of sight dims instead of being cut. At rest there is no
+/// fade: nothing dims the header.
+private struct StatusFade: ViewModifier {
+    let color: Color
+    let tab: Bool
+    @State private var scrolled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentOffset.y + g.contentInsets.top > 4
+            } action: { _, now in
+                guard tab, now != scrolled else { return }
+                withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
+            }
+            .overlay {
+                GeometryReader { g in
+                    color.frame(height: g.safeAreaInsets.top)
+                        .ignoresSafeArea(edges: .top)
+                    LinearGradient(colors: [color, color.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: NavEdgeFade.reach)
+                        .opacity(scrolled ? 1 : 0)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
 }
 

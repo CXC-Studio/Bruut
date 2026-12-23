@@ -317,7 +317,7 @@ struct AheadLiftRow: View {
         let number = Text(weight).font(.wide(.micro)).foregroundStyle(Color.white)
         return Group {
             if hasWeight {
-                Text("\(scheme) · \(number) \(unitWord == "each" ? "\(symbol) each" : unitWord)")
+                Text("\(scheme) · \(number) \(unitWord == "each" ? "\(symbol) each hand" : unitWord)")
             } else {
                 Text(scheme)
             }

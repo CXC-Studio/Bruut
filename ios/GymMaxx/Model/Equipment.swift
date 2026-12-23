@@ -813,8 +813,10 @@ extension Lift {
     /// True when the weight you enter is per hand: a dumbbell or bell pair.
     var isPair: Bool { (equipment == .dumbbell || equipment == .kettlebell) && hands == 2 && !unilateral }
 
-    /// "80 lb each", "+25 lb", "40 lb assist", "Body weight"; in
-    /// kilograms "36 kg each", "+10 kg".
+    /// "80 lb each hand", "+25 lb", "40 lb assist", "Body weight"; in
+    /// kilograms "36 kg each hand", "+10 kg". A pair says "each hand" in
+    /// every sentence of the app; only a column's head and a badge's face
+    /// shorten it to "EACH".
     func weightText(_ w: Int, unit: WeightUnit = Units.current) -> String {
         let n = Units.number(w, unit)
         let u = unit.symbol
@@ -823,7 +825,7 @@ extension Lift {
         case .band: return BandLevel.text(w)
         case .weighted: return "+\(n) \(u)"
         case .assisted: return "\(n) \(u) assist"
-        default: return isPair ? "\(n) \(u) each" : "\(n) \(u)"
+        default: return isPair ? "\(n) \(u) each hand" : "\(n) \(u)"
         }
     }
 

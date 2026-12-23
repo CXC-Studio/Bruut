@@ -46,7 +46,7 @@ struct LiftHowToPage: View {
                 }
             } else {
                 section("How to do it",
-                        lines: ["Step-by-step coaching for \(name) isn’t written yet. The muscles and kit come from the exercise library."],
+                        lines: ["Step-by-step coaching for \(name) isn’t written yet. The muscles and equipment come from the exercise library."],
                         numbered: false, id: "howToNotWritten")
             }
             swaps
@@ -91,7 +91,9 @@ struct LiftHowToPage: View {
                         .font(BruutFont.text(15, .medium, type))
                         .fixedSize(horizontal: false, vertical: true)
                     if best != nil || last != nil {
-                        HStack(alignment: .top, spacing: 22) {
+                        // One over the other: the column is about as tall as
+                        // the figure beside it.
+                        VStack(alignment: .leading, spacing: 14) {
                             if let best { stat("Your best", best) }
                             if let last, last != best { stat("Last time", last) }
                         }
@@ -109,7 +111,7 @@ struct LiftHowToPage: View {
                             HalftoneBody(side: side, lit: mainMuscles, spacing: 3.0, tint: .clear, litColor: BruutColor.text)
                         }
                     }
-                    .frame(width: 96, height: 176)
+                    .frame(width: 88, height: 160)
                     if !helping.isEmpty {
                         HStack(spacing: 10) {
                             key("Main", 1)

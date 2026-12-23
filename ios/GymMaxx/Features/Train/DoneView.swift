@@ -101,8 +101,10 @@ struct DoneView: View {
                         numbers(k)
                             .padding(.top, tight ? 12 : 18)
                         recordCard(k)
+                        weekWords(k)
+                            .padding(.top, 22)
                         week(k)
-                            .padding(.top, 18)
+                            .padding(.top, 12)
                     } else {
                         recordCard(k)
                         numbers(k)
@@ -182,7 +184,8 @@ struct DoneView: View {
 
     /// "Workout 59", "Push Day · Sun, Dec 6", the run of weeks and the
     /// week's count, then the week as Home and Train draw it. At the
-    /// accessibility sizes the week comes after the numbers and the record.
+    /// accessibility sizes the week, its words with it, comes after the
+    /// numbers and the record.
     private func lead(_ k: DoneSummary) -> some View {
         let s = k.summary
         let r = k.receipt
@@ -203,25 +206,30 @@ struct DoneView: View {
             .accessibilityLabel(spokenSummary(k))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("doneHeader")
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    streakText(r, k)
-                    Spacer(minLength: 8)
-                    weekText(k)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    streakText(r, k)
-                    weekText(k)
-                }
-            }
-            .padding(.top, tight ? 12 : compact ? 16 : 22)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("doneStreak")
             if !numbersFirst {
+                weekWords(k)
+                    .padding(.top, tight ? 12 : compact ? 16 : 22)
                 week(k)
                     .padding(.top, 12)
             }
         }
+    }
+
+    /// The run of weeks and the week's count, always right over the week.
+    private func weekWords(_ k: DoneSummary) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                streakText(k.receipt, k)
+                Spacer(minLength: 8)
+                weekText(k)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                streakText(k.receipt, k)
+                weekText(k)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("doneStreak")
     }
 
     /// The week as Home and Train draw it, to look at: no day opens here.
@@ -283,7 +291,7 @@ struct DoneView: View {
                         .contentTransition(.numericText())
                         .modifier(DoneTight(on: tight, size: 28))
                         .padding(.vertical, tight ? 4 : 0)
-                    Text(plate.was)
+                    Text(plate.was + (Self.eachHand(plate.set) ? " · each hand" : ""))
                         .font(BruutFont.text(14, .regular, typeSize))
                         .foregroundStyle(BruutColor.grey2)
                         .lineLimit(2)
@@ -317,6 +325,12 @@ struct DoneView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 8)
+            if Self.eachHand(r.set) {
+                Text("each hand")
+                    .font(BruutFont.text(13, .medium, typeSize))
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1)
+            }
             Text(Self.bare(r.set))
                 .font(BruutFont.wide(15, typeSize))
                 .foregroundStyle(BruutColor.gold)
@@ -332,10 +346,14 @@ struct DoneView: View {
 
     /// "250 × 6" from "250 lb × 6": the unit is said once, by the page.
     static func bare(_ set: String) -> String {
-        set.replacingOccurrences(of: " lb ×", with: " ×")
+        set.replacingOccurrences(of: " each hand ×", with: " ×")
+            .replacingOccurrences(of: " lb ×", with: " ×")
             .replacingOccurrences(of: " kg ×", with: " ×")
-            .replacingOccurrences(of: " each ×", with: " each ×")
     }
+
+    /// The set is a weight in each hand, which `bare` leaves to the line
+    /// beside the number.
+    static func eachHand(_ set: String) -> Bool { set.contains(" each hand ×") }
 
     /// "245 × 1" from "was 245 × 1"; nil when the record's "was" isn't a set.
     static func old(_ was: String) -> String? {
@@ -540,8 +558,10 @@ struct DoneView: View {
     /// starting weights, filling emerald left to right.
     private func firstEver(_ k: DoneSummary) -> some View {
         let lifts = Array(k.report.rows.filter { !$0.skipped }.prefix(6))
+        let circle: CGFloat = compact ? 40 : 46
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 0) {
+            // Home's row of lifts: three or fewer start at the left.
+            HomeLineupColumns(circle: circle) {
                 ForEach(Array(lifts.enumerated()), id: \.offset) { i, row in
                     VStack(spacing: 6) {
                         ZStack {
@@ -549,7 +569,7 @@ struct DoneView: View {
                             BruutLiftIcon(key: BruutIcons.key(lift: row.lift), size: 22,
                                           color: i < discsFilled ? BruutColor.onGreen : BruutColor.grey2, centred: true)
                         }
-                        .frame(width: compact ? 40 : 46, height: compact ? 40 : 46)
+                        .frame(width: circle, height: circle)
                         .animation(reduceMotion ? Motion.fade : Motion.settle, value: discsFilled)
                         Text(row.top.isEmpty ? "–" : row.top)
                             .font(BruutFont.wide(14, typeSize))

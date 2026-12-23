@@ -29,7 +29,14 @@ nonisolated enum TrnFold {
     /// both in the page's own points.
     static func extra(top: CGFloat, factor: CGFloat, navTop: CGFloat, solid: CGFloat) -> CGFloat {
         guard navTop > clear else { return 0 }
-        return NavFold.extra(top: top, height: rowsTop + (head + row) * factor, navTop: navTop - clear, solid: solid + clear)
+        let rest = rest(lead: 0, factor: factor)
+        return NavFold.extra(top: top, height: rest.height, navTop: navTop - rest.clear, solid: solid + rest.clear)
+    }
+
+    /// The same, for the page's column (`NavFoldStack`), with `lead` over
+    /// the head.
+    static func rest(lead: CGFloat, factor: CGFloat) -> NavFoldRest {
+        NavFoldRest(lead: lead, height: rowsTop + (head + row) * factor, clear: clear)
     }
 }
 

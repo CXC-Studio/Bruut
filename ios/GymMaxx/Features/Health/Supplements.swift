@@ -239,7 +239,7 @@ final class SupplementStore {
 // MARK: - The pane
 
 /// Supplements (mockups/app-v1 src/t-health.js h-supps): today's count,
-/// this week as seven day squares, today's list with a tick each, and Add.
+/// this week as the shared strip, today's list with a tick each, and Add.
 /// A plain list of what you take; nothing is suggested.
 struct SupplementsPage: View {
     @State private var store = SupplementStore.shared
@@ -293,9 +293,8 @@ struct SupplementsPage: View {
 
     // MARK: This week
 
-    /// This week, Monday first: a square a day, green with a tick when
-    /// everything was taken, filled from the floor by the share taken,
-    /// today ringed.
+    /// This week, Monday first, in the strip Home, Train and the receipt
+    /// have: on the page, its first and last tile on the margins.
     private var week: some View {
         let cal = Calendar.current
         let days = store.lastSevenDaysByDay
@@ -304,27 +303,23 @@ struct SupplementsPage: View {
         weekCalendar.firstWeekday = 2
         let start = weekCalendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
         let monday = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
-        let cells: [(taken: Int, possible: Int, letter: String, future: Bool)] = monday.map { d in
+        let cells: [(taken: Int, possible: Int, future: Bool)] = monday.map { d in
             let back = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: today).day ?? 0
-            let letter = String(d.formatted(.dateTime.weekday(.narrow)))
-            guard back >= 0, back < days.count else { return (0, 0, letter, true) }
+            guard back >= 0, back < days.count else { return (0, 0, true) }
             let v = days[days.count - 1 - back]
-            return (v.taken, v.possible, letter, false)
+            return (v.taken, v.possible, false)
         }
         let taken = cells.reduce(0) { $0 + $1.taken }
         let possible = cells.reduce(0) { $0 + $1.possible }
         let todayIndex = monday.firstIndex { cal.isDate($0, inSameDayAs: today) }
-        return PrgCard(m: m) {
-            PrgCardLabel(label: "This week", note: "\(taken) of \(possible)")
-            HStack(spacing: 0) {
+        return VStack(alignment: .leading, spacing: 12) {
+            BruutSectionHeader(title: "This week", note: "\(taken) of \(possible)")
+            HomeWeekColumns(side: m.weekTile) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
-                    StackDayCell(taken: c.taken, possible: c.possible, letter: c.letter,
-                                 future: c.future, isToday: i == todayIndex)
-                        .frame(width: m.small ? 32 : 36, height: m.small ? 32 : 36)
-                    if i < cells.count - 1 { Spacer(minLength: 2) }
+                    StackDayCell(day: monday[i], index: i, taken: c.taken, possible: c.possible,
+                                 future: c.future, isToday: i == todayIndex, m: m)
                 }
             }
-            .padding(.top, 12)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week: \(taken) of \(possible) taken")
@@ -397,45 +392,56 @@ struct SupplementsPage: View {
     }
 }
 
-/// One day of the week: green with a tick when everything was taken, the
-/// raised fill filled from the floor in green by the share taken, quiet
-/// before anything was on your list or still to come; today ringed.
+/// One day of the week, drawn as `TrnDayStrip` draws a trained day: the
+/// letter, the tile, the date. Emerald with a tick when everything was
+/// taken, filled from the floor by the share taken, a hairline before
+/// anything was on your list or still to come. Today is the one white tile
+/// (emerald once it's all taken) with its date in red.
 private struct StackDayCell: View {
+    let day: Date
+    let index: Int
     let taken: Int
     let possible: Int
-    let letter: String
     let future: Bool
     let isToday: Bool
+    let m: BruutMetrics
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        VStack(spacing: m.small ? HomeGrid.small.day : HomeGrid.tall.day) {
+            Text(HomeWeek.letters[index])
+                .font(BruutFont.text(13, isToday ? .semibold : .medium, type))
+                .foregroundStyle(isToday ? BruutColor.text : BruutColor.grey2)
+                .frame(minHeight: 16)
+            tile
+                .frame(width: m.weekTile, height: m.weekTile)
+            Text("\(Calendar.current.component(.day, from: day))")
+                .font(BruutFont.text(13, isToday ? .semibold : .medium, type))
+                .monospacedDigit()
+                .foregroundStyle(isToday ? BruutColor.redText : BruutColor.grey2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(minHeight: 16)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var tile: some View {
+        let shape = RoundedRectangle(cornerRadius: BruutRadius.tile(m.weekTile), style: .continuous)
         let share = possible > 0 ? min(1, Double(taken) / Double(possible)) : 0
-        let full = possible > 0 && share >= 1
-        ZStack {
-            shape.fill(full ? BruutColor.green : (future || possible == 0 ? BruutColor.surface : BruutColor.raised))
-            if !full, share > 0 {
-                GeometryReader { g in
+        if possible > 0, share >= 1 {
+            shape.fill(BruutColor.green)
+                .overlay { BruutGlyphView(glyph: .check, size: 14, color: BruutColor.onGreen) }
+        } else if future || possible == 0, !isToday {
+            shape.strokeBorder(BruutColor.hair, lineWidth: 1)
+        } else {
+            shape.fill(isToday ? BruutColor.text : BruutColor.raised)
+                .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(BruutColor.green.opacity(0.32))
-                        .frame(height: g.size.height * share)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .fill(isToday ? BruutColor.green : BruutColor.green.opacity(0.32))
+                        .frame(height: m.weekTile * share)
                 }
                 .clipShape(shape)
-            }
-            if full {
-                BruutGlyphView(glyph: .check, size: 12, color: BruutColor.onGreen)
-            } else {
-                Text(letter)
-                    // The square is a fixed size, so its letter stops growing.
-                    .font(BruutFont.text(11, .semibold, min(type, .xxLarge)))
-                    .foregroundStyle(future || possible == 0 ? BruutColor.grey2 : BruutColor.text)
-            }
-            if isToday {
-                shape.strokeBorder(BruutColor.text, lineWidth: 1.5)
-            } else if !full {
-                shape.strokeBorder(BruutColor.rim, lineWidth: 1)
-            }
         }
     }
 }

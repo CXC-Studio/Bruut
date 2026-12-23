@@ -897,7 +897,8 @@ struct LoggerView: View {
                 }
                 Spacer(minLength: 0)
                 if lift.equipment.hasWeight, let top = WorkoutSession.topSet(rows, lift: lift) {
-                    Text(lift.weightText(top.weight)).font(.custom(AheadFont.bold, size: 16, relativeTo: .callout))
+                    // The line under the name says "each hand".
+                    Text(lift.isPair ? Units.text(top.weight) : lift.weightText(top.weight)).font(.custom(AheadFont.bold, size: 16, relativeTo: .callout))
                 }
                 Image(systemName: open ? "chevron.up" : "chevron.down")
             }
@@ -1209,8 +1210,9 @@ struct LoggerView: View {
     /// it folds into a 34 pt line over the pad.
     private var padTile: some View {
         let small = screenHeight < 700
-        // The keys end on the page's margins.
-        let gutter = (small ? BruutMetrics.compact : BruutMetrics.phone).gutter
+        // The keys end where the table and Add set do: the logger's own
+        // margin, on every iPhone.
+        let gutter = LgrLook.gutter
         return VStack(spacing: 0) {
             if let end = session.restEndsAt {
                 LgrRestLine(end: end, total: session.restTotal, gutter: gutter) { hidePad() }
@@ -2104,13 +2106,13 @@ enum LoggerStyle {
             }
             return lift.weightText(weight)
         case .machine, .cable: return "Pin at \(Units.text(weight))"
-        default: return lift.weightText(weight) + (lift.isPair ? " hand" : "")
+        default: return lift.weightText(weight)
         }
     }
 
     static func result(_ set: SetEntry, _ lift: Lift) -> String {
         let reps = lift.unilateral ? "\(set.reps)/\(set.repsRight ?? set.reps)" : "\(set.reps)"
-        let weight = RecordWording.markedWeight(set, lift: lift) + (lift.isPair ? " hand" : "")
+        let weight = RecordWording.markedWeight(set, lift: lift)
         return lift.equipment.hasWeight ? "\(weight) × \(reps)" : "\(reps) reps"
     }
 

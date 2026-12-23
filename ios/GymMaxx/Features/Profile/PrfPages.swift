@@ -32,7 +32,7 @@ struct PrfHealthPage: View {
                     PrfNote(text: waterNote)
                 }
                 PrfSection(title: "Access")
-                PrfActionRow(glyph: .heart, glyphColor: BruutColor.red, title: "Open Health", sub: "Choose what Bruut reads",
+                PrfActionRow(glyph: .heart, glyphColor: BruutColor.red, title: "Open Apple Health", sub: "Choose what Bruut reads",
                              last: true, id: "openHealth") {
                     if let url = URL(string: "x-apple-health://") { openURL(url) }
                 }
@@ -285,7 +285,6 @@ struct PrfGreyKeyLabel: View {
 /// circular crop. Nothing is saved until Save.
 struct PrfEditProfilePage: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.navRoom) private var navRoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
     @AppStorage("userName") private var savedName = ""
@@ -327,6 +326,9 @@ struct PrfEditProfilePage: View {
         let small = height < 700
         let side: CGFloat = small ? 96 : 112
         PrfPage(title: "Edit profile", id: "editProfilePage", isDirty: isDirty) {
+            BruutHeaderAction(title: "Save", enabled: !loading) { save() }
+                .accessibilityIdentifier("saveProfile")
+        } content: {
             PrfTitle(title: "Edit profile")
             VStack(spacing: 14) {
                 PhotosPicker(selection: $pick, matching: .images) { [shown, name, loading] in
@@ -409,17 +411,6 @@ struct PrfEditProfilePage: View {
                 .padding(.horizontal, small ? 16 : 20)
                 .padding(.top, 4)
             PrfNote(text: "Photo and name stay on this phone", top: 12)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button("Save") { save() }
-                .buttonStyle(BruutSecondaryStyle(height: PrfMetrics(small: small).key))
-                .disabled(loading)
-                .padding(.horizontal, small ? 16 : 20)
-                .padding(.top, 8)
-                // Docked above the floating nav, 12 pt clear of it.
-                .padding(.bottom, navRoom > 0 ? navRoom - 8 : small ? 8 : 4)
-                .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
-                .accessibilityIdentifier("saveProfile")
         }
         .onGeometryChange(for: CGFloat.self) { p in
             p.size.height + p.safeAreaInsets.top + p.safeAreaInsets.bottom

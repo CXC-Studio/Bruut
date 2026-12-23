@@ -535,7 +535,9 @@ enum HomeBuild {
             let unit: String? = special ? nil : (l.weight > 0 ? Units.current.symbol : (l.reps == 1 ? "rep" : "reps"))
             let mine = daySets.filter { $0.lift.lowercased() == l.name.lowercased() && $0.dropOf == nil }
             let judged = mine.compactMap(\.matchedTarget)
-            var row = HomeLiftLine(id: i, name: l.name, icon: BruutIcons.key(lift: l.name), detail: l.scheme,
+            var row = HomeLiftLine(id: i, name: l.name, icon: BruutIcons.key(lift: l.name),
+                                  // "each hand" as on the day before it was done.
+                                  detail: LiftKit.lift(named: l.name)?.eachHand(l.scheme, top: l.weight) ?? l.scheme,
                                   value: value, unit: unit, best: l.record)
             if !l.record, !judged.isEmpty {
                 let met = judged.filter { $0 }.count

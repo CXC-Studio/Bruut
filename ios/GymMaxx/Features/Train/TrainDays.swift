@@ -194,10 +194,10 @@ nonisolated struct TrainDoneLift: Equatable, Sendable {
         return weight > 0 ? Units.text(weight, unit) : value
     }
 
-    /// After the number: "× 5", "× 10 ea" for a pair, "reps" with no weight.
+    /// After the number: "× 5", "× 10 each hand" for a pair, "reps" with no weight.
     func tail(pair: Bool) -> String {
         guard weight > 0 || assisted || weighted else { return reps == 1 ? "rep" : "reps" }
-        return pair ? "× \(repText) ea" : "× \(repText)"
+        return pair ? "× \(repText) each hand" : "× \(repText)"
     }
 
     /// The day's working sets (drop sets left out) grouped by lift in the
@@ -459,12 +459,12 @@ nonisolated enum ProgramWeekRows {
         }
     }
 
-    /// "Bench Press · top 220 × 3+", "DB Press · top 65 × 10 ea", or
+    /// "Bench Press · top 220 × 3+", "DB Press · top 65 × 10 each hand", or
     /// "Pull-Up · 8 reps" with no weight.
     static func top(lift: String, weight: Int, reps: Int, allOut: Bool, pair: Bool) -> String {
         let plus = allOut ? "+" : ""
         guard weight > 0 else { return "\(lift) · \(reps)\(plus) reps" }
-        return "\(lift) · top \(Units.number(weight)) × \(reps)\(plus)\(pair ? " ea" : "")"
+        return "\(lift) · top \(Units.number(weight)) × \(reps)\(plus)\(pair ? " each hand" : "")"
     }
 }
 

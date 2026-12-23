@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The bar, the plates on the floor, the dumbbell rack, stacks and body
 /// weight (p-equip). The plate loader, the dumbbell strip and the +/− keys
-/// all read these. White is on, for the bar you use and for the kit you
-/// have alike; what's missing is a dashed outline with grey words.
+/// all read these. The bar you use is the page's one white pick. The sizes
+/// you have are grey tiles with a tick, the missing ones dashed outlines
+/// (`PrfOwnTile`).
 struct EquipmentSettingsView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,6 +30,7 @@ struct EquipmentSettingsView: View {
     @State private var addNote: String?
     @FocusState private var addFocused: Bool
     @ScaledMetric(relativeTo: .body) private var chipWidth: CGFloat = 58
+    @ScaledMetric(relativeTo: .body) private var plateWidth: CGFloat = PrfOwnTile.narrow
     @ScaledMetric(relativeTo: .body) private var fieldWidth: CGFloat = 64
 
     private var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
@@ -157,13 +159,13 @@ struct EquipmentSettingsView: View {
         }
     }
 
-    /// The plates on the floor as chips: white when you have them, dashed
+    /// The plates on the floor as tiles: ticked when you have them, dashed
     /// when you don't. And the smallest jump they make.
     private var platesBoard: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Plates you have",
                        note: "smallest jump \(Plates.text((plates.min() ?? 2.5) * 2)) \(u)")
-            PrfFlow(spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: plateWidth), spacing: PrfOwnTile.gap)], spacing: PrfOwnTile.gap) {
                 ForEach(Loading.platesOffered(unit), id: \.self) { p in
                     plateKey(p)
                 }
@@ -177,7 +179,9 @@ struct EquipmentSettingsView: View {
 
     private func plateKey(_ p: Double) -> some View {
         let on = plates.contains(p)
-        return PrfChip(title: Plates.text(p), on: on, owns: true) { toggle(p) }
+        return Button { toggle(p) } label: { PrfOwnTile(title: Plates.text(p), on: on) }
+            .pressFeel()
+            .accessibilityAddTraits(on ? .isSelected : [])
             .accessibilityLabel("\(Plates.text(p)) \(u) plates")
             .accessibilityValue(on ? "You have these" : "You don’t have these")
             .accessibilityIdentifier("plate-\(Plates.text(p))")
@@ -221,7 +225,7 @@ struct EquipmentSettingsView: View {
     }
 
     /// The rack's name and one-line summary with a preset menu, every size
-    /// as a key (white when you have it, dashed when your gym is missing
+    /// as a key (ticked when you have it, dashed when your gym is missing
     /// it), and a field to add a size of your own.
     private var dumbbellSection: some View {
         let rack = self.rack
@@ -268,7 +272,7 @@ struct EquipmentSettingsView: View {
                     .font(BruutFont.text(13, .medium, type))
                     .foregroundStyle(BruutColor.grey2)
                     .fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 6)], spacing: 6) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: PrfOwnTile.gap)], spacing: PrfOwnTile.gap) {
                     ForEach(rack.slots, id: \.self) { t in
                         sizeChip(t, in: rack)
                     }
@@ -339,26 +343,12 @@ struct EquipmentSettingsView: View {
     private func sizeChip(_ tenths: Int, in rack: DumbbellRack) -> some View {
         let on = !rack.missing.contains(tenths)
         let text = DumbbellRack.text(tenths)
-        let shape = RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
         return Button {
             var edited = rack
             edited.toggle(tenths)
             save(edited)
         } label: {
-            Text(text)
-                .font(BruutFont.text(15, .semibold, type))
-                .monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? BruutColor.ink : BruutColor.grey2)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background {
-                    if on {
-                        shape.fill(BruutColor.text)
-                    } else {
-                        shape.strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    }
-                }
-                .contentShape(shape)
+            PrfOwnTile(title: text, on: on)
         }
         .pressFeel()
         .contextMenu {

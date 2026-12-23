@@ -80,7 +80,7 @@ struct BarLoadTests {
 @Suite("Load sheet: dumbbells")
 struct DumbbellSelectorTests {
     @Test func readoutForAPairOneBellAndOneSide() {
-        #expect(DumbbellSelector.title(weight: 55, hands: 2, unilateral: false) == "55 lb each")
+        #expect(DumbbellSelector.title(weight: 55, hands: 2, unilateral: false) == "55 lb each hand")
         #expect(DumbbellSelector.detail(weight: 55, hands: 2, unilateral: false) == "110 lb total")
 
         #expect(DumbbellSelector.title(weight: 55, hands: 1, unilateral: false) == "One 55 lb dumbbell")
@@ -90,12 +90,12 @@ struct DumbbellSelectorTests {
         #expect(DumbbellSelector.detail(weight: 55, hands: 1, unilateral: true) == "Each side uses one")
 
         // Two bells, one leg at a time (split squat).
-        #expect(DumbbellSelector.title(weight: 40, hands: 2, unilateral: true) == "40 lb each")
+        #expect(DumbbellSelector.title(weight: 40, hands: 2, unilateral: true) == "40 lb each hand")
         #expect(DumbbellSelector.detail(weight: 40, hands: 2, unilateral: true) == "80 lb total · one side at a time")
 
-        #expect(DumbbellSelector.unit(hands: 2) == "lb each")
+        #expect(DumbbellSelector.unit(hands: 2) == "lb each hand")
         #expect(DumbbellSelector.unit(hands: 1) == "lb")
-        #expect(DumbbellSelector.spoken(weight: 55, hands: 2) == "55 pounds each")
+        #expect(DumbbellSelector.spoken(weight: 55, hands: 2) == "55 pounds each hand")
         #expect(DumbbellSelector.spoken(weight: 55, hands: 1) == "one 55 pound dumbbell")
     }
 

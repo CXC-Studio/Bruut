@@ -199,24 +199,23 @@ struct WorkoutEditPage: View {
             }
             // Each heading starts where its box's number does.
             HStack(spacing: 8) {
-                Text("SET").frame(width: 30, alignment: .leading)
-                Text(Units.current.symbol.uppercased())
+                Text("Set").frame(width: 30, alignment: .leading)
+                Text(Units.current.symbol + (SetStyle.of(lift.name) == .pair ? " each hand" : ""))
                     .padding(.leading, EditNumberField.inset(tight: false))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(lift.oneSide ? "REPS L · R" : "REPS")
+                Text(lift.oneSide ? "Reps L · R" : "Reps")
                     .padding(.leading, EditNumberField.inset(tight: lift.oneSide))
                     .frame(width: repsWidth(lift), alignment: .leading)
                     .frame(maxWidth: repsWidth(lift) == nil ? .infinity : nil, alignment: .leading)
-                Text("DONE").frame(width: 44)
+                Text("Done").frame(width: 44)
                 // The remove key's column: 28, and the room its target takes.
                 Color.clear.frame(width: 36, height: 1)
             }
-            // One size for the row: it stops growing where "DONE" fills its
+            // One size for the row: it stops growing where "Done" fills its
             // column, instead of each word shrinking on its own.
-            .font(HomeType.font(11, .bold, type, cap: .xxLarge))
-            .tracking(0.9)
+            .font(HomeType.font(13, .medium, type, cap: .xxLarge))
             .foregroundStyle(BruutColor.grey2)
-            // One line each at every size: "DONE", never "DO / NE".
+            // One line each at every size: "Done", never "Do / ne".
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .frame(minHeight: 22)

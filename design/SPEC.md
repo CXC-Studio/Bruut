@@ -1,8 +1,9 @@
 # BRUUT design spec
 
 What the iPhone app looks like and how it behaves, checked against the source of build 30 (branch
-`claude/nice-allen-m6ecnh`, commit 6f0f1a9), by reading it: no build 30 has run on a phone or a simulator yet. Each
-section names the files it was read from. If this document and the code disagree, the code is right.
+`claude/nice-allen-m6ecnh`) by reading it. Its simulator screenshots were reviewed on 2026-12-23; the fixes made from
+that review are described here and had not been compiled in Xcode when this was written. Each section names the files it
+was read from. If this document and the code disagree, the code is right.
 
 Paths are under `ios/GymMaxx/`. Sizes are points at the default text size. "Small" means a screen under 700 tall (the
 iPhone SE); where two values are given as 20 / 16, the second is the small one.
@@ -156,8 +157,12 @@ Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `Ap
 - Behind it the page fades towards its own colour, from 18 above the bar to past the home indicator. It is solid from
   26 below the bar's top, so words resting there don't show beside the bar.
   A page with its own key docked at the foot (`docksKey()`) turns the fade off.
-- On Progress, a "Training" head that would rest half behind the bar starts just low enough to be out of sight
-  (`NavFold`). That happens with two records on most iPhones.
+- With the page at its top, a section on Train or Progress never rests half behind the bar (`NavFold`). Its head and
+  first row are either readable above the bar, 8 clear of it, or the section starts where the fade is solid. The page is
+  laid out in one pass (`NavFoldStack`) from the window's own safe areas: the bar's top is 716 down the page on a
+  402 × 874 phone and 585 on a 375 × 667 one.
+- A tab's page fades out over the 18 points under the status bar, only while it is scrolled (`statusFade`). A pushed
+  page has its header there instead.
 - While a workout is under way and off screen, a round pill (58 / 50) sits left of the tabs, 10 / 5 away; on
   the small phone the two run from margin to margin. It shows the
   rest countdown in a ring that drains without stopping, then "Go" with the set number on white, or the lift and
@@ -184,6 +189,9 @@ Source: `DesignSystem/BruutPageHeader.swift` (`BruutPageLayout`, `BruutPageHeade
 - After 46 / 40 of scrolling, when the title is under the header, its words show there at 17 semibold.
 - `PrgPage`, `PrfPage`, `TrnPage` and `ProgressDetailPage` (Badges) are the pages of Progress and Health, Profile, Train
   and Badges on this one top. `HltRefreshPage` adds pull to refresh; Steps and Body weight use it.
+- Save is in one place. A page that edits something has it as the word at the right of its header, grey until there is
+  something to save (Measure) or saying what is missing when pressed (a new lift, the profile). A sheet, which has no
+  header, has one key at its foot.
 - A page with unsaved changes asks "Discard changes?" when you press Back, and does not swipe back.
 
 ## Home
@@ -205,16 +213,17 @@ From the top:
 3. Day card, the hero: the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
    the lineup, a hairline, the focus line and the button.
 4. The day's numbers: steps, water and supplements in three equal columns on the page itself, with no card, each a label,
-   a number and a 4 pt bar, over a hairline. Supplements read "3 of 5", or a dash with none added. It opens Health.
+   a number and a 4 pt bar, over a hairline. The numbers' row has one height whatever is in it, so the bars line up.
+   Supplements read "3 of 5", or a dash with none added. It opens Health.
 5. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
 
 The lineup shows each lift as an icon in a circle (50, or 44 on the small phone and at six lifts or more) with its
 weight under it. Four to six lifts share the width, the first and the last on the card's margins; fewer keep to the left,
 40 apart; from seven the row scrolls sideways. The circle is `heroKey` grey for a lift to do, a white ring
 for the next lift, green when done, white while previewed; a record adds a medal. The lift under way shows a dot
-per set in place of its weight, and a short bar joins a superset. The focus line reads the next lift in full: "Deadlift
-· 1 × 5" over "2×45 + 25 + 5 a side", with the weight in Unbounded 44 / 38 at the right (26 / 22 each for a superset's
-two). Tapping another lift previews it there for 6 seconds.
+per set in place of its weight, and a short bar joins a superset, midway between its two circles. The focus
+line reads the next lift in full: "Deadlift · 1 × 5" over "2×45 + 25 + 5 a side", with the weight in Unbounded 44 / 38 at
+the right (26 / 22 each for a superset's two). Tapping another lift previews it there for 6 seconds.
 
 A rest day shows one sentence, such as "Next: Pull tomorrow, 29 min.", and the next day's lifts without weights. No lift
 is in focus until one is tapped.
@@ -240,13 +249,22 @@ Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`.
 - The button follows the list: red Start or Resume, or a secondary such as "Train anyway", "Train now", "See workout" or
   "View program".
 - A lift done with a dumbbell in each hand says "each hand" after its sets, here, on Home and on the workout's own page,
-  because its weight is for one hand (`Lift.eachHand`).
+  because its weight is for one hand (`Lift.eachHand`). A weight in a sentence reads "65 lb each hand" everywhere. Only
+  a column's head or the small word under a number is shorter: "LB EACH", "each".
 - Below the card: Coming up, a notice when there is one, Your routines, Library.
 - Changing the day slides the card's content sideways, as on Home.
 
 The plan editor (`PlanEditor.swift`) and routines: the title is the plan's name, editable, with a pencil, at the
 height of every other page's title; the facts line under it says how many lifts. "Hold a lift to move it" says how to
 reorder. Each lift has a menu to swap it, join or split a superset, or remove it, and a routine keeps its supersets.
+
+Programs has two switches, one for the kind and one for the days, both on the page's margins ("5+ days" is the last). A
+program's page says its facts on one line: "Intermediate · 4 days a week · 65 min", or for the one you are on, "Your
+program · wave 3 · 4 days · 60 min". A second line, in red, names equipment you don't have. The app says equipment,
+never kit.
+
+How to do a lift: the figure stands beside the muscles and your two numbers, and the setup and the steps don't repeat
+each other. A lift of your own is named once, in its field.
 
 The list that Swap opens leaves out the lifts already in the workout, the one going out among them
 (`ExerciseLibrary.offered`); searching for one says it is already there. In the logger the list is a cover with
@@ -270,6 +288,12 @@ With history, from the top:
 The streak is the number of weeks in a row on the weekly target, `TrainingLog.summary(now:).streak`. Progress, History,
 the profile, the receipt and the widgets all show that one number.
 
+All lifts, Records, Library and Programs list their rows on the page, with no card. A lift's name is always written out,
+on two lines when it needs them, and its set is never cut.
+
+The calendar: a day picked in the month shows its workouts under the month, and the list below leaves them out ("Also in
+December"). A workout is one row in both places, and a record is a small medal after its figures.
+
 A finished workout is corrected on one page (`WorkoutEditPage.swift`), opened by Edit: when it started, its length, each
 lift's sets with weight, reps and a Done tick, lifts added, moved or removed, and the note. Save is at the top right.
 Delete workout is at the foot and asks first. Saving works the records out again.
@@ -290,7 +314,8 @@ The header is "Health" with today's date under it. Then:
 2. Steps: the count, a meter and what is left. Without access it has a Connect chip, which opens a page that explains
    Apple Health; the tab itself never asks for access.
 3. Supplements, grouped by time of day. One on its own is a single row that says when, with no head over it. When the
-   dose and the time don't fit on one line they take a line each, without the dot.
+   dose and the time don't fit on one line they take a line each, without the dot. On its page This week is the week
+   strip: letters above, and a tile that fills with emerald by how much was taken; today's is the white one.
 4. Body weight: the latest entry as typed, the trend in words, and a trend chart once there are two days.
 5. Measurements.
 6. One row that opens Calculators.
@@ -392,8 +417,9 @@ The pad's keys, its fields and the rest line end on the page's margins.
 The receipt after Finish leads with three numbers at one size, the largest that fits (34 / 28 at most): minutes, sets
 and weight. Share and Done sit at the foot; Done is the strong secondary. On the small phone at the accessibility text
 sizes only Done is docked, and Share is at the receipt's end, so the numbers are on the first screen.
-There the numbers also come before the record and the week, minutes and sets on one line and the weight under them. The
-week is Home's strip, the same tiles from margin to margin, but its days are not buttons.
+There the numbers also come before the record and the week, minutes and sets on one line and the weight under them, and
+the words about the week move with its strip. A first workout's lifts start at the left, as on Home. The Share page keeps
+the page's margin (20 / 16). The week is Home's strip, the same tiles from margin to margin, but its days are not buttons.
 
 ## Onboarding
 
@@ -406,7 +432,8 @@ Source: `Features/Onboarding/OnboardingFlow.swift`, `HealthStepsAsk.swift`, `Onb
   name". There is no Skip.
 - Continue is white and 56 tall, at one height on every step. Until a question is answered it is inert: an 8% fill with
   `grey2` words. The one time it moves is on the small phone, down 52 while an equipment choice is open, to give its
-  chips room. The answers there are also closer, so two rows of chips are clear of the fade.
+  chips room. The answers there are also closer, so two rows of chips are clear of the fade. On a taller phone Continue
+  stays, and an open choice makes the answers shorter (64 to 50) and closer (8 to 4), so three rows of chips are clear.
 - Apple Health has a white "Connect Apple Health" key and "Not now".
 - The last page shows day one as Home's card, the program and the units, with a red Start and "Go to Home".
 - The paywall (`PaywallView.swift`) is built but not shown while `Store.offersPro` is false.
@@ -419,8 +446,9 @@ Source: `Features/Profile/ProfileView.swift`, `PrfPages.swift`, `PrfUnitsPage.sw
 One page of rows, each opening a full page:
 
 - Your name and three numbers: workouts, streak and records.
-- Training: Units, Weekly target, Workout, Equipment. In Equipment, a plate or a dumbbell you have is white with ink
-  words; one you don't have has a dashed `grey3` edge and `grey2` words. The picked bar is white too.
+- Training: Units, Weekly target, Workout, Equipment. In Equipment, a plate or a dumbbell you have is
+  filled (white at 14%) with white words and a small check in its corner; one you don't have has a dashed `grey3` edge
+  and `grey2` words. The picked bar is the one white thing on the page.
 - Body: Height and weight, Measurements, Water, Calculators. Water is a page with the daily goal, the unit and your
   drink. The goal is one row: minus and plus, and a tap on the number types it.
 - App: Apple Health, Notifications, Sounds and haptics, Appearance (nine app icons, earned by training).
@@ -428,6 +456,7 @@ One page of rows, each opening a full page:
   an Export key. With no sets the key reads "Nothing to export yet".
 - About: Privacy, Terms of use, Restore purchases.
 - Erase all data, last and in red. It asks before it does anything, and says that Apple Health keeps its copy.
+  The sheet is as tall as its words, with 24 between them and the keys.
 
 Units go together: pounds, inches and miles, or kilograms, centimeters and kilometers.
 

@@ -17,9 +17,7 @@ struct ProgressTab: View {
     /// Build 29: last week's recap, moved here from Home.
     @State private var showsRecap = false
     @State private var m = BruutMetrics.phone
-    /// Where the records card ends in the page, and the page's height above
-    /// the home indicator: what `trainingTop` needs.
-    @State private var recordsEnd: CGFloat = 0
+    /// How tall the page shows: `foldTop` is read again when it changes.
     @State private var pageHeight: CGFloat = 0
     @Environment(\.navRoom) private var navRoom
     @Environment(\.dynamicTypeSize) private var type
@@ -31,7 +29,7 @@ struct ProgressTab: View {
         let now = HomeDemo.now
         let summary = PrgSummary.current(range: range, now: now)
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            NavFoldStack(navTop: foldTop, solid: NavEdgeFade.solid) {
                 PrgTabHeader(title: "Progress", sub: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
                              m: m, identifier: "progressHero", subAlways: true)
                 if summary.hasHistory {
@@ -41,8 +39,7 @@ struct ProgressTab: View {
                 }
             }
             .padding(.horizontal, m.gutter)
-            .padding(.top, 4)
-            .coordinateSpace(.named(Self.pageSpace))
+            .padding(.top, Self.pageTop)
             .clearsNav()
         }
         .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pageHeight = $0 }
@@ -54,7 +51,7 @@ struct ProgressTab: View {
             reloads += 1
         }
         .prgMetrics($m)
-        .statusFade(BruutColor.page)
+        .statusFade(BruutColor.page, tab: true)
         .bruutBackground(BruutColor.page)
         .fullScreenCover(item: $book) { link in
             YearInIronPage(year: link.year).environment(session)
@@ -77,16 +74,28 @@ struct ProgressTab: View {
 
     // MARK: With history
 
-    nonisolated private static let pageSpace = "progressPage"
+    /// The page's own space above its header.
+    private static let pageTop: CGFloat = 4
 
-    /// The space over Training. Two records on most iPhones would leave the
-    /// head half behind the nav, so there it starts a little lower; with
-    /// none or one it rests above the nav, with three below it.
-    private var trainingTop: CGFloat {
-        guard navRoom > 0, recordsEnd > 0, pageHeight > 0 else { return m.prgSectionTop }
-        return m.prgSectionTop + NavFold.extra(top: recordsEnd + m.prgSectionTop, height: 22 * HomeType.factor(type),
-                                               navTop: pageHeight - BottomNav.floating(workout: false),
-                                               solid: NavEdgeFade.solid)
+    /// The nav's top edge in the page's column; nil with no nav. Read from
+    /// the window again whenever the page's size changes.
+    private var foldTop: CGFloat? {
+        let shown = pageHeight
+        guard navRoom > 0 else { return nil }
+        if let top = NavFold.windowNavTop() { return top - Self.pageTop }
+        return shown > 0 ? shown - BottomNav.floating(workout: false) - Self.pageTop : nil
+    }
+
+    /// Training rests with its head and the first card's number above the
+    /// nav, or wholly under it: two records would leave the head half behind
+    /// the pill.
+    private var trainingRest: NavFoldRest {
+        NavFoldRest(lead: m.prgSectionTop, height: 8 + (m.pad - 2) + 4 + (22 + 16 + 32) * HomeType.factor(type), clear: 8)
+    }
+
+    /// More, with its first row.
+    private var moreRest: NavFoldRest {
+        NavFoldRest(lead: m.prgSectionTop, height: 4 + (22 + m.prgRow1) * HomeType.factor(type), clear: 8)
     }
 
     @ViewBuilder
@@ -109,18 +118,17 @@ struct ProgressTab: View {
         PrgSection(title: "Records", link: "All", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
             .padding(.top, m.prgSectionTop)
         recordsCard(s)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.frame(in: .named(Self.pageSpace)).maxY
-            } action: { recordsEnd = $0 }
             .padding(.top, 8)
         PrgSection(title: "Training")
-            .padding(.top, trainingTop)
+            .padding(.top, m.prgSectionTop)
+            .navFold(trainingRest)
         workoutsCard(s)
             .padding(.top, 8)
         volumeCard(s)
             .padding(.top, m.gap)
         PrgSection(title: "More")
             .padding(.top, m.prgSectionTop)
+            .navFold(moreRest)
         more(s, now: now)
             .padding(.top, 4)
     }
@@ -465,6 +473,7 @@ struct ProgressTab: View {
         .accessibilityIdentifier("progressFirst")
         PrgSection(title: "More")
             .padding(.top, m.prgSectionTop)
+            .navFold(moreRest)
         VStack(spacing: 0) {
             Button { path.append(CalendarLink()) } label: {
                 PrgRow(glyph: .calendar, title: "History", value: "0", m: m)

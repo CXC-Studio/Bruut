@@ -190,7 +190,7 @@ struct AppIconTests {
         #expect(rule.isMet(by: IconProgress(workouts: 0, records: 0, topRungs: 1)))
         #expect(rule.ringValue(IconProgress(workouts: 0, records: 0)) == nil)
         #expect(rule.status(IconProgress(workouts: 0, records: 0)) == "No badge at its top rung yet")
-        #expect(rule.howTo == "Top rung of a badge")
+        #expect(rule.howTo == "Top badge rung")
     }
 
     @Test func aLowerRungDoesNotCountButTheTopDoes() {

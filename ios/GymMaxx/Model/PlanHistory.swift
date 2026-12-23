@@ -263,7 +263,7 @@ nonisolated enum PlanHistory {
         let weightText = entered.map { "\($0.token) \($0.unit.symbol)" } ?? Units.text(weight, unit)
         let basis: String
         switch scope.equipment {
-        case "Dumbbells", "Kettlebell": basis = scope.hands == 2 ? " each" : ""
+        case "Dumbbells", "Kettlebell": basis = scope.hands == 2 ? " each hand" : ""
         case "Assisted": basis = " assistance"
         case "Weighted": basis = " added"
         default: basis = ""

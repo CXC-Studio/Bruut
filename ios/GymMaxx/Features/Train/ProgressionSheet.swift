@@ -407,7 +407,7 @@ struct TrnLadderCard: View {
         let kit = Progression.kit(for: lift)
         let weighted = lift.equipment.hasWeight && lift.equipment != .bodyweight
         VStack(alignment: .leading, spacing: 8) {
-            TrnLabel(text: "If every set lands", note: weighted ? kit.unit.symbol + (lift.isPair ? " each" : "") : "")
+            TrnLabel(text: "If every set lands", note: weighted ? kit.unit.symbol + (lift.isPair ? " each hand" : "") : "")
             let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .leading),
                                 count: type.isAccessibilitySize ? 2 : 4)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {

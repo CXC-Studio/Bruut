@@ -57,7 +57,7 @@ struct HealthTab: View {
             await steps.refresh()
         }
         .prgMetrics($m)
-        .statusFade(BruutColor.page)
+        .statusFade(BruutColor.page, tab: true)
         .bruutBackground(BruutColor.page)
         .sheet(isPresented: $adding) { WeightEntrySheet(store: bodyStore, mode: .new) }
         .navigationDestination(isPresented: $asksHealth) { HealthStepsAskPage() }

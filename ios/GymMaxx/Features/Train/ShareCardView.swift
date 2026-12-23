@@ -44,6 +44,8 @@ struct ShareCardView: View {
     @Environment(\.dynamicTypeSize) private var type
     /// The small iPhone, where the switch keeps to one line.
     @State private var compact = false
+    /// The margin the receipt and every pushed page have on this phone.
+    private var gutter: CGFloat { (compact ? BruutMetrics.compact : BruutMetrics.phone).gutter }
 
     // Build 29: a full page with back, not a sheet. The card (276 × 490,
     // the very one shared), Story / Square / Text, then Save and Share.
@@ -61,7 +63,7 @@ struct ShareCardView: View {
                 }
             }
             .frame(height: BruutPageLayout.target)
-            .padding(.horizontal, BruutPageLayout.side(gutter: Space.gutter))
+            .padding(.horizontal, BruutPageLayout.side(gutter: gutter))
             .padding(.bottom, BruutPageLayout.foot)
             // The card takes the height the controls leave, so Save and
             // Share are on screen on every phone. At the accessibility sizes
@@ -78,7 +80,7 @@ struct ShareCardView: View {
                         formats
                             .padding(.top, 12)
                         controls
-                            .padding(.horizontal, Space.gutter)
+                            .padding(.horizontal, gutter)
                             .padding(.vertical, 14)
                     }
                 }
@@ -95,11 +97,11 @@ struct ShareCardView: View {
                 formats
                     .padding(.top, 12)
                 controls
-                    .padding(.horizontal, Space.gutter)
+                    .padding(.horizontal, gutter)
                     .padding(.top, 14)
             }
             actions
-                .padding(.horizontal, Space.gutter)
+                .padding(.horizontal, gutter)
                 .padding(.vertical, Space.g3)
         }
         .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { compact = $0 }
@@ -157,7 +159,7 @@ struct ShareCardView: View {
         }
         .frame(height: max(36, SwitchTrack.height(type)))
         .background { SwitchTrack(words: words, picked: Format.allCases.firstIndex(of: format)) }
-        .padding(.horizontal, Space.gutter)
+        .padding(.horizontal, gutter)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shareFormats")
     }
@@ -259,7 +261,7 @@ struct ShareCardView: View {
             .accessibilityAddTraits(.isImage)
             .accessibilityIdentifier("storyCard-square")
             hintText("1080 × 1080, for a post or a chat.")
-                .padding(.horizontal, Space.gutter)
+                .padding(.horizontal, gutter)
         }
         .padding(.top, Space.g3)
     }
@@ -276,7 +278,7 @@ struct ShareCardView: View {
         }
         .scrollIndicators(.hidden)
         .boardCard()
-        .padding(.horizontal, Space.gutter)
+        .padding(.horizontal, gutter)
         .padding(.vertical, Space.g3)
         .accessibilityIdentifier("storyText")
     }

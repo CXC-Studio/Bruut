@@ -212,6 +212,14 @@ struct MsrLogPage: View {
                 if let editing {
                     dock(editing)
                         .environment(\.navRoom, navRoom)
+                        // A row under the pad fades out, as in the logger.
+                        .overlay(alignment: .top) {
+                            LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 24)
+                                .offset(y: -24)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                         .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
                 }
             }
@@ -259,15 +267,7 @@ struct MsrLogPage: View {
     }
 
     private var saveKey: some View {
-        let on = canSave
-        return Button("Save") { save() }
-            .buttonStyle(BruutPillStyle(ink: on ? BruutColor.ink : BruutColor.grey2, fill: on ? BruutColor.text : BruutColor.raised,
-                                        outline: on ? nil : BruutColor.rim2))
-            .disabled(!on)
-            // The header's row is one height, so its key stops growing.
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            // The header's row runs past the margin by a circle's inset.
-            .padding(.trailing, BruutPageLayout.inset)
+        BruutHeaderAction(title: "Save", enabled: canSave) { save() }
             .accessibilityIdentifier("measureSave")
     }
 

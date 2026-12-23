@@ -306,14 +306,14 @@ struct DumbbellSelector: View {
     /// "lb each" over a pair's number, "lb" over one dumbbell's.
     static func unit(hands: Int, unit: DumbbellRack.Unit = .lb) -> String {
         let u = LoadUnit.symbol(unit)
-        return hands >= 2 ? "\(u) each" : u
+        return hands >= 2 ? "\(u) each hand" : u
     }
 
-    /// "55 lb each", or "One 55 lb dumbbell".
+    /// "55 lb each hand", or "One 55 lb dumbbell".
     static func title(weight: Int, hands: Int, unilateral: Bool, unit: DumbbellRack.Unit = .lb) -> String {
         let u = LoadUnit.symbol(unit)
         let n = Self.number(weight, unit)
-        return hands >= 2 ? "\(n) \(u) each" : "One \(n) \(u) dumbbell"
+        return hands >= 2 ? "\(n) \(u) each hand" : "One \(n) \(u) dumbbell"
     }
 
     /// A stored weight as the rack's unit says it: "50", or "22.5" in kg.
@@ -335,10 +335,10 @@ struct DumbbellSelector: View {
         }
     }
 
-    /// The rack's spoken value: "55 pounds each", "one 55 pound dumbbell".
+    /// The rack's spoken value: "55 pounds each hand", "one 55 pound dumbbell".
     static func spoken(weight: Int, hands: Int, unit: DumbbellRack.Unit = .lb) -> String {
         hands >= 2
-            ? "\(number(weight, unit)) \(LoadUnit.spoken(unit)) each"
+            ? "\(number(weight, unit)) \(LoadUnit.spoken(unit)) each hand"
             : "one \(number(weight, unit)) \(LoadUnit.spoken(unit, plural: false)) dumbbell"
     }
 }

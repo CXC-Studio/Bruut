@@ -41,14 +41,12 @@ struct TrainView: View {
     @State private var weekFill: CGFloat?
     /// The empty workout's page (t-empty).
     @State private var emptyPage = false
-    /// Where the day's card ends, where all above Your routines ends, and
-    /// how tall the page shows, in the page's own points: they place the
-    /// two section heads after them (`TrnFold`).
-    @State private var cardEnd: CGFloat = 0
-    @State private var aboveEnd: CGFloat = 0
+    /// How tall the page shows. When it changes, where the nav is over the
+    /// page is read again (`foldTop`).
     @State private var pageHeight: CGFloat = 0
     @Environment(\.navRoom) private var navRoom
-    nonisolated private static let pageSpace = "trainPage"
+    /// The page's own space above its header.
+    private static let pageTop: CGFloat = 4
 
     private var quiet: Bool { session.hasStoppedWork || NotificationPlanner.isSuppressed }
 
@@ -69,7 +67,7 @@ struct TrainView: View {
                                   waves: session.today.isWaves)
         let plans = SavedRoutines.shown
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            NavFoldStack(navTop: foldTop, solid: NavEdgeFade.solid) {
                 TrnTabHeader(date: model.ctx.now, sub: model.program == nil ? model.headerLine : model.weekLine, m: m,
                              program: model.program, open: { openProgram(model) })
                     .padding(.horizontal, m.gutter)
@@ -80,27 +78,18 @@ struct TrainView: View {
                             behind: BruutColor.homePage) { i in select(i, today: model.ctx.today) }
                     .padding(.horizontal, m.gutter)
                     .padding(.top, grid.strip)
-                VStack(alignment: .leading, spacing: 0) {
-                    programCard(model, line: line, key: key, card: card, shown: shown, m: m, grid: grid)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .named(Self.pageSpace)).maxY
-                        } action: { cardEnd = $0 }
-                        // Home's card sits this far under its strip too.
-                        .padding(.top, grid.section)
-                    comingUp(model, m: m)
-                    if !quiet, let n = currentNotice() {
-                        noticeRow(n, m: m)
-                    }
+                programCard(model, line: line, key: key, card: card, shown: shown, m: m, grid: grid)
+                    // Home's card sits this far under its strip too.
+                    .padding(.top, grid.section)
+                comingUp(model, m: m)
+                if !quiet, let n = currentNotice() {
+                    noticeRow(n, m: m)
                 }
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.frame(in: .named(Self.pageSpace)).maxY
-                } action: { aboveEnd = $0 }
                 routines(plans, logs: model.ctx.logs, m: m)
                 library(m)
             }
             .environment(\.trnMetrics, TrnMetrics(m: m))
-            .padding(.top, 4)
-            .coordinateSpace(.named(Self.pageSpace))
+            .padding(.top, Self.pageTop)
             .clearsNav()
         }
         .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pageHeight = $0 }
@@ -109,7 +98,7 @@ struct TrainView: View {
         // The screenshot walk's look at the tab's foot (-homeScrolled).
         .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
         .bruutRefresh { await reload() }
-        .statusFade(BruutColor.page)
+        .statusFade(BruutColor.page, tab: true)
         .bruutBackground(BruutColor.page)
         .navigationDestination(item: $visit) { date in TrainingVisitPage(date: date) }
         .navigationDestination(item: $preview) { ref in
@@ -462,7 +451,7 @@ struct TrainView: View {
         if !next.isEmpty, !quiet {
             VStack(alignment: .leading, spacing: 0) {
                 TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
-                           onLink: { openProgram(model) }, top: sectionTop(after: cardEnd, m: m))
+                           onLink: { openProgram(model) })
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
                         if i > 0 {
@@ -474,16 +463,17 @@ struct TrainView: View {
                 .padding(.horizontal, m.gutter)
                 .padding(.top, TrnFold.rowsTop)
             }
+            .navFold(TrnFold.rest(lead: k.sectionTop, factor: HomeType.factor(type)))
         }
     }
 
-    /// The space over a section that starts after `end`: the tab's own, and
-    /// more where the nav would cover the section's first row.
-    private func sectionTop(after end: CGFloat, m: BruutMetrics) -> CGFloat {
-        let top = TrnMetrics(m: m).sectionTop
-        guard navRoom > 0, end > 0, pageHeight > 0 else { return top }
-        return top + TrnFold.extra(top: end + top, factor: HomeType.factor(type),
-                                   navTop: pageHeight - BottomNav.floating(workout: false), solid: NavEdgeFade.solid)
+    /// The nav's top edge in the page's column, for the two sections after
+    /// the card; nil with no nav.
+    private var foldTop: CGFloat? {
+        let shown = pageHeight
+        guard navRoom > 0 else { return nil }
+        if let top = NavFold.windowNavTop() { return top - Self.pageTop }
+        return shown > 0 ? shown - BottomNav.floating(workout: false) - Self.pageTop : nil
     }
 
     private func comingRow(_ c: TrnComing, model: TrnTabModel, m: BruutMetrics) -> some View {
@@ -543,7 +533,7 @@ struct TrainView: View {
         VStack(alignment: .leading, spacing: 0) {
             TrnSection(title: "Your routines", note: plans.isEmpty ? "" : "\(plans.count) saved",
                        link: plans.isEmpty ? (logs.isEmpty ? nil : "Recent") : "All", linkID: "trainPlans",
-                       onLink: { Feel.selection(); path.append(Route.plans) }, top: sectionTop(after: aboveEnd, m: m))
+                       onLink: { Feel.selection(); path.append(Route.plans) })
             VStack(alignment: .leading, spacing: 0) {
                 if plans.isEmpty {
                     TrnNote(text: "None yet")
@@ -579,6 +569,7 @@ struct TrainView: View {
             .padding(.top, 4)
             .accessibilityIdentifier("yourPlans")
         }
+        .navFold(TrnFold.rest(lead: TrnMetrics(m: m).sectionTop, factor: HomeType.factor(type)))
     }
 
     // MARK: Library

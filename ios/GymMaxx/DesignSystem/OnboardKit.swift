@@ -230,6 +230,8 @@ struct ObTile: View {
     var height: CGFloat = 66
     /// Kit's folded answers: one line, a point smaller.
     var folded = false
+    /// Over and under the words.
+    var pad: CGFloat = 10
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16.5
@@ -266,7 +268,7 @@ struct ObTile: View {
             }
             .padding(.leading, icon == nil ? 18 : 14)
             .padding(.trailing, 16)
-            .padding(.vertical, 10)
+            .padding(.vertical, pad)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(BruutColor.surface, in: shape)
             .overlay {

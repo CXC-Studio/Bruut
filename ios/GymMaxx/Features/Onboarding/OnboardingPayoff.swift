@@ -72,7 +72,10 @@ struct OnboardingPayoff: View {
             .mask {
                 VStack(spacing: 0) {
                     Color.black
-                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    // Clear before its foot, so the tops of a line that starts
+                    // there don't show as marks over START.
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0), location: 0.6)],
+                                   startPoint: .top, endPoint: .bottom)
                         .frame(height: 28)
                 }
             }

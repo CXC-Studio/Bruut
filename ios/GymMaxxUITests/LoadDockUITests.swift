@@ -67,12 +67,12 @@ final class LoadDockUITests: XCTestCase {
         let app = launch("loggerDumbbells")
         let shown = readout(app)
         XCTAssertTrue(shown.waitForExistence(timeout: 8))
-        XCTAssertEqual(shown.label, "55 pounds each")
+        XCTAssertEqual(shown.label, "55 pounds each hand")
         press("dockSize-60", app)
-        XCTAssertEqual(shown.label, "60 pounds each")
+        XCTAssertEqual(shown.label, "60 pounds each hand")
         press("dockUse", app)
         XCTAssertTrue(app.buttons["dockUse"].firstMatch.waitForNonExistence(timeout: 8))
-        XCTAssertEqual(app.buttons["weight-0"].firstMatch.label, "60 lb each")
+        XCTAssertEqual(app.buttons["weight-0"].firstMatch.label, "60 lb each hand")
     }
 }
 #endif

@@ -346,7 +346,7 @@ enum SimpleLoad {
         let u = unit.symbol
         switch lift.equipment {
         case .assisted: return "\(u) assist"
-        default: return lift.isPair ? "\(u) each" : u
+        default: return lift.isPair ? "\(u) each hand" : u
         }
     }
 

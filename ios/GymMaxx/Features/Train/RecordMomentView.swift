@@ -46,7 +46,7 @@ enum RecordWording {
         let text = mark.map { "\($0.token) \($0.unit.symbol)" } ?? Units.text(set.weight)
         if lift.equipment == .weighted { return "+\(text)" }
         if lift.equipment == .assisted { return "\(text) assist" }
-        return lift.isPair ? "\(text) each" : text
+        return lift.isPair ? "\(text) each hand" : text
     }
 
     private static func originalComparison(set: SetEntry, lift: Lift, reps: Int, best: LiftBest) -> Beat? {
@@ -69,7 +69,7 @@ enum RecordWording {
         let current = RepPoint(weight: set.weight, reps: reps, mark: set.recordMark)
         guard needsSource(current) || needsSource(previous) || needsSource(top) else { return nil }
         let old = previous.mark.map { "\($0.token) \($0.unit.symbol)" } ?? "stored \(previous.weight) lb"
-        let load = assist ? "\(old) assist" : lift.isPair ? "\(old) each" : old
+        let load = assist ? "\(old) assist" : lift.isPair ? "\(old) each hand" : old
         let before = "\(lift.equipment == .weighted ? "+" : "")\(load) × \(previous.reps)"
         let date = previous == top && !best.when.isEmpty ? " (\(best.when))" : ""
         let now = markedWeight(set, lift: lift)
@@ -121,7 +121,7 @@ enum RecordWording {
                         line: "\(reps) reps at \(n(set.weight)) \(u) assist, up from \(prior.reps) with \(n(prior.weight)) \(u) assist\(date)", previous: nil,
                         kind: .moreReps, before: reference, was: "was \(reference)")
         default:
-            let unit = lift.isPair ? "\(u) each" : u
+            let unit = lift.isPair ? "\(u) each hand" : u
             let kilos = Units.current == .kg
             if set.recordLoad > best.load {
                 let d = Units.gap(set.weight, best.weight)

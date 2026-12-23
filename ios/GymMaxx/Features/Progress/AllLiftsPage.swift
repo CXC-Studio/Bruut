@@ -13,6 +13,8 @@ struct TrackedLift: Identifiable, Equatable {
     /// Its muscles, for search.
     let muscles: String
     var latest: String? = nil
+    /// A weight in each hand: the row's second line says so.
+    var pair = false
     var id: String { name.lowercased() }
 }
 
@@ -42,7 +44,7 @@ enum AllLifts {
             let topText = top.weight > 0 ? "\(Units.number(top.weight)) × \(savedReps(top))" : "\(savedReps(top)) reps"
             out.append(TrackedLift(name: name, last: newest, top: topText, scheme: scheme,
                                    record: session.contains(where: \.record), muscles: muscles(name),
-                                   latest: savedLine(last, style: style)))
+                                   latest: savedLine(last, style: style, hands: false), pair: style == .pair))
         }
         return out.sorted { a, b in a.last != b.last ? a.last > b.last : a.name < b.name }
     }
@@ -52,14 +54,20 @@ enum AllLifts {
         return row.unilateral == true ? "\(row.reps)/–" : String(row.reps)
     }
 
+    /// A row's second line, "Dec 4 · 3 × 8 · each hand".
+    static func line(_ lift: TrackedLift, day: String) -> String {
+        "\(day) · \(lift.scheme)" + (lift.pair ? " · each hand" : "")
+    }
+
     /// Describe the actual entry, without comparing assistance or stations.
-    static func savedLine(_ row: LoggedSet, style: SetStyle) -> String {
+    /// `hands` false leaves "each hand" to the line that has room for it.
+    static func savedLine(_ row: LoggedSet, style: SetStyle, hands: Bool = true) -> String {
         let reps = savedReps(row)
         let load = row.enteredLoad.map { "\($0.token) \($0.unit.symbol)" } ?? Units.text(row.weight)
         switch style {
         case .bodyweight: return "\(reps) reps"
         case .assisted: return "\(load) assist × \(reps)"
-        case .pair: return "\(load) each × \(reps)"
+        case .pair: return hands ? "\(load) each hand × \(reps)" : "\(load) × \(reps)"
         case .weighted: return row.weight == 0 && row.enteredLoad == nil ? "\(reps) reps" : "+\(load) × \(reps)"
         case .load: return "\(load) × \(reps)"
         }
@@ -129,7 +137,7 @@ struct AllLiftsPage: View {
                 } else {
                     everyTile(shown, now: now, cal: cal)
                         .padding(.horizontal, m.gutter)
-                        .padding(.top, m.gap)
+                        .padding(.top, m.small ? 14 : 18)
                 }
             }
         }
@@ -141,15 +149,16 @@ struct AllLiftsPage: View {
         BruutSearchField(prompt: "Search \(count) lifts or a muscle", text: $query, identifier: "allLiftsSearch")
     }
 
-    /// The last saved entry is neutral across machines and assistance.
+    /// The last saved entry is neutral across machines and assistance. The
+    /// rows are on the page itself, as the library's and the records' are.
     private func everyTile(_ lifts: [TrackedLift], now: Date, cal: Calendar) -> some View {
-        PrgCard(m: m, bottom: 4) {
-            PrgCardLabel(label: "Last trained first", note: "last set")
+        VStack(alignment: .leading, spacing: 0) {
+            BruutSectionHeader(title: "Last trained first", note: "Last set")
             VStack(spacing: 0) {
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
                     NavigationLink(value: Route.lift(l.name)) {
-                        // The last set is always whole: beside it the name takes
-                        // its short form or a second line. At the accessibility
+                        // The last set is always whole: beside it the name, always
+                        // written out, takes a second line. At the accessibility
                         // sizes the set goes under the name.
                         let set = l.latest ?? l.top
                         let large = type.isAccessibilitySize
@@ -158,23 +167,23 @@ struct AllLiftsPage: View {
                                 .frame(width: m.prgIcon)
                                 .overlay(alignment: .topTrailing) {
                                     if l.record {
-                                        BruutMedal(size: 11, ring: BruutColor.surface)
+                                        BruutMedal(size: 11, ring: BruutColor.page)
                                             .offset(x: 4, y: -4)
                                             .accessibilityHidden(true)
                                     }
                                 }
                             VStack(alignment: .leading, spacing: 0) {
-                                LiftNameText(l.name)
+                                Text(HomeLiftName.shown(l.name))
                                     .font(BruutFont.text(15, .semibold, type))
                                     .foregroundStyle(BruutColor.text)
                                     .lineLimit(large ? 3 : 2)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if large { lastSet(set, record: l.record) }
-                                Text("\(AllLifts.dayWord(l.last, now: now, calendar: cal)) · \(l.scheme)")
+                                Text(AllLifts.line(l, day: AllLifts.dayWord(l.last, now: now, calendar: cal)))
                                     .font(BruutFont.text(13, .medium, type))
                                     .foregroundStyle(BruutColor.grey2)
                                     .monospacedDigit()
-                                    .lineLimit(1)
+                                    .lineLimit(large ? 2 : 1)
                             }
                             .padding(.vertical, m.small ? 7 : 9)
                             .layoutPriority(1)

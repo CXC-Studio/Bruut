@@ -230,7 +230,7 @@ struct WeightUnitTests {
         let bar = Lift.planned(bench, scheme: "5 × 5", weight: 225)
         let pair = Lift.planned(press, scheme: "3 × 10", weight: 50)
         #expect(bar.weightText(Units.pounds(102.5, .kg), unit: .kg) == "102.5 kg")
-        #expect(pair.weightText(Units.pounds(22.5, .kg), unit: .kg) == "22.5 kg each")
+        #expect(pair.weightText(Units.pounds(22.5, .kg), unit: .kg) == "22.5 kg each hand")
         #expect(bar.weightHeader(.kg) == "KG")
         #expect(pair.weightHeader(.kg) == "KG EACH")
         #expect(bar.weightText(225, unit: .lb) == "225 lb")

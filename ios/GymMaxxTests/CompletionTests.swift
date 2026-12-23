@@ -100,7 +100,7 @@ struct CompletionTests {
         #expect(b.trend?.kind == .up)
         #expect(b.trend?.short == "+5 lb")
         let i = report.rows[1]
-        #expect(i.best == "75 lb each × 10")
+        #expect(i.best == "75 lb each hand × 10")
         #expect(i.trend?.kind == .same)
         let f = report.rows[2]
         #expect(f.skipped)
@@ -179,7 +179,7 @@ struct CompletionTests {
 
         let plate = try #require(report.plate)
         #expect(plate.lift == "Incline DB Press")
-        #expect(plate.set == "75 lb each × 10")
+        #expect(plate.set == "75 lb each hand × 10")
         #expect(plate.was == "was 70 × 10")
         #expect(report.otherRecords.count == 3)
         #expect(report.otherRecords[1].was == "was 35 × 12")
@@ -201,12 +201,12 @@ struct CompletionTests {
     @Test func aDumbbellPairGoesUpToTheNextPairWhenEverySetHit() {
         let done = [entry(75, 10), entry(75, 10), entry(75, 10)]
         let text = CompletionReport.nextText(done: done, planned: 3, lift: incline, kit: Self.kit(.dumbbell))
-        #expect(text == "Go up: 80 lb each × 10")
+        #expect(text == "Go up: 80 lb each hand × 10")
 
         // A set short: the same pair until every set hits 10.
         let short = [entry(75, 10), entry(75, 10), entry(75, 8)]
         let again = CompletionReport.nextText(done: short, planned: 3, lift: incline, kit: Self.kit(.dumbbell))
-        #expect(again == "Repeat 75 lb each until every set hits 10")
+        #expect(again == "Repeat 75 lb each hand until every set hits 10")
     }
 
     @Test func aBarbellGoesUpOneStepWhenEverySetHit() {

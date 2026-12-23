@@ -598,14 +598,56 @@ struct PrfSegmented<Value: Hashable>: View {
     }
 }
 
-/// A chip: white with ink when it's on, the raised fill when not. With
-/// `owns`, for kit you have or don't, off is a dashed outline: something
-/// missing, not another choice. 36 tall, 44 to tap.
+/// The face of a size you own or don't (plates, dumbbells): owned is the
+/// strong grey fill with white words and a tick in the corner, missing a
+/// dashed outline with grey words. White is kept for a pick, one of several,
+/// so a page of owned sizes stays quiet. 44 tall.
+struct PrfOwnTile: View {
+    let title: String
+    let on: Bool
+    @Environment(\.dynamicTypeSize) private var type
+
+    /// The narrowest tile that holds "2.5" beside the tick, before Dynamic
+    /// Type: six plates fit one row on every iPhone.
+    static let narrow: CGFloat = 50
+    static let gap: CGFloat = 6
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
+        Text(title)
+            .font(BruutFont.text(15, .semibold, type))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(on ? BruutColor.text : BruutColor.grey2)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background {
+                if on {
+                    shape.fill(BruutSecondaryStyle.strongFill)
+                } else {
+                    shape.strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(BruutFont.text(8, .heavy, .large))
+                        .foregroundStyle(BruutColor.grey1)
+                        .padding(6)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(shape)
+    }
+}
+
+/// A chip: white with ink when it's on, the raised fill when not. 36 tall,
+/// 44 to tap.
 struct PrfChip: View {
     let title: String
     let on: Bool
     var dim = false
-    var owns = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var type
 
@@ -618,13 +660,7 @@ struct PrfChip: View {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(minWidth: 52, minHeight: 36)
-                .background {
-                    if owns && !on {
-                        Capsule().strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    } else {
-                        Capsule().fill(on ? BruutColor.text : BruutColor.raised)
-                    }
-                }
+                .background(Capsule().fill(on ? BruutColor.text : BruutColor.raised))
                 .contentShape(MinHitShape())
         }
         .buttonStyle(PrfPress())
@@ -632,7 +668,7 @@ struct PrfChip: View {
     }
 
     private var ink: Color {
-        on ? BruutColor.ink : (dim || owns ? BruutColor.grey2 : BruutColor.text)
+        on ? BruutColor.ink : (dim ? BruutColor.grey2 : BruutColor.text)
     }
 }
 
@@ -711,8 +747,20 @@ struct PrfConfirmSheet: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var armed = false
+    /// The content's own height, which is the sheet's.
+    @State private var fit: CGFloat?
+
+    /// Between the words and the keys.
+    static let keyGap: CGFloat = 24
+    /// The sheet's height at the standard text size with two lines of each:
+    /// what it opens at before its own content is measured.
+    static func height(keys: Int, line: CGFloat = 36, sub: CGFloat = 32) -> CGFloat {
+        18 + BruutPageLayout.target + 6 + line + 2 + sub + keyGap
+            + CGFloat(keys) * BruutButton.primaryHeight + CGFloat(keys - 1) * 8 + 12
+    }
 
     var body: some View {
+        let large = type.isAccessibilitySize
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Text(title)
@@ -735,7 +783,9 @@ struct PrfConfirmSheet: View {
                 .foregroundStyle(BruutColor.grey2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
-            Spacer(minLength: 20)
+            // The keys follow the words; at the accessibility sizes they hold
+            // the sheet's foot.
+            if large { Spacer(minLength: Self.keyGap) } else { Color.clear.frame(height: Self.keyGap) }
             if let firstKey {
                 Button(action: first) { PrfGreyKeyLabel(title: firstKey, height: BruutButton.primaryHeight) }
                     .buttonStyle(PrfPress())
@@ -765,7 +815,11 @@ struct PrfConfirmSheet: View {
             .padding(.bottom, 12)
         }
         .padding(.horizontal, 20)
-        .presentationDetents([.height(type.isAccessibilitySize ? (firstKey == nil ? 420 : 600) : (firstKey == nil ? 280 : 360)), .large])
+        .fixedSize(horizontal: false, vertical: !large)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit = $0 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents(large ? [.height(firstKey == nil ? 420 : 600), .large]
+                             : [.height(fit ?? Self.height(keys: firstKey == nil ? 1 : 2))])
         .presentationDragIndicator(.visible)
         .presentationBackground(BruutColor.surface)
     }

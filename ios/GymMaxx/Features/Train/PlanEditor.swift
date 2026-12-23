@@ -582,7 +582,7 @@ struct PlanEditorSheet: View {
         }
     }
 
-    /// "sets of 8 · 185 lb", "8–12 reps · 70 lb each", "sets of 12".
+    /// "sets of 8 · 185 lb", "8–12 reps · 70 lb each hand", "sets of 12".
     private func detail(_ lift: Lift) -> String {
         let reps: String
         if let range = ranges[lift.id] {
@@ -595,7 +595,9 @@ struct PlanEditorSheet: View {
             reps = "sets of \(lift.reps)"
         }
         guard lift.equipment.hasWeight, lift.today > 0 else { return reps }
-        return "\(reps) · \(lift.weightText(lift.today))"
+        // The weight keeps together when the line has to wrap.
+        let weight = lift.weightText(lift.today).replacingOccurrences(of: " ", with: "\u{00A0}")
+        return "\(reps) · \(weight)"
     }
 
     /// − 3 +: the sets, 1 to 12. Each key takes a 44 pt tap in 30 pt of the

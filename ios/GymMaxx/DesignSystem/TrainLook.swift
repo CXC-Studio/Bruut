@@ -465,7 +465,7 @@ struct TrainLiftRow: View {
         switch weight {
         case "BW": "body weight"
         case "–", "": "no weight yet"
-        default: "\(weight) \(Units.current.spoken)\(unit == "EACH" ? " each" : unit == "ASSIST" ? " assistance" : "")"
+        default: "\(weight) \(Units.current.spoken)\(unit == "EACH" ? " each hand" : unit == "ASSIST" ? " assistance" : "")"
         }
     }
 }
@@ -477,7 +477,7 @@ struct TrainDoneRow: View {
     let name: String
     let scheme: String
     let value: String
-    /// "× 5", "× 10 ea", "reps".
+    /// "× 5", "× 10 each hand", "reps".
     let tail: String
     let record: Bool
     var height: CGFloat = TrainLook.doneRowHeight

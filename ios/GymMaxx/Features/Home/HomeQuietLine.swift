@@ -61,11 +61,11 @@ struct HomeQuietLine: View {
                     .contentTransition(.numericText(value: Double(value)))
                     .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: value)
                     .homeInk(HomeInk.stat, size: 17, type, from: shown)
-                if !word.isEmpty {
-                    Text(word)
-                        .font(BruutFont.text(13, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                }
+                // A column with no word keeps its line: the three rows are
+                // one height at every text size, so the bars share a line.
+                Text(word.isEmpty ? " " : word)
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
             }
             .padding(.top, grid.label)
             bar()

@@ -211,7 +211,7 @@ struct OnboardingFlow: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             // Scrolled to the end, the last row clears the fade.
                             Color.clear
-                                .frame(height: Self.fade(compact))
+                                .frame(height: Self.fade(compact || openKit != 0))
                                 .id(Self.stepEnd)
                         }
                     }
@@ -224,7 +224,7 @@ struct OnboardingFlow: View {
                         VStack(spacing: 0) {
                             Color.black
                             LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: Self.fade(compact))
+                                .frame(height: Self.fade(compact || openKit != 0))
                         }
                     }
                     .onChange(of: openKit) { _, kit in
@@ -245,7 +245,7 @@ struct OnboardingFlow: View {
     }
 
     /// How far up from Continue the answers fade. Short on an iPhone SE,
-    /// where the kit's second row of chips ends just above it.
+    /// and with a kit open, where a row of chips ends just above it.
     private static func fade(_ compact: Bool) -> CGFloat { compact ? 14 : 28 }
 
     /// The foot of a step's page.
@@ -526,20 +526,30 @@ struct OnboardingFlow: View {
     /// The four places keep their size and their place when one is picked.
     /// Home gym and Dumbbells only open their kit under them, and the page
     /// scrolls just far enough to show it.
+    /// An answer's height with a kit open on a regular iPhone, and the
+    /// space over and under its two lines there.
+    private static let openTile: (height: CGFloat, pad: CGFloat) = (50, 5)
+
+    /// An open kit draws the four answers lower and closer on a regular
+    /// iPhone: with the room it saves (78 pt), three rows of chips stand
+    /// clear above Continue, which stays where the other steps have it.
     private func kitStep(_ compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let open = openKit != 0 && !compact
+        let tight = compact || open
+        return VStack(alignment: .leading, spacing: 0) {
             ask(compact ? ["Where do you lift?"] : ["Where do", "you lift?"], compact: compact)
             // Four tall answers and then the chips: a little closer on an
             // iPhone SE than the other steps.
-            VStack(spacing: compact ? 4 : tileGap(compact)) {
+            VStack(spacing: tight ? 4 : tileGap(compact)) {
                 ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
-                    ObTile(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), height: tileHeight(compact)) {
+                    ObTile(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), height: open ? Self.openTile.height : tileHeight(compact),
+                           pad: open ? Self.openTile.pad : 10) {
                         pick(.kit) { choosePlace(i) }
                     }
                     .accessibilityIdentifier("gym-\(i)")
                 }
             }
-            .padding(.top, compact ? 8 : answersTop(compact))
+            .padding(.top, compact ? 8 : answersTop(tight))
             if openKit == 1 {
                 homeStations(compact)
                     .transition(kitArrival)
@@ -632,7 +642,7 @@ struct OnboardingFlow: View {
         let picked = have.count + (asksBar && pullUpBar ? 1 : 0)
         return VStack(alignment: .leading, spacing: 0) {
             ObGroupHead(title: "In your gym", note: "\(picked) of \(HomeKit.choices.count + (asksBar ? 1 : 0))")
-                .padding(.top, compact ? 8 : 14)
+                .padding(.top, compact ? 8 : 12)
             ObFlow(spacing: 8) {
                 ForEach(HomeKit.choices, id: \.self) { k in
                     ObWashChip(title: k.title, on: have.contains(k), size: compact ? 13 : 14) {

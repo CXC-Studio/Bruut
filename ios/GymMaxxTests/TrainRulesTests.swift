@@ -263,7 +263,7 @@ struct TrainRulesTests {
         // The drop set isn't a working set.
         #expect(lifts[1].sets == 2)
         #expect(lifts[2].scheme == "2 × 10")
-        #expect(lifts[2].tail(pair: true) == "× 10 ea")
+        #expect(lifts[2].tail(pair: true) == "× 10 each hand")
     }
 
     @Test func aBodyWeightLiftShowsItsReps() {
@@ -395,7 +395,7 @@ struct TrainRulesTests {
         #expect(ProgramWeekRows.top(lift: "Bench Press", weight: 220, reps: 3, allOut: true, pair: false)
                 == "Bench Press · top 220 × 3+")
         #expect(ProgramWeekRows.top(lift: "DB Press", weight: 65, reps: 10, allOut: false, pair: true)
-                == "DB Press · top 65 × 10 ea")
+                == "DB Press · top 65 × 10 each hand")
         #expect(ProgramWeekRows.top(lift: "Pull-Up", weight: 0, reps: 8, allOut: false, pair: false) == "Pull-Up · 8 reps")
     }
 

@@ -82,7 +82,7 @@ nonisolated enum IconUnlock: Hashable, Sendable {
         case .workouts(let n): n == 1 ? "Finish your first workout" : "Finish \(n) workouts"
         case .weekRun(let n): n == 1 ? "Hit your weekly target" : "Hit \(n) weeks running"
         case .everyMuscle: "Every muscle in a week"
-        case .topRung: "Top rung of a badge"
+        case .topRung: "Top badge rung"
         }
     }
 

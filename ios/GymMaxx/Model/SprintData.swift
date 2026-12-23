@@ -93,7 +93,7 @@ enum Mock {
                        LiftSession(date: "Sat, Nov 14", sets: ["220×6", "220×6", "220×6", "220×5"]),
                        LiftSession(date: "Tue, Nov 10", sets: ["215×6", "215×6", "215×6", "215×6"])],
              repBests: [(1, 245), (3, 235), (5, 230), (6, 225), (8, 205), (10, 185)], volume: "5,280", primary: "Chest", secondary: "front delts and triceps",
-             steps: ["Lie back with your eyes under the bar and feet flat.", "Pinch your shoulder blades together. Grip just outside shoulder width.", "Lower to your lower chest in about two seconds, elbows near 45°.", "Press up and slightly back until your arms lock out."],
+             steps: ["Lie back with your eyes under the bar and feet flat.", "Pinch your shoulder blades together and keep them there.", "Lower to your lower chest in about two seconds, elbows near 45°.", "Press up and slightly back until your arms lock out."],
              cue: "Wrists stacked over elbows. The bar touches your chest, it doesn't bounce.", mistake: "Flaring the elbows straight out, which loads the shoulders instead of the chest."),
         Lift(id: "incline", name: "Incline DB Press", kit: "Dumbbells", sets: 3, reps: 10, today: 80, best: 85, bestReps: 8, bestWhen: "Oct 30", e1rm: 101, gain: 9,
              trend: [92, 93, 95, 96, 97, 98, 100, 101],

@@ -64,9 +64,13 @@ struct WorkoutCalendarView: View {
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.gap)
             } else {
-                list(current, start: start, records: records)
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.gap)
+                // The picked day's workout is under the month already.
+                let others = current.filter { w in !(byDay[day] ?? []).contains { $0.id == w.id } }
+                if current.isEmpty || !others.isEmpty || !records.isEmpty {
+                    list(others, total: current.count, start: start, records: records)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, m.gap)
+                }
             }
         })
         .prgMetrics($m)
@@ -272,7 +276,7 @@ struct WorkoutCalendarView: View {
                          empty: Bool) -> some View {
         if workouts.isEmpty {
             footFrame {
-                Color.clear.frame(width: 20)
+                Color.clear.frame(width: m.prgIcon, height: 1)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(ProgressInk.day(day))
                         .font(BruutFont.text(15, .semibold, type))
@@ -287,60 +291,39 @@ struct WorkoutCalendarView: View {
             VStack(spacing: 0) {
                 ForEach(workouts) { w in
                     NavigationLink { WorkoutDetailView(workout: w) } label: {
-                        footFrame {
-                            BruutLiftIcon(key: BruutIcons.key(workout: w.title), size: 18, color: BruutColor.green, centred: true)
-                                .frame(width: 20)
-                            VStack(alignment: .leading, spacing: 0) {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text(w.title)
-                                        .font(BruutFont.text(15, .semibold, type))
-                                        .foregroundStyle(BruutColor.text)
-                                        .lineLimit(1)
-                                    if let rel = relative(log, day) {
-                                        Text(rel)
-                                            .font(BruutFont.text(11, .bold, type))
-                                            .foregroundStyle(day == log.today ? BruutColor.redText : BruutColor.grey2)
-                                    }
-                                    if !w.records.isEmpty {
-                                        HStack(spacing: 5) {
-                                            BruutMedal(size: 10)
-                                            Text("Record")
-                                        }
-                                        .font(BruutFont.text(11, .semibold, type))
-                                        .foregroundStyle(BruutColor.gold)
-                                        .lineLimit(1)
-                                    }
-                                }
-                                Text(sub(w))
-                                    .font(BruutFont.text(13, .medium, type))
-                                    .foregroundStyle(BruutColor.grey2)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                            }
-                            .layoutPriority(1)
-                            Spacer(minLength: 4)
-                            HStack(spacing: 4) {
-                                Text("View")
-                                BruutEndChevron(color: BruutColor.grey1)
-                            }
-                            .font(BruutFont.text(13, .semibold, type))
-                            .foregroundStyle(BruutColor.text)
-                        }
+                        workoutRow(w, day: relative(log, day), last: w.id == workouts.last?.id)
                     }
                     .buttonStyle(PrgRowButtonStyle())
                     .accessibilityIdentifier("calendarDayCard")
                 }
             }
+            .padding(.vertical, 2)
+            .overlay(alignment: .top) { BruutColor.hair.frame(height: 1).allowsHitTesting(false) }
+        }
+    }
+
+    /// A workout, the same under the picked day and in the list: its figure,
+    /// a medal on it for a record, the name over the day, minutes and volume.
+    private func workoutRow(_ w: CalendarWorkout, day: String? = nil, last: Bool) -> some View {
+        PrgRow(title: w.title, sub: sub(w, day: day), last: last, m: m) {
+            BruutLiftIcon(key: BruutIcons.key(workout: w.title), size: 20, color: BruutColor.green, centred: true)
+                .overlay(alignment: .topTrailing) {
+                    if !w.records.isEmpty {
+                        BruutMedal(size: 11, ring: BruutColor.surface)
+                            .offset(x: 5, y: -5)
+                            .accessibilityLabel("Record")
+                    }
+                }
         }
     }
 
     /// The picked day's row: on the card itself, under a hairline.
     private func footFrame<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        HStack(spacing: m.small ? 10 : 12) {
+        HStack(spacing: m.prgTextGap) {
             content()
         }
-        .padding(.vertical, 6)
-        .frame(minHeight: m.small ? 50 : 60)
+        .padding(.vertical, 2)
+        .frame(minHeight: m.prgRow2 + 4)
         .overlay(alignment: .top) { BruutColor.hair.frame(height: 1).allowsHitTesting(false) }
         .contentShape(.rect)
     }
@@ -350,19 +333,26 @@ struct WorkoutCalendarView: View {
         return d == 0 ? "Today" : (d == 1 ? "Yesterday" : nil)
     }
 
-    /// "Tue, Dec 8 · 52 min · 13.1k lb".
-    private func sub(_ w: CalendarWorkout) -> String {
-        [ProgressInk.day(w.start), w.durationText,
+    /// "Tue, Dec 8 · 52 min · 13.1k lb", "Yesterday · 52 min · 13.1k lb".
+    private func sub(_ w: CalendarWorkout, day: String? = nil) -> String {
+        [day ?? ProgressInk.day(w.start), w.durationText,
          w.volume > 0 ? "\(PrgVolume.short(w.volume)) \(Units.current.symbol)" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: The list
 
-    private func list(_ workouts: [CalendarWorkout], start: Date, records: [RecordPlate]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PrgCardLabel(label: "Workouts", note: "\(workouts.count) in \(start.formatted(.dateTime.month(.wide)))")
+    /// The list's head: every workout of the month, or the others when the
+    /// picked day's is already open above it.
+    nonisolated static func listHead(total: Int, listed: Int, month: String) -> (label: String, note: String) {
+        listed == total ? ("Workouts", "\(total) in \(month)") : ("Also in \(month)", listed == 0 ? "" : "\(listed)")
+    }
+
+    private func list(_ workouts: [CalendarWorkout], total: Int, start: Date, records: [RecordPlate]) -> some View {
+        let head = Self.listHead(total: total, listed: workouts.count, month: start.formatted(.dateTime.month(.wide)))
+        return VStack(alignment: .leading, spacing: 0) {
+            PrgCardLabel(label: head.label, note: head.note)
             VStack(spacing: 0) {
-                if workouts.isEmpty {
+                if total == 0 {
                     Text("Nothing logged this month")
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
@@ -370,12 +360,7 @@ struct WorkoutCalendarView: View {
                 }
                 ForEach(workouts) { w in
                     NavigationLink { WorkoutDetailView(workout: w) } label: {
-                        PrgRow(title: w.title, sub: sub(w), last: w.id == workouts.last?.id && records.isEmpty, m: m) {
-                            BruutLiftIcon(key: BruutIcons.key(workout: w.title), size: 20, color: BruutColor.green, centred: true)
-                                .overlay(alignment: .topTrailing) {
-                                    if !w.records.isEmpty { BruutMedal(size: 9).offset(x: 4, y: -4) }
-                                }
-                        }
+                        workoutRow(w, last: w.id == workouts.last?.id && records.isEmpty)
                     }
                     .buttonStyle(PrgRowButtonStyle())
                 }

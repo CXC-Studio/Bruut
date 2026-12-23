@@ -3,7 +3,7 @@ import SwiftUI
 /// Make a lift of your own, or change one you made (the library's
 /// "Create your own lift", or Edit on one of yours): the name, the kit,
 /// the muscles it works most and the ones it works some, and whether it's
-/// one side at a time. A page in Train's kit with Save docked at the foot.
+/// one side at a time. A page in Train's kit with Save in its header.
 /// Delete (yours only) takes it off the library; the sets you logged with
 /// it stay in your history.
 struct CustomExerciseSheet: View {
@@ -16,7 +16,10 @@ struct CustomExerciseSheet: View {
     @State private var draft: CustomExercise
     @State private var problem: CustomExercises.Problem?
     @State private var confirmDelete = false
+    /// Counts the saves that were refused, so the page scrolls each time.
+    @State private var refused = 0
     @FocusState private var naming: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
     private let isNew: Bool
     /// Leaves on Save and Delete by itself; false when the page that pushed
@@ -46,11 +49,40 @@ struct CustomExerciseSheet: View {
 
     private var kit: Equipment { draft.equipment }
 
+    private enum Spot: Hashable { case name, muscles }
+
     var body: some View {
-        TrnPage(title: isNew ? "New lift" : "Edit lift", backID: "customCancel") {
-            TrnTitle(label: isNew ? "Your own lift" : "Yours", title: draft.name.isEmpty ? (isNew ? "New lift" : "Edit lift") : draft.name)
+        ScrollViewReader { proxy in
+            page
+                // What stopped Save is under the thing it's about, which
+                // comes into view.
+                .onChange(of: refused) { _, _ in
+                    guard let problem else { return }
+                    withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(problem == .noMuscle ? Spot.muscles : Spot.name, anchor: .center)
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func warning(_ shown: Bool) -> some View {
+        if shown, let problem {
+            TrnNote(text: problem.message, color: BruutColor.redText)
+                .padding(.top, 8)
+                .accessibilityIdentifier("customProblem")
+        }
+    }
+
+    private var page: some View {
+        TrnPage(title: isNew ? "New lift" : "Edit lift", action: "Save", actionID: "customSave", onAction: { save() },
+                backID: "customCancel") {
+            // The page keeps its own name: the lift's is in the field.
+            TrnTitle(label: isNew ? "Your own lift" : "", title: isNew ? "New lift" : "Edit lift")
             nameField
                 .padding(.top, 14)
+                .id(Spot.name)
+            warning(problem != .noMuscle)
             TrnSection(title: "Done with", bottom: 10)
             chips(Self.kits.map { (raw: $0.rawValue, title: $0.label) }, picked: [kit.rawValue], dimmed: [], id: { "customKit-\($0)" }) { raw in
                 guard kit.rawValue != raw else { return }
@@ -60,6 +92,8 @@ struct CustomExerciseSheet: View {
             TrnNote(text: kitNote)
                 .padding(.top, 10)
             musclesSection(title: "Works most", primary: true)
+                .id(Spot.muscles)
+            warning(problem == .noMuscle)
             musclesSection(title: "Also works", primary: false)
             TrnNote(text: draft.primary.isEmpty ? "Optional." : "Optional. Dim ones are already in Works most. Tap to move one.")
                 .padding(.top, 10)
@@ -82,19 +116,6 @@ struct CustomExerciseSheet: View {
                 .trnGutter()
             }
             if !isNew { deleteRow.padding(.top, 28) }
-        } foot: {
-            VStack(spacing: 8) {
-                if let problem {
-                    Text(problem.message)
-                        .font(BruutFont.text(13, .semibold, type))
-                        .foregroundStyle(BruutColor.redText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("customProblem")
-                }
-                Button { save() } label: { Text(isNew ? "Save lift" : "Save changes") }
-                    .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
-                    .accessibilityIdentifier("customSave")
-            }
         }
         .onAppear {
             if isNew, draft.name.isEmpty, !Motion.uiTesting { naming = true }
@@ -209,11 +230,13 @@ struct CustomExerciseSheet: View {
     private func save() {
         if let p = CustomExercises.problem(with: draft) {
             problem = p
+            refused += 1
             Feel.error()
             return
         }
         guard let kept = CustomExercises.save(draft) else {
             problem = .taken
+            refused += 1
             Feel.error()
             return
         }

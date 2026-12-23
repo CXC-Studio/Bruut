@@ -1274,7 +1274,7 @@ enum LiftKit {
         return ExerciseLibrary.named(key).map { Lift.fresh($0) }
     }
 
-    /// The newest workout's sets: "Mon, Nov 30: 80 lb each × 10, 10, 8".
+    /// The newest workout's sets: "Mon, Nov 30: 80 lb each hand × 10, 10, 8".
     static func recent(_ sets: [LoggedSet], lift: Lift?) -> String {
         guard let newest = sets.map(\.date).max() else { return "" }
         let session = sets.filter { $0.date == newest }.sorted { $0.position < $1.position }
@@ -1284,7 +1284,7 @@ enum LiftKit {
         if let lift, (weights.count == 1), let w = weights.first {
             return "\(day): \(lift.weightText(w)) × \(reps.joined(separator: ", "))"
         }
-        let unit = lift.map { $0.weightHeader.lowercased() } ?? Units.current.symbol
+        let unit = lift.map { $0.isPair ? Units.current.symbol + " each hand" : $0.weightHeader.lowercased() } ?? Units.current.symbol
         let list = zip(session, reps).map { "\(Units.number($0.0.weight))×\($0.1)" }.joined(separator: ", ")
         return "\(day): \(list)\(unit.isEmpty ? "" : " " + unit)"
     }

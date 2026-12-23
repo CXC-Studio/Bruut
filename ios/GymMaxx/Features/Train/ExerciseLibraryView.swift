@@ -264,7 +264,7 @@ struct ExerciseLibraryView: View {
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text("Kit")
+                            Text("Equipment")
                             BruutGlyphView(glyph: .chevron, size: 8, color: BruutColor.grey1)
                                 .rotationEffect(.degrees(90))
                         }

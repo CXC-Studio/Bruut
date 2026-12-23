@@ -572,8 +572,7 @@ private struct StoryReceipt: View {
                     .minimumScaleFactor(0.5)
                     .padding(.top, 2)
             }
-            if showsWeights, let words = feature.flatMap({ Self.plates($0.gear) }),
-               record == nil || record?.lift == feature?.lift {
+            if showsWeights, let words = Self.under(record: record, feature: feature) {
                 Text(words)
                     .font(StoryType.text(12, .medium))
                     .foregroundStyle(BruutColor.grey2)
@@ -610,6 +609,13 @@ private struct StoryReceipt: View {
     }
 
     /// "45 + 45 + 10 + 2.5 a side"; nil for dumbbells.
+    /// The words under the set shown: its plates, or "each hand".
+    private static func under(record: StoryWorkout.Record?, feature: StoryWorkout.Feature?) -> String? {
+        if record == nil || record?.lift == feature?.lift, let words = feature.flatMap({ plates($0.gear) }) { return words }
+        let set = record != nil ? record?.set : feature?.set
+        return set.map(DoneView.eachHand) == true ? "each hand" : nil
+    }
+
     static func plates(_ gear: StoryWorkout.Gear) -> String? {
         guard case .barbell(let perSide, _, _) = gear, !perSide.isEmpty else { return nil }
         return perSide.map { Units.trim($0) }.joined(separator: " + ") + " a side"

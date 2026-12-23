@@ -447,12 +447,11 @@ struct WorkoutDetailView: View {
                     .padding(.top, 6)
             }
             HStack(spacing: 0) {
-                Text("SET").frame(width: 44, alignment: .leading)
-                Text("DONE").frame(maxWidth: .infinity, alignment: .leading)
-                Text("EST. MAX").frame(width: 64, alignment: .trailing)
+                Text("Set").frame(width: 44, alignment: .leading)
+                Text("Done").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Est. max").frame(width: 64, alignment: .trailing)
             }
-            .font(BruutFont.text(11, .bold, type))
-            .tracking(0.9)
+            .font(BruutFont.text(13, .medium, type))
             .foregroundStyle(BruutColor.grey2)
             .frame(minHeight: 22)
             .padding(.top, 4)

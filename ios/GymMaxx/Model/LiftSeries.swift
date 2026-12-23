@@ -521,9 +521,9 @@ struct LiftSeries {
             case .bodyweight: return "reps"
             case .assisted: return "\(u) assist"
             case .weighted: return "\(u) added"
-            default: return lift.isPair ? "\(u) each" : u
+            default: return lift.isPair ? "\(u) each hand" : u
             }
-        case .estimate: return lift.isPair ? "\(u) each" : u
+        case .estimate: return lift.isPair ? "\(u) each hand" : u
         case .volume: return u
         case .repsAt: return "reps"
         }
@@ -555,7 +555,7 @@ struct LiftSeries {
         }
     }
 
-    /// "75 lb each × 10", "225 lb × 5", "+25 lb × 8", "40 lb assist × 6", "12 reps".
+    /// "75 lb each hand × 10", "225 lb × 5", "+25 lb × 8", "40 lb assist × 6", "12 reps".
     func setText(_ l: SetLine) -> String {
         lift.equipment == .bodyweight ? "\(l.reps) reps" : "\(lift.weightText(l.weight)) × \(l.reps)"
     }

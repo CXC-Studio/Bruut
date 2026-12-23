@@ -38,7 +38,7 @@ enum Progression {
         var detail: String {
             switch self {
             case .repeatLast: "Use the previous targets"
-            case .progress: "One step up for your kit"
+            case .progress: "One step up for your equipment"
             case .lighter: "One step down for today"
             case .trial: "For today only. Your saved range and pace stay the same."
             case .practice: "One fewer rep on each repeated short set, just for today"

@@ -4,7 +4,7 @@ import Foundation
 //
 // SOURCE OF TRUTH. Two kinds of entry, marked per lift by `source`:
 // - `.plan`: the six demo lifts' steps, cue and mistake as the app has
-//   always shipped them (Mock.lifts), kept word for word and given setup,
+//   always shipped them (Mock.lifts), the same words in both, given setup,
 //   more cues and muscles around them.
 // - `.bruut`: standard, widely taught coaching basics for common gym lifts,
 //   written for Bruut: how to set up, the movement in order, the cues every
@@ -101,7 +101,7 @@ enum LiftHowTo {
             setup: ["Flat bench in the rack. Bar at the height of your outstretched arms.",
                     "Grip just outside shoulder width, thumbs around the bar."],
             steps: ["Lie back with your eyes under the bar and feet flat.",
-                    "Pinch your shoulder blades together. Grip just outside shoulder width.",
+                    "Pinch your shoulder blades together and keep them there.",
                     "Lower to your lower chest in about two seconds, elbows near 45°.",
                     "Press up and slightly back until your arms lock out."],
             cues: ["Wrists stacked over elbows. The bar touches your chest, it doesn’t bounce.",

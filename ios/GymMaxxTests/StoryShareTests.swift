@@ -47,7 +47,7 @@ struct StoryShareTests {
         StoryWorkout(name: "Push Day", date: TestDay.one, duration: 3_120, volume: volume, sets: 9,
                      lifts: [
                         .init(name: "Bench Press", detail: "4 × 6 · 230 lb", sets: 4, record: !records.isEmpty),
-                        .init(name: "Incline DB Press", detail: "3 × 10 · 75 lb each", sets: 3, record: false),
+                        .init(name: "Incline DB Press", detail: "3 × 10 · 75 lb each hand", sets: 3, record: false),
                         .init(name: "Cable Fly", detail: "2 × 12 · 35 lb", sets: 2, record: false),
                      ],
                      records: records, muscles: muscles, feature: feature)
