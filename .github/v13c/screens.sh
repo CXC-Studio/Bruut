@@ -164,6 +164,10 @@ shoot table-superset "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedTod
 shoot table-bodyweight "^ready" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen loggerBodyweight
 shoot table-kg "^ready" "${fresh[@]}" -weightUnit kg -screen logger
 shoot body-pad "^root logSheet" "${fresh[@]}" -screen logSheet
+# New in build 30 and not yet proven in this walk: taken last and never fatal,
+# so a stage that fails to confirm costs only its own picture.
+( shoot prfWater "^root prfWater" "${fresh[@]}" -screen prfWater ) || echo "Skipped prfWater"
+( shoot loggerSwap "^ready" "${fresh[@]}" -screen loggerSwap ) || echo "Skipped loggerSwap"
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.
 for shot in "$dir"/*.png; do
   sips -Z 680 -s format jpeg -s formatOptions 78 "$shot" --out "$RUNNER_TEMP/thumb.jpg" >/dev/null
