@@ -66,13 +66,13 @@ review branches, and changing `project.yml` changes the pinned tree. The number 
 
 ## CI
 
-Both workflows run on push to `review/bruut-30` only, and only while the repository is public. Pushing a `claude/*`
+Both workflows run on push to `review/bruut-32` only, and only while the repository is public. Pushing a `claude/*`
 branch runs nothing. The branch, run and artifact names are edited for each build.
 
 - `v13c-apple.yml`: simulator tests in four suites (standard and manual, Debug and Release). It has a path filter:
   `ios/**` and, in `.github/v13c/`, `reconcile.py`, `stage.py` and `candidate.sha256`.
 - `v17-device.yml`: every push. Screenshot walks on a regular iPhone and an iPhone SE, a performance suite, and an
-  unsigned Release device archive. Screenshots are artifacts named `bruut-30-…`, kept 7 days.
+  unsigned Release device archive. Screenshots are artifacts named `bruut-32-…`, kept 7 days.
 
 ### Pins
 
@@ -81,7 +81,7 @@ regenerated. From the repository root, after committing the source:
 
 1. `git ls-files ios | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > .github/v13c/candidate.sha256`
 2. Put `sha256sum .github/v13c/candidate.sha256` in the digest assert in `.github/v13c/stage.py`. If files were added
-   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 744 at build 30).
+   or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 744 at build 30, 753 at build 31).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
@@ -111,6 +111,10 @@ The READMEs in both folders start with this warning.
 
 This goes out of date quickly. Check `git branch -r`, the pin commits and the Actions runs before relying on it.
 
+- 2026-12-29: build 31 (`review/bruut-31`, 92f3d39, pushed by the owner) left both workflows on `review/bruut-30`,
+  so neither ran for it. Build 32 starts from that commit on `review/bruut-32` for the One screen change (Train merged
+  into Home, three tabs). Its first push changes only the CI targets, so that run is the first check of build 31's
+  source.
 - Build 30 is in progress on `claude/nice-allen-m6ecnh` and `review/bruut-30`. Its third push (bf93b59, run of
   2026-12-23) compiled in Xcode and passed standard Debug, manual Release and the iPhone 16 Pro screenshot walk; the
   second push (486e9f0) passed all four simulator suites, the Release archive and the iPhone SE walk. Jobs are often
