@@ -111,11 +111,10 @@ struct ProgressTab: View {
         // Strength first: "am I getting stronger?" before how much you did.
         PrgSection(title: "Strength", link: "All lifts", linkIdentifier: "allLifts") { path.append(Route.allLifts) }
             .padding(.top, m.small ? 14 : 18)
-        // The number is always over 90 days. On 3M (13 weeks) the line above
-        // is the same span to within a week, so it isn't said twice.
+        // Timing stays explicit even when the selected period is close to 90 days.
         liftsCard(PrgLift.current(from: s.from, now: now), strength: ProgressMax.strengthWords(ProgressMax.stronger(now: now)))
             .padding(.top, 8)
-        PrgSection(title: "Records", link: "All", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
+        PrgSection(title: "Records", link: "All \(s.records.count)", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
             .padding(.top, m.prgSectionTop)
         recordsCard(s)
             .padding(.top, 8)
@@ -211,10 +210,18 @@ struct ProgressTab: View {
         VStack(alignment: .leading, spacing: 0) {
             if let strength {
                 VStack(alignment: .leading, spacing: 0) {
-                    PrgCardLabel(label: "Main lifts")
-                    PrgNumberRow(value: strength.value, color: strength.up ? BruutColor.green : BruutColor.text,
-                                 size: m.small ? 26 : 30)
-                    PrgCaption(Self.strengthCaption(range))
+                    let layout = type.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                    layout {
+                        BruutNumber(value: strength.value, size: m.small ? 28 : 32,
+                                    color: strength.up ? BruutColor.green : BruutColor.text)
+                            .contentTransition(.numericText())
+                        Text(Self.strengthCaption(range))
+                            .font(BruutFont.text(14, .medium, type))
+                            .foregroundStyle(BruutColor.grey1)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(.bottom, 14)
                 .accessibilityElement(children: .ignore)
@@ -222,7 +229,19 @@ struct ProgressTab: View {
                 .accessibilityValue("\(strength.value) across your main lifts")
                 .accessibilityIdentifier("progressStrength")
             }
-            PrgCardLabel(label: "Est. max")
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Lift & best set")
+                Spacer(minLength: 4)
+                if lifts.contains(where: { $0.value != nil }) {
+                    Text("Est. max (\(Units.current.symbol))")
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            .font(BruutFont.text(13, .medium, type))
+            .foregroundStyle(BruutColor.grey1)
+            .padding(.bottom, 6)
+            .overlay(alignment: .bottom) { BruutColor.hair.frame(height: 1) }
+            .accessibilityHidden(true)
             VStack(spacing: 0) {
                 ForEach(lifts.indices, id: \.self) { i in
                     liftRow(lifts[i], last: i == lifts.count - 1)
@@ -239,10 +258,9 @@ struct ProgressTab: View {
         .accessibilityIdentifier("maxesBoard")
     }
 
-    /// What the strength number measures, with its days only when the range
-    /// above isn't the same 90.
+    /// The headline uses a fixed window, even when the chart range changes.
     nonisolated static func strengthCaption(_ range: PrgRange) -> String {
-        range == .quarter ? "change in est. max" : "change in est. max, last 90 days"
+        "Estimated max\nLast 90 days"
     }
 
     private func liftRow(_ l: PrgLift, last: Bool) -> some View {
@@ -254,41 +272,42 @@ struct ProgressTab: View {
                 BruutLiftIcon(key: BruutIcons.key(lift: l.lift.exercise), size: icon, color: BruutColor.grey1)
                     .frame(width: text, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) {
-                    LiftNameText(l.name)
+                    Text(l.name)
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(l.value == nil ? BruutColor.grey1 : BruutColor.text)
-                        .lineLimit(1)
-                    Text(l.set.map { "best \($0)" } ?? "Not yet")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(l.set ?? "No set yet")
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
-                        .lineLimit(1)
+                        .lineLimit(type.isAccessibilitySize ? nil : 1)
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                if l.points.count >= 2 {
+                if l.points.count >= 2, type <= .large, !m.small {
                     PrgSpark(points: l.points, best: true, from: l.from, rose: l.rose)
                         .frame(width: m.small ? 44 : 56, height: 24)
                         .id(range)
                         .transition(.opacity)
                 }
-                VStack(alignment: .trailing, spacing: 0) {
-                    if let value = l.value {
+                if let value = l.value {
+                    VStack(alignment: .trailing, spacing: 2) {
                         BruutNumber(value: Units.number(value), size: 17)
                             .contentTransition(.numericText())
-                    } else {
-                        BruutNumber(value: "–", size: 17, color: BruutColor.grey2)
+                        if let change {
+                            Text(change)
+                                .font(BruutFont.text(13, .semibold, type))
+                                .foregroundStyle(l.rose ? BruutColor.green : BruutColor.grey1)
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                        }
                     }
-                    Text(change ?? " ")
-                        .font(BruutFont.text(13, .semibold, type))
-                        .foregroundStyle(l.rose ? BruutColor.green : BruutColor.grey2)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .contentTransition(.numericText())
+                    .fixedSize()
+                    .frame(minWidth: m.small ? 48 : 54, alignment: .trailing)
                 }
-                .frame(minWidth: m.small ? 50 : 56, alignment: .trailing)
             }
-            .frame(minHeight: m.row + (m.small ? 6 : 8))
+            .padding(.vertical, 6)
+            .frame(minHeight: max(50, m.row + (m.small ? 6 : 8)))
             .overlay(alignment: .bottom) {
                 if !last { BruutColor.hair.frame(height: 1).padding(.leading, text) }
             }
@@ -320,7 +339,6 @@ struct ProgressTab: View {
             VStack(alignment: .leading, spacing: 0) {
                 // The section's "All" is the one arrow to the page; the
                 // card still opens it.
-                PrgCardLabel(label: "Newest", note: countLabel(s.records.count, "record"))
                 if shown.isEmpty {
                     PrgCaption("None in this range")
                         .padding(.top, 6)
@@ -350,19 +368,28 @@ struct ProgressTab: View {
     }
 
     private func recordLine(_ p: RecordPlate, name: String, beaten: Date?) -> some View {
-        HStack(spacing: 0) {
-            Text("\(Text(name + " ").foregroundStyle(BruutColor.text))\(Text(p.setText).foregroundStyle(beaten == nil ? BruutColor.gold : BruutColor.text))")
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(beaten.map { RecordStanding.beatenText($0) } ?? p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+            }
+            if !type.isAccessibilitySize { Spacer(minLength: 4) }
+            Text(p.setText)
                 .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(beaten == nil ? BruutColor.gold : BruutColor.text)
                 .monospacedDigit()
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
-            Spacer(minLength: 8)
-            Text(beaten.map { RecordStanding.beatenText($0) } ?? p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey2)
-                .monospacedDigit()
-                .lineLimit(1)
         }
+        .padding(.vertical, 7)
     }
 
     /// Gold only while the record stands (build 29); a beaten one is white.
@@ -376,13 +403,9 @@ struct ProgressTab: View {
                 }
             }
             .frame(width: m.textColumn, alignment: .leading)
-            // The short name where the whole of it would cut the date.
-            ViewThatFits(in: .horizontal) {
-                recordLine(p, name: ProgressInk.name(p.lift), beaten: beaten)
-                recordLine(p, name: HomeLiftName.brief(p.lift), beaten: beaten)
-            }
+            recordLine(p, name: ProgressInk.name(p.lift), beaten: beaten)
         }
-        .frame(minHeight: m.small ? 40 : 44)
+        .frame(minHeight: 48)
         .overlay(alignment: .bottom) {
             if !last { BruutColor.hair.frame(height: 1).padding(.leading, m.textColumn) }
         }
@@ -440,7 +463,7 @@ struct ProgressTab: View {
     }
 
     private var bodyValue: String {
-        guard let kg = bodyStore.latest?.value else { return "—" }
+        guard let kg = bodyStore.latest?.value else { return "No weigh-ins" }
         let units = bodyStore.units
         return "\(BodyFormat.one(units.mass(kg))) \(units.massSymbol)"
     }
@@ -452,12 +475,12 @@ struct ProgressTab: View {
     @ViewBuilder
     private func firstUse(_ s: PrgSummary) -> some View {
         PrgCard(m: m) {
-            Text("Your progress starts with one workout")
+            Text("No workouts yet")
                 .font(BruutFont.text(17, .semibold, type))
                 .foregroundStyle(BruutColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            PrgNote(text: "Log your first and your lifts, records and weekly volume show here.", size: 15, color: BruutColor.grey1)
+            PrgNote(text: "After your first workout, check your lifts, records and weekly volume here.", size: 15, color: BruutColor.grey1)
                 .padding(.top, 4)
             Button {
                 AppNavigator.shared.request = session.hasStoppedWork ? .home : .plan

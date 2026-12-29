@@ -8,8 +8,7 @@ import SwiftUI
 /// through `WorkoutEdit`, which rewrites the workout and replays records.
 struct WorkoutEditPage: View {
     let original: WorkoutLog
-    /// Saved: the workout's start now.
-    let onSaved: (Date) -> Void
+    let onSaved: (WorkoutEdit.Change) -> Void
     /// Deleted: the finished workout's page closes too, after this one.
     let onDeleted: () -> Void
     @Environment(WorkoutSession.self) private var session
@@ -26,8 +25,14 @@ struct WorkoutEditPage: View {
     @State private var problem: WorkoutEdit.Problem?
     @State private var picking = false
     @State private var confirmDelete = false
+    @State private var pendingRemoval: Removal?
 
-    init(original: WorkoutLog, draft: WorkoutDraft, onSaved: @escaping (Date) -> Void, onDeleted: @escaping () -> Void) {
+    private struct Removal {
+        let lift: String
+        let set: UUID?
+    }
+
+    init(original: WorkoutLog, draft: WorkoutDraft, onSaved: @escaping (WorkoutEdit.Change) -> Void, onDeleted: @escaping () -> Void) {
         self.original = original
         self.onSaved = onSaved
         self.onDeleted = onDeleted
@@ -58,7 +63,8 @@ struct WorkoutEditPage: View {
             withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            TrnHeaderBar(title: "Edit workout", scrolled: scrolled, action: "Save", actionID: "editSave",
+            TrnHeaderBar(title: "Edit workout", scrolled: scrolled || original.name != nil, action: "Save",
+                         actionEnabled: !draft.hasInvalidEntry, actionID: "editSave",
                          onAction: { save() }, onBack: { leave() }, k: k)
         }
         .environment(\.trnMetrics, k)
@@ -81,6 +87,15 @@ struct WorkoutEditPage: View {
         } message: {
             Text("Its sets and records go with it. You can undo for a few seconds.")
         }
+        .confirmationDialog("Remove the logged drops too?", isPresented: Binding(
+            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+        ), titleVisibility: .visible, presenting: pendingRemoval) { item in
+            Button("Remove with drops", role: .destructive) { remove(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text(item.set == nil ? "This removes the lift and all its sets." :
+                 "To keep the drops, cancel and untick only the working set.")
+        }
     }
 
     /// Back: straight out, or a question first when something changed.
@@ -89,8 +104,8 @@ struct WorkoutEditPage: View {
     }
 
     @ViewBuilder private func fields(_ k: TrnMetrics) -> some View {
-        TrnTitle(label: original.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
-                 note: TrnWords.lifts(draft.lifts.count), title: "Edit workout")
+        TrnTitle(label: draft.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
+                 note: TrnWords.lifts(draft.lifts.count), title: original.name ?? "Edit workout")
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("workoutEdit")
         when
@@ -98,6 +113,11 @@ struct WorkoutEditPage: View {
         ForEach(Array(draft.lifts.enumerated()), id: \.element.id) { index, lift in
             liftCard(lift, at: index)
                 .padding(.top, 12)
+        }
+        if let line = draftSummary {
+            TrnNote(text: line, color: BruutColor.grey1)
+                .padding(.top, 8)
+                .accessibilityIdentifier("editTotals")
         }
         Button {
             Feel.selection()
@@ -128,6 +148,30 @@ struct WorkoutEditPage: View {
         .accessibilityIdentifier("editDeleteWorkout")
     }
 
+    /// Share the save calculation. Never show a partial volume under a
+    /// blank field or silently substitute today's weight for a past visit.
+    private var draftSummary: String? {
+        guard let source = draft.source, !draft.hasInvalidEntry else { return nil }
+        let work: Int
+        let drops: Int
+        let volume: Int
+        if draft.rowsUnchanged {
+            work = source.rows.count
+            drops = source.drops.count
+            volume = original.volume
+        } else {
+            guard case let .success((_, rows, extras)) = WorkoutEdit.build(draft, from: original, now: .now),
+                  let total = WorkoutEdit.editedVolume(original, before: source.rows + source.drops, after: rows + extras)
+            else { return nil }
+            work = rows.count
+            drops = extras.count
+            volume = total
+        }
+        guard work > 0 || drops > 0 else { return nil }
+        let count = countLabel(work, "set") + (drops > 0 ? " and " + countLabel(drops, "drop") : "")
+        return volume > 0 ? "\(count) · \(Units.total(volume)) \(Units.current.symbol)" : count
+    }
+
     // MARK: When
 
     private var when: some View {
@@ -155,11 +199,31 @@ struct WorkoutEditPage: View {
                     .font(BruutFont.text(15, .semibold, type))
                     .foregroundStyle(BruutColor.text)
                 if !type.isAccessibilitySize { Spacer(minLength: 8) }
-                TrnStepper(value: draft.minutes.map(String.init) ?? "—", unit: draft.minutes == nil ? "" : "min",
-                           canDown: (draft.minutes ?? 2) > 1, canUp: (draft.minutes ?? 0) < 360,
-                           label: "Length", id: "editMinutes",
-                           down: { draft.minutes = WorkoutEditPage.step(draft.minutes, up: false) },
-                           up: { draft.minutes = WorkoutEditPage.step(draft.minutes, up: true) })
+                if let minutes = draft.minutes {
+                    let exact = draft.lengthEdited ? nil : original.trainingDuration
+                    let seconds = exact.map { max(1, Int($0)) }
+                    let short = (seconds ?? 60) < 60
+                    TrnStepper(value: short ? String(seconds ?? 0) : String(minutes), unit: short ? "sec" : "min",
+                               canDown: minutes > 1, canUp: minutes < 360,
+                               label: "Length", id: "editMinutes",
+                               down: { draft.minutes = Self.step(minutes, up: false) },
+                               up: { draft.minutes = short ? 1 : Self.step(minutes, up: true) })
+                } else if let duration = original.trainingDuration, duration <= Double(Int.max / 2) {
+                    Text("\(Int(duration / 60)) min")
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                } else {
+                    Button("Add time") { draft.minutes = Self.step(nil, up: true) }
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("editAddTime")
+                }
+            }
+            if let pause = original.pausedSeconds, pause > 0, pause.isFinite, pause <= 86_400 {
+                Text("Length excludes \(WorkoutText.duration(pause)) of paused time.")
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
             }
         }
         .trnCard()
@@ -194,36 +258,20 @@ struct WorkoutEditPage: View {
                 Spacer(minLength: 4)
                 moveKey(up: true, at: l)
                 moveKey(up: false, at: l)
-                TrnRemoveKey(label: "Remove \(HomeLiftName.shown(lift.name))") { removeLift(at: l) }
+                TrnRemoveKey(label: "Remove \(HomeLiftName.shown(lift.name))") {
+                    let item = Removal(lift: lift.id, set: nil)
+                    if lift.drops.isEmpty { remove(item) } else { pendingRemoval = item }
+                }
                     .accessibilityIdentifier("editRemoveLift-\(l)")
             }
-            // Each heading starts where its box's number does.
-            HStack(spacing: 8) {
-                Text("Set").frame(width: 30, alignment: .leading)
-                Text(Units.current.symbol + (SetStyle.of(lift.name) == .pair ? " each hand" : ""))
-                    .padding(.leading, EditNumberField.inset(tight: false))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(lift.oneSide ? "Reps L · R" : "Reps")
-                    .padding(.leading, EditNumberField.inset(tight: lift.oneSide))
-                    .frame(width: repsWidth(lift), alignment: .leading)
-                    .frame(maxWidth: repsWidth(lift) == nil ? .infinity : nil, alignment: .leading)
-                Text("Done").frame(width: 44)
-                // The remove key's column: 28, and the room its target takes.
-                Color.clear.frame(width: 36, height: 1)
+            if !lift.sets.isEmpty && !type.isAccessibilitySize && (!lift.oneSide || type < .xxLarge) {
+                headings(lift)
             }
-            // One size for the row: it stops growing where "Done" fills its
-            // column, instead of each word shrinking on its own.
-            .font(HomeType.font(13, .medium, type, cap: .xxLarge))
-            .foregroundStyle(BruutColor.grey2)
-            // One line each at every size: "Done", never "Do / ne".
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .frame(minHeight: 22)
-            .padding(.top, 6)
-            .accessibilityHidden(true)
             ForEach(Array(lift.sets.enumerated()), id: \.element.id) { s, set in
                 setRow(set, lift: lift, l: l, s: s)
+                savedDrops(lift.drops(for: set), parentLogged: set.done, position: s)
             }
+            savedDrops(lift.independentDrops, parentLogged: false, position: nil)
             Button {
                 Feel.selection()
                 WorkoutEdit.addSet(to: &draft.lifts[l])
@@ -257,76 +305,173 @@ struct WorkoutEditPage: View {
             BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey1)
                 .rotationEffect(.degrees(up ? -90 : 90))
                 .opacity(enabled ? 1 : 0.3)
-                .frame(width: 36, height: 44)
+                .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
+        .disabled(!enabled)
         .accessibilityLabel(up ? "Move \(HomeLiftName.shown(draft.lifts[l].name)) up" : "Move \(HomeLiftName.shown(draft.lifts[l].name)) down")
         .accessibilityIdentifier(up ? "editUp-\(l)" : "editDown-\(l)")
     }
 
-    /// The reps' column at the accessibility sizes: two figures' width, so
-    /// the weight has room for "182.5" as large as the logger shows it.
-    /// Nil shares the row in half, as at every other size and for a
-    /// one-side lift's two boxes.
-    private func repsWidth(_ lift: EditLift) -> CGFloat? {
-        type.isAccessibilitySize && !lift.oneSide ? 62 : nil
+    private func weightHeading(_ lift: EditLift) -> String? {
+        let unit = Units.current.symbol
+        switch SetStyle.of(lift.name) {
+        case .bodyweight: return nil
+        case .pair: return "\(unit) each hand"
+        case .weighted: return "Added \(unit)"
+        case .assisted: return "Assist \(unit)"
+        case .load: return unit
+        }
+    }
+
+    private func headings(_ lift: EditLift) -> some View {
+        HStack(spacing: 8) {
+            Text("Set").frame(width: 30)
+            if let heading = weightHeading(lift) {
+                Text(heading).frame(maxWidth: .infinity)
+            }
+            if lift.oneSide {
+                Text("Left").frame(maxWidth: .infinity)
+                Text("Right").frame(maxWidth: .infinity)
+            } else {
+                Text(FullBodyRules.timedLifts.contains(lift.name) ? "Seconds" : "Reps")
+                    .frame(maxWidth: .infinity)
+            }
+            Text("Done").frame(width: 44)
+            Color.clear.frame(width: 36, height: 1)
+        }
+        .font(HomeType.font(13, .medium, type, cap: .xxLarge))
+        .foregroundStyle(BruutColor.grey2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .frame(minHeight: 22)
+        .padding(.top, 6)
+        .accessibilityHidden(true)
+    }
+
+    private func savedDrops(_ drops: [LoggedSet], parentLogged: Bool, position: Int?) -> some View {
+        ForEach(Array(drops.enumerated()), id: \.offset) { _, drop in
+            VStack(alignment: .leading, spacing: 3) {
+                if !parentLogged {
+                    if let index = position ?? drop.dropOf {
+                        Text("Set \(index + 1) · Not logged")
+                    } else {
+                        Text("Working set not logged")
+                    }
+                }
+                Text("Drop \(drop.position + 1) · \(WorkoutEdit.savedLine(drop))")
+                    .foregroundStyle(BruutColor.text)
+                    .monospacedDigit()
+            }
+            .font(BruutFont.text(13, .medium, type))
+            .foregroundStyle(BruutColor.grey1)
+            .padding(.leading, type.isAccessibilitySize ? 0 : 38)
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("editDrop-\(drop.position)")
+        }
     }
 
     private func setRow(_ set: EditSet, lift: EditLift, l: Int, s: Int) -> some View {
-        HStack(spacing: 8) {
-            Text(String(s + 1))
-                .font(BruutFont.text(13, .medium, type))
-                .foregroundStyle(BruutColor.grey2)
-                .frame(width: 30, alignment: .leading)
-            EditNumberField(text: Self.weightText(set), label: "Set \(s + 1) weight", decimal: true,
-                            id: "editWeight-\(l)-\(s)") { typed in
-                guard let load = EnteredLoad(typed, unit: Units.current) else { return false }
-                let pounds = Units.pounds(Double(load.milliUnits) / 1000, Units.current)
-                guard (0...100_000).contains(pounds) else { return false }
-                draft.lifts[l].sets[s].weight = pounds
-                draft.lifts[l].sets[s].entered = load
-                return true
-            }
-            HStack(spacing: 4) {
-                EditNumberField(text: String(set.reps), label: "Set \(s + 1) reps", decimal: false,
-                                id: "editReps-\(l)-\(s)", tight: lift.oneSide) { typed in
-                    guard let n = Int(typed), (0...9999).contains(n) else { return false }
-                    draft.lifts[l].sets[s].reps = n
-                    return true
-                }
-                if lift.oneSide {
-                    EditNumberField(text: String(set.repsRight ?? set.reps), label: "Set \(s + 1) right side reps",
-                                    decimal: false, id: "editRepsRight-\(l)-\(s)", tight: true) { typed in
-                        guard let n = Int(typed), (0...9999).contains(n) else { return false }
-                        draft.lifts[l].sets[s].repsRight = n
-                        return true
+        let large = type.isAccessibilitySize || (lift.oneSide && type >= .xxLarge)
+        let timed = FullBodyRules.timedLifts.contains(lift.name)
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                           : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 4) {
+            layout {
+                if large {
+                    HStack {
+                        Text("Set \(s + 1)").font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                        Spacer()
+                        setActions(set, lift: lift, l: l, s: s)
                     }
+                } else {
+                    Text(String(s + 1))
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .frame(width: 30)
                 }
+                if let heading = weightHeading(lift) {
+                    numberField(.weight, set: set, lift: lift, l: l, s: s, heading: heading,
+                                label: "weight, \(heading)", value: Self.weightText(set))
+                }
+                let heading = lift.oneSide ? "Left reps" : (timed ? "Seconds" : "Reps")
+                numberField(.reps, set: set, lift: lift, l: l, s: s, heading: heading,
+                            label: heading.lowercased(), value: String(set.reps))
+                if lift.oneSide {
+                    numberField(.right, set: set, lift: lift, l: l, s: s, heading: "Right reps",
+                                label: "right side reps", value: String(set.repsRight ?? set.reps))
+                }
+                if !large { setActions(set, lift: lift, l: l, s: s) }
             }
-            .frame(width: repsWidth(lift))
-            .frame(maxWidth: repsWidth(lift) == nil ? .infinity : nil, alignment: .leading)
-            Button {
-                Feel.selection()
-                draft.lifts[l].sets[s].done.toggle()
-            } label: {
-                // The logger's own tick: a set here looks like a set there.
-                LgrTick(done: set.done, next: false)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
+            if !set.invalidText.isEmpty {
+                let field = set.invalidText[.weight] != nil ? "weight" :
+                    (set.invalidText[.right] != nil ? "right reps" : (timed ? "seconds" : (lift.oneSide ? "left reps" : "reps")))
+                Text("Set \(s + 1) · Enter a valid number for \(field).")
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.redText)
+                    .padding(.bottom, 6)
+                    .accessibilityIdentifier("editInvalid-\(l)-\(s)")
             }
-            .buttonStyle(BruutPressStyle())
-            .accessibilityLabel("Set \(s + 1) done")
-            .accessibilityValue(set.done ? "Done" : "Not done")
-            .accessibilityIdentifier("editDone-\(l)-\(s)")
-            TrnRemoveKey(label: "Delete set \(s + 1)") {
-                Feel.selection()
-                _ = withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts[l].sets.remove(at: s) }
-            }
-            .accessibilityIdentifier("editDeleteSet-\(l)-\(s)")
         }
+        .padding(.vertical, large ? 6 : 0)
         .frame(minHeight: 48)
         .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
+    }
+
+    /// Resolve both stable identifiers at write time. A delayed field
+    /// callback after moving or deleting a lift cannot update a neighbor.
+    private func numberField(_ field: EditSet.Field, set: EditSet, lift: EditLift, l: Int, s: Int,
+                             heading: String, label: String, value: String) -> some View {
+        let name = field == .weight ? "Weight" : (field == .right ? "RepsRight" : "Reps")
+        let input = Binding<String>(get: {
+            guard let live = draft.lifts.first(where: { $0.id == lift.id })?.sets.first(where: { $0.id == set.id })
+            else { return value }
+            if let invalid = live.invalidText[field] { return invalid }
+            switch field {
+            case .weight: return Self.weightText(live)
+            case .reps: return String(live.reps)
+            case .right: return String(live.repsRight ?? live.reps)
+            }
+        }, set: { text in
+            guard let i = draft.lifts.firstIndex(where: { $0.id == lift.id }),
+                  let j = draft.lifts[i].sets.firstIndex(where: { $0.id == set.id }) else { return }
+            draft.lifts[i].sets[j].enter(text, in: field, unit: Units.current)
+            problem = nil
+        })
+        return VStack(alignment: .leading, spacing: 4) {
+            if type.isAccessibilitySize || (lift.oneSide && type >= .xxLarge) {
+                Text(heading).font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .accessibilityHidden(true)
+            }
+            EditNumberField(text: input, label: "Set \(s + 1) \(label)", decimal: field == .weight,
+                            id: "edit\(name)-\(l)-\(s)", tight: lift.oneSide && type < .xxLarge,
+                            invalid: set.invalidText[field] != nil)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func setActions(_ set: EditSet, lift: EditLift, l: Int, s: Int) -> some View {
+        Button {
+            Feel.selection()
+            draft.lifts[l].sets[s].done.toggle()
+        } label: {
+            LgrTick(done: set.done, next: false)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(BruutPressStyle())
+        .accessibilityLabel("Set \(s + 1) done")
+        .accessibilityValue(set.done ? "Done" : "Not done")
+        .accessibilityIdentifier("editDone-\(l)-\(s)")
+        TrnRemoveKey(label: "Delete set \(s + 1)") {
+            let item = Removal(lift: lift.id, set: set.id)
+            if lift.drops(for: set).isEmpty { remove(item) } else { pendingRemoval = item }
+        }
+        .accessibilityIdentifier("editDeleteSet-\(l)-\(s)")
     }
 
     /// The weight as it was typed, or the stored pounds in today's unit.
@@ -355,9 +500,16 @@ struct WorkoutEditPage: View {
         withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.append(WorkoutEdit.newLift(e)) }
     }
 
-    private func removeLift(at l: Int) {
+    private func remove(_ item: Removal) {
+        guard let l = draft.lifts.firstIndex(where: { $0.id == item.lift }) else { return }
         Feel.selection()
-        _ = withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { draft.lifts.remove(at: l) }
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+            if let id = item.set {
+                draft.lifts[l].sets.removeAll { $0.id == id }
+            } else {
+                draft.lifts.remove(at: l)
+            }
+        }
     }
 
     private func save() {
@@ -368,15 +520,7 @@ struct WorkoutEditPage: View {
         case .success(let change):
             problem = nil
             session.historyChanged()
-            if let after = change.after, let id = original.sessionID,
-               after.date != original.date || after.finished != original.finished || after.volume != original.volume {
-                // Bruut's own copy in Health follows the new times and numbers.
-                let start = after.date
-                let end = after.finished
-                let export = change.export
-                Task { _ = await WorkoutSaver.replace(id: id, start: start, end: end, export: export) }
-            }
-            onSaved(change.after?.date ?? draft.start)
+            onSaved(change)
             dismiss()
         }
     }
@@ -394,46 +538,38 @@ struct WorkoutEditPage: View {
     }
 }
 
-/// A number on the edit page: a plain field that keeps its text while you
-/// type and writes the draft whenever the text reads as a number.
+/// The draft owns even invalid input as soon as it reaches the field.
 private struct EditNumberField: View {
+    @Binding var text: String
     let label: String
     let decimal: Bool
     let id: String
-    /// Two boxes in one column (a one-side lift): smaller figures.
     let tight: Bool
-    /// True when the typed text was taken.
-    let take: (String) -> Bool
-    @State private var text: String
+    let invalid: Bool
     @Environment(\.dynamicTypeSize) private var type
 
-    init(text: String, label: String, decimal: Bool, id: String, tight: Bool = false, take: @escaping (String) -> Bool) {
-        self.label = label
-        self.decimal = decimal
-        self.id = id
-        self.tight = tight
-        self.take = take
-        _text = State(initialValue: text)
-    }
-
-    /// From the box's edge to its number.
-    static func inset(tight: Bool) -> CGFloat { tight ? 6 : 8 }
-
     var body: some View {
-        TextField(label, text: $text)
+        TextField("", text: $text)
             .keyboardType(decimal ? .decimalPad : .numberPad)
             // The logger's figures, at every size; smaller where two boxes
             // share the column.
             .font(tight ? BruutFont.wide(13, min(type, .xxxLarge)) : BruutFont.wide(LgrLook.number, type))
             .foregroundStyle(BruutColor.text)
             .monospacedDigit()
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, Self.inset(tight: tight))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, tight ? 3 : 6)
             .frame(minWidth: 36, maxWidth: .infinity, minHeight: LgrLook.box)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised))
             .accessibilityLabel(label)
             .accessibilityIdentifier(id)
-            .onChange(of: text) { _, now in _ = take(now) }
+            .accessibilityHint(invalid ? "Enter a valid number before saving." : "")
+            .overlay {
+                if invalid {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(BruutColor.redText, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 

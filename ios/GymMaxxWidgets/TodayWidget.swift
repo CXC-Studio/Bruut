@@ -239,7 +239,9 @@ private struct TodayView: View {
                     VStack(alignment: .leading, spacing: large ? 4 : 6) {
                         DisplayText(live.name, size: large ? WS.titleLarge : WS.titleMedium)
                         if large {
-                            BodyText("\(s.done) of \(s.total) sets · next \(s.lift) \(s.labeledLoad)")
+                            BodyText(s.resumeOnly == true || s.phase == .allIn
+                                     ? "\(s.done) of \(s.total) sets logged"
+                                     : "\(s.done) of \(s.total) sets · next \(s.lift) \(s.labeledLoad)")
                         } else if let t = s.track {
                             SetTrackView(track: t)
                         }
@@ -265,7 +267,9 @@ private struct TodayView: View {
             .padding(.bottom, large ? 8 : 6)
             if let url = URL(string: "bruut://resume") {
                 Link(destination: url) {
-                    ActionButtonFace(title: "Resume", trailing: .resume(live.start), size: large ? .large : .medium)
+                    ActionButtonFace(title: "Resume", note: s.pausedElapsed.map { WidgetText.duration($0) },
+                                     trailing: s.pausedElapsed == nil ? .resume(s.trainingStart ?? live.start) : .play,
+                                     size: large ? .large : .medium)
                 }
                 .padding([.horizontal, .bottom], WS.buttonInset)
                 .accessibilityLabel("Resume workout")

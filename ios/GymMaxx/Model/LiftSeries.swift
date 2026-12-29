@@ -456,7 +456,10 @@ struct LiftSeries {
     /// reps at the same weight, or the same. "+5 lb", "+2 reps", "−5 lb".
     static func compare(_ now: SetLine, to before: SetLine, rule: LiftHistory.Rule, unit: String,
                         weightUnit: WeightUnit = Units.current) -> Change {
-        let reps: (Int) -> String = { abs($0) == 1 ? "1 rep" : "\(abs($0)) reps" }
+        let reps: (Int) -> String = { count in
+            if unit == "sec" { return "\(abs(count)) sec" }
+            return abs(count) == 1 ? "1 rep" : "\(abs(count)) reps"
+        }
         switch rule {
         case .reps:
             let d = now.reps - before.reps
@@ -518,7 +521,7 @@ struct LiftSeries {
         switch metric {
         case .topSet:
             switch lift.equipment {
-            case .bodyweight: return "reps"
+            case .bodyweight: return lift.isTimedHold ? "sec" : "reps"
             case .assisted: return "\(u) assist"
             case .weighted: return "\(u) added"
             default: return lift.isPair ? "\(u) each hand" : u
@@ -545,7 +548,7 @@ struct LiftSeries {
     /// volume says both bells count.
     func caption(_ metric: Metric, at weight: Int? = nil) -> String {
         switch metric {
-        case .topSet: return "Top set"
+        case .topSet: return lift.isTimedHold ? "Longest hold" : "Top set"
         case .estimate: return "Est. 1RM · estimate"
         case .volume:
             guard lift.isPair else { return "Volume · weight × reps" }
@@ -557,14 +560,15 @@ struct LiftSeries {
 
     /// "75 lb each hand × 10", "225 lb × 5", "+25 lb × 8", "40 lb assist × 6", "12 reps".
     func setText(_ l: SetLine) -> String {
-        lift.equipment == .bodyweight ? "\(l.reps) reps" : "\(lift.weightText(l.weight)) × \(l.reps)"
+        if lift.isTimedHold { return "\(l.reps) sec" }
+        return lift.equipment == .bodyweight ? "\(l.reps) reps" : "\(lift.weightText(l.weight)) × \(l.reps)"
     }
 
     /// "75 × 10", or "12 reps" for bodyweight.
     func compactSet(_ l: SetLine) -> String {
         let w = Units.number(l.weight)
         switch lift.equipment {
-        case .bodyweight: return "\(l.reps) reps"
+        case .bodyweight: return lift.isTimedHold ? "\(l.reps) sec" : "\(l.reps) reps"
         case .weighted: return "+\(w) × \(l.reps)"
         default: return "\(w) × \(l.reps)"
         }
@@ -572,6 +576,7 @@ struct LiftSeries {
 
     /// The same set for VoiceOver: "75 pounds each, 10 reps".
     func spokenSet(_ l: SetLine) -> String {
+        if lift.isTimedHold { return countLabel(l.reps, "second") }
         guard lift.equipment != .bodyweight else { return "\(l.reps) reps" }
         let weight = Units.current == .kg ? lift.weightText(l.weight).replacingOccurrences(of: "kg", with: "kilograms")
             : lift.weightText(l.weight).replacingOccurrences(of: "lb", with: "pounds")
@@ -583,7 +588,7 @@ struct LiftSeries {
         let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
         let w = Units.number(s.weight)
         switch lift.equipment {
-        case .bodyweight: return reps
+        case .bodyweight: return lift.isTimedHold ? reps + " sec" : reps
         case .weighted: return "+\(w)×\(reps)"
         default: return "\(w)×\(reps)"
         }

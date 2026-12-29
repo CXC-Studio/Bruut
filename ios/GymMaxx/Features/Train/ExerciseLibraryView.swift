@@ -368,6 +368,7 @@ struct ExerciseLibraryView: View {
 
     /// "165 × 5", "12 reps", "30 assist × 8".
     private func lastSet(_ set: LoggedSet, equipment: Equipment) -> String {
+        if equipment == .bodyweight, FullBodyRules.timedLifts.contains(set.lift) { return "\(set.reps) sec" }
         let number = set.enteredLoad?.token ?? Units.number(set.weight)
         let reps = set.repsRight.map { "\(set.reps)/\($0)" } ?? String(set.reps)
         let loaded = RepPoint.load(set.weight, set.enteredLoad) > 0 || equipment == .assisted
@@ -376,17 +377,26 @@ struct ExerciseLibraryView: View {
 
     /// Compare within the most recent compatible workout, including one-sided and assisted lifts.
     private static func latest() -> [String: LoggedSet] {
-        var out: [String: LoggedSet] = [:]
-        for (key, rows) in Dictionary(grouping: PlateWall.currentSets(), by: { $0.lift.lowercased() }) {
-            guard let name = rows.first?.lift, let e = ExerciseLibrary.named(name) else { continue }
-            let lift = Lift.fresh(e)
-            let eligible = LiftHistory.recordRows(Motion.uiTesting ? rows : LiftHistory.compatible(rows, with: lift))
-            guard let date = eligible.filter({ $0.dropOf == nil }).map(\.date).max() else { continue }
-            let latest = eligible.filter { $0.date == date }
-            out[key] = LiftHistory.topComparable(latest.filter(\.record), for: lift)
-                ?? LiftHistory.topComparable(latest, for: lift)
+        // Keep receipt, duplicate and station checks inside one verified read.
+        // withSnapshot retries once if an input changes while building the list.
+        let results: [(String, LoggedSet)] = LiftHistory.withSnapshot {
+            var out: [(String, LoggedSet)] = []
+            let now = Date.now
+            let groups = Dictionary(grouping: PlateWall.currentSets(now: now), by: { $0.lift.lowercased() })
+            for (key, rows) in groups {
+                guard let name = rows.first?.lift, let e = ExerciseLibrary.named(name) else { continue }
+                let lift = Lift.fresh(e)
+                let eligible = LiftHistory.recordRows(Motion.uiTesting ? rows : LiftHistory.compatible(rows, with: lift, now: now))
+                guard let date = eligible.filter({ $0.dropOf == nil }).map(\.date).max() else { continue }
+                let latest = eligible.filter { $0.date == date }
+                if let result = LiftHistory.topComparable(latest.filter(\.record), for: lift)
+                    ?? LiftHistory.topComparable(latest, for: lift) {
+                    out.append((key, result))
+                }
+            }
+            return out
         }
-        return out
+        return Dictionary(uniqueKeysWithValues: results)
     }
 }
 

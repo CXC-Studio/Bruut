@@ -50,8 +50,8 @@ struct PrfWorkoutPage: View {
     private static let experienceBands = ["Under a year", "1 to 3 years", "3 years or more"]
 
     var body: some View {
-        PrfPage(title: "Workout", id: "workoutSettings") {
-            PrfTitle(title: "Workout")
+        PrfPage(title: "Workout settings", id: "workoutSettings") {
+            PrfTitle(title: "Workout settings")
             rest
             logging
             coach
@@ -63,13 +63,13 @@ struct PrfWorkoutPage: View {
     private var rest: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Rest", top: 18)
-            PrfControlRow(title: "Rest timer") {
-                PrfStepper(value: PrfTime.minSec(restMain), label: "Rest timer", canDown: restMain > 60, canUp: restMain < 300,
+            PrfControlRow(title: "Default time") {
+                PrfStepper(value: PrfTime.minSec(restMain), label: "Default rest time", canDown: restMain > 60, canUp: restMain < 300,
                            width: 56, id: "restStepper",
                            down: { restMain = max(60, restMain - 15) }, up: { restMain = min(300, restMain + 15) })
             }
-            PrfSwitchRow(title: "Start rest on tick", isOn: $autoRest, last: true, id: "settingsAutoRest")
-            PrfNote(text: "A routine’s own rest comes first")
+            PrfSwitchRow(title: "Auto-start after a set", isOn: $autoRest, last: true, id: "settingsAutoRest")
+            PrfNote(text: "Routine rest times override this default.")
         }
     }
 
@@ -77,7 +77,7 @@ struct PrfWorkoutPage: View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Logging")
             PrfSwitchRow(title: "Keep screen on", isOn: $keepScreenOn, id: "settingsKeepScreenOn")
-            PrfSwitchRow(title: "Countdown at Start", isOn: $startCountdown, id: "settingsStartCountdown")
+            PrfSwitchRow(title: "Countdown before lifting", isOn: $startCountdown, id: "settingsStartCountdown")
             PrfSwitchRow(title: "Offer warm-up sets", isOn: $warmupsOn, id: "settingsWarmups")
             PrfSwitchRow(title: "Log effort (RPE)", isOn: $rpeOn, last: true, id: "settingsRPE")
         }
@@ -88,14 +88,14 @@ struct PrfWorkoutPage: View {
         return VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Coach")
             PrfSwitchRow(title: "Coach hints", isOn: $coachHints, id: "coachHints")
-            PrfControlRow(title: "Voice") {
+            PrfControlRow(title: "Message style") {
                 PrfSegmented(options: CoachVoice.allCases, selected: CoachVoice(rawValue: voice) ?? .plain,
-                             title: { $0.rawValue }, label: "Coach voice", width: 120,
+                             title: { $0.rawValue }, label: "Message style", width: 120,
                              ident: { "voiceSeg-\($0.rawValue)" }) { picked in
                     voice = picked.rawValue
                 }
             }
-            PrfLinkRow(title: "Hear both voices", id: "coachVoice") { CoachVoiceView() }
+            PrfLinkRow(title: "Compare coach messages", id: "coachVoice") { CoachVoiceView() }
             PrfLinkRow(title: "Lessons", value: "\(read) of \(ProfileLessons.all.count)", last: true, id: "profileLessons") {
                 ProfileLessonLibrary()
             }
@@ -218,14 +218,21 @@ struct FeelSettingsView: View {
                 let on = restSound == sound.rawValue
                 Button {
                     restSound = sound.rawValue
-                    Feel.selection()
-                    Feel.preview(sound)
+                    // Use the same sound, knock and Silent mode rules as the timer.
+                    Feel.restEnd()
                 } label: {
                     PrfChoiceRow(title: sound.title, on: on)
                 }
                 .buttonStyle(PrfPress())
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("restSound-\(sound.rawValue)")
+            }
+            if !sounds || restSound == Feel.RestSound.vibrate.rawValue {
+                let note = haptics && knocks
+                    ? "When Bruut is open, rest ends with a knock only."
+                    : "When Bruut is open, rest ends without a sound or knock."
+                PrfNote(text: note, color: BruutColor.grey1)
+                    .accessibilityIdentifier("restAlertSummary")
             }
             PrfControlRow(title: "Volume", last: true) {
                 PrfSegmented(options: [0, 1, 2], selected: min(2, max(0, volume)), title: { Self.volumes[$0] },
@@ -235,7 +242,9 @@ struct FeelSettingsView: View {
                 .accessibilityIdentifier("restVolume")
             }
         }
-        .onChange(of: volume) { Feel.preview(Feel.restSound) }
+        .onChange(of: volume) {
+            if sounds, restSound != Feel.RestSound.vibrate.rawValue { Feel.restEnd() }
+        }
     }
 
     private var silent: some View {

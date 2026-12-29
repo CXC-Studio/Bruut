@@ -34,6 +34,8 @@ struct SetPad<Line: View>: View {
     var nextID = "key-next"
     /// The hide key's identifier; nil draws no hide key.
     var hideID: String? = "key-hide"
+    var secondary: String?
+    var canProceed: Bool
     var small = false
     /// "0"…"9", ".", "⌫", "down", "up", "hide" or "next".
     let tap: (String) -> Void
@@ -48,6 +50,7 @@ struct SetPad<Line: View>: View {
          decimal: Bool = false, steps: (down: String, up: String)? = nil,
          stepsSpoken: (down: String, up: String)? = nil,
          next: (title: String, detail: String?), nextID: String = "key-next", hideID: String? = "key-hide",
+         secondary: String? = nil, canProceed: Bool = true,
          small: Bool = false, tap: @escaping (String) -> Void, @ViewBuilder line: @escaping () -> Line) {
         self.lead = lead
         self.fields = fields
@@ -58,6 +61,8 @@ struct SetPad<Line: View>: View {
         self.next = next
         self.nextID = nextID
         self.hideID = hideID
+        self.secondary = secondary
+        self.canProceed = canProceed
         self.small = small
         self.tap = tap
         self.line = line
@@ -70,6 +75,11 @@ struct SetPad<Line: View>: View {
 
     var body: some View {
         VStack(spacing: small ? 6 : 8) {
+            if stackLead, let lead {
+                Text("Last  \(lead.value)")
+                    .font(BruutFont.text(14, .semibold, type)).monospacedDigit()
+                    .foregroundStyle(BruutColor.grey1).frame(maxWidth: .infinity, alignment: .leading)
+            }
             fieldRow
             line()
             grid
@@ -81,19 +91,21 @@ struct SetPad<Line: View>: View {
 
     // MARK: Fields
 
+    private var stackLead: Bool { lead?.label == "LAST" && (small || type >= .xxLarge || fields.count > 2) }
+
     private var fieldRow: some View {
         HStack(spacing: 8) {
-            if let lead {
-                VStack(alignment: .leading, spacing: 2) {
+            if let lead, !stackLead {
+                VStack(alignment: .center, spacing: 2) {
                     Text(lead.label)
                         .font(BruutFont.text(11, .semibold, wordType)).tracking(BruutFont.capsTracking)
                         .foregroundStyle(BruutColor.grey2)
                     Text(lead.value)
-                        .font(BruutFont.wide(20, type)).monospacedDigit()
+                        .font(BruutFont.wide(lead.label == "LAST" ? 14 : 20, type)).monospacedDigit()
                         .foregroundStyle(BruutColor.text)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
-                .frame(width: 44, alignment: .leading)
+                .frame(width: lead.label == "LAST" ? 80 : 44, alignment: .center)
                 .accessibilityElement(children: .combine)
             }
             ForEach(fields) { field in
@@ -113,27 +125,26 @@ struct SetPad<Line: View>: View {
 
     private func fieldButton(_ field: Field) -> some View {
         Button { pick(field.id) } label: {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .center, spacing: 1) {
                 Text(field.label)
                     .font(BruutFont.text(11, .semibold, wordType)).tracking(BruutFont.capsTracking)
                     .foregroundStyle(BruutColor.grey2)
                     .lineLimit(1)
-                HStack(spacing: 2) {
-                    Text.tight(field.value, -0.8)
-                        .font(BruutFont.wide(small ? 22 : 26, type))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(field.active && !field.placeholder ? BruutColor.text : BruutColor.grey2)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    if field.active {
-                        Capsule().fill(BruutColor.text)
-                            .frame(width: 2.5, height: small ? 22 : 26)
-                            .accessibilityHidden(true)
+                Text.tight(field.value, -0.8)
+                    .font(BruutFont.wide(small ? 22 : 26, type))
+                    .monospacedDigit()
+                    .foregroundStyle(field.active && !field.placeholder ? BruutColor.text : BruutColor.grey2)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .overlay(alignment: .trailing) {
+                        if field.active {
+                            Capsule().fill(BruutColor.text)
+                                .frame(width: 2.5, height: small ? 22 : 26)
+                                .offset(x: 4.5).accessibilityHidden(true)
+                        }
                     }
-                }
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: fieldHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: fieldHeight, alignment: .center)
             .background(field.active ? BruutColor.heroKey : BruutColor.raised,
                         in: .rect(cornerRadius: 14, style: .continuous))
             .overlay {
@@ -173,7 +184,11 @@ struct SetPad<Line: View>: View {
                 if decimal { digit(".", spoken: "Point") } else { blank }
                 digit("0")
                 if let hideID {
-                    fn("hide", glyph: "keyboard.chevron.compact.down", spoken: "Hide number pad", id: hideID)
+                    if let secondary {
+                        fn("hide", text: secondary, spoken: secondary, id: hideID)
+                    } else {
+                        fn("hide", glyph: "keyboard.chevron.compact.down", spoken: "Hide number pad", id: hideID)
+                    }
                     nextKey
                 } else {
                     // Nothing to hide: the wide key takes both places.
@@ -227,6 +242,8 @@ struct SetPad<Line: View>: View {
         }
         .buttonStyle(LgrPress())
         .accessibilityLabel(spoken)
+        .disabled(((id == "up" || id == "down") && text == "0") || (id == "hide" && secondary == "Save" && !canProceed))
+        .opacity((id == "up" || id == "down") && text == "0" ? 0.4 : 1)
         .accessibilityIdentifier(custom ?? "key-\(id == "down" ? "−5" : id == "up" ? "+5" : id)")
     }
 
@@ -249,6 +266,8 @@ struct SetPad<Line: View>: View {
         }
         .buttonStyle(LgrPress())
         .accessibilityLabel(next.detail.map { "\(next.title), \($0)" } ?? next.title)
+        .disabled(!canProceed)
+        .opacity(canProceed ? 1 : 0.45)
         .accessibilityIdentifier(nextID)
     }
 }

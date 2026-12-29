@@ -20,6 +20,12 @@ struct LoadDock: View {
     /// The weight asked for, as it's stored: whole pounds.
     @State private var weight: Int
     @State private var bar: LiftBar
+    /// Preserve an explicitly chosen stack even when fewer plates
+    /// would make the same total. All changes stay here until Use.
+    @State private var manual: PlateStack?
+    @State private var applied = false
+    @State private var startingWeight: Int
+    @State private var startingUnit: WeightUnit
     @State private var plates: [Double]
     @State private var rack: DumbbellRack
     /// Saying which plates or dumbbells you have, not loading the bar: the
@@ -32,6 +38,8 @@ struct LoadDock: View {
     init(lift: Lift, weight: Int, title: String, small: Bool = false, use: @escaping (Int) -> Void,
          close: @escaping () -> Void) {
         self.lift = lift
+        _startingWeight = State(initialValue: weight)
+        _startingUnit = State(initialValue: Units.current)
         self.title = title
         self.small = small
         self.use = use
@@ -61,10 +69,15 @@ struct LoadDock: View {
                 sizes
             } else {
                 barHero
-                if editing { plateToggles.transition(.opacity) }
                 bars
+                if editing {
+                    plateToggles.transition(.opacity)
+                } else {
+                    stackControls
+                }
             }
-            Button("Use \(Units.number(usable)) \(unit.symbol)") { use(usable) }
+            Button("Use \(Units.number(usable)) \(unit.symbol)") { applyLoad() }
+                .disabled(applied || unit != startingUnit || session.activeWeight != startingWeight)
                 .buttonStyle(LgrKey.primary(Self.keyHeight(small: small)))
                 .accessibilityIdentifier("dockUse")
         }
@@ -99,11 +112,23 @@ struct LoadDock: View {
     /// The weight the button sets: what was asked, or the closest you can make.
     private var usable: Int {
         if dumbbells { return DumbbellSelector.start(for: weight, in: rack) }
-        let load = self.load
-        return load.exact ? weight : Units.pounds(load.made)
+        let total = manual?.total ?? load.made
+        if abs(total - Units.value(startingWeight, unit)) < 0.001 { return startingWeight }
+        return Units.pounds(total, unit)
     }
 
     private func saved() { session.kitRevision += 1 }
+
+    private func applyLoad() {
+        guard !applied, unit == startingUnit, session.activeWeight == startingWeight else { return }
+        applied = true
+        let newWeight = usable
+        if !dumbbells, bar != LiftBars.bar(for: lift) {
+            LiftBars.choose(bar, for: lift)
+            saved()
+        }
+        use(newWeight)
+    }
 
     private func toggleEditing() {
         Feel.selection()
@@ -116,16 +141,92 @@ struct LoadDock: View {
         PlateLoad(target: Units.value(weight), bar: bar.weight, plates: plates)
     }
 
+    private var selectedStack: PlateStack {
+        manual ?? PlateStack.fewest(for: Units.value(weight), bar: bar.weight, owned: plates)
+    }
+
     private var barHero: some View {
-        let load = self.load
+        let stack = selectedStack
+        let line = stack.perSide.isEmpty ? "Just the bar" : "\(Plates.line(stack.perSide)) a side"
+        let note = manual == nil ? load.note : nil
+        let shown = manual == nil ? Units.number(weight) : Plates.text(stack.total)
         return HStack(spacing: 12) {
-            BarbellLoadView(perSide: load.perSide, barWeight: Int(bar.weight), bar: drawn, animated: !reduceMotion)
-                .frame(width: 164, height: 127)
-                // The readout beside it says it.
+            BarbellLoadView(perSide: stack.perSide, barWeight: Int(bar.weight), bar: drawn, animated: !reduceMotion)
+                .aspectRatio(EquipmentGeometry.Bar.aspect, contentMode: .fit)
+                .overlay {
+                    GeometryReader { proxy in
+                        Color.clear.contentShape(.rect)
+                            .onTapGesture(coordinateSpace: .local) { point in
+                                guard !editing, let i = BarTouch.plate(at: point, in: proxy.size,
+                                    perSide: stack.perSide, sleeve: BarbellLoadView.art(drawn).sleeve) else { return }
+                                removePair(i)
+                            }
+                    }
+                }
+                .frame(width: small ? 134 : 154, height: small ? 104 : 120)
                 .accessibilityHidden(true)
-            readout(number: Units.number(weight), unit: unit.symbol, line: load.line, note: load.note,
-                    spoken: "\(Units.number(weight)) \(unit.spoken), \(load.line)")
+            readout(number: shown, unit: unit.symbol, line: line, note: note,
+                    spoken: "\(shown) \(unit.spoken), \(line)")
         }
+    }
+
+    private var stackControls: some View {
+        let stack = selectedStack
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Remove").frame(width: 64, alignment: .leading)
+                if stack.perSide.isEmpty {
+                    Text("Bar only").foregroundStyle(BruutColor.grey2).frame(height: 44)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 4) {
+                            ForEach(stack.perSide.indices, id: \.self) { index in
+                                let plate = stack.perSide[index]
+                                LoadDisc(text: Plates.text(plate), look: .picked) { removePair(index) }
+                                    .accessibilityLabel(PlateStack.removeLabel(plate))
+                                    .accessibilityIdentifier("dockRemove-\(index)")
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+            HStack(spacing: 8) {
+                Text("Add").frame(width: 64, alignment: .leading)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) {
+                        ForEach(stack.owned, id: \.self) { plate in
+                            LoadDisc(text: Plates.text(plate), look: .have) { addPair(plate) }
+                                .accessibilityLabel(PlateStack.addLabel(plate))
+                                .accessibilityIdentifier("dockAdd-\(Plates.text(plate))")
+                                .disabled(!stack.canAdd(plate))
+                                .opacity(stack.canAdd(plate) ? 1 : 0.45)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            Text("Each tap changes both sides.")
+                .foregroundStyle(BruutColor.grey1)
+        }
+        .font(BruutFont.text(13, .semibold, type))
+        .lineLimit(1).minimumScaleFactor(0.75)
+    }
+
+    private func removePair(_ index: Int) {
+        var stack = selectedStack
+        guard let plate = stack.remove(at: index) else { return }
+        manual = stack
+        weight = Units.pounds(stack.total, unit)
+        EquipmentMotion.clunk(plate)
+    }
+
+    private func addPair(_ plate: Double) {
+        var stack = selectedStack
+        guard stack.add(plate) else { return }
+        manual = stack
+        weight = Units.pounds(stack.total, unit)
+        EquipmentMotion.clunk(plate)
     }
 
     /// A bar of your own weight is drawn as the straight bar nearest to it.
@@ -136,17 +237,19 @@ struct LoadDock: View {
     private var plateToggles: some View {
         VStack(alignment: .leading, spacing: 2) {
             BruutEyebrow(text: "Tap the ones you have")
-            HStack(spacing: 4) {
-                ForEach(Loading.platesOffered(unit), id: \.self) { plate in
-                    let on = plates.contains(plate)
-                    LoadDisc(text: Plates.text(plate), look: on ? .have : .missing) { toggle(plate) }
-                        .accessibilityLabel("\(Plates.text(plate)) \(unit.spokenOne) plates")
-                        .accessibilityValue(on ? "You have these" : "You don’t have these")
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                        .accessibilityIdentifier("dockPlate-\(Plates.text(plate))")
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(Loading.platesOffered(unit), id: \.self) { plate in
+                        let on = plates.contains(plate)
+                        LoadDisc(text: Plates.text(plate), look: on ? .have : .missing) { toggle(plate) }
+                            .accessibilityLabel("\(Plates.text(plate)) \(unit.spokenOne) plates")
+                            .accessibilityValue(on ? "You have these" : "You don’t have these")
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .accessibilityIdentifier("dockPlate-\(Plates.text(plate))")
+                    }
                 }
-                Spacer(minLength: 0)
             }
+            .scrollIndicators(.hidden)
         }
     }
 
@@ -161,6 +264,7 @@ struct LoadDock: View {
         }
         Loading.storePlates(list, unit: unit)
         plates = Loading.plates(unit)
+        manual = nil
         EquipmentMotion.clunk(plate)
         saved()
     }
@@ -187,10 +291,9 @@ struct LoadDock: View {
         let on = choice == bar
         return Button {
             guard !on else { return }
-            LiftBars.choose(choice, for: lift)
             bar = choice
+            manual = nil
             Feel.selection()
-            saved()
         } label: {
             Text("\(choice.name) \(Plates.text(choice.weight))")
                 .font(BruutFont.text(13, .bold, type)).monospacedDigit()
@@ -326,6 +429,7 @@ struct LoadDock: View {
             let now = PlateLoad(target: Units.value(next), bar: bar.weight, plates: plates)
             let moved = dumbbells ? RackFeel.detent(for: next)
                 : BarLoad.heaviestChange(from: load.perSide, to: now.perSide) ?? 10
+            manual = nil
             weight = next
             EquipmentMotion.clunk(moved)
         }

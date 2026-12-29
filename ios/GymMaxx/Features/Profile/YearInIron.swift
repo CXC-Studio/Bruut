@@ -2,7 +2,7 @@ import SwiftUI
 
 // Year in Iron (design/bruut-ahead/DESIGN.md, "Year in Iron";
 // progress-page-year-1.png … -7.png, -year-share.png): a full-screen book
-// over the tabs on the red wash, × top left, seven page marks, "1 OF 7"
+// over the tabs on the page background, × top left, seven page marks, "1 OF 7"
 // and Next at the foot. Tap the right half, swipe or Next for the next
 // page, the left half for the one before; Reduce Motion cross-fades. Every
 // page is the tab's hero under the marks, then tiles. Every number comes
@@ -129,7 +129,7 @@ struct YearInIronPage: View {
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g1)
         .padding(.bottom, Space.g2)
-        .background { DayWash(rest: false, height: 1100) }
+        .background(Sprint.bg.ignoresSafeArea())
         .bruutBackground()
         .statusFade(wash: false, height: 1100)
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -1011,7 +1011,7 @@ struct YearDots: View {
 
 // MARK: - The share card
 
-/// The year as a 9:16 story card (progress-page-year-share.png): the wash,
+/// The year as a 9:16 story card (progress-page-year-share.png):
 /// BRUUT and "YEAR IN IRON", the year huge, whose year it is, the four
 /// numbers on a tile, the days trained, and the foot line. Rendered on the
 /// phone at 1080 × 1920; nothing else leaves it.
@@ -1068,12 +1068,7 @@ struct YearShareCard: View {
         .padding(.top, 22)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background {
-            ZStack(alignment: .top) {
-                Sprint.bg
-                DayWash(rest: false, height: 640)
-            }
-        }
+        .background(Sprint.bg)
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(.large)
     }

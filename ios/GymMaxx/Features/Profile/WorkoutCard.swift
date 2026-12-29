@@ -115,7 +115,9 @@ struct WorkoutCard: View {
                 .fixedSize()
             }
             if lifts.isEmpty {
-                Text(workout.topSet.map { "Best set: \($0)" } ?? "Sets weren't kept for this workout.")
+                let drops = PlateWall.currentDrops(now: HomeDemo.now).filter { $0.date == workout.start }
+                let fallback = workout.topSet.map { "Best set: \($0)" } ?? "No set data"
+                Text(drops.isEmpty ? fallback : countLabel(drops.count, "drop set"))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(BruutColor.grey1)
                     .frame(maxWidth: .infinity, alignment: .leading)

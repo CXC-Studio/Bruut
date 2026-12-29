@@ -43,8 +43,8 @@ struct Build30VisualShellTests {
 
     // MARK: Progress
 
-    @Test func theStrengthNumberNamesItsDaysOnlyWhenTheRangeIsAnother() {
-        #expect(!ProgressTab.strengthCaption(.quarter).contains("90"))
+    @Test func theStrengthChangeAlwaysNamesItsOwnPeriod() {
+        #expect(ProgressTab.strengthCaption(.quarter).contains("90 days"))
         #expect(ProgressTab.strengthCaption(.month).contains("90 days"))
         #expect(ProgressTab.strengthCaption(.all).contains("90 days"))
     }

@@ -181,7 +181,7 @@ struct CompletionReport {
             let comparison = finishedStart == nil ? trend(top, lift: lift) : nil
             trained.append(LiftRow(id: lift.id, lift: lift.name, sets: done.count, planned: planned,
                                    best: setText(top, lift: lift), record: isRecord, trend: comparison,
-                                   glyph: lift.glyph, scheme: scheme, top: number(top.weight, lift: lift),
+                                   glyph: lift.glyph, scheme: lift.isTimedHold && !scheme.hasSuffix("sets") ? scheme + " sec" : scheme, top: number(top.weight, lift: lift),
                                    unit: unit(lift), plannedDone: request?.review(done).completed, coach: hints && request?.stopped != true ? facts : nil))
             guard hints, request?.stopped != true, request?.nextPlanEdited != true,
                   request?.repStyle?.maintaining != true, request?.repStyle?.paused != true,
@@ -291,6 +291,7 @@ struct CompletionReport {
     /// "40 lb assist × 8", "12 reps", "10/9 reps" for a one-side lift.
     static func setText(_ s: SetEntry, lift: Lift) -> String {
         let reps = repsText(s, lift: lift)
+        if lift.isTimedHold { return "\(reps) sec" }
         if lift.equipment == .bodyweight { return "\(reps) reps" }
         return "\(RecordWording.markedWeight(s, lift: lift)) × \(reps)"
     }
@@ -421,8 +422,8 @@ struct CompletionReport {
         switch lift.equipment {
         case .bodyweight:
             let was = parsed.map(\.reps).max() ?? 0
-            var t = repsTrend(reps - was)
-            t.was = "\(was) reps"
+            var t = repsTrend(reps - was, timed: lift.isTimedHold)
+            t.was = "\(was) \(lift.isTimedHold ? "sec" : "reps")"
             return t
         case .assisted:
             guard let was = parsed.min(by: { a, b in a.load != b.load ? a.load < b.load : a.reps > b.reps }) else { return firstTime }
@@ -448,13 +449,13 @@ struct CompletionReport {
         }
     }
 
-    private static func repsTrend(_ d: Int) -> Trend {
+    private static func repsTrend(_ d: Int, timed: Bool = false) -> Trend {
         if d > 0 {
-            let unit = d == 1 ? "rep" : "reps"
+            let unit = timed ? "sec" : d == 1 ? "rep" : "reps"
             return Trend(kind: .up, short: "+\(d) \(unit)", spoken: "up \(d) \(unit) on last time")
         }
         if d < 0 {
-            let unit = d == -1 ? "rep" : "reps"
+            let unit = timed ? "sec" : d == -1 ? "rep" : "reps"
             return Trend(kind: .down, short: "−\(-d) \(unit)", spoken: "\(-d) \(unit) under last time")
         }
         return Trend(kind: .same, short: "Same", spoken: "same as last time")
@@ -614,6 +615,7 @@ struct CompletionReport {
         }
         let all = sets.map(reps)
         let repsText = Set(all).count == 1 ? all[0] : all.joined(separator: ", ")
+        if lift.isTimedHold { return "\(repsText) sec" }
         if lift.equipment == .bodyweight { return "\(repsText) reps" }
         if sets.allSatisfy({ $0.weight == first.weight }) {
             return "\(lift.weightText(first.weight)) × \(repsText)"

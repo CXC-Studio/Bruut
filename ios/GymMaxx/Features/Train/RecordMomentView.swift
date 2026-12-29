@@ -98,6 +98,11 @@ enum RecordWording {
         switch lift.equipment {
         case .bodyweight:
             let d = reps - best.reps
+            if lift.isTimedHold {
+                return Beat(gain: "+\(d)", label: "sec over best",
+                            line: "\(reps) sec, up from \(best.reps) sec\(when)", previous: best.reps,
+                            kind: .mostReps, before: "\(best.reps) sec", was: "was \(best.reps) sec")
+            }
             return Beat(gain: "+\(d)", label: d == 1 ? "rep over best" : "reps over best",
                         line: "\(reps) reps: \(d) more than your best of \(best.reps)\(when)", previous: best.reps,
                         kind: .mostReps, before: "\(best.reps) reps", was: "was \(best.reps) reps")
@@ -192,7 +197,7 @@ struct RecordMoment: Identifiable, Equatable {
         kind = beat.kind
         over = beat.line
         let reps = lift.unilateral ? "\(set.reps)/\(set.repsRight ?? set.reps)" : "\(set.reps)"
-        let text = lift.equipment == .bodyweight ? "\(reps) reps" :
+        let text = lift.isTimedHold ? "\(reps) sec" : lift.equipment == .bodyweight ? "\(reps) reps" :
             "\(RecordWording.markedWeight(set, lift: lift)) × \(reps)"
         setText = text
         bannerLine = beat.was.isEmpty ? text : "\(text) · \(beat.was)"

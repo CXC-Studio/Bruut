@@ -122,34 +122,27 @@ struct HltSupplementCard: View {
         let taken = store.takenToday
         let all = !items.isEmpty && taken == items.count
         return Button(action: open) {
-            VStack(alignment: .leading, spacing: 0) {
-                // Build 29: no caps label; the number says what it counts.
-                HStack(alignment: .center, spacing: 8) {
-                    if items.isEmpty {
-                        Text("Supplements")
-                            .font(BruutFont.text(17, .semibold, type))
-                            .foregroundStyle(BruutColor.text)
-                    } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(taken)")
-                                .font(BruutFont.wide(m.tileNumber, type))
-                                .tracking(-0.03 * m.tileNumber)
-                                .foregroundStyle(BruutColor.text)
-                                .contentTransition(.numericText(value: Double(taken)))
-                                .animation(Motion.animation(Motion.roll, reduceMotion: reduceMotion), value: taken)
-                            Text("of \(items.count) supplements taken")
-                                .font(BruutFont.text(14, .medium, type))
-                                .foregroundStyle(BruutColor.grey1)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        if all { BruutDoneDisc(size: 20) }
+            HStack(spacing: 8) {
+                let layout = type.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                layout {
+                    Text("Supplements")
+                        .font(BruutFont.text(17, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                    if !items.isEmpty {
+                        Text("\(taken) of \(items.count) taken")
+                            .font(BruutFont.text(14, .medium, type))
+                            .foregroundStyle(all ? BruutColor.green : BruutColor.grey1)
+                            .monospacedDigit()
+                            .contentTransition(.numericText(value: Double(taken)))
                     }
-                    Spacer(minLength: 4)
-                    BruutEndChevron(size: 9)
                 }
-                .frame(minHeight: 32)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                BruutEndChevron(size: 9)
             }
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(PrgRowButtonStyle())
@@ -204,7 +197,8 @@ struct HltSupplementCard: View {
                 Spacer(minLength: 8)
                 if done {
                     SuppDoneMark(size: HomeType.size(14, type))
-                    Text("Done")
+                    Text("\(group.taken) of \(group.total)")
+                        .monospacedDigit()
                         .font(BruutFont.text(13, .semibold, type))
                         .foregroundStyle(BruutColor.green)
                 } else {
@@ -219,13 +213,13 @@ struct HltSupplementCard: View {
                         .accessibilityHidden(true)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: m.small ? 40 : 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(PrgRowButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(group.slot.title)
-        .accessibilityValue(done ? "Done" : "\(group.taken) of \(group.total) taken")
+        .accessibilityValue("\(group.taken) of \(group.total) taken, \(open ? "expanded" : "collapsed")")
         .accessibilityHint(open ? "Folds it" : "Opens it")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthSlot-\(group.slot.rawValue)")
@@ -252,8 +246,8 @@ struct HltSupplementCard: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {
-                            name(item)
                             if let when { note(when) }
+                            name(item)
                         }
                         .fixedSize()
                         Spacer(minLength: 8)
@@ -294,8 +288,9 @@ struct HltSupplementCard: View {
         }
         .buttonStyle(SuppPressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Taken today: \(item.name)")
-        .accessibilityValue([item.dose, when ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(item.name)
+        .accessibilityValue([when ?? item.slot.title, item.dose, on ? "Taken" : "Not taken"].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityHint(on ? "Marks as not taken" : "Marks as taken")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("healthTake-\(item.name)")
     }

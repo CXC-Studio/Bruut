@@ -498,7 +498,7 @@ struct LogicV22Tests {
         let plank = c.open.slots[5]
         #expect(c.items[5].lift.name == "Plank" && c.items[5].sets.map(\.reps) == [20, 20] && plank.timed == true)
         #expect(ProgramEngine.coachingLine(plank) ==
-                "Hold for the seconds shown and log the seconds as reps. Try an easy set. Go lighter or skip if needed.")
+                "Hold for the time shown. Log how many seconds you held. Try an easy set. Go lighter or skip if needed.")
     }
 
     // MARK: C. Retired programs

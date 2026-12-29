@@ -173,25 +173,21 @@ struct HealthTab: View {
 
     // MARK: Water
 
-    /// Build 29: Water is Health's one hero (L2, radius 28): the bottle at
-    /// the right, the day's amount large, "of 100 oz · 42 to go", the eight
-    /// segments and two quick adds. The card opens the Water page.
+    /// The bottle shows the fill level. Quick adds remain separate controls.
     private var waterHero: some View {
         let amount = Int(water.unit.rounded(water.todayMilliliters))
         let goal = Int(water.unit.rounded(water.goalMilliliters))
         let unit = water.unit.label
-        let segments = 8
-        // The last lit segment part-fills, as on the Water page.
-        let filled = water.progress * Double(segments)
         let line = !water.hasGoal ? "No goal set"
-            : (water.reachedGoal ? "of \(goal) \(unit) · goal met" : "of \(goal) \(unit) · \(water.remainingText) to go")
+            : (water.reachedGoal ? "\(goal) \(unit) goal met" : "\(goal) \(unit) goal · \(water.remainingText) left")
         let large = type.isAccessibilitySize
-        // 5:12, so 96 wide stands 230 tall: its base 16 off the card's foot,
-        // level with the quick adds, and the pour clear of the top.
-        let bottleWidth: CGFloat = m.small ? 84 : 96
-        let size: CGFloat = m.small ? 54 : 64
+        let bottleWidth: CGFloat = m.small ? 68 : 76
+        let size: CGFloat = m.small ? 42 : 48
         return Button { path.append(Route.water) } label: {
             VStack(alignment: .leading, spacing: 0) {
+                Text("Water")
+                    .font(BruutFont.text(17, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     // Tight, the last digit at its own width: tightened too,
                     // the text's box is narrower than the "8" and cuts it.
@@ -212,22 +208,18 @@ struct HealthTab: View {
                     .foregroundStyle(water.reachedGoal ? BruutColor.green : BruutColor.grey1)
                     .monospacedDigit()
                     .padding(.top, 8)
-                BruutSegments(count: segments, filled: filled, color: water.reachedGoal ? BruutColor.green : BruutColor.blue)
-                    .frame(maxWidth: 190)
-                    .padding(.top, 16)
-                    .animation(pour, value: filled)
                 // Room for the quick adds, drawn over the card below so they
                 // are their own buttons.
                 Color.clear.frame(height: max(44, HomeType.size(15, type) * 1.2 + 16) + 18)
             }
             .padding(.trailing, large ? 0 : bottleWidth + 12)
             .padding(20)
-            .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: m.small ? 200 : 216, alignment: .topLeading)
             .background(alignment: .bottomTrailing) {
                 if !large {
                     WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
                                     celebrate: moments.celebrations, tiltEnabled: false)
-                        .frame(width: bottleWidth)
+                        .frame(width: bottleWidth, height: bottleWidth * 2.4)
                         .padding(.bottom, 16)
                         .padding(.trailing, 26)
                         .accessibilityHidden(true)
@@ -254,7 +246,7 @@ struct HealthTab: View {
         }
     }
 
-    /// The number and the segments rise with the bottle: the pour takes most
+    /// The number rises with the bottle: the pour takes most
     /// of a second, so they take 0.6 s rather than the quick roll.
     private var pour: Animation? {
         BruutSpring.pick(Animation.spring(response: 0.6, dampingFraction: 1), reduceMotion: reduceMotion)
@@ -296,54 +288,54 @@ struct HealthTab: View {
 
     // MARK: Body weight
 
-    /// Your latest weigh-in, as you entered it. The trend is the line under
-    /// it and one quiet line of words.
+    /// The history and the quick log each have their own touch target.
     private var bodyCard: some View {
         let units = bodyStore.units
         let latest = bodyStore.latest
-        let days = Array(bodyStore.trendDays.suffix(91))
-        return Button { path.append(Route.body) } label: {
-            PrgCard(m: m, bottom: days.count >= 2 ? m.pad - 1 : m.pad) {
-                if let latest {
-                    PrgNumberRow(value: BodyFormat.one(units.mass(latest.value)), unit: units.massSymbol, size: m.tileNumber)
-                    PrgCaption(HltWeight.trendLine(bodyStore) ?? BodyDates.relative(latest.date, calendar: bodyStore.calendar))
-                    if days.count >= 2 {
-                        VStack(spacing: 4) {
-                            HltTrend(points: days.map { units.mass($0.trend) })
-                                .frame(height: m.small ? 36 : 40)
-                            BruutAxis(leading: days.first.map { $0.day.formatted(.dateTime.month(.abbreviated).day()) } ?? "",
-                                      trailing: "Now")
-                        }
-                        .padding(.top, 12)
+        let layout = type >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                    : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            Button { path.append(Route.body) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let latest {
+                        BruutNumber(value: BodyFormat.one(units.mass(latest.value)), unit: units.massSymbol, size: 17)
+                            .contentTransition(.numericText())
+                        Text("Body weight")
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey1)
+                    } else {
+                        Text("No weigh-ins yet")
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.grey1)
                     }
-                } else {
-                    Text("No weigh-ins yet")
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.grey1)
-                        // As tall as the chip beside it, so they share a line.
-                        .frame(minHeight: BruutButton.chipHeight)
                 }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
             }
-            .contentShape(.rect)
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Body weight")
+            .accessibilityValue(latest.map { reading in
+                ["\(BodyFormat.one(units.mass(reading.value))) \(units.massSpoken)", HltWeight.trendLine(bodyStore)]
+                    .compactMap { $0 }.joined(separator: ", ")
+            } ?? "No weigh-ins yet")
+            .accessibilityHint("Opens body weight and trends")
+            .accessibilityIdentifier("healthBody")
+            Button { adding = true } label: {
+                HStack(spacing: 8) {
+                    Text("Log weight")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    BruutEndChevron()
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("healthAddWeight")
         }
-        .buttonStyle(BruutPressStyle(scale: 0.98))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Body weight")
-        .accessibilityValue(latest.map { reading in
-            ["\(BodyFormat.one(units.mass(reading.value))) \(units.massSpoken)", HltWeight.trendLine(bodyStore)]
-                .compactMap { $0 }.joined(separator: ", ")
-        } ?? "No weigh-ins yet")
-        .accessibilityHint("Opens body weight")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("healthBody")
-        .overlay(alignment: .topTrailing) {
-            // On the card's own margins, like everything else in it.
-            Button("Log weight") { adding = true }
-                .buttonStyle(.bruutChip)
-                .padding(.top, m.pad - 2)
-                .padding(.trailing, m.pad)
-                .accessibilityIdentifier("healthAddWeight")
-        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) { BruutColor.hair.frame(height: 1) }
     }
 
     // MARK: Calculators

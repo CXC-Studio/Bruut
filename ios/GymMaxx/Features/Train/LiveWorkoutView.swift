@@ -208,7 +208,7 @@ private struct LiveLiftRow: View {
         if session.skipped.contains(lift.id) { return "Skipped" }
         if !done && sets.allSatisfy(\.done) { return "Drop set left" }
         if now {
-            let next = (sets.firstIndex { !$0.done } ?? 0) + 1
+            let next = (session.openSet ?? sets.firstIndex { !$0.done } ?? 0) + 1
             return "Set \(next) of \(sets.count) · now"
         }
         // The sets it has today: added sets count, removed ones don't.
@@ -218,13 +218,19 @@ private struct LiveLiftRow: View {
         return base
     }
 
-    /// The heaviest set ticked so far, else today's weight.
+    /// Use the same open row as the logger, falling back to a completed result.
     private var top: Int {
+        if let next = session.upNext, next.lift.id == lift.id { return next.row.weight }
         let logged = sets.filter(\.done)
         return WorkoutSession.topSet(logged, lift: lift)?.weight ?? sets.first?.weight ?? lift.today
     }
 
     private var weight: String {
+        if lift.isTimedHold {
+            let index = now ? session.openSet : nil
+            let duration = index.flatMap { sets[safe: $0]?.reps } ?? sets.first?.reps ?? lift.reps
+            return "\(duration)s"
+        }
         switch lift.equipment {
         case .bodyweight: return "BW"
         case .weighted: return top > 0 ? "+\(Units.number(top))" : "BW"
@@ -234,7 +240,7 @@ private struct LiveLiftRow: View {
 
     private var spoken: String {
         let tag = record ? ", Record" : ""
-        return "\(HomeLiftName.shown(lift.name))\(tag), \(scheme), \(lift.equipment.hasWeight ? lift.weightText(top) : "body weight")"
+        return "\(HomeLiftName.shown(lift.name))\(tag), \(scheme), \(lift.isTimedHold ? weight : lift.equipment.hasWeight ? lift.weightText(top) : "body weight")"
     }
 }
 

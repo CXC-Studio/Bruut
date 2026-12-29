@@ -145,7 +145,7 @@ nonisolated struct HomeTrained: Equatable, Sendable {
         for s in ordered where !names.contains(where: { $0.lowercased() == s.lift.lowercased() }) { names.append(s.lift) }
         let count = todaysSets.count
         let seconds: [TimeInterval] = todays.compactMap { log in
-            log.finished.map { max(0, $0.timeIntervalSince(log.date)) }
+            log.trainingDuration
         }
         let minutes: Int? = seconds.isEmpty ? nil : Int((seconds.reduce(0, +) / 60).rounded())
         var records: [String] = []

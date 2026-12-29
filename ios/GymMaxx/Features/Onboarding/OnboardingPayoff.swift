@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// Step 7, "You're set" (build 29, notes §1): Back (no bars, setup is over),
-/// "You're set, Sam.", day one as Home's card F on the hero surface (the
-/// strip grows into it), then two rows on the page: the program (Change
-/// opens Programs) and Units (opens Settings › Units), both full pages.
-/// One red START, and "Go to Home" as the tertiary. After 8 PM the first
-/// workout is tomorrow: the program row says so; START still trains now.
+/// Confirm the plan and units before showing the exact opening set.
+/// After 8 PM the first workout is tomorrow. Start still trains now.
 struct OnboardingPayoff: View {
     var compact = false
     /// The strip's namespace: the card grows out of it. Nil (Reduce
@@ -21,7 +17,6 @@ struct OnboardingPayoff: View {
     @AppStorage("goal") private var goal = 0
     @AppStorage("experience") private var experience = 0
     @AppStorage("daysPerWeek") private var days = 4
-    @AppStorage("userName") private var name = ""
     @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
     @State private var showsPrograms = false
     @State private var showsUnits = false
@@ -53,17 +48,19 @@ struct OnboardingPayoff: View {
             .padding(.top, Space.g1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ObQuestion(lines: Self.titleLines(name: name).map { ($0, "") }, tone: .plain(.white),
-                               size: compact ? 25 : ObType.question)
-                        .padding(.top, compact ? 16 : 22)
-                    if let day {
-                        HomeDayCard(model: Self.cardF(day), m: m, actions: HomeCardActions())
-                            .modifier(ObCardGrow(space: grow))
-                            .padding(.top, compact ? 12 : 16)
-                    }
+                    Text("Workout setup")
+                        .font(BruutFont.wide(compact ? 25 : 30, type))
+                        .foregroundStyle(BruutColor.text)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, compact ? 12 : 16)
                     programRow(p, later: later)
                         .padding(.top, compact ? 8 : 14)
                     unitsRow
+                    if let day {
+                        openingWorkout(day)
+                            .modifier(ObCardGrow(space: grow))
+                            .padding(.top, compact ? 12 : 16)
+                    }
                 }
                 .padding(.bottom, 28)
             }
@@ -81,10 +78,11 @@ struct OnboardingPayoff: View {
             }
             VStack(spacing: 8) {
                 Button(action: onStart) {
-                    BruutPlayLabel("Start")
+                    BruutPlayLabel("Start workout")
                 }
                 .buttonStyle(BruutPrimaryStyle())
-                .accessibilityLabel(Self.startTitle(day))
+                .accessibilityLabel("Start workout")
+                .accessibilityValue(day?.name ?? "")
                 .accessibilityIdentifier("obStart")
                 Button("Go to Home", action: onHome)
                     .buttonStyle(BruutTertiaryStyle(chevron: false))
@@ -100,6 +98,36 @@ struct OnboardingPayoff: View {
             ProgramsView { showsPrograms = false }
         }
         .navigationDestination(isPresented: $showsUnits) { PrfUnitsPage() }
+    }
+
+    private func openingWorkout(_ day: TodayWorkout) -> some View {
+        let name = HomeName.short(day.name)
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return VStack(alignment: .leading, spacing: compact ? 10 : 16) {
+            layout {
+                Text(name.isEmpty ? day.name : name)
+                    .font(BruutFont.wide(compact ? 21 : 25, type))
+                    .foregroundStyle(BruutColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("obCard")
+                if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                Text(HomeLineupWords.planMeta(lifts: day.items.count, minutes: TrainPace.freshEstimate(day)))
+                    .font(BruutFont.text(14, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let item = day.items.first, let first = item.sets.first {
+                let uniform = !first.allOut && item.sets.allSatisfy { $0 == first }
+                HomeWorkingSetRow(set: HomeWorkingSet(lift: item.lift, weight: first.weight,
+                                                       reps: first.reps, ordinal: 1, count: item.sets.count,
+                                                       uniformPlan: uniform, allOut: first.allOut))
+            }
+        }
+        .padding(compact ? 16 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutHero()
     }
 
     /// "You're set, Sam."

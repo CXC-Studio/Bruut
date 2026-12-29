@@ -150,33 +150,54 @@ enum WorkoutSaver {
             await write(key: WorkoutSyncKey(id), start: start, end: end, export: export, ticket: ticket)
         }
         pending[id] = task
-        defer { pending[id] = nil }
+        defer { if pending[id] == task { pending[id] = nil } }
         return await task.value
     }
 
-    /// Build 28: a workout corrected in Bruut. Bruut's own copy in Health
-    /// (found by its sync ID, saved by this app) is deleted and, when there
-    /// was one and the workout is kept, saved again with the new times and
-    /// numbers. Nothing another app saved is touched. Nothing happens when
-    /// Bruut never wrote the workout.
+    /// A correction is a versioned write under the original sync identifier.
+    /// HealthKit replaces lower versions in one transaction. A write can
+    /// also add an absent workout, so the editor asks before sending it.
+    /// Only the explicit all-nil delete request can reach removeOwn.
     static func replace(id: UUID, start: Date?, end: Date?, export: WorkoutHealthExport?) async -> Status {
         guard TrainingMode.featuresOn, !Task.isCancelled else { return .localOnly }
         if Motion.uiTesting { return .saved }
         guard HealthAccess.shared.workoutsAsked, HealthAccess.shared.canWriteWorkout else { return .localOnly }
-        if let existing = pending[id] { _ = await existing.value }
         let ticket = HealthAccess.shared.epoch
+        let prior = pending[id]
         let task = Task { @MainActor () -> Status in
-            let removed = await removeOwn(key: WorkoutSyncKey(id))
-            guard let removed else { return .failed }
-            guard removed > 0, let start, let end, end > start else { return removed > 0 ? .saved : .localOnly }
-            // A version above any earlier save of this ID.
-            let version = max(2, Int(Date.now.timeIntervalSince1970))
-            return await write(key: WorkoutSyncKey(id, version: version), start: start, end: end, export: export,
-                               ticket: ticket)
+            if let prior { _ = await prior.value }
+            guard !Task.isCancelled, HealthAccess.shared.epoch == ticket, HealthAccess.shared.canWriteWorkout
+            else { return .localOnly }
+            return await applyCorrection(start: start, end: end, export: export, remove: {
+                await removeOwn(key: WorkoutSyncKey(id))
+            }, update: { start, end, export in
+                await write(key: revisedKey(id), start: start, end: end, export: export, ticket: ticket)
+            })
         }
         pending[id] = task
-        defer { pending[id] = nil }
+        defer { if pending[id] == task { pending[id] = nil } }
         return await task.value
+    }
+
+    /// Kept independent of permissions so failure paths can be tested
+    /// without connecting to or touching anyone's Health store.
+    static func applyCorrection(start: Date?, end: Date?, export: WorkoutHealthExport?,
+                                remove: () async -> Int?,
+                                update: (Date, Date, WorkoutHealthExport) async -> Status) async -> Status {
+        if start == nil, end == nil, export == nil {
+            guard let count = await remove() else { return .failed }
+            return count > 0 ? .saved : .localOnly
+        }
+        guard let start, let end, end > start, let export else { return .failed }
+        return await update(start, end, export)
+    }
+
+    // Corrections and Undo can happen in the same second. Keep a monotonic
+    // version within this process without persisting a list of sessions.
+    private static var latestVersion = 1
+    private static func revisedKey(_ id: UUID) -> WorkoutSyncKey {
+        latestVersion = max(latestVersion + 1, Int(Date.now.timeIntervalSince1970 * 1_000_000))
+        return WorkoutSyncKey(id, version: latestVersion)
     }
 
     /// Build 28: a deleted workout brought back with Undo, after its copy
@@ -185,14 +206,14 @@ enum WorkoutSaver {
         guard TrainingMode.featuresOn, !Task.isCancelled else { return .localOnly }
         if Motion.uiTesting { return .saved }
         guard HealthAccess.shared.workoutsAsked, HealthAccess.shared.canWriteWorkout, end > start else { return .localOnly }
-        if let existing = pending[id] { _ = await existing.value }
         let ticket = HealthAccess.shared.epoch
-        let version = max(2, Int(Date.now.timeIntervalSince1970))
+        let prior = pending[id]
         let task = Task { @MainActor () -> Status in
-            await write(key: WorkoutSyncKey(id, version: version), start: start, end: end, export: export, ticket: ticket)
+            if let prior { _ = await prior.value }
+            return await write(key: revisedKey(id), start: start, end: end, export: export, ticket: ticket)
         }
         pending[id] = task
-        defer { pending[id] = nil }
+        defer { if pending[id] == task { pending[id] = nil } }
         return await task.value
     }
 

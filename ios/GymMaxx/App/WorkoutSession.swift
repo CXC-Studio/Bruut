@@ -354,7 +354,19 @@ final class WorkoutSession {
     private(set) var programAdvancePending = false
     var activeSet = 0
     var field: Field = .weight
-    var buffer = ""
+    // Keep the pre-edit snapshot only for the lifetime of one typed number.
+    @ObservationIgnored private var padOrigin: (rows: [SetEntry], note: String?, id: String, field: Field)?
+    @ObservationIgnored private var originalWarmup: WarmupEntry?
+    @ObservationIgnored private var originalDrop: DropEntry?
+    var buffer = "" {
+        didSet {
+            if buffer.isEmpty {
+                padOrigin = nil
+                originalWarmup = nil
+                originalDrop = nil
+            }
+        }
+    }
 
     var restEndsAt: Date?
     var restTotal = 150
@@ -673,7 +685,7 @@ final class WorkoutSession {
     /// While a working set's box is being typed into: how its number
     /// stands against the same set last time.
     var editComparison: LastTimeLine.Line? {
-        guard warmupFocus == nil, dropFocus == nil, let s = currentSets[safe: activeSet], !s.done else { return nil }
+        guard !lift.isTimedHold, warmupFocus == nil, dropFocus == nil, let s = currentSets[safe: activeSet], !s.done else { return nil }
         let last: Int? = s.hasLast && (field != .repsRight || s.prevRight != nil) ? Self.previousValue(s, field) : nil
         return LastTimeLine.make(field: field, value: Self.value(s, field), last: last, kit: lift.equipment,
                                  liftIsNew: !hasLast(lift), setNumber: activeSet + 1)
@@ -698,7 +710,7 @@ final class WorkoutSession {
         // Install before restore publishes the first fresh action.
         WorkoutControl.handler = { [weak self] action, expected in
             guard let self, self.isActive, self.finishedAt == nil, let start = self.startedAt else { return }
-            guard self.liveRequest(start: start) == expected else {
+            guard expected.matches(self.liveRequest(start: start), action: action, now: .now) else {
                 self.publishActivity(renew: true)
                 return
             }
@@ -1053,6 +1065,7 @@ final class WorkoutSession {
     // A saved record must still refer to the exact machine used at Start.
     // Unknown or stale setups retain raw sets without a comparison.
     private func mayCompare(_ lift: Lift) -> Bool {
+        guard !lift.isTimedHold else { return false }
         guard let request = prescriptions[lift.id] else { return !StationBook.requires(lift.kit) }
         guard request.displayUnit == Units.current.rawValue, request.equipment == lift.kit,
               request.exerciseID == lift.exerciseID, request.hasCurrentStation else { return false }
@@ -1504,9 +1517,17 @@ final class WorkoutSession {
         clearRestore()
         let owner = lifts.first { $0.id == f.lift } ?? lift
         var value = f.field == .weight ? rows[f.index].weight : rows[f.index].reps
+        if buffer.isEmpty && k != "⌫" { originalWarmup = rows[f.index] }
         switch k {
         case "⌫":
             Feel.backspace()
+            if buffer.count == 1, let old = originalWarmup, old.id == rows[f.index].id {
+                rows[f.index] = old
+                warmupSets[f.lift] = rows
+                buffer = ""
+                saveSoon()
+                return
+            }
             buffer = String(buffer.dropLast())
             // Like a set: emptied, the number stays as it was.
             if let v = typedValue(f.field) { value = v }
@@ -1602,9 +1623,17 @@ final class WorkoutSession {
         clearRestore()
         let owner = lifts.first { $0.id == f.lift } ?? lift
         var value = Self.value(list[i].asSet, f.field)
+        if buffer.isEmpty && k != "⌫" { originalDrop = list[i] }
         switch k {
         case "⌫":
             Feel.backspace()
+            if buffer.count == 1, let old = originalDrop, old.id == list[i].id {
+                list[i] = old
+                drops[f.lift] = list
+                buffer = ""
+                saveSoon()
+                return
+            }
             buffer = String(buffer.dropLast())
             if let v = typedValue(f.field) { value = v }
         case "+5", "−5":
@@ -1639,6 +1668,7 @@ final class WorkoutSession {
         let before = restorable
         let name = lifts[i].name
         skipped.insert(id)
+        clearOrphanedRest()
         if warmupFocus?.lift == id { warmupFocus = nil }
         if dropFocus?.lift == id { dropFocus = nil }
         if i == liftIndex, let next = nextOpenLift() {
@@ -2024,6 +2054,7 @@ final class WorkoutSession {
         guard mayCompare(lift) else { return nil }
         let b = LiftHistory.seed(lift)
         guard !b.isEmpty else { return nil }
+        if lift.isTimedHold { return b.reps > 0 ? "\(b.reps) sec" : nil }
         if !lift.equipment.hasWeight { return b.reps > 0 ? "\(b.reps) reps" : nil }
         guard b.weight > 0, b.reps > 0 else { return nil }
         return "\(Units.number(b.weight)) × \(b.reps)"
@@ -2245,7 +2276,7 @@ final class WorkoutSession {
     }
 
     func restChoice(_ id: String) -> RestPolicy.Selection {
-        if let p = partner(of: id) {
+        if let p = partner(of: id), !skipped.contains(p.other) {
             return .init(seconds: pairRest[p.isFirst ? id : p.other] ?? 90, source: .pair)
         }
         if let request = prescriptions[id], !request.temporary, request.stopped != true,
@@ -2521,7 +2552,11 @@ final class WorkoutSession {
                                    stopped: hasStoppedWork ? true : nil,
                                    stepLegRows: lifts.filter {
                                        ["quads", "glutes", "hamstrings"].contains($0.primary.lowercased())
-                                   }.flatMap { (sets[$0.id] ?? []).filter(\.done).map(\.id) })
+                                   }.flatMap { (sets[$0.id] ?? []).filter(\.done).map(\.id) },
+                                   pausedSeconds: pausedTotal > 0 ? pausedTotal : nil,
+                                   bodyWeightAtFinish: lifts.contains {
+                                       !$0.isTimedHold && [.bodyweight, .weighted, .assisted].contains($0.equipment)
+                                   } ? (Loading.bodyweight ?? 0) : nil)
         // Every ticked set, for next time's Last, suggestions and records.
         var logged: [LoggedSet] = []
         for lift in lifts {
@@ -2840,12 +2875,14 @@ final class WorkoutSession {
     }
 
     // Skipped rows and drop sets can have notes even when setsOpen is zero.
-    var finishNeedsConfirm: Bool { setsDone == 0 || setsOpen > 0 || hasDraftSetNotes }
+    var openDrops: Int { drops.values.joined().count { !$0.done } }
+    var finishNeedsConfirm: Bool { setsDone == 0 || setsOpen > 0 || hasDraftSetNotes || openDrops > 0 }
 
     /// The finish question, said for what's been logged.
     var finishTitle: String {
         if !hasLoggedWork { return "Nothing logged" }
         if setsDone == 0 { return "Save drop sets only?" }
+        if openDrops > 0 { return "Finish with unlogged drop sets?" }
         if setsOpen > 0 { return "Finish with \(setsOpen) \(setsOpen == 1 ? "set" : "sets") left?" }
         return "Finish workout?"
     }
@@ -2923,6 +2960,7 @@ final class WorkoutSession {
 
     /// A set the way the app writes it: 230 × 6, 12 reps, +25 × 6, 40 assist × 8.
     static func setLine(_ s: SetEntry, lift: Lift, unit: WeightUnit = Units.current) -> String {
+        if lift.isTimedHold { return "\(s.reps) sec" }
         let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
         let w = Units.number(s.weight, unit)
         switch lift.equipment {
@@ -2953,6 +2991,10 @@ final class WorkoutSession {
         switch lift.equipment {
         case .bodyweight:
             let was = parsed.map(\.reps).max() ?? 0
+            if lift.isTimedHold {
+                if reps > was { return ("up \(reps - was) sec on last time", true) }
+                return reps == was ? ("same as last time", false) : ("last time \(was) sec", false)
+            }
             if reps > was { return ("up \(reps - was) \(reps - was == 1 ? "rep" : "reps") on last time", true) }
             if reps == was { return ("same as last time", false) }
             return ("last time \(was) reps", false)
@@ -3256,7 +3298,6 @@ final class WorkoutSession {
         pausedTotal = s.pausedTotal
         restTotal = s.restTotal
         pendingLabel = s.restLabel
-        restPending = s.restPending
         newRecords = s.newRecords
         bests = s.bests
         picks = s.picks.compactMapValues { Progression.Choice(rawValue: $0) }
@@ -3268,6 +3309,7 @@ final class WorkoutSession {
         warmupSets = s.warmupSets ?? [:]
         drops = s.drops ?? [:]
         skipped = s.skipped ?? []
+        restPending = s.restPending && lifts.contains { hasOpenSets($0.id) }
         workoutNote = s.workoutNote
         warmupsHidden = s.warmupsHidden
         pairs = s.pairs
@@ -3404,7 +3446,7 @@ final class WorkoutSession {
         state.controlToken = WorkoutControl.issue(request)
         state.controlExpiry = WorkoutControl.expiry
         WorkoutLiveActivity.shared.publish(state, workoutName: title, workoutStart: start,
-                                           renew: renew, codes: lifts.map { WidgetText.code($0.name) })
+                                           renew: renew, codes: trackedLifts.map { WidgetText.code($0.name) })
     }
 
     /// Sets ticked at the last publish, and when that count last changed:
@@ -3446,6 +3488,13 @@ final class WorkoutSession {
     }
     #endif
 
+    private var trackedLifts: [Lift] {
+        lifts.filter { item in
+            let rows = sets[item.id] ?? []
+            return skipped.contains(item.id) ? rows.contains(where: \.done) : !rows.isEmpty
+        }
+    }
+
     private func activityState(finished: Bool, now: Date = .now) -> WorkoutActivityAttributes.ContentState {
         let duration = finished ? summary.map { Int($0.duration.rounded()) } : nil
         let records = finished ? (summary?.records.count ?? newRecords.count) : newRecords.count
@@ -3456,13 +3505,32 @@ final class WorkoutSession {
             pendingLoadCheck != nil || liveDecision != nil || hasStoppedWork
         let cue = hideRecord ? nil : verifiedActivityRecord
         // Working sets only: warm-ups are kept apart and never on the track.
-        let track = WorkoutTrack.encode(lifts.map { l in (sets[l.id] ?? []).map { (done: $0.done, record: $0.isRecord) } },
-                                        current: openSet.map { (lift: liftIndex, set: $0) })
-        return Self.activityState(lift: lift, sets: currentSets, activeSet: activeSet, restEndsAt: restEndsAt,
+        let visible = trackedLifts
+        let groups = visible.map { item -> [(done: Bool, record: Bool)] in
+            let rows = sets[item.id] ?? []
+            let kept = skipped.contains(item.id) ? rows.filter(\.done) : rows
+            return kept.map { (done: $0.done, record: $0.isRecord) }
+        }
+        let current = visible.firstIndex { $0.id == lift.id }.flatMap { index in
+            openSet.map { (lift: index, set: $0) }
+        }
+        let track = WorkoutTrack.encode(groups, current: current)
+        var state = Self.activityState(lift: lift, sets: currentSets, activeSet: activeSet, restEndsAt: restEndsAt,
                                   restTotal: restTotal, record: cue?.line, done: setsDone, total: setsTotal,
                                   finished: finished, now: now, recordLift: cue?.owner, volume: volume,
                                   records: records, duration: duration, lastLogged: activityLogged?.at,
                                   track: track, bar: LiftBars.bar(for: lift).weight, plates: Loading.plates)
+        if !finished {
+            state.trainingStart = clockStart
+            if isPaused { state.pausedElapsed = Int(elapsed(at: now)) }
+            if state.total > 0 && (isPaused || (openSet == nil && finishNeedsConfirm)) {
+                state.resumeOnly = true
+                state.plates = nil
+                state.load = ""
+                state.loadUnit = nil
+            }
+        }
+        return state
     }
 
     /// What the Live Activity shows, from the workout as it stands: the
@@ -3702,10 +3770,56 @@ final class WorkoutSession {
             }
             if wasActive { field = firstField }
         }
+        clearOrphanedRest()
         return gone
     }
 
     // MARK: Number pad
+
+    /// A correction has no logging side effects. Keep the set ID, rest deadline,
+    /// original timestamp, effort, note, children and active set unchanged.
+    @discardableResult
+    func correctLoggedSet(lift id: String, original: SetEntry, weight: Int, reps: Int,
+                          right: Int?, entered: EnteredLoad?, confirmed: Bool = false) -> Bool {
+        guard isActive, !finishPending, canLog(id), original.done,
+              let item = lifts.first(where: { $0.id == id }),
+              uniqueRecordSource(original.id, occurrence: id),
+              var rows = sets[id], let i = rows.firstIndex(of: original),
+              (1...9999).contains(reps), !item.unilateral || (1...9999).contains(right ?? 0),
+              weight >= 0, item.equipment.hasWeight || weight == original.weight else { return false }
+        if weight != original.weight {
+            if let entered {
+                guard entered.unit == Units.current, let value = Units.typed(entered.token, entered.unit),
+                      Units.pounds(value, entered.unit) == weight else { return false }
+            }
+            guard weight > 0 || item.equipment == .weighted,
+                  confirmed || !Self.needsLoadCheck(weight, reference: original.weight,
+                                                    unit: Units.current, entered: entered) else { return false }
+        }
+        var corrected = original
+        corrected.reps = reps
+        if item.unilateral { corrected.repsRight = right }
+        if weight != original.weight {
+            corrected.weight = weight
+            corrected.enteredLoad = entered
+        }
+        guard corrected != original else {
+            if draftSaveFailed { saveNow() }
+            return true
+        }
+        corrected.edited = true
+        corrected.origin = .typed
+        clearRestore()
+        withdrawRecord(for: original.id)
+        rows[i] = corrected
+        updateDecisionOutcome(corrected)
+        sets[id] = rows
+        activeDecisionID = nil
+        activityRecord = nil
+        recountBest(id)
+        saveNow()
+        return true
+    }
 
     func focus(_ set: Int, _ f: Field) {
         commitBuffer()
@@ -3733,6 +3847,28 @@ final class WorkoutSession {
         switch k {
         case "⌫":
             Feel.backspace()
+            if buffer.count == 1, let start = padOrigin, start.id == lift.id, start.field == field,
+               var list = sets[lift.id], start.rows[safe: activeSet]?.id == list[safe: activeSet]?.id {
+                for j in [activeSet] + (carry?.to ?? []) {
+                    guard let old = start.rows[safe: j], list.indices.contains(j), list[j].id == old.id,
+                          !list[j].done, j == activeSet || list[j].edited != true else { continue }
+                    switch field {
+                    case .weight:
+                        list[j].weight = old.weight
+                        list[j].enteredLoad = old.enteredLoad
+                    case .reps: list[j].reps = old.reps
+                    case .repsRight: list[j].repsRight = old.repsRight
+                    }
+                    list[j].origin = old.origin
+                    list[j].edited = old.edited
+                }
+                sets[lift.id] = list
+                targetNotes[lift.id] = start.note
+                carry = nil
+                buffer = ""
+                saveSoon()
+                return
+            }
             buffer = String(buffer.dropLast())
         case "+5": nudge(up: true)
         case "−5": nudge(up: false)
@@ -3750,7 +3886,7 @@ final class WorkoutSession {
         let unit: WeightUnit = f == .weight ? Units.current : .lb
         guard Units.accepts(k, after: buffer, unit) else { Feel.error(); return false }
         Feel.key()
-        buffer = (buffer == "0" && k != "." ? "" : buffer) + k
+        buffer = buffer.isEmpty && k == "." ? "0." : (buffer == "0" && k != "." ? "" : buffer) + k
         return true
     }
 
@@ -3797,6 +3933,9 @@ final class WorkoutSession {
         guard var list = sets[lift.id], list.indices.contains(activeSet) else { return }
         clearRestore()
         let n = activeSet
+        if !buffer.isEmpty && padOrigin == nil {
+            padOrigin = (list, targetNotes[lift.id], lift.id, field)
+        }
         if carry?.lift != lift.id || carry?.set != n || carry?.field != field {
             let to = rampedLifts.contains(lift.id) ? [] : Self.followers(after: n, in: list, field: field)
             carry = (lift: lift.id, set: n, field: field, to: to)
@@ -3996,10 +4135,9 @@ final class WorkoutSession {
         return last.text
     }
 
-    /// A weight picked outside the pad (the load sheet): written into the
-    /// set you're on the way a typed one is, carrying into later sets that
-    /// held the same weight. A logged set keeps its numbers.
-    func pickWeight(_ v: Int) {
+    /// Pair edits in the active dock apply to this set only. Other callers
+    /// keep their usual carry into untouched matching sets.
+    func pickWeight(_ v: Int, carryForward: Bool = true) {
         guard canLog(lift.id) else { return }
         if let f = warmupFocus, var rows = warmupSets[f.lift], rows.indices.contains(f.index), !rows[f.index].done {
             buffer = ""
@@ -4021,7 +4159,9 @@ final class WorkoutSession {
         buffer = ""
         field = .weight
         carry = nil
+        if !carryForward { carry = (lift: lift.id, set: activeSet, field: .weight, to: []) }
         write(max(0, v))
+        if !carryForward { carry = nil }
     }
 
     // MARK: Live decisions
@@ -4416,7 +4556,7 @@ final class WorkoutSession {
         if liftStarts[lift.id] == nil { liftStarts[lift.id] = .now }
         offerEffort(for: lift.id, set: n, completed: list.allSatisfy(\.done))
 
-        if let p = partner(of: lift.id), let other = index(of: p.other) {
+        if let p = partner(of: lift.id), hasOpenSets(p.other), let other = index(of: p.other) {
             let otherSets = sets[p.other] ?? []
             if p.isFirst, let next = otherSets.firstIndex(where: { !$0.done }) {
                 // A1 logged: straight to A2, same round, no rest. A pair rest
@@ -4451,6 +4591,7 @@ final class WorkoutSession {
             activeSet = (sets[lifts[nextLift].id] ?? []).firstIndex { !$0.done } ?? 0
             field = firstField
         } else {
+            restFor = nil
             cancelRest()
         }
         return record
@@ -4560,9 +4701,21 @@ final class WorkoutSession {
         }
     }
 
+    private func clearOrphanedRest() {
+        guard restPending, !lifts.contains(where: { hasOpenSets($0.id) }) else { return }
+        restPending = false
+        restFor = nil
+    }
+
     /// Starts the rest that auto-start would have, from the strip's button.
     func startPendingRest() {
         guard restPending else { return }
+        guard upNext != nil else {
+            restPending = false
+            restFor = nil
+            saveSoon()
+            return
+        }
         startRest(label: pendingLabel.isEmpty ? "set \(activeSet + 1)" : pendingLabel, seconds: restTotal)
     }
 
@@ -4662,6 +4815,8 @@ final class WorkoutSession {
         restTask?.cancel()
         tickTask?.cancel()
         restEndsAt = nil
+        restPending = false
+        restOver = false
         RestAlerts.shared.restCancelled(workoutStart: startedAt ?? .now, lift: lift.name, workoutName: title)
         saveSoon()
     }
@@ -4713,7 +4868,7 @@ final class WorkoutSession {
     /// A set that beats last time's top set without being a record: the
     /// quiet note, once per lift. Nothing for a lift with no last time.
     private func noteIfUp(_ set: SetEntry, number: Int) {
-        guard mayCompare(lift), !upNoted.contains(lift.id), !lift.history.isEmpty else { return }
+        guard !lift.isTimedHold, mayCompare(lift), !upNoted.contains(lift.id), !lift.history.isEmpty else { return }
         // A heavier short set is not unqualified progress. Avoid a conflicting
         // note when a planned row, either side, or the intended load is missed.
         guard let request = prescriptions[lift.id], !request.temporary, request.stopped != true,

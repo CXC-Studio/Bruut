@@ -23,6 +23,9 @@ struct WorkoutDetailView: View {
     @State private var expanded: Set<String> = []
     @State private var record: RecordPlate?
     @State private var m = BruutMetrics.phone
+    @State private var healthChange: WorkoutEdit.Change?
+    @State private var updatingHealth = false
+    @State private var healthFailed = false
 
     init(workout: CalendarWorkout) {
         opened = workout
@@ -42,6 +45,7 @@ struct WorkoutDetailView: View {
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: HomeDemo.now).filter { $0.date <= date }
         let receipt = logs.first { $0.date == date }
         let sets = PlateWall.currentSets(now: HomeDemo.now).filter { $0.date <= date && $0.dropOf == nil }
+        let drops = PlateWall.currentDrops(now: HomeDemo.now).filter { $0.date == date }
         let visits = Dashboard.visits(logs, sets: sets, calendar: TrainingLog.calendar).values.flatMap { $0 }
         let previous = CalendarWorkout.lastTimes(visits)[date]
         let records = PlateWall.current(now: HomeDemo.now).filter { $0.date == date }
@@ -59,17 +63,27 @@ struct WorkoutDetailView: View {
             }
         }, content: {
             PrgPageTitle(title: workout.title, facts: facts(number: logs.count, streak: streak), m: m)
-            summary(previous: previous, records: records)
+            summary(previous: previous, records: records, drops: drops)
                 .padding(.horizontal, m.gutter)
                 .padding(.top, m.small ? 10 : 14)
-            if workout.liftSets.isEmpty {
+            if let healthChange {
+                healthUpdate(healthChange)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
+            }
+            if workout.liftSets.isEmpty && drops.isEmpty {
                 PrgCard(m: m) {
-                    PrgCaption(workout.topSet ?? "Sets weren’t saved for this workout.")
+                    PrgCaption(workout.topSet ?? "No set data")
                 }
                 .padding(.horizontal, m.gutter)
                 .padding(.top, m.gap)
-            } else {
+            } else if !workout.liftSets.isEmpty {
                 lifts(sets: sets, records: records)
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.gap)
+            }
+            if !drops.isEmpty {
+                dropSets(drops)
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.gap)
             }
@@ -87,8 +101,12 @@ struct WorkoutDetailView: View {
         }
         .navigationDestination(isPresented: Binding(get: { correcting != nil }, set: { if !$0 { correcting = nil } })) {
             if let open = correcting {
-                WorkoutEditPage(original: open.receipt, draft: open.draft, onSaved: { start in
-                    reloaded = Self.load(at: start) ?? reloaded
+                WorkoutEditPage(original: open.receipt, draft: open.draft, onSaved: { change in
+                    if let start = change.after?.date { reloaded = Self.load(at: start) ?? reloaded }
+                    if change.changesHealth, HealthAccess.shared.canWriteWorkout {
+                        healthChange = change
+                        healthFailed = false
+                    }
                     revision += 1
                 }, onDeleted: {
                     deleted = true
@@ -114,9 +132,49 @@ struct WorkoutDetailView: View {
 
     // MARK: Edit
 
+    /// Workout access is write-only. A versioned write can recreate a
+    /// missing Health workout, so leave the decision with the lifter.
+    private func healthUpdate(_ change: WorkoutEdit.Change) -> some View {
+        PrgCard(m: m) {
+            Text(healthFailed ? "Saved in Bruut. Apple Health couldn’t update." :
+                 "Saved in Bruut. Updating Apple Health adds this workout if it’s missing.")
+                .font(BruutFont.text(14, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                guard !updatingHealth, let after = change.after, let id = after.sessionID,
+                      let end = after.finished, let export = change.export else { return }
+                // A retry may outlive a second change, deletion or undo.
+                guard let current = WorkoutEdit.receipt(at: after.date), current.sessionID == id,
+                      current.finished == end, WorkoutEdit.export(at: after.date) == export else {
+                    healthChange = nil
+                    return
+                }
+                updatingHealth = true
+                Task {
+                    let status = await WorkoutSaver.replace(id: id, start: after.date, end: end, export: export)
+                    updatingHealth = false
+                    healthFailed = status != .saved
+                    if status == .saved { healthChange = nil }
+                }
+            } label: {
+                WorkoutActionRow(title: updatingHealth ? "Updating Apple Health…" :
+                                    (healthFailed ? "Try again" : "Update Apple Health"), m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("editUpdateHealth")
+            Button { healthChange = nil } label: {
+                WorkoutActionRow(title: "Keep changes in Bruut only", last: true, m: m)
+            }
+            .buttonStyle(PrgRowButtonStyle())
+            .accessibilityIdentifier("editKeepLocal")
+        }
+        .disabled(updatingHealth)
+    }
+
     /// A finished workout Bruut saved, not the one under way.
     private func canEdit(_ receipt: WorkoutLog?) -> Bool {
-        guard let receipt else { return false }
+        guard let receipt, !updatingHealth else { return false }
         if let running = session.runningSessionID, receipt.sessionID == running { return false }
         return true
     }
@@ -146,16 +204,19 @@ struct WorkoutDetailView: View {
 
     // MARK: Summary
 
-    private func summary(previous: CalendarWorkout?, records: [RecordPlate]) -> some View {
+    private func summary(previous: CalendarWorkout?, records: [RecordPlate], drops: [LoggedSet]) -> some View {
         let lead = RecordPlate.lead(records, calendar: TrainingLog.calendar)
-        let liftCount = workout.liftSets.count
+        let liftCount = Set(workout.liftSets.map(\.id) + drops.map { $0.lift.lowercased() }).count
         let label = liftCount > 0 ? "Done · \(countLabel(liftCount, "lift"))" : "Done"
         let against = previous.map { "vs \($0.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))" }
         return PrgCard(m: m, bottom: lead == nil ? nil : 6) {
             PrgCardLabel(label: label, note: against, labelColor: BruutColor.green)
-            HStack(alignment: .top, spacing: 10) {
-                timeStat(previous: previous)
-                setStat(previous: previous)
+            let layout = type.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            layout {
+                if let elapsed = workout.elapsed, elapsed > 0 { timeStat(elapsed: elapsed, previous: previous) }
+                if workout.sets > 0 || !drops.isEmpty { setStat(previous: previous, drops: drops.count) }
                 volumeStat(previous: previous)
             }
             .padding(.top, 8)
@@ -169,29 +230,28 @@ struct WorkoutDetailView: View {
         w.elapsed.map { Int(($0 / 60).rounded()) }
     }
 
-    private func timeStat(previous: CalendarWorkout?) -> some View {
-        let now = minutes(workout)
-        let value: String
-        if let now {
-            value = now < 1 ? "<1" : String(now)
-        } else {
-            value = "—"
-        }
+    private func timeStat(elapsed: TimeInterval, previous: CalendarWorkout?) -> some View {
+        let short = elapsed < 60
+        let now = Int((elapsed / 60).rounded())
+        let value = String(short ? max(1, Int(elapsed)) : now)
         var sub = ""
-        if let now, let before = previous.flatMap({ minutes($0) }) {
+        if !short, let previous, let before = minutes(previous), (previous.elapsed ?? 0) >= 60 {
             let change = now - before
             sub = change == 0 ? "same" : "\(WorkoutText.signed(change)) min"
         } else if previous == nil {
             sub = "first one"
         }
-        return stat("Time", value: value, unit: now == nil ? nil : "min", sub: sub, spoken: workout.durationText ?? "not saved")
+        return stat("Time", value: value, unit: short ? "sec" : "min", sub: sub,
+                    spoken: short ? "\(value) seconds" : "\(value) minutes")
     }
 
-    private func setStat(previous: CalendarWorkout?) -> some View {
+    private func setStat(previous: CalendarWorkout?, drops: Int) -> some View {
         let done = workout.liftSets.flatMap(\.sets)
         let planned = done.contains { $0.matchedTarget != nil }
         var sub = ""
-        if planned {
+        if drops > 0 {
+            sub = "+ " + countLabel(drops, "drop")
+        } else if planned {
             sub = "\(done.filter { $0.matchedTarget == true }.count) at target"
         } else if let previous, previous.sets > 0, workout.sets > 0 {
             let change = workout.sets - previous.sets
@@ -199,8 +259,7 @@ struct WorkoutDetailView: View {
         } else if previous == nil {
             sub = "first one"
         }
-        let value = workout.sets == 0 ? "—" : String(workout.sets)
-        return stat("Sets", value: value, unit: nil, sub: sub, spoken: value)
+        return stat("Sets", value: String(workout.sets), unit: nil, sub: sub, spoken: String(workout.sets))
     }
 
     private func volumeStat(previous: CalendarWorkout?) -> some View {
@@ -292,6 +351,40 @@ struct WorkoutDetailView: View {
 
     // MARK: Lifts
 
+    /// Drops contribute to volume, but never enter the working rows used
+    /// by Last, estimates, records or Repeat.
+    private func dropSets(_ drops: [LoggedSet]) -> some View {
+        let working = workout.liftSets.flatMap(\.sets)
+        return PrgCard(m: m) {
+            PrgCardLabel(label: "Drop sets")
+            ForEach(Array(drops.enumerated()), id: \.offset) { index, drop in
+                let parent = working.first { row in
+                    if let id = drop.parentRowID { return row.rowID == id }
+                    return row.occurrence == drop.occurrence && row.lift.lowercased() == drop.lift.lowercased()
+                        && row.position == drop.dropOf
+                }
+                let place = (parent?.position ?? drop.dropOf).map { "Set \($0 + 1)" } ?? "Working set"
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ProgressInk.name(drop.lift))
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Text(parent == nil ? "\(place) · Not logged" : place)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                    Text("Drop \(drop.position + 1) · \(WorkoutEdit.savedLine(drop))")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .monospacedDigit()
+                        .padding(.leading, 14)
+                }
+                .padding(.top, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pastDrop-\(index)")
+            }
+        }
+    }
+
     private func lifts(sets: [LoggedSet], records: [RecordPlate]) -> some View {
         let summaries = workout.summaries
         return PrgCard(m: m, bottom: 4) {
@@ -309,7 +402,9 @@ struct WorkoutDetailView: View {
         let open = expanded.contains(lift.id)
         let best = lift.record || records.contains { $0.lift.lowercased() == lift.id }
         let board = lift.board
-        let unit: String? = board.number == "BW" || board.number == "–" ? nil : Units.current.symbol
+        let timed = FullBodyRules.timedLifts.contains(lift.name)
+        let unit: String? = timed ? "sec" : (board.number == "BW" || board.number == "–" ? nil : Units.current.symbol)
+        let number = timed ? String(lift.top?.reps ?? 0) : board.number
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 if open { expanded.remove(lift.id) } else { expanded.insert(lift.id) }
@@ -333,7 +428,7 @@ struct WorkoutDetailView: View {
                     .layoutPriority(1)
                     Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 2) {
-                        BruutNumber(value: board.number, unit: unit, size: m.small ? 16 : 17,
+                        BruutNumber(value: number, unit: unit, size: m.small ? 16 : 17,
                                     color: best ? BruutColor.gold : BruutColor.text, unitSize: 11)
                             .lineLimit(1)
                         chip(lift, sets: sets, best: best)
@@ -351,7 +446,7 @@ struct WorkoutDetailView: View {
             }
             .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("pastLift-" + lift.id)
-            .accessibilityLabel(lift.spoken)
+            .accessibilityLabel(timed ? "\(lift.name), \(repsLine(lift))" : lift.spoken)
             .accessibilityValue(open ? "Expanded" : "Collapsed")
             if open {
                 table(lift, sets: sets, last: last)
@@ -363,6 +458,9 @@ struct WorkoutDetailView: View {
     /// weight changed between sets.
     private func repsLine(_ lift: LiftSummary) -> String {
         guard let first = lift.sets.first else { return "No sets" }
+        if FullBodyRules.timedLifts.contains(lift.name) {
+            return lift.sets.map { "\($0.reps) sec" }.joined(separator: " · ")
+        }
         let sameWeight = lift.sets.allSatisfy { $0.weight == first.weight }
         guard sameWeight, lift.sets.count <= 8 else { return lift.compact }
         let reps = lift.sets.map { LiftSummary.repsText($0) }.joined(separator: " · ")
@@ -431,12 +529,14 @@ struct WorkoutDetailView: View {
     private func previousTop(_ summary: LiftSummary, sets: [LoggedSet]) -> String? {
         guard let row = previousTopSet(summary, sets: sets) else { return nil }
         let day = row.date.formatted(.dateTime.month(.abbreviated).day())
-        return "Last time · \(day) · " + AllLifts.savedLine(row, style: summary.style)
+        return "Last time · \(day) · " + WorkoutEdit.savedLine(row)
     }
 
     /// The lift's sets: number, what was done, the estimated max.
     private func table(_ lift: LiftSummary, sets: [LoggedSet], last: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let estimates = lift.sets.map { estimate($0, style: lift.style) }
+        let showsEstimates = estimates.contains { $0 != nil }
+        return VStack(alignment: .leading, spacing: 0) {
             if let previous = previousTop(lift, sets: sets) {
                 Text(previous)
                     .font(BruutFont.text(13, .medium, type))
@@ -446,18 +546,27 @@ struct WorkoutDetailView: View {
                     .minimumScaleFactor(0.85)
                     .padding(.top, 6)
             }
-            HStack(spacing: 0) {
-                Text("Set").frame(width: 44, alignment: .leading)
-                Text("Done").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Est. max").frame(width: 64, alignment: .trailing)
+            if !type.isAccessibilitySize {
+                HStack(spacing: 0) {
+                    Text("Set").frame(width: 44, alignment: .leading)
+                    Text("Done").frame(maxWidth: .infinity, alignment: .leading)
+                    if showsEstimates { Text("Est. max").frame(width: 64, alignment: .trailing) }
+                }
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey2)
+                .frame(minHeight: 22)
+                .padding(.top, 4)
+                .accessibilityHidden(true)
             }
-            .font(BruutFont.text(13, .medium, type))
-            .foregroundStyle(BruutColor.grey2)
-            .frame(minHeight: 22)
-            .padding(.top, 4)
-            .accessibilityHidden(true)
             ForEach(lift.rows) { row in
-                setRow(row, lift: lift)
+                setRow(row, lift: lift, estimate: estimates[row.number - 1], showsEstimates: showsEstimates)
+            }
+            if showsEstimates && estimates.contains(nil) {
+                Text("Estimates use 1 to 10 reps with weight.")
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
             }
             NavigationLink { LiftPage(name: lift.name) } label: {
                 HStack(spacing: 4) {
@@ -483,17 +592,29 @@ struct WorkoutDetailView: View {
         }
     }
 
-    private func setRow(_ row: WorkoutSetRow, lift: LiftSummary) -> some View {
+    private func setRow(_ row: WorkoutSetRow, lift: LiftSummary, estimate: String?, showsEstimates: Bool) -> some View {
         let saved = lift.sets[row.number - 1]
-        return HStack(spacing: 0) {
-            Text(String(row.number))
+        let timed = FullBodyRules.timedLifts.contains(lift.name)
+        let description: String
+        if timed || saved.enteredLoad != nil {
+            let spoken = timed ? countLabel(saved.reps, "second") : WorkoutEdit.savedLine(saved)
+            let effort = row.rpe.map { ", RPE " + $0 } ?? ""
+            description = "Set \(row.number), " + spoken + effort + (row.record ? ", record" : "")
+        } else {
+            description = row.spoken
+        }
+        let estimateLabel = estimate.map { "Estimated max \($0) \(Units.current.spoken)" } ?? "No estimate"
+        let stacked = type.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            Text(stacked ? "Set \(row.number)" : String(row.number))
                 .foregroundStyle(BruutColor.grey2)
-                .frame(width: 44, alignment: .leading)
+                .frame(width: stacked ? nil : 44, alignment: .leading)
             HStack(spacing: 6) {
-                Text(row.text)
+                Text(WorkoutEdit.savedLine(saved))
                     .font(BruutFont.text(13, .semibold, type))
                     .foregroundStyle(row.record ? BruutColor.gold : BruutColor.text)
-                    .lineLimit(1)
+                    .lineLimit(stacked ? nil : 2)
                     .minimumScaleFactor(0.8)
                 if row.record {
                     BruutMedal(size: 10)
@@ -506,25 +627,31 @@ struct WorkoutDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(estimate(saved, style: lift.style))
-                .foregroundStyle(BruutColor.grey1)
-                .frame(width: 64, alignment: .trailing)
+            if stacked, let estimate {
+                Text("Estimated max \(estimate) \(Units.current.symbol)")
+                    .foregroundStyle(BruutColor.grey1)
+            } else if showsEstimates && !stacked {
+                Text(estimate ?? "")
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(width: 64, alignment: .trailing)
+            }
         }
         .font(BruutFont.text(13, .medium, type))
         .monospacedDigit()
         .frame(minHeight: 28)
+        .padding(.vertical, stacked ? 6 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("pastSet-\(row.number)")
-        .accessibilityLabel(Text(row.spoken))
+        .accessibilityLabel(Text(showsEstimates ? "\(description), \(estimateLabel)" : description))
     }
 
     /// The set's estimated max, for plain weight up to ten reps.
-    private func estimate(_ s: LoggedSet, style: SetStyle) -> String {
-        guard style == .load || style == .pair else { return "—" }
+    private func estimate(_ s: LoggedSet, style: SetStyle) -> String? {
+        guard style == .load || style == .pair else { return nil }
         let reps = LiftSummary.countedReps(s)
-        guard s.weight > 0, (1...10).contains(reps) else { return "—" }
+        guard s.weight > 0, (1...10).contains(reps) else { return nil }
         let e = StrengthPreview.estimate(pounds: s.weight, reps: reps)
-        return e > 0 ? Units.number(e) : "—"
+        return e > 0 ? Units.number(e) : nil
     }
 
     // MARK: Actions

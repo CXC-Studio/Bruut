@@ -82,8 +82,8 @@ enum TrainPace {
         var valid = 0
         var sets = 0
         for log in timed {
-            guard let end = log.finished else { continue }
-            let length = end.timeIntervalSince(log.date) / 60
+            guard let duration = log.trainingDuration else { continue }
+            let length = duration / 60
             let count = all.filter { $0.date == log.date }.count
             // Skip a workout left open for hours, or one with no sets saved.
             guard (5...240).contains(length), (count > 0) else { continue }

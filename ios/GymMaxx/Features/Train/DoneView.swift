@@ -1,13 +1,7 @@
 import SwiftUI
 
-/// The finish receipt (build 29): a short, positive page. "Workout 59" and
-/// the week; the record as the one hero card, only with a record that
-/// stands; three numbers with no labels; "Up on last time", listing only
-/// the lifts that went up; skipped lifts as one quiet line; then Share and
-/// a wide Done at the foot. Gold only for a record set today, emerald only
-/// for done, no red. Notes, the muscle map, next weights and badges live
-/// elsewhere (the workout page, the logger). Share and the workout page
-/// are full pages with back, on the receipt's own stack.
+/// The workout name and totals come first. Records, the week and a
+/// link to the saved sets follow. Share and Done stay within reach.
 struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,25 +17,15 @@ struct DoneView: View {
     @State private var kept: DoneSummary?
     /// The entrance runs once, not again when Share closes.
     @State private var entered = false
-    /// The motion beats (notes §2): the numbers roll from 0, the plate
-    /// falls and lands, the set rolls from the old best, the Up rows rise.
-    /// UI tests start where it all lands.
-    @State private var rolled = Motion.uiTesting
-    @State private var plateDown = Motion.uiTesting
-    @State private var landed = Motion.uiTesting
+    @State private var canReview = false
     @State private var upsShown = Motion.uiTesting
     @State private var discsFilled = Motion.uiTesting ? 6 : 0
-    /// The SE's sizes: the plate at 104, the numbers at 28.
     @State private var compact = false
 
     /// The small iPhone at the accessibility sizes: one key docks, not two,
     /// and the big words give up the font's own space, so the workout's
     /// numbers are on the first screen.
     private var tight: Bool { compact && typeSize.isAccessibilitySize }
-
-    /// At the accessibility sizes the numbers come straight after the lead,
-    /// over the record and the week, so all three are above the keys.
-    private var numbersFirst: Bool { typeSize.isAccessibilitySize }
 
     /// Badges are out for now (owner's call): they're still awarded and
     /// stored with the workout, but the receipt neither lists them nor plays
@@ -72,8 +56,10 @@ struct DoneView: View {
         .onAppear {
             ScreenStage.coverUp = true
             if kept == nil { kept = k }
+            canReview = k.savedLog != nil
             ScreenStage.ready("done")
         }
+        .onChange(of: session.historyRevision) { canReview = k.savedLog != nil }
         .task {
             guard !session.hasStoppedWork else { return }
             await enter(k)
@@ -97,19 +83,13 @@ struct DoneView: View {
                     stopped(k)
                 } else {
                     lead(k)
-                    if numbersFirst {
-                        numbers(k)
-                            .padding(.top, tight ? 12 : 18)
-                        recordCard(k)
-                        weekWords(k)
-                            .padding(.top, 22)
-                        week(k)
-                            .padding(.top, 12)
-                    } else {
-                        recordCard(k)
-                        numbers(k)
-                            .padding(.top, k.receipt.gold ? 18 : 22)
-                    }
+                    numbers(k)
+                        .padding(.top, tight ? 12 : 18)
+                    recordCard(k)
+                    weekWords(k)
+                        .padding(.top, compact ? 16 : 22)
+                    week(k)
+                        .padding(.top, 12)
                     if session.programAdvancePending {
                         StateHeadline(kind: .caution, title: "Program day unconfirmed",
                                       line: "Your workout is saved. Reopen Bruut before starting another workout.",
@@ -124,9 +104,9 @@ struct DoneView: View {
                     } else {
                         ups(k)
                     }
-                    if k.receipt.skipped > 0 { skippedLine(k) }
                     if tight, !session.hasStoppedWork { shareButton.padding(.top, 20) }
                 }
+                reviewSets(k)
                 if session.healthSave == .failed {
                     notSavedCard.padding(.top, 18)
                 }
@@ -182,37 +162,22 @@ struct DoneView: View {
 
     // MARK: Lead
 
-    /// "Workout 59", "Push Day · Sun, Dec 6", the run of weeks and the
-    /// week's count, then the week as Home and Train draw it. At the
-    /// accessibility sizes the week, its words with it, comes after the
-    /// numbers and the record.
+    /// The name is the quickest way to identify a workout.
     private func lead(_ k: DoneSummary) -> some View {
         let s = k.summary
-        let r = k.receipt
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: tight ? 8 : 4) {
-                Text.tight("Workout \(r.number)", compact ? -1.6 : -2.2)
-                    .font(BruutFont.wide(compact ? 38 : 46, typeSize))
-                    .foregroundStyle(BruutColor.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .modifier(DoneTight(on: tight, size: 38))
-                Text("\(name(s)) · \(Day.header(s.finished))")
-                    .font(BruutFont.text(16, .medium, typeSize))
-                    .foregroundStyle(BruutColor.grey1)
-                    .lineLimit(2)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spokenSummary(k))
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("doneHeader")
-            if !numbersFirst {
-                weekWords(k)
-                    .padding(.top, tight ? 12 : compact ? 16 : 22)
-                week(k)
-                    .padding(.top, 12)
-            }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text.tight(name(s), compact ? -1.1 : -1.4)
+                .font(BruutFont.wide(compact ? 30 : 36, typeSize))
+                .foregroundStyle(BruutColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Workout \(k.receipt.number) · \(Day.header(s.finished))")
+                .font(BruutFont.text(16, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey1)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name(s)), workout \(k.receipt.number), \(Day.header(s.finished))")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("doneHeader")
     }
 
     /// The run of weeks and the week's count, always right over the week.
@@ -234,7 +199,7 @@ struct DoneView: View {
 
     /// The week as Home and Train draw it, to look at: no day opens here.
     private func week(_ k: DoneSummary) -> some View {
-        TrnDayStrip(days: k.weekDays.map { $0.row(medal: k.receipt.gold && landed) }, selected: -1,
+        TrnDayStrip(days: k.weekDays.map { $0.row(medal: k.receipt.gold) }, selected: -1,
                     m: compact ? .compact : .phone, behind: BruutColor.page, select: nil)
     }
 
@@ -261,42 +226,30 @@ struct DoneView: View {
         }
     }
 
-    /// The one hero card: the gold plate (it falls onto its spot and is
-    /// caught), "New record", the lift and the set in gold rolling from the
-    /// old best; other records from today as rows inside the same card.
+    /// Keep the result legible even on narrow displays and at large text sizes.
     private func record(_ plate: CompletionReport.RecordRow, others: [CompletionReport.RecordRow]) -> some View {
-        let side: CGFloat = compact ? 104 : 132
-        return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 14) {
-                TiltPlate {
-                    GoldPlateView(title: HomeLiftName.shown(plate.lift), detail: Self.bare(plate.set))
-                }
-                .frame(width: side, height: side)
-                .offset(y: plateDown ? 0 : -36)
-                .opacity(plateDown ? 1 : 0)
-                VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    BruutMedal(size: 19)
                     Text("New record")
-                        .font(BruutFont.text(14, .semibold, typeSize))
+                        .font(BruutFont.text(15, .semibold, typeSize))
                         .foregroundStyle(BruutColor.gold)
-                    Text(HomeLiftName.shown(plate.lift))
-                        .font(BruutFont.text(16, .semibold, typeSize))
-                        .foregroundStyle(BruutColor.text)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                    Text(landed ? Self.bare(plate.set) : Self.bare(Self.old(plate.was) ?? plate.set))
-                        .font(BruutFont.wide(compact ? 28 : 34, typeSize))
-                        .foregroundStyle(BruutColor.gold)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .contentTransition(.numericText())
-                        .modifier(DoneTight(on: tight, size: 28))
-                        .padding(.vertical, tight ? 4 : 0)
-                    Text(plate.was + (Self.eachHand(plate.set) ? " · each hand" : ""))
-                        .font(BruutFont.text(14, .regular, typeSize))
-                        .foregroundStyle(BruutColor.grey2)
-                        .lineLimit(2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(HomeLiftName.shown(plate.lift))
+                    .font(BruutFont.text(17, .semibold, typeSize))
+                    .foregroundStyle(BruutColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(plate.set)
+                    .font(BruutFont.wide(compact ? 22 : 26, typeSize))
+                    .foregroundStyle(BruutColor.gold)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                if !plate.was.isEmpty {
+                    Text(plate.was)
+                        .font(BruutFont.text(14, .regular, typeSize))
+                        .foregroundStyle(BruutColor.grey1)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("New record: \(HomeLiftName.shown(plate.lift)), \(plate.set). \(plate.line)")
@@ -363,111 +316,70 @@ struct DoneView: View {
 
     // MARK: Numbers
 
-    /// "58 min", "18 sets", "17,105 lb": three numbers, no labels, rolling
-    /// up from 0 together as the page arrives. All three are one size: the
-    /// largest that fits the row. At the accessibility sizes the weight has
-    /// a line of its own under the other two, or all three have, the unit on
-    /// the left.
+    /// A workout under a minute keeps its actual duration in seconds.
     private func numbers(_ k: DoneSummary) -> some View {
         let s = k.summary
-        let minutes = max(0, Int((s.duration / 60).rounded()))
+        let short = s.duration < 60
+        let time = short ? max(0, Int(s.duration.rounded(.down))) : Int((s.duration / 60).rounded())
         let volume = Units.whole(s.volume)
-        let list: [Stat] = [Stat(value: minutes, unit: "min"),
-                            Stat(value: s.sets, unit: s.sets == 1 ? "set" : "sets"),
-                            Stat(value: volume, unit: Units.current.symbol)]
-        return Group {
-            if typeSize.isAccessibilitySize {
-                ViewThatFits(in: .horizontal) {
-                    VStack(alignment: .leading, spacing: tight ? 6 : 10) {
-                        HStack(alignment: .firstTextBaseline, spacing: 16) {
-                            largeStat(list[0])
-                            Spacer(minLength: 0)
-                            largeStat(list[1])
-                        }
-                        largeStat(list[2])
+        let list = [Stat(value: time, unit: short ? "sec" : "min"),
+                    Stat(value: s.sets, unit: s.sets == 1 ? "set" : "sets"),
+                    Stat(value: volume, unit: "\(Units.current.symbol) lifted")]
+        return ViewThatFits(in: .horizontal) {
+            if !typeSize.isAccessibilitySize {
+                numbersRow(list, size: compact ? 25 : 30)
+                numbersRow(list, size: compact ? 21 : 25)
+            }
+            VStack(spacing: 10) {
+                ForEach(list, id: \.unit) { stat in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        figure(stat, size: 25)
+                        Spacer(minLength: 0)
+                        unit(stat)
                     }
-                    VStack(spacing: tight ? 6 : 10) {
-                        ForEach(list, id: \.unit) { stat in
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                unit(stat)
-                                Spacer(minLength: 0)
-                                figure(stat, size: 28)
-                                    .minimumScaleFactor(0.6)
-                                    .modifier(DoneTight(on: tight, size: 28))
-                            }
-                        }
-                    }
-                }
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    numbersRow(list, size: compact ? 28 : 34)
-                    numbersRow(list, size: compact ? 24 : 28)
-                    numbersRow(list, size: compact ? 20 : 24)
-                    numbersRow(list, size: 18)
                 }
             }
         }
-        .padding(.vertical, tight ? 12 : 18)
-        .overlay(alignment: .top) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
+        .padding(.vertical, compact ? 12 : 16)
+        .overlay(alignment: .top) { BruutColor.hair.frame(height: 1) }
+        .overlay(alignment: .bottom) { BruutColor.hair.frame(height: 1) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(minutes) minutes, \(s.setsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted")
+        .accessibilityLabel("\(time) \(short ? "seconds" : "minutes"), \(s.setsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted")
         .accessibilityIdentifier("doneProgress")
     }
 
-    /// One of the receipt's three numbers.
     private struct Stat {
         let value: Int
         let unit: String
     }
 
-    /// A number and its unit at the accessibility sizes.
-    private func largeStat(_ stat: Stat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            figure(stat, size: 28)
-                .modifier(DoneTight(on: tight, size: 28))
-            unit(stat)
-        }
-    }
-
     private func numbersRow(_ list: [Stat], size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             ForEach(Array(list.enumerated()), id: \.offset) { i, stat in
                 if i > 0 { Spacer(minLength: 4) }
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                VStack(alignment: .center, spacing: 4) {
                     figure(stat, size: size)
                     unit(stat)
                 }
+                .fixedSize()
             }
         }
     }
 
-    /// The number, rolling up from 0 in the room its last value takes, so
-    /// the row neither shifts nor changes size on the way.
     private func figure(_ stat: Stat, size: CGFloat) -> some View {
-        let shown = rolled ? stat.value : 0
-        let font = BruutFont.wide(size, typeSize)
-        return Text(stat.value.grouped)
-            .font(font)
+        Text(stat.value.grouped)
+            .font(BruutFont.wide(size, typeSize))
+            .foregroundStyle(BruutColor.text)
             .monospacedDigit()
             .lineLimit(1)
-            .hidden()
-            .overlay(alignment: .trailing) {
-                Text(shown.grouped)
-                    .font(font)
-                    .foregroundStyle(BruutColor.text)
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: Double(shown)))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
+            .minimumScaleFactor(0.7)
     }
 
     private func unit(_ stat: Stat) -> some View {
         Text(stat.unit)
-            .font(BruutFont.text(15, .medium, typeSize))
-            .foregroundStyle(BruutColor.grey2)
-            .lineLimit(1)
+            .font(BruutFont.text(14, .medium, typeSize))
+            .foregroundStyle(BruutColor.grey1)
+            .multilineTextAlignment(.trailing)
     }
 
     // MARK: Up on last time
@@ -593,42 +505,49 @@ struct DoneView: View {
         .accessibilityIdentifier("doneFirst")
     }
 
-    // MARK: Skipped
+    // MARK: Review
 
-    /// "5 lifts skipped ›": one line, opening the workout page, where they're
-    /// listed.
-    private func skippedLine(_ k: DoneSummary) -> some View {
-        let opens = k.calendarWorkout() != nil
-        return Button {
-            if opens { path.append(.workout) }
-        } label: {
-            HStack {
-                Text(DoneReceipt.skippedLine(k.receipt.skipped))
-                    .font(BruutFont.text(15, .regular, typeSize))
-                    .foregroundStyle(BruutColor.grey2)
-                Spacer(minLength: 8)
-                if opens { BruutEndChevron(size: 10, color: BruutColor.grey3) }
+    @ViewBuilder
+    private func reviewSets(_ k: DoneSummary) -> some View {
+        if canReview {
+            Button {
+                path.append(.workout)
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Review sets")
+                            .font(BruutFont.text(16, .semibold, typeSize))
+                            .foregroundStyle(BruutColor.text)
+                        if let detail = k.receipt.reviewDetail {
+                            Text(detail)
+                                .font(BruutFont.text(14, .medium, typeSize))
+                                .foregroundStyle(BruutColor.grey1)
+                                .accessibilityIdentifier("doneSkipped")
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    BruutEndChevron(size: 10, color: BruutColor.grey1)
+                }
+                .padding(.vertical, 8)
+                .frame(minHeight: 52)
+                .contentShape(.rect)
             }
-            .frame(minHeight: 48)
-            .contentShape(.rect)
+            .buttonStyle(BruutPressStyle())
+            .padding(.top, 12)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the saved workout")
+            .accessibilityIdentifier("doneReviewSets")
+        } else if let detail = k.receipt.reviewDetail {
+            Text(detail)
+                .font(BruutFont.text(14, .medium, typeSize))
+                .foregroundStyle(BruutColor.grey1)
+                .padding(.top, 12)
+                .accessibilityIdentifier("doneSkipped")
         }
-        .buttonStyle(BruutPressStyle())
-        .allowsHitTesting(opens)
-        .padding(.top, k.receipt.ups.isEmpty && k.receipt.totalUp == nil ? 10 : 14)
-        .accessibilityHint(opens ? "Opens the workout" : "")
-        .accessibilityIdentifier("doneSkipped")
     }
 
     private func name(_ s: WorkoutSummary) -> String {
         s.name.isEmpty ? "Workout" : s.name
-    }
-
-    private func spokenSummary(_ k: DoneSummary) -> String {
-        let s = k.summary
-        let minutes = s.duration < 60 ? "under a minute" : "\(Int((s.duration / 60).rounded())) minutes"
-        var out = "Workout \(k.receipt.number). \(name(s)), \(Day.header(s.finished)). \(minutes), \(s.setsText), \(s.liftsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted"
-        if !s.records.isEmpty { out += ", \(s.recordsText)" }
-        return out + "."
     }
 
     // MARK: Saving
@@ -713,78 +632,32 @@ struct DoneView: View {
 
     // MARK: Entrance
 
-    /// The beats (notes §2): 0.00 the page and `Feel.lgrDone()` (a plain
-    /// success for a short session), the numbers rolling from 0; 0.45 the
-    /// plate falls 36 pt (230 ms); 0.68 it lands with the one strong haptic,
-    /// the set rolls from the old best and today's square takes its medal;
-    /// 0.90 the Up rows rise. With no record there is nothing to wait for:
-    /// the numbers roll in 0.6 s and the rows rise at 0.30. The first workout
-    /// fills its discs instead, and its one success waits for the last.
-    /// Reduce Motion: everything fades, the plate appears in place, and its
-    /// catch is the one haptic. Never confetti, sparkles or a glow.
+    /// Results are final on the first frame. Keep one confirmation and
+    /// the first-workout sequence, without replaying a previous best.
     private func enter(_ k: DoneSummary) async {
         guard !entered else { settle(); return }
         entered = true
-        let short = k.summary.sets <= 2
-        let gold = k.receipt.gold
-        // One haptic a moment: the first workout's waits for its discs, and
-        // under Reduce Motion the medal's catch is already at 0.
-        let discs = k.receipt.firstEver && !short && !gold
-        let catchesNow = reduceMotion && gold
-        if !discs && !catchesNow {
-            if short { Feel.success() } else { Feel.lgrDone() }
-        }
         if Motion.uiTesting { settle(); return }
-        if reduceMotion {
-            withAnimation(Motion.fade) {
-                rolled = true
-                plateDown = true
-                landed = true
-                upsShown = true
-                discsFilled = 6
-            }
-            if gold { Feel.lgrMedalCatch() }
-            if discs { Feel.lgrDone() }
-            return
-        }
-        // With a record the count-up lasts as long as the plate's sequence.
-        withAnimation(gold ? Animation.easeOut(duration: 0.9) : Motion.draw) { rolled = true }
-        if gold {
-            try? await Task.sleep(for: .milliseconds(450))
-            if Task.isCancelled { settle(); return }
-            if short {
-                // A short session: the plate is there, it doesn't fall.
-                withAnimation(Motion.fade) { plateDown = true }
-            } else {
-                withAnimation(.easeIn(duration: 0.23)) { plateDown = true }
-            }
-            try? await Task.sleep(for: .milliseconds(230))
-            if Task.isCancelled { settle(); return }
-            Feel.lgrMedalCatch(ownTap: false)
-            withAnimation(Motion.change) { landed = true }
-            try? await Task.sleep(for: .milliseconds(220))
+        if k.receipt.gold {
+            Feel.lgrMedalCatch()
+        } else if k.summary.sets <= 2 {
+            Feel.success()
         } else {
-            try? await Task.sleep(for: .milliseconds(300))
+            Feel.lgrDone()
         }
-        if Task.isCancelled { settle(); return }
+        if reduceMotion { settle(); return }
         if k.receipt.firstEver {
             for i in 1...6 {
                 discsFilled = i
                 try? await Task.sleep(for: .milliseconds(55))
                 if Task.isCancelled { settle(); return }
             }
-            if discs { Feel.lgrDone() }
         } else {
             upsShown = true
         }
     }
 
-    /// Everything at rest, with no motion: after UI tests, an interrupted
-    /// entrance, or coming back from Share.
     private func settle() {
-        rolled = true
-        plateDown = true
-        landed = true
         upsShown = true
         discsFilled = 6
     }
@@ -821,7 +694,8 @@ struct DoneView: View {
         guard before.loads == facts.today.loads else { return nil }
         let reps = facts.today.total - before.total
         if reps == 0 { return LgrChange(kind: .same, text: "Same", spoken: "same as last time") }
-        let amount = "\(abs(reps)) \(abs(reps) == 1 ? "rep" : "reps")"
+        let unit = FullBodyRules.timedLifts.contains(row.lift) ? "sec" : abs(reps) == 1 ? "rep" : "reps"
+        let amount = "\(abs(reps)) \(unit)"
         return reps > 0 ? LgrChange(kind: .up, text: "+" + amount, spoken: "\(amount) more than last time")
                         : LgrChange(kind: .down, text: "−" + amount, spoken: "\(amount) fewer than last time")
     }
@@ -934,10 +808,15 @@ struct DoneSummary {
     /// When the workout began: its key in the log.
     var began = Date.distantPast
 
-    /// The saved workout as the workout page opens it; nil if the log
-    /// doesn't hold it (a failed save).
+    /// Only offer review when the saved start identifies one workout.
+    /// Resolve its sets lazily, once the review link is used.
+    var savedLog: WorkoutLog? {
+        let matches = TrainingLog.logs.filter { $0.date == began }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     func calendarWorkout() -> CalendarWorkout? {
-        guard let log = TrainingLog.logs.last(where: { abs($0.date.timeIntervalSince(began)) < 1 }) else { return nil }
+        guard let log = savedLog else { return nil }
         return CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == log.date })
     }
 
@@ -1144,7 +1023,7 @@ struct LgrWhyPage: View {
                     .font(BruutFont.wide(22, type))
                     .foregroundStyle(row.record ? BruutColor.gold : BruutColor.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(reps.isEmpty ? row.setsText : "\(row.setsText) · \(reps.map(String.init).joined(separator: " · ")) reps")
+                Text(reps.isEmpty ? row.setsText : "\(row.setsText) · \(reps.map(String.init).joined(separator: " · ")) \(FullBodyRules.timedLifts.contains(row.lift) ? "sec" : "reps")")
                     .font(BruutFont.text(14, .medium, type))
                     .foregroundStyle(BruutColor.grey2)
                 if let change {

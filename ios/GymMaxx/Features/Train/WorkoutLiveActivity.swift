@@ -23,7 +23,7 @@ final class WorkoutLiveActivity {
     func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false, codes: [String]? = nil) {
         guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         guard !NotificationPlanner.isSuppressed else { stop(); return }
-        if state.total > 0 && state.controlToken == nil {
+        if state.total > 0 && state.controlToken == nil && state.resumeOnly != true {
             if SessionSnapshot.load() != nil { clearSession() }
         } else {
             var display = state

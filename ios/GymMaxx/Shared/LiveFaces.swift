@@ -21,6 +21,15 @@ struct LiveFace {
 
     var s: WorkoutActivityAttributes.ContentState { state }
 
+    var elapsedText: Text {
+        if let elapsed = s.pausedElapsed { return Text(WidgetText.duration(elapsed)) }
+        return Text(s.trainingStart ?? start, style: .timer)
+    }
+
+    var needsApp: Bool { look == .stillTraining && s.controlToken == nil }
+    var resumeTitle: String { s.pausedElapsed == nil ? "Resume workout" : "Workout paused" }
+    var resumeDetail: String { "\(s.done) of \(s.total) sets logged" }
+
     var rest: ClosedRange<Date>? {
         guard let a = s.restStarts, let b = s.restEnds, a < b else { return nil }
         return a...b
@@ -584,7 +593,7 @@ struct LiveRestLine: View {
 }
 
 /// −15 · +15 · Skip · ✓ Log set, 1 : 1 : 1 : 1.25; once rest is over,
-/// +15 · ✓ Log set, 1 : 2.2. Log set is the white one and keeps working
+/// only the full-width Log set action remains available
 /// from the Lock Screen (LogSetIntent).
 struct LiveRestButtons: View {
     let face: LiveFace
@@ -596,13 +605,7 @@ struct LiveRestButtons: View {
         GeometryReader { geo in
             let gap: CGFloat = 6
             if go {
-                let unit = (geo.size.width - gap) / 3.2
-                HStack(spacing: gap) {
-                    Button(intent: MoreRestIntent(token: token)) { key("+15") }
-                        .frame(width: unit)
-                        .accessibilityLabel("15 seconds more rest")
-                    log.frame(width: unit * 2.2)
-                }
+                log.frame(width: geo.size.width)
             } else {
                 let unit = (geo.size.width - gap * 3) / 4.25
                 HStack(spacing: gap) {
@@ -705,9 +708,9 @@ struct LiveBannerFace: View {
     private func header(_ w: CGFloat) -> some View {
         let right: Text = switch face.look {
         case .complete: Text("\(face.name) · Saved")
-        case .lastSet: Text("Last set · \(Text(face.start, style: .timer))")
-        case .empty: Text("Workout · \(Text(face.start, style: .timer))")
-        default: Text("\(face.name) · \(Text(face.start, style: .timer))")
+        case .lastSet: Text("Last set · \(face.elapsedText)")
+        case .empty: Text("Workout · \(face.elapsedText)")
+        default: Text("\(face.name) · \(face.elapsedText)")
         }
         return ZStack(alignment: .topLeading) {
             FaceWordmark().offset(x: 16, y: 18)
@@ -758,7 +761,7 @@ struct LiveBannerFace: View {
             // Build 29 (notes §3.5): the bar in the logger, on the Lock
             // Screen. The time in Unbounded 46 (Go once it's over), the
             // lift and set beside it with the load and plates, the 3 pt
-            // line, then −15 · +15 · Skip · ✓ Log set (Go: +15 · ✓ Log set).
+            // line, then −15 · +15 · Skip · ✓ Log set (Go: ✓ Log set).
             let go = face.look == .go
             ZStack(alignment: .topLeading) {
                 LiveRestHead(face: face, size: 46)
@@ -823,8 +826,10 @@ struct LiveBannerFace: View {
             let still = face.look == .stillTraining
             ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 7) {
-                    LiveType.wide(still ? "Still training?" : "Add your first lift", 22)
-                    if still {
+                    LiveType.wide(face.needsApp ? face.resumeTitle : still ? "Still training?" : "Add your first lift", 22)
+                    if face.needsApp {
+                        LiveType.words(face.resumeDetail, 13, color: LiveInk.quiet)
+                    } else if still {
                         LiveQuietLine(face: face)
                     } else {
                         LiveType.words("Pick one in Bruut to start logging", 13, color: LiveInk.quiet)
@@ -884,7 +889,7 @@ struct IslandLeadingFace: View {
             case .stillTraining, .empty:
                 EmptyView()
             default:
-                Text(face.start, style: .timer)
+                face.elapsedText
                     .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color.white)
@@ -1011,8 +1016,10 @@ struct IslandBottomFace: View {
             let still = face.look == .stillTraining
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
-                    LiveType.wide(still ? "Still training?" : "Add your first lift", 22)
-                    if still {
+                    LiveType.wide(face.needsApp ? face.resumeTitle : still ? "Still training?" : "Add your first lift", 22)
+                    if face.needsApp {
+                        LiveType.words(face.resumeDetail, 13, color: LiveInk.quiet)
+                    } else if still {
                         LiveQuietLine(face: face)
                     } else {
                         LiveType.words("Pick one in Bruut", 13, color: LiveInk.quiet)
@@ -1220,7 +1227,7 @@ struct IslandCompactLeadingFace: View {
         case .go: LiveRestRing(face: face, size: 22).accessibilityLabel("Rest over")
         case .record: LivePlate(size: 22)
         case .complete: LiveCheckDisc(size: 20)
-        case .stillTraining: LiveType.words("?", 15, .bold, color: LiveInk.quiet)
+        case .stillTraining: LiveType.words(face.needsApp ? "↗" : "?", 15, .bold, color: LiveInk.quiet)
         case .empty: LiveMark(height: 13)
         }
     }
@@ -1249,14 +1256,14 @@ struct IslandCompactTrailingFace: View {
             case .allIn: LiveType.wide("\(s.done)/\(s.total)", 15)
             case .complete: LiveType.wide(s.duration.map { "\(max(1, $0 / 60))m" } ?? "Saved", 15)
             case .stillTraining:
-                if let at = s.lastLogged {
+                if !face.needsApp, let at = s.lastLogged {
                     // Drawn when the activity goes stale, 45 minutes on: "45m".
                     LiveType.wide("\(max(0, Int(Date.now.timeIntervalSince(at) / 60)))m", 15, color: LiveInk.quiet)
                 } else {
                     LiveType.wide("\(s.done)/\(s.total)", 15, color: LiveInk.quiet)
                 }
             case .empty:
-                Text(face.start, style: .timer)
+                face.elapsedText
                     .font(TileType.number(13))
                     .foregroundStyle(LiveInk.quiet)
                     .multilineTextAlignment(.trailing)
@@ -1278,7 +1285,7 @@ struct IslandMinimalFace: View {
         case .go: LiveRestRing(face: face, size: 27).accessibilityLabel("Rest over")
         case .record: LivePlate(size: 24)
         case .allIn, .complete: LiveCheckDisc(size: 22)
-        case .stillTraining: LiveType.words("?", 15, .bold, color: LiveInk.quiet)
+        case .stillTraining: LiveType.words(face.needsApp ? "↗" : "?", 15, .bold, color: LiveInk.quiet)
         case .empty: LiveMark(height: 12)
         }
     }

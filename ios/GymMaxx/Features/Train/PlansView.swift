@@ -83,7 +83,7 @@ struct PlansView: View {
     /// 12,480 lb", and Repeat.
     private func recentRow(_ w: PastWorkout, index: Int, last: Bool) -> some View {
         let log = TrainingLog.logs.first { $0.date == w.date }
-        let minutes = log?.finished.map { Int(($0.timeIntervalSince(w.date) / 60).rounded()) }
+        let minutes = log?.trainingDuration.map { Int(($0 / 60).rounded()) }
         let volume = log.map { $0.volume > 0 ? "\(Units.total($0.volume)) \(Units.current.symbol)" : "" } ?? ""
         let words = TrnWords.recent(day: TrainKit.date(w.date), minutes: minutes,
                                     amount: volume.isEmpty ? "\(w.setCount) sets" : volume)

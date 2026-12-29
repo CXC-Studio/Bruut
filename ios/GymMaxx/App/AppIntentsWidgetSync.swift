@@ -222,7 +222,7 @@ enum HomeWidgets {
         guard let log = read.logs.filter({ calendar.isDate($0.date, inSameDayAs: day) }).max(by: { $0.date < $1.date })
         else { return nil }
         let sets = read.sets.filter { $0.date == log.date }.count
-        let seconds = log.finished.map { max(0, Int($0.timeIntervalSince(log.date))) }
+        let seconds = log.trainingDuration.map { Int($0.rounded()) }
         return TodaySnapshot.Trained(name: log.name ?? "Workout", seconds: seconds, sets: sets,
                                      volume: log.volume, records: log.records.count)
     }

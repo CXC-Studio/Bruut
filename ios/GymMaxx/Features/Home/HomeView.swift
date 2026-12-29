@@ -251,13 +251,15 @@ struct HomeView: View {
                            sub: headerLine(workout, now: now), m: m)
                     .rise(0, $shown)
 
-                // Build 28: Train's day squares, the same strip.
-                TrnDayStrip(days: row, selected: shownDay, m: m, dayID: "homeDayTile", stripID: "homeWeek",
+                // During a workout keep Resume above the calendar.
+                let active = session.isActive
+                let strip = TrnDayStrip(days: row, selected: shownDay, m: m, dayID: "homeDayTile", stripID: "homeWeek",
                             behind: BruutColor.homePage, splash: true) { i in
                     select(i, today: thisWeek.today)
                 }
                 .padding(.top, grid.strip)
                 .rise(0, $shown)
+                if !active { strip }
 
                 HomeDayCard(model: card, m: m, grid: grid,
                             actions: actions(card, today: today, workout: workout, routine: routine, back: back),
@@ -272,19 +274,21 @@ struct HomeView: View {
                         Feel.entered()
                     }
 
-                // Steps, water and supplements (opening Health), then This
-                // week in one row. Volume, the
-                // last five weeks, the bench max and the weekly recap live in
-                // Progress; Edit Home is gone with the tiles it arranged.
+                let summary = HomeWeekRow(grid: grid, volume: numbers.volume.last ?? 0,
+                                          done: thisWeek.done, target: thisWeek.target) {
+                    AppNavigator.shared.request = .progress
+                }
+                if active {
+                    summary.padding(.top, grid.section)
+                    strip
+                }
                 HomeQuietLine(grid: grid) { AppNavigator.shared.request = .healthHub }
                     .padding(.top, grid.section)
                     .rise(2, $shown)
 
-                HomeWeekRow(grid: grid, volume: numbers.volume.last ?? 0, done: thisWeek.done, target: thisWeek.target) {
-                    AppNavigator.shared.request = .progress
+                if !active {
+                    summary.padding(.top, grid.rule).rise(3, $shown)
                 }
-                .padding(.top, grid.rule)
-                .rise(3, $shown)
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 4)

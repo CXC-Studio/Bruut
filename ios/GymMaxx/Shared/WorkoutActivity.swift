@@ -75,6 +75,10 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         /// No session, exercise, or set identifier is sent as an intent parameter.
         var controlToken: String? = nil
         var controlExpiry: Date? = nil
+        // Optional so that an older notification or widget snapshot still decodes.
+        var trainingStart: Date? = nil
+        var pausedElapsed: Int? = nil
+        var resumeOnly: Bool? = nil
 
         /// The small widget has room for eight plates. Fall back to the
         /// complete numeric set if drawing it would lose a plate or a unit.
@@ -208,12 +212,26 @@ enum WorkoutControl {
         /// The current lift can be skipped or complete while other lifts remain.
         /// Never offer a log button for a row the app cannot identify.
         var hasTarget: Bool {
-            guard state.total > 0, state.done >= 0, state.done <= state.total else { return false }
+            guard state.resumeOnly != true, state.total > 0, state.done >= 0, state.done <= state.total else { return false }
             switch state.phase {
             case .finished: return false
             case .allIn: return rowID == nil && state.done == state.total
             case .ready, .resting: return rowID != nil && state.done < state.total
             }
+        }
+
+        /// Expiration alone may change the displayed phase between drawing Go
+        /// and tapping it. No other difference (including a new row) is safe.
+        func matches(_ current: Self, action: Action, now: Date) -> Bool {
+            guard allows(action, at: now), current.allows(action, at: now) else { return false }
+            if self == current { return true }
+            guard action == .log, state.phase == .resting,
+                  let end = state.restEnds, end <= now, current.state.phase == .ready else { return false }
+            var expired = self
+            expired.state.phase = .ready
+            expired.state.restStarts = nil
+            expired.state.restEnds = nil
+            return expired == current
         }
 
         func allows(_ action: Action, at now: Date) -> Bool {
@@ -244,8 +262,14 @@ enum WorkoutControl {
             invalidate()
             return nil
         }
-        if let ticket, ticket.request == request, ticket.issued <= now, let expiry, now < expiry {
-            return ticket.token
+        if let prior = ticket, prior.issued <= now, let expiry, now < expiry {
+            if prior.request == request { return prior.token }
+            // A background wake can publish Ready before the old Go card
+            // disappears. Preserve its one use and original expiration.
+            if prior.request.matches(request, action: .log, now: now) {
+                ticket = (request, prior.token, prior.issued)
+                return prior.token
+            }
         }
         let token = UUID().uuidString
         ticket = (request, token, now)

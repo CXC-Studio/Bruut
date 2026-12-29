@@ -365,7 +365,7 @@ nonisolated enum FullBodyRules {
     /// A timed hold, in seconds, logged in the reps.
     static let holdSeconds = (low: 20, high: 40)
     static let timedLifts: Set<String> = ["Plank"]
-    static let holdNote = "Hold for the seconds shown and log the seconds as reps."
+    static let holdNote = "Hold for the time shown. Log how many seconds you held."
     /// The gentle start, chosen by the lifter (not an age gate): this many
     /// sets of this range for the first `gentleWeeks` weeks.
     static let gentleRange = (low: 10, high: 15)

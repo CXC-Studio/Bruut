@@ -116,6 +116,8 @@ struct HomeCardModel {
     var free = false
     /// A workout under way since: the eyebrow's clock.
     var liveSince: Date? = nil
+    var frozenTime: String? = nil
+    var workingSet: HomeWorkingSet? = nil
     /// Home's own words where they differ from Train's line: "Rest day"
     /// over "Rest".
     var homeEyebrow: String? = nil
@@ -451,21 +453,23 @@ enum HomeBuild {
         var eyebrow = "Live"
         if let started { eyebrow += " · started " + started.formatted(date: .omitted, time: .shortened) }
         var meta = "\(session.lifts.count) \(session.lifts.count == 1 ? "lift" : "lifts")"
-        if let started {
-            let minutes = max(0, Int(c.now.timeIntervalSince(started) / 60))
+        if started != nil {
+            let minutes = Int(session.elapsed(at: c.now) / 60)
             meta += " · \(minutes) min in"
         }
-        let current = session.lift.id
+        let upcoming = session.upNext
+        let current = upcoming?.lift.id
         let rows: [HomeLiftLine] = session.lifts.enumerated().map { i, lift in
             let entries = session.sets[lift.id] ?? []
             let doneCount = entries.filter(\.done).count
-            let top = entries.map(\.weight).max() ?? lift.today
+            let top = upcoming?.liftIndex == i ? (upcoming?.row.weight ?? lift.today)
+                : entries.first(where: { !$0.done })?.weight ?? entries.map(\.weight).max() ?? lift.today
             let wt = TrainBoardState.weight(lift, top: top)
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
             var row = HomeLiftLine(id: i, name: lift.name, icon: BruutIcons.key(lift: lift.name),
                                   detail: lift.target, value: wt.value, unit: unit)
             if lift.id == current, !entries.isEmpty {
-                let next = min((entries.firstIndex { !$0.done } ?? entries.count - 1) + 1, entries.count)
+                let next = (upcoming?.set ?? 0) + 1
                 row.detail = "Set \(next) of \(entries.count) · \(doneCount) done"
                 row.bright = true
                 row.dots = entries.map(\.done)
@@ -485,25 +489,29 @@ enum HomeBuild {
         var m = HomeCardModel(eyebrow: eyebrow, eyebrowColor: BruutColor.redText, meta: meta, title: title,
                               rows: rows, key: .resume(rest: nil), titleID: "todayHero", opens: .logger)
         // Home: the lift you're on, big, then the lifts still to do.
-        m.liveSince = started
+        m.liveSince = session.clockStart
+        m.frozenTime = session.isPaused ? session.elapsed().clock : nil
         m.homeEyebrow = "Live"
-        m.homeMeta = "\(session.setsDone) of \(session.setsTotal) sets"
+        m.homeMeta = "\(session.setsDone) of \(session.setsTotal) sets · \(Units.total(session.volume)) \(Units.current.symbol) lifted"
         m.thenLabel = "Next"
-        if let at = session.lifts.firstIndex(where: { $0.id == current }) {
-            let lift = session.lifts[at]
+        if let upcoming {
+            let at = upcoming.liftIndex
+            let lift = upcoming.lift
             let entries = session.sets[lift.id] ?? []
-            let open = entries.firstIndex { !$0.done } ?? max(0, entries.count - 1)
-            let reps = entries.indices.contains(open) ? entries[open].reps : lift.reps
-            let shownWeight = entries.indices.contains(open) ? entries[open].weight : lift.today
+            let open = upcoming.set
+            let reps = upcoming.row.reps
+            let shownWeight = upcoming.row.weight
+            m.workingSet = HomeWorkingSet(lift: lift, weight: shownWeight, reps: reps,
+                                          ordinal: open + 1, count: entries.count)
             let wt = TrainBoardState.weight(lift, top: shownWeight)
             let unit: String? = wt.unit == nil ? nil : (wt.unit == "ASSIST" ? "assist" : Units.current.symbol)
             m.first = HomeFirstLift(label: "Now", note: entries.isEmpty ? .none : .plain("Set \(min(open + 1, entries.count)) of \(entries.count)"),
                                     kit: HomeLiftKit.of(equipment: lift.equipment, pounds: shownWeight, bar: LiftBars.bar(for: lift),
                                                     icon: BruutIcons.key(lift: lift.name)),
-                                    name: lift.name, detail: lift.eachHand("\(reps) reps", top: shownWeight),
+                                    name: lift.name, detail: lift.isTimedHold ? "\(reps) sec" : lift.eachHand("\(reps) reps", top: shownWeight),
                                     value: wt.value == "–" ? "" : wt.value, unit: wt.value == "–" ? nil : unit)
             m.then = rows.enumerated().compactMap { (i: Int, row: HomeLiftLine) -> HomeThenLift? in
-                guard i != at else { return nil }
+                guard i != at, !session.skipped.contains(session.lifts[i].id) else { return nil }
                 let e = session.sets[session.lifts[i].id] ?? []
                 if !e.isEmpty, e.allSatisfy(\.done) { return nil }
                 return HomeThenLift(id: row.id, name: row.name, icon: row.icon)

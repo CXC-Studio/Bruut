@@ -497,7 +497,7 @@ struct BodyWeightChart: View {
         }
     }
 
-    /// "— trend  • weigh-ins".
+    /// Trend and weigh-in count.
     private var legend: some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {

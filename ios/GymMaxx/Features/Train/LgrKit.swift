@@ -36,11 +36,8 @@ enum LgrLook {
     /// The open, not-next tick's outline: a cool white at 20%.
     static let quietOutline = Color(red: 196 / 255, green: 220 / 255, blue: 244 / 255).opacity(0.20)
 
-    /// A row's words and boxes as its set is ticked: they change just after
-    /// the green has reached them, never before. Unticking doesn't wait.
-    static func ink(done: Bool, reduceMotion: Bool) -> Animation? {
-        BruutSpring.pick(.easeOut(duration: 0.12).delay(done ? 0.07 : 0), reduceMotion: reduceMotion)
-    }
+    /// Foreground and background switch simultaneously on completion.
+    static func ink(done: Bool, reduceMotion: Bool) -> Animation? { nil }
 }
 
 // MARK: - The tick
@@ -62,12 +59,12 @@ struct LgrTick: View {
         let shape = RoundedRectangle(cornerRadius: LgrLook.corner, style: .continuous)
         let still = reduceMotion || Motion.uiTesting
         ZStack {
-            shape.fill(BruutColor.green)
+            Circle().fill(BruutColor.onGreen)
                 .scaleEffect(done || still ? 1 : 0.4)
                 .opacity(done ? 1 : 0)
             CheckGlyph()
                 .trim(from: 0, to: done || still ? 1 : 0)
-                .stroke(BruutColor.onGreen, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                .stroke(BruutColor.green, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                 .frame(width: side * 0.5, height: side * 0.5)
                 .opacity(done ? 1 : 0)
         }

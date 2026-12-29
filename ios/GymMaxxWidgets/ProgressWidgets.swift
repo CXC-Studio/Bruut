@@ -140,11 +140,11 @@ private struct WorkoutTrackView: View {
         let groups = WorkoutTrack.parse(track)
         let current = groups.firstIndex { $0.contains(.current) }
         let codes = session.codes ?? groups.indices.map { "\($0 + 1)" }
-        let sub = [s.phase == .allIn ? "All sets in" : "Set \(s.set) of \(s.of) · \(s.labeledLoad)",
+        let sub = [s.resumeOnly == true ? "Resume in Bruut" : s.phase == .allIn ? "All sets in" : "Set \(s.set) of \(s.of) · \(s.labeledLoad)",
                    current.map { "lift \($0 + 1) of \(codes.count)" }].compactMap { $0 }.joined(separator: " · ")
         return VStack(spacing: 0) {
             CardHeader {
-                Text(session.start, style: .timer)
+                (s.pausedElapsed.map { Text(WidgetText.duration($0)) } ?? Text(s.trainingStart ?? session.start, style: .timer))
                     .font(WS.text(WS.t13, .semibold))
                     .monospacedDigit()
                     .foregroundStyle(WS.stateLine)
@@ -247,7 +247,9 @@ private struct SessionSmallView: View {
         let mode = InkMode(renderingMode)
         if let session = entry.session, session.isLive(at: entry.date), session.state.total > 0 {
             let s = session.state
-            if s.phase == .resting, let start = s.restStarts, let end = s.restEnds, start < end, end > entry.date {
+            if s.resumeOnly == true {
+                EmptyCard(tag: "Workout", title: "Resume", line: "\(s.done) of \(s.total) sets logged")
+            } else if s.phase == .resting, let start = s.restStarts, let end = s.restEnds, start < end, end > entry.date {
                 rest(s, range: start...end, mode: mode)
             } else if let plates = s.drawablePlates {
                 load(s, plates: plates, mode: mode)
@@ -309,7 +311,7 @@ private struct SessionSmallView: View {
 
     private func nextSet(_ s: WorkoutActivityAttributes.ContentState, mode: InkMode) -> some View {
         VStack(spacing: 0) {
-            CardHeader { TagText(text: [WidgetText.code(s.lift), s.loadUnit?.symbol].compactMap { $0 }.joined(separator: " · ")) }
+            CardHeader { TagText(text: [WidgetText.code(s.lift), s.loadUnit?.symbol].compactMap { $0 }.joined(separator: " · ")).accessibilityLabel(s.lift) }
             VStack(alignment: .leading, spacing: 9) {
                 Spacer(minLength: 0)
                 LabelText(s.phase == .allIn ? "All sets in" : "Set \(s.set) of \(s.of)", color: mode.grey)
@@ -545,7 +547,7 @@ private struct RecordBoardView: View {
                         DisplayText(r.lift, size: WS.t15)
                         Spacer(minLength: 8)
                         NumberText(r.best, size: WS.numberAccessory).fixedSize()
-                        change(r.change, mode: mode).frame(width: 46, alignment: .trailing)
+                        change(r, mode: mode).frame(width: 58, alignment: .trailing)
                         Group { if r.thisMonth { PlateGlyph(size: 16, color: mode.color(WS.gold)) } }
                             .frame(width: 24, alignment: .trailing)
                     }
@@ -559,12 +561,10 @@ private struct RecordBoardView: View {
     }
 
     @ViewBuilder
-    private func change(_ c: Double?, mode: InkMode) -> some View {
-        if let c, c > 0 {
-            BodyText("▲ \(Units.trim(c))", weight: .semibold, color: mode.color(WS.green))
-        } else {
-            BodyText("—", weight: .semibold, color: mode.grey)
-        }
+    private func change(_ row: ProgressSnapshot.BoardRow, mode: InkMode) -> some View {
+        let improved = (row.change ?? 0) > 0 || (row.repGain ?? 0) > 0 || row.belowGrid == true
+        BodyText(row.changeText, weight: .semibold, color: improved ? mode.color(WS.green) : mode.grey)
+            .lineLimit(1).minimumScaleFactor(0.75)
     }
 }
 

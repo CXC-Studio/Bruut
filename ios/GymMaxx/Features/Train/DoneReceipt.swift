@@ -60,7 +60,9 @@ struct DoneReceipt: Equatable {
     private static func up(_ row: CompletionReport.LiftRow, trend t: CompletionReport.Trend) -> Up {
         let gain = t.short.hasPrefix("+") ? String(t.short.dropFirst()) : t.short
         let today: String
-        if row.top.isEmpty || row.top == "BW" {
+        if FullBodyRules.timedLifts.contains(row.lift) {
+            today = row.scheme
+        } else if row.top.isEmpty || row.top == "BW" {
             // Body weight: the reps are the number, "10 reps".
             let reps = DoneView.repsTail(row.scheme).replacingOccurrences(of: " × ", with: "")
             today = reps.isEmpty ? row.scheme : "\(reps) reps"
@@ -84,7 +86,7 @@ struct DoneReceipt: Equatable {
         let gain = change.text.hasPrefix("+") ? String(change.text.dropFirst()) : change.text
         let plus = row.top.hasPrefix("+") ? "+" : ""
         let line = before.loads == facts.today.loads
-            ? "\(facts.today.total) reps · was \(before.total)"
+            ? "\(facts.today.total) \(FullBodyRules.timedLifts.contains(row.lift) ? "sec" : "reps") · was \(before.total)"
             : "\(plus)\(Units.number(now.load)) × \(now.reps) · was \(plus)\(Units.number(was.load)) × \(was.reps)"
         return Up(id: row.id, lift: row.lift, glyph: row.glyph, line: line, gain: gain,
                   spoken: "\(HomeLiftName.shown(row.lift)), \(change.spoken)")
@@ -94,6 +96,9 @@ struct DoneReceipt: Equatable {
     static func totalLine(_ pounds: Int, name: String) -> String {
         "\(Units.total(pounds)) \(Units.current.symbol) on last \(name.isEmpty ? "workout" : name)"
     }
+
+    /// Show a count under Review sets only when work was skipped.
+    var reviewDetail: String? { skipped > 0 ? Self.skippedLine(skipped) : nil }
 
     /// "5 lifts skipped", "1 lift skipped".
     static func skippedLine(_ n: Int) -> String {

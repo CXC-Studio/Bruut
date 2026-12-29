@@ -553,8 +553,13 @@ struct ProgramDetailView: View {
                 }
                 if fits {
                     let snapshot = ProgramWeekPlan(program: program, run: ProgramRun.run(for: program), inputs: weightInputs)
-                    theWeek(snapshot)
-                    workload(snapshot)
+                    // The upcoming rotation only matches a full sample week.
+                    // The current week can already contain workouts from history.
+                    let schedule = ProgramRun.week(for: program)
+                    let combine = !isCurrent && !snapshot.days.isEmpty
+                        && schedule.prefix(7).filter { $0 != "-" }.count == snapshot.days.count
+                    theWeek(snapshot, schedule: schedule, combined: combine)
+                    workload(snapshot, combined: combine)
                 }
                 // On the program you're on: your maxes, how it moves, own plan.
                 if isCurrent { pills(proxy) }
@@ -679,17 +684,18 @@ struct ProgramDetailView: View {
         .live(readiness: ProgramToday.readiness, comeback: ProgramToday.comeback)
     }
 
-    private func workload(_ snapshot: ProgramWeekPlan) -> some View {
+    private func workload(_ snapshot: ProgramWeekPlan, combined: Bool) -> some View {
         let n = snapshot.days.count
         return VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "Next \(n) workouts", note: "\(snapshot.total) sets", bottom: 10)
+            TrnSection(title: combined ? "Training volume" : "Next \(n) workouts",
+                       note: combined ? "" : "\(snapshot.total) sets", bottom: 10)
             VStack(alignment: .leading, spacing: 8) {
                 if n != requestedDays {
                     TrnSub(text: "You chose \(requestedDays) days a week. This program runs \(n).",
                            color: BruutColor.redText, weight: .semibold)
                 }
                 VStack(spacing: 0) {
-                    ForEach(Array(snapshot.days.enumerated()), id: \.offset) { i, d in
+                    ForEach(Array(snapshot.days.enumerated().prefix(combined ? 0 : n)), id: \.offset) { i, d in
                         HStack {
                             Text(d.name)
                                 .font(BruutFont.text(15, .semibold, dynamicType))
@@ -1161,12 +1167,13 @@ struct ProgramDetailView: View {
     /// this week, TODAY on today, rest days grey. On the program you're on
     /// it is your week: the days trained from the log, today's workout and
     /// the program's days to come, as Train's cards count them. On any
-    /// other program, the days it trains, in turn, with no numbers.
-    private func theWeek(_ snapshot: ProgramWeekPlan) -> some View {
-        let onIt = program.id == TrainingProgram.named(current)?.id
-        let week = onIt ? liveWeek() : plannedWeek(snapshot)
+    /// other program, show the sample rotation with its set counts.
+    private func theWeek(_ snapshot: ProgramWeekPlan, schedule: [Character], combined: Bool) -> some View {
+        let week = isCurrent ? liveWeek() : plannedWeek(snapshot, schedule: schedule, combined: combined)
+        let title = isCurrent ? "This week" : "Sample week"
+        let note = combined ? "\(snapshot.total) sets" : (week.caps.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() } ?? "")
         return VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "The week", note: week.caps.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() } ?? "", bottom: 10)
+            TrnSection(title: title, note: note, bottom: 10)
             // Every top set with its lift ("Deadlift · top 385 × 3+") when
             // they all fit, else every one without it: never a mix.
             ViewThatFits(in: .horizontal) {
@@ -1176,7 +1183,7 @@ struct ProgramDetailView: View {
             .trnCard(top: 6, bottom: 6)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("The week. " + week.rows.map(Self.spoken).joined(separator: ". "))
+        .accessibilityLabel([title, note, week.rows.map(Self.spoken).joined(separator: ". ")].filter { !$0.isEmpty }.joined(separator: ". "))
         .accessibilityIdentifier("programTheWeek")
     }
 
@@ -1186,16 +1193,16 @@ struct ProgramDetailView: View {
                 GridRow(alignment: .center) {
                     Text(String(HomeWeek.names[row.weekday].prefix(3)))
                         .font(BruutFont.text(13, .semibold, dynamicType))
-                        .foregroundStyle(row.quiet ? BruutColor.grey3 : BruutColor.grey1)
+                        .foregroundStyle(BruutColor.grey1)
                         .lineLimit(1)
                         .fixedSize()
-                        .frame(minHeight: short ? TrainLook.weekRowHeight - 4 : TrainLook.weekRowHeight)
+                        .frame(minHeight: short ? 36 : 44)
                     Text(row.name ?? (row.kind == .rest ? "Rest" : ""))
-                        .font(BruutFont.text(row.quiet ? 13 : 15, row.quiet ? .medium : .semibold, dynamicType))
-                        .foregroundStyle(row.quiet ? BruutColor.grey2 : BruutColor.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(lifts ? 1 : 0.8)
-                        .fixedSize(horizontal: lifts, vertical: false)
+                        .font(BruutFont.text(15, row.quiet ? .medium : .semibold, dynamicType))
+                        .foregroundStyle(row.quiet ? BruutColor.grey1 : BruutColor.text)
+                        .lineLimit(lifts ? 1 : nil)
+                        .fixedSize(horizontal: lifts, vertical: true)
+                        .padding(.vertical, 5)
                     weekTail(row, lifts: lifts)
                 }
             }
@@ -1212,13 +1219,14 @@ struct ProgramDetailView: View {
                 if lifts {
                     Text(shown).lineLimit(1).fixedSize()
                 } else {
-                    Text(shown).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(shown).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .font(BruutFont.text(13, .medium, dynamicType))
             .foregroundStyle(BruutColor.grey2)
             .monospacedDigit()
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
             if row.isToday {
                 Text("Today")
                     .font(BruutFont.text(13, .bold, dynamicType))
@@ -1289,19 +1297,20 @@ struct ProgramDetailView: View {
 
     /// Another program's week: the days it trains, named in turn from its
     /// own days (the waves: squat, bench, deadlift, press), rest days grey.
-    private func plannedWeek(_ snapshot: ProgramWeekPlan) -> (rows: [ProgramWeekRow], caps: String?) {
-        let names = snapshot.days.map { $0.name }
-        let letters = ProgramRun.week(for: program)
+    private func plannedWeek(_ snapshot: ProgramWeekPlan, schedule letters: [Character],
+                             combined: Bool) -> (rows: [ProgramWeekRow], caps: String?) {
         var turn = 0
         let rows: [ProgramWeekRow] = (0..<7).map { d in
             guard d < letters.count, letters[d] != "-" else {
                 return ProgramWeekRow(weekday: d, kind: .rest, name: nil, top: nil, isToday: false)
             }
-            let name = names.isEmpty ? "Training day" : TrainBoardState.shortName(names[turn % names.count])
+            let workout = snapshot.days.indices.contains(turn) ? snapshot.days[turn] : nil
+            let name = workout?.name ?? "Training day"
+            let count = combined ? workout.map { "\($0.sets) \($0.sets == 1 ? "set" : "sets")" } : nil
             turn += 1
-            return ProgramWeekRow(weekday: d, kind: .toCome, name: name, top: nil, isToday: false)
+            return ProgramWeekRow(weekday: d, kind: .toCome, name: name, top: count, isToday: false)
         }
-        return (rows, "Sample schedule")
+        return (rows, nil)
     }
 }
 

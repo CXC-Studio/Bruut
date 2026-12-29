@@ -161,7 +161,7 @@ struct TrainingWeeksPage: View {
             WorkoutDetailView(workout: workout)
         } label: {
             PrgRow(title: title, sub: ProgressInk.day(workout.start),
-                   value: workout.durationText ?? "—", last: last, m: m) {
+                   value: workout.durationText, last: last, m: m) {
                 BruutLiftIcon(key: icon, size: 20, color: BruutColor.grey1, centred: true)
             }
         }

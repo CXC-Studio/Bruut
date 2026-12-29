@@ -280,7 +280,7 @@ enum Loading {
         switch e {
         case .kettlebell:
             let bells = kettlebells
-            if up { return bells.first { $0 > w } ?? (bells.last ?? w) }
+            if up { return bells.first { $0 > w } ?? w }
             return bells.last { $0 < w } ?? 0
         case .dumbbell:
             // The next pair you own; holds at the lightest and heaviest.
@@ -808,7 +808,9 @@ extension Lift {
         }
     }
 
-    func volume(of set: SetEntry) -> Int { load(of: set) * set.totalReps }
+    var isTimedHold: Bool { equipment == .bodyweight && FullBodyRules.timedLifts.contains(name) }
+
+    func volume(of set: SetEntry) -> Int { isTimedHold ? 0 : load(of: set) * set.totalReps }
 
     /// True when the weight you enter is per hand: a dumbbell or bell pair.
     var isPair: Bool { (equipment == .dumbbell || equipment == .kettlebell) && hands == 2 && !unilateral }
@@ -852,7 +854,7 @@ extension Lift {
         let b = Units.number(best)
         switch equipment {
         case _ where best == 0 && bestReps == 0: return "New lift"
-        case .bodyweight, .band: return "Best \(bestReps) reps"
+        case .bodyweight, .band: return isTimedHold ? "Best \(bestReps) sec" : "Best \(bestReps) reps"
         case .assisted: return "Best \(b) assist"
         case .weighted: return "Best +\(b)"
         default: return isPair ? "Best \(b)s" : "Best \(b)"

@@ -24,6 +24,7 @@ struct LiftDetailSheet: View {
     let lift: Lift
     var footer = "Back to sets"
     var restEndsAt: Date?
+    var workout: WorkoutSession?
     @State private var pane: Pane
     /// Built once per sheet; the time machine scrubs over it.
     @State private var series: LiftSeries
@@ -36,10 +37,11 @@ struct LiftDetailSheet: View {
 
     /// `startPane` picks the section it opens on (the logger's drawing
     /// opens How to); without one it opens where you last left it.
-    init(lift: Lift, footer: String = "Back to sets", restEndsAt: Date? = nil, startPane: Pane? = nil) {
+    init(lift: Lift, footer: String = "Back to sets", restEndsAt: Date? = nil, startPane: Pane? = nil, workout: WorkoutSession? = nil) {
         self.lift = lift
         self.footer = footer
         self.restEndsAt = restEndsAt
+        self.workout = workout
         _pane = State(initialValue: startPane ?? Self.remembered)
         let series = LiftSeries.forSheet(lift)
         _series = State(initialValue: series)
@@ -68,6 +70,12 @@ struct LiftDetailSheet: View {
                         .padding(.bottom, Space.g2)
                     Section {
                         Group {
+                            #if canImport(AVKit)
+                            if pane != .records, ShoulderPressDemo.available(for: lift) {
+                                PressStudy(last: series.sessions.last)
+                                    .padding(.bottom, Space.g3)
+                            }
+                            #endif
                             switch pane {
                             case .history: history(proxy)
                             case .records: LiftRecordsView(series: series, board: board)
@@ -86,6 +94,12 @@ struct LiftDetailSheet: View {
             }
             .scrollIndicators(.hidden)
             .animation(reduceMotion ? nil : Motion.glide, value: pane)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let workout, let end = workout.restEndsAt {
+                LgrRestLine(end: end, total: workout.restTotal, hint: "Back to sets") { dismiss() }
+                    .environment(workout)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(footer) { dismiss() }
@@ -139,7 +153,7 @@ struct LiftDetailSheet: View {
                 }
                 CloseButton { dismiss() }
             }
-            if let restEndsAt, restEndsAt > .now {
+            if workout == nil, let restEndsAt, restEndsAt > .now {
                 Label { Countdown(start: .now, end: restEndsAt).monospacedDigit() } icon: { Image(systemName: "timer") }
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, Space.g3)

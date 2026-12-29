@@ -26,12 +26,12 @@ struct MaxCalcPage: View {
         let max = input.oneRepMax
         let unit = input.liftUnit
         CalcPage(kind: .max, result: max.map { "One-rep max \(CalcInput.lifted($0.epley, unit)) \(unit.symbol)" }, fields: Self.fields, input: $input, editing: $editing, m: $m) {
-            CalcResult(value: max.map { CalcInput.lifted($0.epley, unit) }, unit: unit.symbol, caption: caption(max),
-                       identifier: "maxResult", m: m)
             if lifts.count > 1 {
                 CalcChoice(label: "Lift", options: lifts.map { ($0.lift, $0.lift.hasPrefix("Bench") ? "Bench" : $0.lift) },
                            selected: Binding(get: { lift }, set: { pick($0) }), identifier: { "maxLift-\($0)" }, m: m)
             }
+            CalcResult(label: "Estimated one-rep max", value: max.map { CalcInput.lifted($0.epley, unit) }, unit: unit.symbol, caption: caption(max),
+                       identifier: "maxResult", m: m)
             BruutSectionHeader(title: "Your set")
                 .padding(.top, m.prgSectionTop)
             CalcFields(fields: Self.fields, input: $input, editing: $editing, m: m)
@@ -44,7 +44,20 @@ struct MaxCalcPage: View {
                         .padding(.top, m.gap)
                 }
             }
-            CalcHow(text: "Epley: weight × (1 + reps ÷ 30). Brzycki is a second formula to compare. Closest under 10 reps.")
+            DisclosureGroup("Formula notes") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Epley uses weight × (1 + reps ÷ 30). A single rep shows the weight you lifted.")
+                    if let max, let reps = input.reps, reps > 1 {
+                        Text("Brzycki estimates \(CalcInput.lifted(max.brzycki, unit)) \(unit.symbol) for the same set.")
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(BruutColor.grey1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+            }
+            .tint(BruutColor.text)
+            .padding(.top, 16)
         }
         .onAppear {
             guard lifts.isEmpty else { return }
@@ -55,11 +68,10 @@ struct MaxCalcPage: View {
     }
 
     private func caption(_ max: OneRepMax?) -> String {
-        guard let max else { return "Add the weight you lifted" }
+        guard max != nil else { return "Enter a weight and reps" }
         guard let reps = input.reps else { return "" }
         if reps == 1 { return "What you lifted" }
-        let other = CalcInput.lifted(max.brzycki, input.liftUnit)
-        return "From \(input.text(.load) ?? "") × \(reps) · \(other) by a second formula"
+        return "\(input.text(.load) ?? "") \(input.liftUnit.symbol) × \(reps) · Epley formula"
     }
 
     /// Opens on a lift's best recent set.
@@ -180,11 +192,16 @@ struct MaxCalcPage: View {
                     .frame(width: 96, height: 74)
                     .accessibilityHidden(true)
             }
-            Text(plates)
-                .font(BruutFont.text(15, .semibold, type))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(Units.trim(weight)) \(unit.symbol) · \(percent)%")
+                    .font(BruutFont.wide(17, type))
+                    .foregroundStyle(BruutColor.text)
+                Text(plates)
+                    .font(BruutFont.text(15, .semibold, type))
                 .foregroundStyle(fits ? BruutColor.text : BruutColor.grey1)
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 44)

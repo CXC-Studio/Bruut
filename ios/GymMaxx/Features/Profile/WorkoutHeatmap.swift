@@ -18,6 +18,7 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
     let start: Date
     /// When it was finished; nil in logs saved before 3 Dec 2026.
     let finished: Date?
+    let pausedSeconds: TimeInterval?
     let volume: Int
     /// The lifts that set a record.
     let records: [String]
@@ -37,9 +38,10 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
 
     init(start: Date, finished: Date? = nil, volume: Int = 0, records: [String] = [],
          topSet: String? = nil, lifts: [String] = [], liftSets: [LiftSets] = [],
-         sets: Int = 0, name: String? = nil) {
+         sets: Int = 0, name: String? = nil, pausedSeconds: TimeInterval? = nil) {
         self.start = start
         self.finished = finished
+        self.pausedSeconds = pausedSeconds
         self.volume = volume
         self.records = records
         self.topSet = topSet
@@ -54,21 +56,23 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
         let groups = LiftSets.group(sets)
         self.init(start: log.date, finished: log.finished, volume: log.volume, records: log.records,
                   topSet: log.topSet, lifts: groups.map { $0.name }, liftSets: groups,
-                  sets: sets.count, name: log.name)
+                  sets: sets.count, name: log.name, pausedSeconds: log.pausedSeconds)
     }
 
-    /// Start to finish, when both were saved and it looks like a real
+    /// Training time, when both times were saved and it looks like a real
     /// workout (a minute to six hours). Older logs have no start.
     var duration: TimeInterval? {
         guard let elapsed, elapsed >= 60 else { return nil }
         return elapsed
     }
 
-    /// Start to finish as saved, a test session under a minute included.
+    /// Training time without pauses, including sessions under a minute.
     /// Nil for older logs, or a clock that jumped (negative, or past six hours).
     var elapsed: TimeInterval? {
         guard let finished else { return nil }
-        let d = finished.timeIntervalSince(start)
+        let pause = pausedSeconds ?? 0
+        guard pause.isFinite, pause >= 0 else { return nil }
+        let d = finished.timeIntervalSince(start) - pause
         return (d >= 0) && (d <= 6 * 3600) ? d : nil
     }
 

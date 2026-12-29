@@ -2,8 +2,8 @@ import AVFoundation
 import PhotosUI
 import SwiftUI
 
-// Logging measurements: one page with a photo on top, then a plain list to
-// fill in. Save writes what was typed as one dated entry.
+// Logging measurements: show weight, waist and body fat before the optional
+// photo. Save writes what was typed as one dated entry.
 
 // MARK: - What is typed
 
@@ -77,6 +77,12 @@ nonisolated struct MsrForm: Equatable, Sendable {
         var draft = drafts[row] ?? BodyDraft(start)
         draft.nudge(step)
         drafts[row] = draft
+    }
+
+    /// Repeating a measurement requires its own tap. A new digit replaces it.
+    mutating func usePrevious(_ value: Double, in row: MsrRow) {
+        guard isEmpty(row), value.isFinite, value > 0 else { return }
+        drafts[row] = BodyDraft(value)
     }
 
     /// Kilograms, centimetres or percent; nil when empty or out of range.
@@ -178,16 +184,14 @@ struct MsrLogPage: View {
 
     private var day: String { BodyPhotoStore.key(Date.now) }
     private var changesPhoto: Bool { newPhoto != nil || removesPhoto }
-    private var canSave: Bool { form.hasNumbers || changesPhoto }
+    private var hasChanges: Bool { form.hasNumbers || changesPhoto }
+    private var canSave: Bool { hasChanges && form.firstBad == nil }
 
     var body: some View {
         ScrollViewReader { proxy in
-            PrgPage(title: "Measure", identifier: "measureLogPage", isDirty: canSave, action: { saveKey }, content: {
+            PrgPage(title: "Measure", identifier: "measureLogPage", isDirty: hasChanges, action: { saveKey }, content: {
                 PrgTitleBlock(label: "Today", title: "Measure", m: m)
                     .padding(.horizontal, m.gutter)
-                photoCard
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.small ? 12 : 16)
                 if let photoProblem {
                     PrgNote(text: photoProblem, color: BruutColor.redText)
                         .padding(.horizontal, m.gutter)
@@ -201,6 +205,7 @@ struct MsrLogPage: View {
                 VStack(spacing: 0) {
                     ForEach(MsrRow.all) { row in
                         listRow(row).id(row)
+                        if row == .site(.bodyFat) { photoCard }
                     }
                 }
                 .padding(.horizontal, m.gutter)
@@ -292,20 +297,14 @@ struct MsrLogPage: View {
                     Spacer(minLength: 4)
                     BruutEndChevron()
                 } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "camera.fill")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(BruutColor.grey1)
-                        Text("Add photo")
-                            .font(BruutFont.text(15, .semibold, type))
-                            .foregroundStyle(BruutColor.text)
-                    }
-                    .frame(maxWidth: .infinity)
+                    Label("Add photo", systemImage: "plus")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Spacer(minLength: 4)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 104)
-            .bruutSurface()
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .contentShape(.rect)
         }
         .buttonStyle(PrgRowButtonStyle())
@@ -383,7 +382,7 @@ struct MsrLogPage: View {
                 if typed.isEmpty {
                     // Small, grey and named: what you had last time, not
                     // what Save will keep.
-                    Text(hint.map { "Last \(MsrWords.amount($0, symbol))" } ?? "–")
+                    Text(hint.map { "Last \(MsrWords.amount($0, symbol))" } ?? "Add \(symbol)")
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
@@ -401,9 +400,9 @@ struct MsrLogPage: View {
                     }
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, minHeight: m.prgRow1)
+            .lineLimit(type.isAccessibilitySize ? nil : 2)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, minHeight: max(44, m.prgRow1))
             .background {
                 if on { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised).padding(.horizontal, -10) }
             }
@@ -453,11 +452,11 @@ struct MsrLogPage: View {
         let bad = form.isBad(row)
         let step = row == .weight ? SetPadRules.bodyWeightStep : 0.1
         var fields = [PadField(id: row.id, label: "\(row.title) · \(row.symbol(form.units))".uppercased(),
-                               value: padValue(row), active: true, placeholder: form.isEmpty(row),
+                               value: form.text(row), active: true, placeholder: form.isEmpty(row),
                                spoken: "\(row.title), \(spoken(row))", identifier: "measurePadValue")]
         if let next = row.next {
             fields.append(PadField(id: next.id, label: "\(next.title) · \(next.symbol(form.units))".uppercased(),
-                                   value: padValue(next), placeholder: form.isEmpty(next),
+                                   value: form.text(next), placeholder: form.isEmpty(next),
                                    spoken: "\(next.title), \(spoken(next))"))
         }
         return SetPad(fields: fields, pick: { id in
@@ -466,7 +465,7 @@ struct MsrLogPage: View {
                               show(to)
                           }
                       },
-                      decimal: true, steps: (down: "−\(Units.trim(step))", up: "+\(Units.trim(step))"),
+                      decimal: true, steps: form.isEmpty(row) ? nil : (down: "−\(Units.trim(step))", up: "+\(Units.trim(step))"),
                       stepsSpoken: (down: "Take off \(Units.trim(step))", up: "Add \(Units.trim(step))"),
                       next: (title: row.next == nil ? "Done" : "Next", detail: row.next?.title),
                       nextID: row.next == nil ? "measureDone" : "measureNext",
@@ -480,14 +479,38 @@ struct MsrLogPage: View {
                               Feel.selection()
                               show(nil)
                           case "down", "up":
-                              form.nudge(key == "up" ? step : -step, in: row, from: last(row).flatMap { Double($0.text) })
+                              guard !form.isEmpty(row) else { return }
+                              form.nudge(key == "up" ? step : -step, in: row, from: nil)
                               Feel.selection()
                           default: press(key, row)
                           }
                       }) {
-            PrgCaption(bad ? form.rangeText(row) : lastText(row), color: bad ? BruutColor.redText : BruutColor.grey1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("measureLast")
+            if form.isEmpty(row), let previous = last(row), let value = Double(previous.text) {
+                HStack(spacing: 8) {
+                    PrgCaption(BodyDates.relative(previous.date, calendar: store.calendar))
+                        .accessibilityIdentifier("measureLast")
+                    Spacer(minLength: 4)
+                    Button {
+                        form.usePrevious(value, in: row)
+                        Feel.selection()
+                    } label: {
+                        Text("Use \(MsrWords.amount(previous.text, row.symbol(form.units)))")
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                            .monospacedDigit()
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(BruutPressStyle())
+                    .accessibilityLabel("Use \(previous.text) \(row.spokenUnit(form.units))")
+                    .accessibilityHint("Copies the previous measurement into \(row.title)")
+                    .accessibilityIdentifier("measureUseLast")
+                }
+            } else {
+                PrgCaption(bad ? form.rangeText(row) : lastText(row), color: bad ? BruutColor.redText : BruutColor.grey1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("measureLast")
+            }
         }
         .padding(.horizontal, m.gutter)
         .padding(.top, m.small ? 8 : 10)
@@ -499,11 +522,6 @@ struct MsrLogPage: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("measurePad")
-    }
-
-    /// What was typed, or last time's number, greyed, as the hint.
-    private func padValue(_ row: MsrRow) -> String {
-        form.isEmpty(row) ? last(row)?.text ?? "–" : form.text(row)
     }
 
     /// "Last 15.7 in · Dec 2".

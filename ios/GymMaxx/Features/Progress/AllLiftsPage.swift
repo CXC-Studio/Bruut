@@ -39,9 +39,10 @@ enum AllLifts {
             let summary = LiftSummary(LiftSets(name: name, sets: session), style: style)
             let even = session.allSatisfy { $0.reps == last.reps && $0.repsRight == last.repsRight &&
                 RepPoint.load($0.weight, $0.enteredLoad) == RepPoint.load(last.weight, last.enteredLoad) }
-            let scheme = even ? "\(session.count) × \(savedReps(last))" : countLabel(session.count, "set")
+            let timed = style == .bodyweight && FullBodyRules.timedLifts.contains(name)
+            let scheme = even ? "\(session.count) × \(savedReps(last))" + (timed ? " sec" : "") : countLabel(session.count, "set")
             let top = summary.top ?? last
-            let topText = top.weight > 0 ? "\(Units.number(top.weight)) × \(savedReps(top))" : "\(savedReps(top)) reps"
+            let topText = timed ? "\(top.reps) sec" : top.weight > 0 ? "\(Units.number(top.weight)) × \(savedReps(top))" : "\(savedReps(top)) reps"
             out.append(TrackedLift(name: name, last: newest, top: topText, scheme: scheme,
                                    record: session.contains(where: \.record), muscles: muscles(name),
                                    latest: savedLine(last, style: style, hands: false), pair: style == .pair))
@@ -65,7 +66,7 @@ enum AllLifts {
         let reps = savedReps(row)
         let load = row.enteredLoad.map { "\($0.token) \($0.unit.symbol)" } ?? Units.text(row.weight)
         switch style {
-        case .bodyweight: return "\(reps) reps"
+        case .bodyweight: return FullBodyRules.timedLifts.contains(row.lift) ? "\(reps) sec" : "\(reps) reps"
         case .assisted: return "\(load) assist × \(reps)"
         case .pair: return hands ? "\(load) each hand × \(reps)" : "\(load) × \(reps)"
         case .weighted: return row.weight == 0 && row.enteredLoad == nil ? "\(reps) reps" : "+\(load) × \(reps)"

@@ -206,7 +206,7 @@ struct LgrGoBar: View {
     }
 }
 
-/// Rest doesn't start on a tick (Settings › Start rest on tick is off):
+/// Rest doesn't start on a tick (Settings › Auto-start after a set is off):
 /// the bar offers it instead.
 struct LgrRestPending: View {
     @Environment(WorkoutSession.self) private var session
@@ -269,44 +269,65 @@ private struct RestDrain: ViewModifier {
     }
 }
 
-/// Resting while the pad is up (notes §2): the bar folds into a 34 pt line
-/// on top of the pad, ⏱ "Rest" and the time, with a 2 pt line along its
-/// foot. A tap puts the pad away.
+/// One clock above the keypad, plate panel or correction. The timer is a
+/// separate button so adjusting the duration never dismisses the editor.
 struct LgrRestLine: View {
+    @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let end: Date
     let total: Int
-    /// The page's margin, as the pad under it has.
     var gutter: CGFloat = BruutMetrics.phone.gutter
+    var hint = "Closes the number pad"
     let close: () -> Void
 
     var body: some View {
         TimelineView(RestFaces.ticks(end)) { context in
-            Button(action: close) {
-                HStack(spacing: 6) {
-                    Image(systemName: "timer").font(BruutFont.text(12, .semibold, type)).foregroundStyle(BruutColor.grey2)
-                    Text("Rest").font(BruutFont.text(13, .semibold, type)).foregroundStyle(BruutColor.grey2)
-                    RestDigits(end: end, date: context.date)
-                        .font(BruutFont.wide(15, type))
-                        .foregroundStyle(BruutColor.text)
-                    Spacer(minLength: 0)
+            let remaining = RestFaces.seconds(end: end, at: context.date)
+            HStack(spacing: 6) {
+                Button(action: close) {
+                    HStack(spacing: 6) {
+                        Text("Rest").font(BruutFont.text(13, .semibold, type)).foregroundStyle(BruutColor.grey2)
+                        RestDigits(end: end, date: context.date)
+                            .font(BruutFont.wide(18, type))
+                            .foregroundStyle(BruutColor.text)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
                 }
-                .padding(.horizontal, gutter)
-                .frame(minHeight: 34)
-                .overlay(alignment: .bottom) {
-                    RestLine(fraction: RestFaces.drain(end: end, total: total, at: context.date,
-                                                       gliding: !reduceMotion && !Motion.uiTesting),
-                             height: 2, end: end)
-                }
-                .contentShape(.rect)
+                .buttonStyle(BruutPressStyle())
+                .accessibilityLabel("Rest")
+                .accessibilityValue("\(remaining) seconds left")
+                .accessibilityHint(hint)
+                .accessibilityIdentifier("padRestLine")
+                control("−15", "15 seconds less", "padRestLess") { session.adjustRest(-15) }
+                control("+15", "15 seconds more", "padRestMore") { session.adjustRest(15) }
+                control("Skip", "Skip rest", "padSkipRest") { session.skipRest() }
             }
-            .buttonStyle(BruutPressStyle())
+            .padding(.horizontal, gutter)
+            .padding(.vertical, 3)
+            .overlay(alignment: .bottom) {
+                RestLine(fraction: RestFaces.drain(end: end, total: total, at: context.date,
+                                                   gliding: !reduceMotion && !Motion.uiTesting),
+                         height: 2, end: end)
+            }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(BruutColor.surface)
-        .accessibilityLabel("Rest running. Closes the number pad")
-        .accessibilityIdentifier("padRestLine")
+    }
+
+    private func control(_ title: String, _ label: String, _ id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(BruutFont.text(14, .semibold, type)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(width: 52, height: 38)
+                .background(BruutColor.key, in: Capsule())
+                .frame(height: 44).contentShape(.rect)
+        }
+        .buttonStyle(LgrPress())
+        .foregroundStyle(BruutColor.text)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -457,6 +478,16 @@ struct RestPill: View {
     var size: CGFloat = 58
 
     var body: some View {
+        if let end = session.restEndsAt {
+            TimelineView(RestFaces.ticks(end)) { context in
+                pill.accessibilityValue("\(RestFaces.seconds(end: end, at: context.date)) seconds left")
+            }
+        } else {
+            pill.accessibilityValue(state)
+        }
+    }
+
+    private var pill: some View {
         Button(action: open) {
             face
                 .frame(width: size, height: size)
@@ -468,7 +499,6 @@ struct RestPill: View {
         .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityLabel(spoken)
-        .accessibilityValue(state)
         .accessibilityHint("Opens the workout")
         .accessibilityIdentifier("restPill")
     }

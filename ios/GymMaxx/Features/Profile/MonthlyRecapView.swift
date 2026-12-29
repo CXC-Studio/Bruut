@@ -138,10 +138,7 @@ nonisolated struct MonthRecap: Sendable {
             let bars = weeks.map { peak > 0 ? $0 / peak * 55 : 0 }
 
             // Time only from workouts that saved when they finished.
-            let timed = mine.compactMap { log -> TimeInterval? in
-                guard let end = log.finished, end > log.date else { return nil }
-                return end.timeIntervalSince(log.date)
-            }
+            let timed = mine.compactMap(\.trainingDuration).filter { $0 > 0 }
             let hours: Double? = timed.isEmpty ? nil : timed.reduce(0, +) / 3600
 
             let list = plates.filter { r.contains($0.date) }

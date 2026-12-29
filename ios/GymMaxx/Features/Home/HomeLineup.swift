@@ -174,14 +174,14 @@ enum HomeLineupBuild {
     /// One planned lift: its weight under the glyph and its focus line.
     static func lift(_ id: Int, lift: Lift, sets: Int, reps: Int, top: Int, scheme: String) -> HomeLineupLift {
         var out = planned(id, lift: lift, sets: sets, reps: reps, top: top, scheme: scheme)
-        out.scheme = FullBodyRules.timedLifts.contains(lift.name)
+        out.scheme = lift.isTimedHold
             ? HomeLineupWords.holdScheme(sets: sets, seconds: max(reps, 1)) : scheme
         return out
     }
 
     private static func planned(_ id: Int, lift: Lift, sets: Int, reps: Int, top: Int, scheme: String) -> HomeLineupLift {
         let icon = BruutIcons.key(lift: lift.name)
-        let timed = FullBodyRules.timedLifts.contains(lift.name)
+        let timed = lift.isTimedHold
         if timed {
             let seconds = max(reps, 1)
             return HomeLineupLift(id: id, name: lift.name, icon: icon, value: "\(seconds)s", big: "\(seconds)", unit: "s",
@@ -258,22 +258,23 @@ enum HomeLineupBuild {
     /// The workout under way: done lifts emerald, the current one ringed
     /// with its set dots and "Set 2 of 3 · 8 reps".
     static func live(_ session: WorkoutSession) -> (lifts: [HomeLineupLift], focus: Int?) {
-        let current = session.lift.id
+        let next = session.upNext
         var focus: Int?
         var out: [HomeLineupLift] = session.lifts.enumerated().map { i, lift in
             let entries = session.sets[lift.id] ?? []
             let done = !entries.isEmpty && entries.allSatisfy(\.done)
-            let open = entries.firstIndex { !$0.done } ?? max(0, entries.count - 1)
+            let open = next?.liftIndex == i ? (next?.set ?? 0)
+                : entries.firstIndex { !$0.done } ?? max(0, entries.count - 1)
             let reps = entries.indices.contains(open) ? entries[open].reps : lift.reps
             let weight = entries.indices.contains(open) ? entries[open].weight : (entries.map(\.weight).max() ?? lift.today)
             var l = Self.lift(i, lift: lift, sets: max(entries.count, lift.sets), reps: reps, top: weight,
                               scheme: "\(max(entries.count, lift.sets)) × \(reps)")
             if done { l.mark = .done }
-            if lift.id == current, !done {
+            if next?.liftIndex == i, !done {
                 l.mark = .next
                 l.dots = entries.map(\.done)
                 if !entries.isEmpty {
-                    let timed = FullBodyRules.timedLifts.contains(lift.name)
+                    let timed = lift.isTimedHold
                     l.detail = "Set \(min(open + 1, entries.count)) of \(entries.count) · \(reps) \(timed ? "s" : (reps == 1 ? "rep" : "reps"))"
                 }
                 focus = i
@@ -281,7 +282,6 @@ enum HomeLineupBuild {
             return l
         }
         markPairs(&out, ids: session.lifts.map(\.id), pairs: session.pairs)
-        if focus == nil { focus = out.firstIndex { !$0.isDone } ?? (out.isEmpty ? nil : out.count - 1) }
         return (out, focus)
     }
 
@@ -300,11 +300,104 @@ enum HomeLineupBuild {
                 value = "BW"
                 unit = nil
             }
-            let reps = l.reps == 1 ? "1 rep" : "\(l.reps) reps"
+            let reps = FullBodyRules.timedLifts.contains(l.name) ? "\(l.reps) sec" : l.reps == 1 ? "1 rep" : "\(l.reps) reps"
             return HomeLineupLift(id: i, name: l.name, icon: BruutIcons.key(lift: l.name), value: value, big: value,
                                   unit: unit, detail: l.weight > 0 ? l.scheme : "\(l.scheme) · \(reps)",
                                   mark: l.record ? .record : .done)
         }
+    }
+}
+
+/// Both setup and Home describe one actual row. A ramp can start well
+/// below the heaviest weight in the exercise.
+struct HomeWorkingSet {
+    let lift: HomeLineupLift
+    let instructions: String
+    let bar: String?
+    let plates: String?
+
+    init(lift item: Lift, weight: Int, reps: Int, ordinal: Int, count: Int,
+         uniformPlan: Bool = false, allOut: Bool = false) {
+        let timed = item.isTimedHold
+        let setText = "Set \(ordinal) of \(count)"
+        let dose = timed ? "hold" : "\(reps)\(allOut ? "+" : "") \(reps == 1 && !allOut ? "rep" : "reps")"
+        var text = uniformPlan && count > 1
+            ? (timed ? "\(count) holds" : "\(count) sets of \(reps)")
+            : "\(setText) · \(dose)"
+        if item.isPair { text += " · each hand" }
+        if item.equipment == .band { text += " · " + BandLevel.text(weight) }
+        instructions = text
+        lift = HomeLineupBuild.lift(0, lift: item, sets: count, reps: reps, top: weight, scheme: text)
+        if item.equipment == .barbell, weight > 0 {
+            let load = PadLoadLine.load(lift: item, weight: weight)
+            bar = "\(Units.trim(load.bar)) \(Units.current.symbol) bar"
+            plates = load.exact && !load.perSide.isEmpty
+                ? Plates.line(load.perSide) + " per side" : PadLoadLine.words(load)
+        } else {
+            bar = nil
+            plates = nil
+        }
+    }
+}
+
+struct HomeWorkingSetRow: View {
+    let set: HomeWorkingSet
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let lift = set.lift
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                BruutLiftIcon(key: lift.icon, size: 26, color: BruutColor.text)
+                    .accessibilityHidden(true)
+                layout {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(HomeLiftName.shown(lift.name))
+                            .font(BruutFont.text(17, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                        Text(set.instructions)
+                            .font(BruutFont.text(14, .medium, type))
+                            .foregroundStyle(BruutColor.grey1)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                    if !lift.big.isEmpty, lift.big != "–" {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text.tight(lift.big, -0.8)
+                                .font(BruutFont.wide(27, type))
+                                .foregroundStyle(BruutColor.text)
+                            if let unit = lift.unit {
+                                Text(unit == "s" ? "sec" : unit)
+                                    .font(BruutFont.text(14, .medium, type))
+                                    .foregroundStyle(BruutColor.grey1)
+                            }
+                        }
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .layoutPriority(1)
+                    }
+                }
+            }
+            if let bar = set.bar, let plates = set.plates {
+                layout {
+                    Text(bar)
+                    if !type.isAccessibilitySize { Spacer(minLength: 4) }
+                    Text(plates)
+                        .multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing)
+                }
+                .font(BruutFont.text(14, .medium, type))
+                .foregroundStyle(BruutColor.grey1)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("homeFocus")
     }
 }
 

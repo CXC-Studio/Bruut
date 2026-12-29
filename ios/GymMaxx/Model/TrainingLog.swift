@@ -33,6 +33,19 @@ nonisolated struct WorkoutLog: Codable, Hashable, Sendable {
     var stopped: Bool? = nil
     /// Completed primary leg work. Recheck surviving row IDs after edits.
     var stepLegRows: [UUID]? = nil
+    /// Wall times remain exact. Older receipts predate pause accounting.
+    var pausedSeconds: TimeInterval? = nil
+    /// Pounds used to calculate this workout's bodyweight volume. A zero
+    /// means no bodyweight was available. Older receipts have no snapshot.
+    var bodyWeightAtFinish: Int? = nil
+
+    var trainingDuration: TimeInterval? {
+        guard let finished else { return nil }
+        let wall = finished.timeIntervalSince(date)
+        let paused = pausedSeconds ?? 0
+        guard wall.isFinite, paused.isFinite, paused >= 0, paused <= wall else { return nil }
+        return wall - paused
+    }
 }
 
 /// A week of training against your weekly target. Preserve old rest

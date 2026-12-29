@@ -94,6 +94,8 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
 
     // MARK: Sets
 
+    private var timed: Bool { style == .bodyweight && FullBodyRules.timedLifts.contains(name) }
+
     /// "5", or "10/9" for a one-side lift whose sides differed.
     static func repsText(_ s: LoggedSet) -> String {
         if let right = s.repsRight, right != s.reps { return "\(s.reps)/\(right)" }
@@ -117,6 +119,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
 
     /// "185 lb × 5", "12 reps", "+25 lb × 8".
     func setText(_ s: LoggedSet) -> String {
+        if timed { return "\(s.reps) sec" }
         if style == .bodyweight { return "\(Self.repsText(s)) reps" }
         return "\(weightText(s.weight)) × \(Self.repsText(s))"
     }
@@ -162,6 +165,11 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
         let sameReps = Set(reps).count == 1
         let sameWeight = sets.allSatisfy { $0.weight == first.weight }
         if n == 1 { return setText(first) }
+        if timed {
+            if sameReps { return "\(n) × \(reps[0]) sec" }
+            if n <= 6 { return reps.joined(separator: ", ") + " sec" }
+            return "\(countLabel(n, "hold")) · best \(top?.reps ?? first.reps) sec"
+        }
         if style == .bodyweight {
             if sameReps { return "\(n) × \(reps[0]) reps" }
             if n <= 6 { return "\(reps.joined(separator: ", ")) reps" }
@@ -191,6 +199,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
             middle = countLabel(n, "set")
         }
         guard let top else { return BoardLine(sets: middle, number: "–", unit: nil) }
+        if timed { return BoardLine(sets: countLabel(n, "hold"), number: String(top.reps), unit: "sec") }
         let w = Units.number(top.weight)
         switch style {
         case .bodyweight: return BoardLine(sets: middle, number: "BW", unit: nil)
@@ -233,6 +242,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
 
     /// "185 pounds, 5 reps", "12 reps", "50 pounds each hand, 10 and 9 reps".
     func spokenSet(_ s: LoggedSet) -> String {
+        if timed { return countLabel(s.reps, "second") }
         let reps: String
         if let right = s.repsRight, right != s.reps {
             reps = "\(s.reps) and \(right) reps"
@@ -265,7 +275,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
             if n == 1 {
                 parts.append("1 set, \(spokenSet(first))")
             } else if sameReps, style == .bodyweight {
-                parts.append("\(n) sets of \(countLabel(first.reps, "rep"))")
+                parts.append("\(n) sets of \(countLabel(first.reps, timed ? "second" : "rep"))")
             } else if sameReps, sameWeight {
                 parts.append("\(n) sets of \(first.reps) at \(spokenWeight(first.weight))")
             } else if let top {

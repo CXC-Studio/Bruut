@@ -81,6 +81,17 @@ nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
         var change: Double?
         /// The best was set this month: the gold plate.
         var thisMonth: Bool
+        var repGain: Int? = nil
+        var belowGrid: Bool? = nil
+
+        var changeText: String {
+            guard let delta = change else { return "New" }
+            if let gain = repGain, gain > 0 { return "+\(gain) \(gain == 1 ? "rep" : "reps")" }
+            if belowGrid == true { return "<0.5 kg" }
+            if delta == 0 { return "0" }
+            if abs(delta) < 0.005 { return delta > 0 ? "<0.01" : ">−0.01" }
+            return (delta > 0 ? "+" : "") + Units.trim(delta)
+        }
     }
 
     /// One lift, last time against the time before.
@@ -182,7 +193,14 @@ nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
             let before = list.filter { $0.date < monthStart }.max(by: { better($1, $0) })
             let row = BoardRow(lift: lift, code: WidgetText.code(lift), best: "\(Units.number(best.weight, unit)) × \(best.reps)",
                                change: before.map { Units.value(best.weight, unit) - Units.value($0.weight, unit) },
-                               thisMonth: best.date >= monthStart && (before.map { better(best, $0) } ?? true))
+                               thisMonth: best.date >= monthStart && (before.map { better(best, $0) } ?? true),
+                               repGain: before.flatMap { prior in
+                                   prior.weight == best.weight && best.reps > prior.reps ? best.reps - prior.reps : nil
+                               },
+                               belowGrid: before.flatMap { prior in
+                                   unit == .kg && best.weight > prior.weight &&
+                                   Units.value(best.weight, unit) == Units.value(prior.weight, unit) ? true : nil
+                               })
             return (best, row)
         }
         return rows.sorted { better($0.0, $1.0) || (!better($1.0, $0.0) && $0.1.lift < $1.1.lift) }

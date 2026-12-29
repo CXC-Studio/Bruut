@@ -181,7 +181,7 @@ nonisolated enum WidgetText {
         ]
         for (word, code) in known where n.contains(word) { return code }
         let letters = lift.uppercased().filter(\.isLetter)
-        return letters.isEmpty ? "—" : String(letters.prefix(3))
+        return letters.isEmpty ? "Lift" : String(letters.prefix(3))
     }
 
     /// "48:05", "62:10": time trained as minutes and seconds.

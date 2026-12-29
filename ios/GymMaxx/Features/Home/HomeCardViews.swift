@@ -25,7 +25,7 @@ struct HomeHeader: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("homeGreeting")
                 if let sub, !sub.isEmpty {
-                    Text(sub)
+                    Text(sub.replacingOccurrences(of: "Week ", with: "Week\u{00A0}"))
                         .font(BruutFont.text(15, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .lineLimit(large ? 2 : 1)
@@ -124,7 +124,18 @@ struct HomeDayCardBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if !model.lineup.isEmpty {
+            if case .resume = model.key {
+                Text(metaText)
+                    .font(BruutFont.text(15, .medium, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .monospacedDigit()
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("homeCardMeta")
+                if let set = model.workingSet {
+                    BruutColor.hair.frame(height: 1).padding(.vertical, grid.line)
+                    HomeWorkingSetRow(set: set)
+                }
+            } else if !model.lineup.isEmpty {
                 HomeLineup(lifts: model.lineup, preview: preview, small: m.small, value: grid.value) { id in tapped(id) }
                     .padding(.top, grid.block)
                 // A rest day has no lift in focus until one is tapped.
@@ -147,6 +158,18 @@ struct HomeDayCardBody: View {
             // The rows of a day with no program keep half that space
             // themselves.
             key(top: model.free ? grid.block / 2 : grid.block)
+            if case .resume = model.key, !model.lineup.isEmpty {
+                DisclosureGroup("Exercises") {
+                    HomeLineup(lifts: model.lineup, preview: preview, small: m.small, value: grid.value) { id in tapped(id) }
+                        .padding(.top, grid.line)
+                    if preview != nil { focusLine.padding(.top, grid.line) }
+                }
+                .font(BruutFont.text(14, .semibold, type))
+                .foregroundStyle(BruutColor.grey1)
+                .tint(BruutColor.grey1)
+                .frame(minHeight: 44)
+                .padding(.top, 6)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // A preview goes back to the next lift after 6 s, on leaving Home,
@@ -260,7 +283,9 @@ struct HomeDayCardBody: View {
         if let since = model.liveSince {
             // The time since Start, counting, in red.
             Group {
-                if Motion.uiTesting {
+                if let paused = model.frozenTime {
+                    Text(paused)
+                } else if Motion.uiTesting {
                     Text("12:40")
                 } else {
                     Text(since, style: .timer)
@@ -269,7 +294,7 @@ struct HomeDayCardBody: View {
             .font(BruutFont.text(15, .semibold, type))
             .monospacedDigit()
             .foregroundStyle(BruutColor.redText)
-            .accessibilityLabel("Under way")
+            .accessibilityLabel(model.frozenTime == nil ? "Under way" : "Paused")
             .accessibilityIdentifier("homeLiveClock")
         } else if !metaText.isEmpty {
             Text(metaText)

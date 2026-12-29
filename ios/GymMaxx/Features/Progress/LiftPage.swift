@@ -298,12 +298,12 @@ struct LiftPage: View {
                             value: Units.number(e.value), unit: Units.current.symbol, last: board.topSet == nil)
                 }
                 if let t = board.topSet {
-                    bestRow(title: "Heaviest set", sub: Self.day(t.date),
+                    bestRow(title: lift.isTimedHold ? "Longest hold" : (lift.equipment == .bodyweight ? "Most reps" : "Heaviest set"), sub: Self.day(t.date),
                             value: t.set.map { series.compactSet($0) } ?? Units.number(t.value), unit: nil, last: true)
                 }
             }
             .padding(.top, 2)
-            if !reps.isEmpty {
+            if !reps.isEmpty && !lift.isTimedHold {
                 BruutEyebrow(text: "Rep maxes")
                     .padding(.top, 10)
                 HStack(alignment: .top, spacing: 8) {
@@ -661,6 +661,7 @@ private struct SessionRow: View {
         let topIndex = series.topIndex(in: session)
         let rest = session.sets.indices.filter { $0 != topIndex }.map { i -> String in
             let s = session.sets[i]
+            if series.lift.isTimedHold { return series.chipText(s) }
             return s.weight == session.top.weight ? "\(s.reps)" : series.chipText(s).replacingOccurrences(of: "×", with: " × ")
         }
         if rest.isEmpty { return top }
