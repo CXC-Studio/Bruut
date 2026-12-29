@@ -82,7 +82,7 @@ regenerated. From the repository root, after committing the source:
 1. `git ls-files ios | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > .github/v13c/candidate.sha256`
 2. Put `sha256sum .github/v13c/candidate.sha256` in the digest assert in `.github/v13c/stage.py`. If files were added
    or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 744 at build 30, 753 at build 31, 754 at build 32's
-   second push, 756 with Home's rows, 757 with the Health fix).
+   second push, 756 with Home's rows, 757 with the Health fix, 760 with Train's sections on Home).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
