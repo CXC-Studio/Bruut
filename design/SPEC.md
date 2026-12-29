@@ -157,8 +157,9 @@ Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `Ap
 - Behind it the page fades towards its own colour, from 18 above the bar to past the home indicator. It is solid from
   26 below the bar's top, so words resting there don't show beside the bar.
   A page with its own key docked at the foot (`docksKey()`) turns the fade off.
-- With the page at its top, a section on Train or Progress never rests half behind the bar (`NavFold`). Its head and
-  first row are either readable above the bar, 8 clear of it, or the section starts where the fade is solid. The page is
+- With the page at its top, a section on Home, Train, Progress or Health never rests half behind the bar (`NavFold`). Its
+  head and first row are either readable above the bar, 8 clear of it, or the section starts where the fade is solid. On
+  Home that holds for the day's numbers and This week too (`HomeRests`). The page is
   laid out in one pass (`NavFoldStack`) from the window's own safe areas: the bar's top is 716 down the page on a
   402 × 874 phone and 585 on a 375 × 667 one.
 - A tab's page fades out over the 18 points under the status bar, only while it is scrolled (`statusFade`). A pushed
@@ -197,13 +198,15 @@ Source: `DesignSystem/BruutPageHeader.swift` (`BruutPageLayout`, `BruutPageHeade
 ## Home
 
 Source: `Features/Home/HomeView.swift`, `HomeCardViews.swift`, `HomeLiftRows.swift`, `HomeLineup.swift`,
-`HomeQuietLine.swift`; the week strip is `TrnDayStrip` in `Features/Train/TrnTab.swift`.
+`HomeQuietLine.swift`, `HomeSections.swift` (the parts, their order and where they rest); the week strip is
+`TrnDayStrip` in `Features/Train/TrnTab.swift`, and Coming up, the notices, Your routines and Library are the views Train
+draws, in `Features/Train/TrainSections.swift`.
 
 One margin (`gutter`, 20 or 16) holds every edge, and the spaces come from one grid (`HomeGrid` in
 `DesignSystem/HomeLook.swift`), which has four sizes by the screen's height: 860 and up, 830, 700, and under 700. The
 card's own margin is 24, 24, 20 and 16. The card's Start ends above the bar's fade on every iPhone, however many lifts
-the day has. The day's numbers and This week come after it, and under a day of five or six lifts they can rest behind the
-bar until the page is scrolled.
+the day has. Below a card with six lifts, the most it lists folded, the day's numbers can still be read above the bar;
+Coming up and what follows start wholly under it, until the page is scrolled.
 
 From the top:
 
@@ -211,13 +214,26 @@ From the top:
 2. Week strip: seven day tiles with the letter above and the date below, the first and the last on the margins. Today is
    a solid white tile (green once it's done) and its date is `redText`. Another day selected has a 2 pt white edge.
    A record day has a medal on its corner. Selecting a day slides the card's content 24 sideways, later days from the
-   right; the hero behind it stays still. The last day tapped always wins.
+   right; the hero behind it stays still. The last day tapped always wins. Once a week, the first time Home is seen after
+   the workout that completes the program's week, today's tile fills with green from its foot (a fade under Reduce
+   Motion).
 3. Day card, the hero: the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
    the coach's line, a row for every lift and the button.
-4. The day's numbers: steps, water and supplements in three equal columns on the page itself, with no card, each a label,
-   a number and a 4 pt bar, over a hairline. The numbers' row has one height whatever is in it, so the bars line up.
-   Supplements read "3 of 5", or a dash with none added. It opens Health.
-5. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
+4. The day's numbers, on the page itself with no card. Under a day's lifts they are one line from margin to margin,
+   "2,310 steps", "24 oz water", "3 of 5 supplements", 15 pt with the numbers in white, in a target 44 tall. On a rest
+   day, or one with no lifts, they are three equal columns, each a label, a number and a 4 pt bar, over a hairline; the
+   numbers' row has one height whatever is in it, so the bars line up. Supplements are a dash with none added. Both open
+   Health, and keep today's shape while another day is on the card.
+5. Coming up: the program's next three workouts, as on Train. A tap shows that day on the card, and the page goes back to
+   its top. On a rest day it starts a workout later, since the card has the next one. A notice follows it when there is
+   one ("Welcome back", "Wave 2 done").
+6. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
+7. Your routines: each with its lifts and minutes, New routine, and a link to all of them.
+8. Library: Programs, Exercises, Empty workout and Quick log. The last two aren't there while a workout is under way or
+   stopped.
+
+What these open is a page on Home's own stack, or the Quick log sheet. While a workout is under way the card stands over
+the week strip, so Resume is first. The notices are read again each time Home shows.
 
 A lift's row is 48 tall, 44 on a phone under 830 tall: its icon, its name over its sets, and at the right today's weight
 in Unbounded 20 over a line of 13 pt that sets it against the last time. A weight that went up has the green chip (an
@@ -241,14 +257,19 @@ The other days:
   line says what it beat ("beat 225 × 5"). The others stand against the workout before, as on the day to do.
 - A rest day: "Rest", what is next at the title's right ("Pull tomorrow · 29 min"), and that workout's first three lifts,
   in grey.
-- No lifts to list, such as a missed day: the coach's line. With no program, the card offers programs and routines, and
-  its button reads "Start empty". Days before the program began read "No workout".
+- No lifts to list, such as a missed day: the coach's line. Days before the program began read "No workout".
+- No program: "Free day", with Pick a program, Your routines and Quick log as rows, and "Start empty", which opens the page
+  where you pick the lifts first. What the card offers isn't repeated under it: there is no Your routines section, and
+  the Library is its Exercises row alone, under a hairline.
+- Another day the program trains: its lifts, with "Train now" on the next one once today is done or a rest day, and "View
+  program" on any other. Neither shows while a workout is under way or stopped.
 
-The button is a red Start, or Resume with the rest countdown. "Train anyway" and "See workout" are secondary, 48 tall.
+The button is a red Start, or Resume with the rest countdown. "Train anyway", "Train now", "View program" and "See
+workout" are secondary, 48 tall.
 
 ## Train
 
-Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`.
+Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`, `TrainSections.swift`.
 
 - With a program: a header with the program's name and week, the week strip on the page, then the selected day's card.
   Without one, the strip is in the same place, and the card's top row opens the programs.
@@ -262,7 +283,9 @@ Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`.
 - A lift done with a dumbbell in each hand says "each hand" after its sets, here, on Home and on the workout's own page,
   because its weight is for one hand (`Lift.eachHand`). A weight in a sentence reads "65 lb each hand" everywhere. Only
   a column's head or the small word under a number is shorter: "LB EACH", "each".
-- Below the card: Coming up, a notice when there is one, Your routines, Library.
+- Below the card: Coming up, a notice when there is one, Your routines, Library. Home draws the same sections
+  (`TrainSections.swift`), so a notice answered on one page is gone from the other. The week strip here doesn't play the
+  completed week; Home's does.
 - Changing the day slides the card's content sideways, as on Home.
 
 The plan editor (`PlanEditor.swift`) and routines: the title is the plan's name, editable, with a pencil, at the

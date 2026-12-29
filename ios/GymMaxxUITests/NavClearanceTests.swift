@@ -61,8 +61,10 @@ final class NavClearanceTests: XCTestCase {
 
     @MainActor func testEveryTabScrollsClearOfTheNav() {
         let app = launch()
-        // Build 29: Home ends on This week's one row (Edit Home is gone).
-        checkEnd("homeWeekRow", on: "Home", app)
+        // Build 32: Home has Train's sections under its card, so it ends on
+        // the Library's last row, as Train does.
+        XCTAssertTrue(find("homeWeekRow", app).waitForExistence(timeout: 10), "Home lost This week")
+        checkEnd("home-quickLog", on: "Home", app)
         tab("Train", app)
         checkEnd("quickLog", on: "Train", app)
         tab("Progress", app)
@@ -87,6 +89,9 @@ final class NavClearanceTests: XCTestCase {
         // The seeded run lets the staged Start open the program's day.
         let app = launch(["-seedProgramRun", "-screen", "homeActive"])
         XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 15), "No workout under way")
+        // Empty workout and Quick log step aside on Home too.
+        XCTAssertFalse(find("home-quickLog", app).exists)
+        checkEnd("home-exerciseLibrary", on: "Home, workout under way", app)
         tab("Train", app)
         XCTAssertTrue(find("trainResume", app).waitForExistence(timeout: 10))
         // Build 29: the workout bar is gone. A round pill sits in the nav's
@@ -176,7 +181,9 @@ final class NavClearanceTests: XCTestCase {
 
     /// Build 29: at rest no line of text on a tab is cut by the nav's top
     /// edge (or the workout bar's): a line ends 4 pt above it or starts
-    /// wholly below it, behind the glass.
+    /// wholly below it, behind the glass. Build 32: on Home that is each
+    /// section's rule too, the day's numbers and This week included
+    /// (`HomeRests`): read above the nav, or not shown at all.
     @MainActor func testNothingIsCutByTheNavAtRest() {
         let app = launch()
         for name in ["Home", "Train", "Health", "Progress"] {
@@ -194,6 +201,12 @@ final class NavClearanceTests: XCTestCase {
             for t in cut { print("NAVCUT \(name) \(t.label) \(t.frame) edge \(edge)") }
             let found = cut.map { "\($0.label) @ \(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" }
             XCTAssertTrue(cut.isEmpty, "\(name): \(found) cut by the nav at rest (edge \(Int(edge)))")
+            if name == "Home" {
+                // Six lifts leave room for the day's numbers and no more.
+                let week = find("homeWeekRow", app)
+                XCTAssertTrue(week.exists)
+                XCTAssertTrue(week.frame.maxY <= edge - 4 || week.frame.minY >= edge, "This week rests half behind the nav")
+            }
         }
     }
 

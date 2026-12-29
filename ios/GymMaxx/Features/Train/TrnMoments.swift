@@ -2,9 +2,9 @@ import SwiftUI
 
 // Train's two moments (mockups/app-v1 motion-spec.txt) and the empty
 // workout's page (t-empty):
-// S7, the week complete: on the first visit after the workout that
-// completes the program's week, "3 of 6 done" rolls to 4 and today's tile
-// fills from its foot; Full plays once. A second visit is still.
+// S7, the week complete: the first time Home shows after the workout that
+// completes the program's week, today's tile fills from its foot and Full
+// plays once. After that it is still. (On Train until build 32.)
 // S9, the coach's pen, on a routine's page: where the weight Start opens a
 // lift on differs from last time's, a line strikes the old number, the old
 // number leaves upward as the new one comes up, and the change fades in.
@@ -14,8 +14,22 @@ import SwiftUI
 
 enum TrnWeekFill {
     /// The week the moment last played (its Monday, seconds since 1970).
-    /// Home can read the same key to leave Full to whichever tab came first.
     static let key = "weekFullPlayed"
+
+    /// What Home looks at before it plays, and again each time one of these
+    /// changes: it is alive from launch, so a week can be completed under
+    /// the logger or behind another tab.
+    nonisolated struct Stage: Equatable, Sendable {
+        /// Home is the tab showing.
+        var tabShown: Bool
+        /// The logger, Done, a page of its own or the launch splash is over it.
+        var covered: Bool
+        /// The log was edited (`WorkoutSession.historyRevision`).
+        var revision = 0
+
+        /// You can see the strip, so the moment isn't played to nobody.
+        var seen: Bool { tabShown && !covered }
+    }
 
     /// The moment is due: today's workout is done and it completes the
     /// program's week, and the moment has not played this week.

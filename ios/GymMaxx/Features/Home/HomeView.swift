@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Home (build 30, "Refined"): the header with the date and the program's
-/// week; Train's week strip, done in emerald and today in white; the chosen
-/// day's card (the coach's line, a row a lift and the red Start); steps,
-/// water and supplements in three equal columns that open Health; and This
-/// week in one row that opens Progress. Every edge is on one margin and the
+/// Home (build 30, "Refined"; build 32, "One screen"): the header with the
+/// date and the program's week; the week strip, done in emerald and today in
+/// white; the chosen day's card (the coach's line, a row a lift and the red
+/// Start); steps, water and supplements, which open Health; then Coming up,
+/// This week, which opens Progress, Your routines and Library
+/// (`HomeSections`). Every edge is on one margin and the
 /// spaces come from one grid (`HomeGrid`). Every number is
 /// from your own log, your program and Apple Health; the screenshot walk
 /// gets its states from its seeded log and its launch arguments
@@ -19,7 +20,7 @@ struct HomeView: View {
     @AppStorage("userName") private var name = ""
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @AppStorage(SavedRoutines.key) private var routines = Data()
-    @State private var preview: SavedPlan?
+    @State private var preview: RoutineReference?
     @AppStorage("recapSeenWeek") private var recapSeen = 0
     /// The screen, safe areas included: it picks the sizes (`BruutMetrics`).
     @State private var screen = CGSize(width: 402, height: 874)
@@ -34,10 +35,37 @@ struct HomeView: View {
     @State private var reloads = 0
     @State private var comebackChanged = false
 
+    // What the sections under the card open (build 32), and the notices.
+    @State private var creating = false
+    @State private var quickLog = false
+    @State private var emptyPage = false
+    @State private var reorderFailed = false
+    @State private var notices = TrainNoticeBoard.shared
+    /// Goes up when Coming up shows a day: the card it is on is at the top.
+    @State private var toTop = 0
+    /// The week complete (S7), while it plays: today's tile fill, 0 to 1.
+    @State private var weekFill: CGFloat?
+    /// How tall the page shows: `foldTop` is read again when it changes.
+    @State private var pageHeight: CGFloat = 0
+    @Environment(\.navRoom) private var navRoom
+    @Environment(\.tabShown) private var tabShown
+
+    private static let pageTop: CGFloat = 4
+
+    /// The nav's top edge in the page's column; nil with no nav (as on
+    /// Train).
+    private var foldTop: CGFloat? {
+        let shown = pageHeight
+        guard navRoom > 0 else { return nil }
+        if let top = NavFold.windowNavTop() { return top - Self.pageTop }
+        return shown > 0 ? shown - BottomNav.floating(workout: false) - Self.pageTop : nil
+    }
+
     /// Only refresh the readings used on Home.
     private func reload() async {
         await StepsStore.shared.refresh()
         WaterStore.shared.refreshDay()
+        notices.read()
         reloads += 1
     }
 
@@ -230,8 +258,6 @@ struct HomeView: View {
         let today = day(done, workout, week: thisWeek, hasReturn: !back.isEmpty)
         let quiet = session.hasStoppedWork || NotificationPlanner.isSuppressed
         let numbers = glance(now: now, done: done, sets: sets, today: today, workout: workout)
-        let m = BruutMetrics.pick(height: screen.height)
-        let grid = HomeGrid.pick(height: screen.height)
         let plan = weekPlan()
         let trainedSet = Set(thisWeek.days.filter { $0.kind == .trained }.map(\.index))
         let ctx = HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: thisWeek.today,
@@ -240,67 +266,33 @@ struct HomeView: View {
                               trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
                                                         state: TrainToday.from(today)),
                               firstDone: firstDone, planStart: planStart())
-        let row = HomeBuild.row(ctx, session: session)
-        let shownDay = min(6, max(0, picked ?? thisWeek.today))
-        let isToday = shownDay == thisWeek.today
-        let card = isToday && HomeBuild.isFreeDay(ctx) ? HomeBuild.freeCard() : HomeBuild.day(shownDay, ctx, session: session)
+        let page = self.page(ctx, base: base, glance: numbers)
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HomeHeader(title: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
-                           sub: headerLine(workout, now: now), m: m)
-                    .rise(0, $shown)
-
-                // During a workout keep Resume above the calendar.
-                let active = session.isActive
-                let strip = TrnDayStrip(days: row, selected: shownDay, m: m, dayID: "homeDayTile", stripID: "homeWeek",
-                            behind: BruutColor.homePage, splash: true) { i in
-                    select(i, today: thisWeek.today)
-                }
-                .padding(.top, grid.strip)
-                .rise(0, $shown)
-                if !active { strip }
-
-                HomeDayCard(model: card, m: m, grid: grid,
-                            actions: actions(card, today: today, workout: workout, routine: routine, back: back),
-                            zoom: isToday ? workoutZoom : nil, pen: isToday,
-                            day: shownDay, slide: slide, covered: session.showsLogger)
-                    .padding(.top, grid.section)
-                    .rise(1, $shown)
-                    .onChange(of: session.isActive) { _, active in
-                        guard active else { return }
-                        // Start's own haptic has already played.
-                        if let startedHere, Date.now.timeIntervalSince(startedHere) < 2 { return }
-                        Feel.entered()
-                    }
-
-                let summary = HomeWeekRow(grid: grid, volume: numbers.volume.last ?? 0,
-                                          done: thisWeek.done, target: thisWeek.target) {
-                    AppNavigator.shared.request = .progress
-                }
-                if active {
-                    summary.padding(.top, grid.section)
-                    strip
-                }
-                HomeQuietLine(grid: grid) { AppNavigator.shared.request = .healthHub }
-                    .padding(.top, grid.section)
-                    .rise(2, $shown)
-
-                if !active {
-                    summary.padding(.top, grid.rule).rise(3, $shown)
-                }
+            // Each section rests readable above the nav, or wholly under it.
+            NavFoldStack(navTop: foldTop, solid: NavEdgeFade.solid) {
+                ForEach(page.parts) { part($0, page) }
             }
-            .padding(.horizontal, m.gutter)
-            .padding(.top, 4)
+            .environment(\.trnMetrics, TrnMetrics(m: page.m))
+            .padding(.top, Self.pageTop)
             .clearsNav()
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pageHeight = $0 }
         .scrollIndicators(.hidden)
-        .tabTop(.home)
-        .navigationDestination(isPresented: Binding(
-            get: { preview != nil }, set: { if !$0 { preview = nil } }
-        )) {
-            if let preview { LibraryWorkout(title: preview.name, routine: preview) }
+        .tabTop(.home, ask: toTop)
+        .navigationDestination(item: $preview) { ref in
+            if let routine = SavedRoutines.resolve(ref) {
+                LibraryWorkout(title: routine.name, routine: routine)
+            } else {
+                PlansView()
+            }
         }
         .navigationDestination(item: $visit) { date in TrainingVisitPage(date: date) }
+        // What the sections under the card open, as Train has them.
+        .navigationDestination(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
+        .navigationDestination(isPresented: $emptyPage) { TrnEmptyWorkout() }
+        .navigationDestination(for: TrainNotice.self) { n in TrainNoticePage(notice: n, path: $path) }
+        .sheet(isPresented: $quickLog) { ManualTrainingView() }
+        .alert("Couldn’t reorder routines", isPresented: $reorderFailed) { Button("Close", role: .cancel) {} }
         // The screenshot walk's look at the glance (-homeScrolled).
         .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
         .bruutRefresh { await reload() }
@@ -336,7 +328,189 @@ struct HomeView: View {
         // in on first appear, with no placeholder pause.
         .onAppear {
             shown = true
+            notices.read()
         }
+        // Home is alive from launch: what changed under the logger or behind
+        // another tab is read when it shows again.
+        .onChange(of: stage) { _, now in if now.seen { notices.read() } }
+        .task(id: stage) { await weekMoment() }
+    }
+
+    // MARK: The parts
+
+    /// What the parts are drawn from, read once a pass.
+    private struct Page {
+        let ctx: HomeContext
+        let m: BruutMetrics
+        let grid: HomeGrid
+        let glance: Glance
+        let row: [HomeRowDay]
+        let shownDay: Int
+        /// The chosen day's card.
+        let card: HomeCardModel
+        /// Today is a day with no program: its card offers what the sections
+        /// would.
+        let free: Bool
+        let oneLine: Bool
+        let coming: [TrnComing]
+        let notice: TrainNotice?
+        /// The program's name, nil with none.
+        let program: String?
+        let parts: [HomePart]
+
+        var isToday: Bool { shownDay == ctx.today }
+    }
+
+    private func page(_ ctx: HomeContext, base: TodayWorkout, glance: Glance) -> Page {
+        let row = HomeBuild.row(ctx, session: session)
+        let shownDay = min(6, max(0, picked ?? ctx.today))
+        let free = HomeBuild.isFreeDay(ctx)
+        let todays = free ? HomeBuild.freeCard() : HomeBuild.day(ctx.today, ctx, session: session)
+        let card = shownDay == ctx.today ? todays
+            : HomeCardRules.keyed(HomeBuild.day(shownDay, ctx, session: session), day: row[shownDay], quiet: ctx.quiet,
+                                  active: session.isActive)
+        let coming = ctx.quiet ? [] : ctx.comingUp(skipping: HomeSections.comingSkips(ctx.state))
+        let notice = ctx.quiet ? nil : notices.current(active: session.isActive, waves: base.isWaves)
+        return Page(ctx: ctx, m: BruutMetrics.pick(height: screen.height), grid: HomeGrid.pick(height: screen.height),
+                    glance: glance, row: row, shownDay: shownDay, card: card, free: free,
+                    oneLine: HomeSections.oneLine(todays, state: ctx.state), coming: coming, notice: notice,
+                    program: base.program.flatMap { $0.isEmpty ? nil : $0 },
+                    parts: HomeSections.parts(active: session.isActive, coming: !coming.isEmpty, notice: notice != nil,
+                                              free: free))
+    }
+
+    @ViewBuilder
+    private func part(_ part: HomePart, _ p: Page) -> some View {
+        let grid = p.grid
+        let m = p.m
+        let factor = HomeType.factor(type)
+        let lead = TrnMetrics(m: m).sectionTop
+        switch part {
+        case .header:
+            HomeHeader(title: p.ctx.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
+                       sub: headerLine(p.ctx.workout, now: p.ctx.now), m: m)
+                .padding(.horizontal, m.gutter)
+                .rise(0, $shown)
+        case .strip:
+            TrnDayStrip(days: p.row, selected: p.shownDay, m: m, fill: weekFill, dayID: "homeDayTile", stripID: "homeWeek",
+                        behind: BruutColor.homePage, splash: true) { i in
+                select(i, today: p.ctx.today)
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, grid.strip)
+            .rise(0, $shown)
+        case .card:
+            dayCard(p)
+        case .numbers:
+            HomeQuietLine(grid: grid, oneLine: p.oneLine) { AppNavigator.shared.request = .healthHub }
+                .padding(.horizontal, m.gutter)
+                .padding(.top, grid.section)
+                .rise(2, $shown)
+                .navFold(HomeRests.numbers(grid, oneLine: p.oneLine, factor: factor, large: type.isAccessibilitySize))
+        case .comingUp:
+            TrnComingUp(next: p.coming, linked: p.program != nil, host: .home, openProgram: { openProgram(p.program) },
+                        openDay: { i in
+                            select(i, today: p.ctx.today)
+                            toTop += 1
+                        })
+                .rise(3, $shown)
+                .navFold(TrnFold.rest(lead: lead, factor: factor))
+        case .notice:
+            if let n = p.notice {
+                TrainNoticeRow(notice: n, host: .home) { path.append(n) }
+                    .rise(3, $shown)
+                    .navFold(HomeRests.notice(factor: factor))
+            }
+        case .thisWeek:
+            HomeWeekRow(grid: grid, volume: p.glance.volume.last ?? 0, done: p.ctx.week.done, target: p.ctx.week.target) {
+                AppNavigator.shared.request = .progress
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, lead)
+            .rise(3, $shown)
+            .navFold(HomeRests.thisWeek(grid, lead: lead, factor: factor))
+        case .routines:
+            TrnRoutines(plans: SavedRoutines.shown, hasLogs: !p.ctx.logs.isEmpty, host: .home,
+                        openAll: { path.append(Route.plans) }, open: { preview = $0.reference },
+                        create: { creating = true }, moved: { reorderFailed = !$0 })
+                .rise(3, $shown)
+                .navFold(TrnFold.rest(lead: lead, factor: factor))
+        case .library:
+            TrnLibrary(rows: TrnLibraryRow.shown(ready: !session.isActive && !p.ctx.quiet, offered: p.free),
+                       headed: !p.free, host: .home, open: openLibrary)
+                .padding(.top, p.free ? grid.rule : 0)
+                .rise(3, $shown)
+                .navFold(p.free ? HomeRests.bareLibrary(grid, row: TrnMetrics(m: m).row1, factor: factor)
+                         : TrnFold.rest(lead: lead, factor: factor))
+        }
+    }
+
+    private func dayCard(_ p: Page) -> some View {
+        // Train now starts a workout too, so the logger grows out of it.
+        var starts = p.isToday
+        if case .trainNow = p.card.key { starts = true }
+        return HomeDayCard(model: p.card, m: p.m, grid: p.grid, actions: actions(p), zoom: starts ? workoutZoom : nil,
+                           pen: p.isToday, day: p.shownDay, slide: slide, covered: session.showsLogger)
+            .padding(.horizontal, p.m.gutter)
+            .padding(.top, p.grid.section)
+            .rise(1, $shown)
+            .onChange(of: session.isActive) { _, active in
+                guard active else { return }
+                // Start's own haptic has already played.
+                if let startedHere, Date.now.timeIntervalSince(startedHere) < 2 { return }
+                Feel.entered()
+            }
+    }
+
+    // MARK: What the sections open
+
+    private func openProgram(_ name: String?) {
+        Feel.selection()
+        path.append(name.map { Route.program($0) } ?? Route.programs)
+    }
+
+    private func openLibrary(_ row: TrnLibraryRow) {
+        switch row {
+        case .programs: path.append(Route.programs)
+        case .exercises: path.append(Route.library(dumbbells: false))
+        case .empty: emptyPage = true
+        case .quickLog: quickLog = true
+        }
+    }
+
+    // MARK: The week complete
+
+    /// A page is open over Home on its own stack.
+    private var pushed: Bool { !path.isEmpty || preview != nil || visit != nil || creating || emptyPage }
+
+    /// What is over Home now: while something is, the moment waits.
+    private var stage: TrnWeekFill.Stage {
+        TrnWeekFill.Stage(tabShown: tabShown,
+                          covered: session.showsDone || session.showsLogger || pushed || SplashStage.shared.live,
+                          revision: session.historyRevision)
+    }
+
+    /// S7, once a week: the first time Home is seen after the workout that
+    /// completes the program's week, today's tile fills from its foot, then
+    /// Full.
+    private func weekMoment() async {
+        guard stage.seen, !Motion.uiTesting else { return }
+        let quiet = session.hasStoppedWork || NotificationPlanner.isSuppressed
+        let model = TrnTabModel.make(session: session, program: program, firstDone: firstDone, quiet: quiet)
+        guard TrnWeekFill.due(planned: model.planned, done: model.done,
+                              todayDone: model.row[safe: model.ctx.today]?.look == .done,
+                              weekStart: model.ctx.weekStart, played: TrnWeekFill.played) else { return }
+        weekFill = 0
+        try? await Task.sleep(for: .milliseconds(300))
+        // Left before it began: it plays the next time Home is seen.
+        guard !Task.isCancelled else { weekFill = nil; return }
+        TrnWeekFill.markPlayed(model.ctx.weekStart)
+        withAnimation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion)) { weekFill = 1 }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { weekFill = nil; return }
+        Feel.play(.full)
+        try? await Task.sleep(for: .milliseconds(400))
+        weekFill = nil
     }
 
     // MARK: Header
@@ -390,8 +564,13 @@ struct HomeView: View {
 
     // MARK: The card's controls
 
-    private func actions(_ card: HomeCardModel, today: HomeDay, workout: TodayWorkout, routine: SavedPlan?,
-                         back: [Lift]) -> HomeCardActions {
+    private func actions(_ p: Page) -> HomeCardActions {
+        let card = p.card
+        let today = p.ctx.state
+        let workout = p.ctx.workout
+        let routine = p.ctx.routine
+        let back = p.ctx.back
+        let program = p.program
         var a = HomeCardActions()
         let opens = card.opens
         let path = $path
@@ -399,7 +578,7 @@ struct HomeView: View {
             switch opens {
             case .nothing: break
             case .workout:
-                if let routine { preview = routine } else { path.wrappedValue.append(Route.workout) }
+                if let routine { preview = routine.reference } else { path.wrappedValue.append(Route.workout) }
             case .logger:
                 if session.isActive { session.showsLogger = true }
             case .calendar:
@@ -426,18 +605,27 @@ struct HomeView: View {
             Feel.selection()
             path.wrappedValue.append(Route.plans)
         }
+        a.quickLog = {
+            Feel.selection()
+            quickLog = true
+        }
+        a.trainNow = {
+            startedHere = .now
+            Feel.play(.start)
+            session.start(session.today)
+        }
+        a.openProgram = { openProgram(program) }
         a.openNext = { i in select(i, today: HomeWeek.dayIndex(HomeDemo.now, calendar: TrainingLog.calendar)) }
         let lines = card.why
         a.why = {
             Feel.selection()
             why = HomeWhy(lines: lines)
         }
-        if card.free {
-            // No program: an empty workout.
+        if HomeSections.picksLiftsFirst(card) {
+            // No program: an empty workout, its lifts picked first.
             a.start = {
-                startedHere = .now
-                Feel.play(.start)
-                session.startEmpty()
+                Feel.selection()
+                emptyPage = true
             }
             return a
         }

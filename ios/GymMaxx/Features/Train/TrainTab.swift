@@ -17,15 +17,7 @@ struct TrainView: View {
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
     /// The screenshot walk's "editor" stage opens the routine editor.
     @State private var editing = false
-    @State private var waveDone = TrainView.hasFinishedWave
-    private static var hasFinishedWave: Bool {
-        (Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-waveDone")) ||
-            UserDefaults.standard.bool(forKey: "waveDonePending")
-    }
-    @State private var welcomeDays: Int? = {
-        guard let d = TrainingLog.daysSinceLast(), d >= TrainingLog.returnDays else { return nil }
-        return d
-    }()
+    @State private var notices = TrainNoticeBoard.shared
     /// The day chosen in the strip; nil is today.
     @State private var picked: Int?
     @State private var visit: Date?
@@ -37,8 +29,6 @@ struct TrainView: View {
     @State private var reloads = 0
     /// The screen, safe areas included: it picks the sizes.
     @State private var screen = CGSize(width: 402, height: 874)
-    /// The week complete (S7), while it plays: today's tile fill, 0 to 1.
-    @State private var weekFill: CGFloat?
     /// The empty workout's page (t-empty).
     @State private var emptyPage = false
     /// How tall the page shows. When it changes, where the nav is over the
@@ -74,19 +64,29 @@ struct TrainView: View {
                     .id("trainTop")
                 // Build 30: Home's week strip in Home's place, with a program
                 // or without; the card under it is the tab's one hero.
-                TrnDayStrip(days: model.row, selected: shown, m: m, fill: weekFill,
+                TrnDayStrip(days: model.row, selected: shown, m: m,
                             behind: BruutColor.homePage) { i in select(i, today: model.ctx.today) }
                     .padding(.horizontal, m.gutter)
                     .padding(.top, grid.strip)
                 programCard(model, line: line, key: key, card: card, shown: shown, m: m, grid: grid)
                     // Home's card sits this far under its strip too.
                     .padding(.top, grid.section)
-                comingUp(model, m: m)
-                if !quiet, let n = currentNotice() {
-                    noticeRow(n, m: m)
+                // The sections Home draws under its card too (TrainSections.swift).
+                let rest = TrnFold.rest(lead: TrnMetrics(m: m).sectionTop, factor: HomeType.factor(type))
+                let next = model.comingUp()
+                if !next.isEmpty, !quiet {
+                    TrnComingUp(next: next, linked: model.program != nil, openProgram: { openProgram(model) },
+                                openDay: { select($0, today: model.ctx.today) })
+                        .navFold(rest)
                 }
-                routines(plans, logs: model.ctx.logs, m: m)
-                library(m)
+                if !quiet, let n = notices.current(active: session.isActive, waves: session.today.isWaves) {
+                    TrainNoticeRow(notice: n) { path.append(n) }
+                }
+                TrnRoutines(plans: plans, hasLogs: !model.ctx.logs.isEmpty, openAll: { path.append(Route.plans) },
+                            open: { preview = $0.reference }, create: { creating = true },
+                            moved: { reorderFailed = !$0 })
+                    .navFold(rest)
+                TrnLibrary(rows: TrnLibraryRow.shown(ready: !session.isActive && !quiet), open: openLibrary)
             }
             .environment(\.trnMetrics, TrnMetrics(m: m))
             .padding(.top, Self.pageTop)
@@ -110,7 +110,7 @@ struct TrainView: View {
         }
         .navigationDestination(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
         .navigationDestination(isPresented: $editing) { PlanEditorSheet() }
-        .navigationDestination(for: TrainNotice.self) { n in noticePage(n) }
+        .navigationDestination(for: TrainNotice.self) { n in TrainNoticePage(notice: n, path: $path) }
         .sheet(isPresented: $quickLog) { ManualTrainingView() }
         .alert("Couldn’t reorder routines", isPresented: $reorderFailed) { Button("Close", role: .cancel) {} }
         .alert("Workout updated", isPresented: $comebackChanged) {
@@ -129,35 +129,14 @@ struct TrainView: View {
         }
         .onAppear {
             reloads += 1
+            notices.read()
             if ScreenStage.screen == "editor" { editing = true }
         }
-        .task { await weekMoment() }
         .navigationDestination(isPresented: $emptyPage) { TrnEmptyWorkout() }
     }
 
-    /// S7 on Train, once a week: the first visit after the workout that
-    /// completes the program's week. 300 ms: the count rolls on and today's
-    /// tile fills from its foot; 600 ms: Full.
-    private func weekMoment() async {
-        let model = TrnTabModel.make(session: session, program: program, firstDone: firstDone, quiet: quiet)
-        let today = model.ctx.today
-        guard !Motion.uiTesting,
-              TrnWeekFill.due(planned: model.planned, done: model.done,
-                              todayDone: model.row[safe: today]?.look == .done,
-                              weekStart: model.ctx.weekStart, played: TrnWeekFill.played) else { return }
-        TrnWeekFill.markPlayed(model.ctx.weekStart)
-        weekFill = 0
-        try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { weekFill = nil; return }
-        withAnimation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion)) { weekFill = 1 }
-        try? await Task.sleep(for: .milliseconds(300))
-        Feel.play(.full)
-        try? await Task.sleep(for: .milliseconds(400))
-        weekFill = nil
-    }
-
     private func reload() async {
-        waveDone = Self.hasFinishedWave
+        notices.read()
         reloads += 1
     }
 
@@ -178,8 +157,7 @@ struct TrainView: View {
                     openProgram(model)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        TrnLabel(text: model.label.text, note: weekFill == 0 ? model.doneNote(back: 1) : model.label.note,
-                                 chevron: true)
+                        TrnLabel(text: model.label.text, note: model.label.note, chevron: true)
                         if let name = model.program {
                             Text.tight(name, -0.04 * m.title)
                                 .font(BruutFont.wide(m.title, type))
@@ -377,291 +355,26 @@ struct TrainView: View {
         }
     }
 
-    // MARK: Notices
+    // MARK: Library
 
-    /// The one notice, most urgent first.
-    private func currentNotice() -> TrainNotice? {
-        if let d = welcomeDays, !session.isActive, session.today.isWaves { return .welcomeBack(d) }
-        if waveDone { return .waveDone }
-        return nil
-    }
-
-    private func noticeRow(_ n: TrainNotice, m: BruutMetrics) -> some View {
-        Button {
-            Feel.selection()
-            path.append(n)
-        } label: {
-            HStack(spacing: 8) {
-                Text("\(Text(n.title + ".").font(BruutFont.text(15, .semibold, type)).foregroundStyle(BruutColor.text)) \(Text(n.detail).font(BruutFont.text(15, .medium, type)).foregroundStyle(BruutColor.grey1))")
-                Spacer(minLength: 4)
-                BruutEndChevron(size: 11, color: BruutColor.grey3)
-            }
-            .lineLimit(type.isAccessibilitySize ? 4 : 2)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .padding(.horizontal, m.gutter)
-            .contentShape(.rect)
-        }
-        .buttonStyle(BruutPressStyle())
-        .accessibilityIdentifier(n.id)
-        .padding(.top, 8)
-    }
-
-    private func noticePage(_ n: TrainNotice) -> some View {
-        TrnPage(title: n.title) {
-            TrnTitle(label: n == .waveDone ? "Program" : "Welcome back", title: n.title)
-            if case .welcomeBack(let days) = n {
-                TrnNote(text: "\(days) days off. Day \(ProgramState.day + 1) is waiting.", size: 15, color: BruutColor.grey1)
-                    .padding(.top, 8)
-            }
-            VStack(alignment: .leading, spacing: 16) {
-                switch n {
-                case .welcomeBack(let days):
-                    WelcomeBackCard(daysOff: days) { percent in
-                        UserDefaults.standard.set(percent, forKey: TodayWorkout.comebackKey)
-                        welcomeDays = nil
-                        var t = Transaction()
-                        t.disablesAnimations = true
-                        withTransaction(t) {
-                            if !path.isEmpty { path.removeLast() }
-                            path.append(Route.programDay)
-                        }
-                    }
-                case .waveDone:
-                    WaveDoneCard {
-                        UserDefaults.standard.set(false, forKey: "waveDonePending")
-                        waveDone = false
-                        if !path.isEmpty { path.removeLast() }
-                    }
-                }
-            }
-            .padding(.horizontal, TrnMetrics.pick(height: screen.height).gutter)
-            .padding(.top, 16)
+    private func openLibrary(_ row: TrnLibraryRow) {
+        switch row {
+        case .programs: path.append(Route.programs)
+        case .exercises: path.append(Route.library(dumbbells: false))
+        case .empty: emptyPage = true
+        case .quickLog: quickLog = true
         }
     }
 
-    // MARK: Coming up
+    // MARK: At rest
 
-    /// The next sessions the program has planned: when, the workout, its
-    /// top lift and how long; a tap shows that day (this week) or the
-    /// program (next week).
-    @ViewBuilder
-    private func comingUp(_ model: TrnTabModel, m: BruutMetrics) -> some View {
-        let next = model.comingUp()
-        let k = TrnMetrics(m: m)
-        if !next.isEmpty, !quiet {
-            VStack(alignment: .leading, spacing: 0) {
-                TrnSection(title: "Coming up", link: model.program == nil ? nil : "Program", linkID: "trainComingProgram",
-                           onLink: { openProgram(model) })
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
-                        if i > 0 {
-                            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, k.textX - k.gutter).accessibilityHidden(true)
-                        }
-                        comingRow(c, model: model, m: m)
-                    }
-                }
-                .padding(.horizontal, m.gutter)
-                .padding(.top, TrnFold.rowsTop)
-            }
-            .navFold(TrnFold.rest(lead: k.sectionTop, factor: HomeType.factor(type)))
-        }
-    }
-
-    /// The nav's top edge in the page's column, for the two sections after
-    /// the card; nil with no nav.
+    /// The nav's top edge in the page's column, for the sections after the
+    /// card; nil with no nav.
     private var foldTop: CGFloat? {
         let shown = pageHeight
         guard navRoom > 0 else { return nil }
         if let top = NavFold.windowNavTop() { return top - Self.pageTop }
         return shown > 0 ? shown - BottomNav.floating(workout: false) - Self.pageTop : nil
-    }
-
-    private func comingRow(_ c: TrnComing, model: TrnTabModel, m: BruutMetrics) -> some View {
-        // The date takes the other rows' glyph column, so the words line up.
-        let k = TrnMetrics(m: m)
-        return Button {
-            if c.index < 7 { select(c.index, today: model.ctx.today) } else { openProgram(model) }
-        } label: {
-            HStack(spacing: k.textX - k.gutter - Self.dateWidth) {
-                VStack(spacing: 0) {
-                    Text(c.weekday)
-                        .font(BruutFont.text(11, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                    Text("\(c.day)")
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .monospacedDigit()
-                }
-                .frame(width: Self.dateWidth)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(c.name)
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
-                        .lineLimit(1)
-                    if !c.top.isEmpty {
-                        Text(c.top)
-                            .font(BruutFont.text(13, .medium, type))
-                            .foregroundStyle(BruutColor.grey2)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 4)
-                if let minutes = c.minutes {
-                    Text("\(minutes) min")
-                        .font(BruutFont.text(13, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                BruutEndChevron(size: 11, color: BruutColor.grey3)
-            }
-            .frame(minHeight: TrnFold.row)
-            .contentShape(.rect)
-        }
-        .buttonStyle(BruutPressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("trainComing\(c.index)")
-    }
-
-    /// "Mon" over "14", at the left of a coming-up row.
-    private static let dateWidth: CGFloat = 28
-
-    // MARK: Your routines
-
-    private func routines(_ plans: [SavedPlan], logs: [WorkoutLog], m: BruutMetrics) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "Your routines", note: plans.isEmpty ? "" : "\(plans.count) saved",
-                       link: plans.isEmpty ? (logs.isEmpty ? nil : "Recent") : "All", linkID: "trainPlans",
-                       onLink: { Feel.selection(); path.append(Route.plans) })
-            VStack(alignment: .leading, spacing: 0) {
-                if plans.isEmpty {
-                    TrnNote(text: "None yet")
-                        .padding(.vertical, 6)
-                }
-                ForEach(Array(plans.enumerated()), id: \.offset) { i, plan in
-                    let lifts = plan.liftList
-                    Button {
-                        Feel.selection()
-                        preview = plan.reference
-                    } label: {
-                        TrnRow(title: plan.name, sub: TrnWords.liftsAndMinutes(lifts)) {
-                            BruutLiftIcon(key: BruutIcons.key(lift: lifts.first?.name ?? plan.name), size: 22,
-                                          color: BruutColor.grey1)
-                        }
-                    }
-                    .buttonStyle(BruutPressStyle())
-                    .accessibilityIdentifier("routine-\(i)")
-                    .contextMenu {
-                        if i > 0 { Button("Move up") { reorderFailed = !SavedRoutines.move(plan, by: -1) } }
-                        if i + 1 < plans.count { Button("Move down") { reorderFailed = !SavedRoutines.move(plan, by: 1) } }
-                    }
-                }
-                Button {
-                    Feel.selection()
-                    creating = true
-                } label: {
-                    TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
-                }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityIdentifier("newRoutine")
-            }
-            .padding(.top, 4)
-            .accessibilityIdentifier("yourPlans")
-        }
-        .navFold(TrnFold.rest(lead: TrnMetrics(m: m).sectionTop, factor: HomeType.factor(type)))
-    }
-
-    // MARK: Library
-
-    private func library(_ m: BruutMetrics) -> some View {
-        let ready = !session.isActive && !quiet
-        return VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "Library")
-            VStack(alignment: .leading, spacing: 0) {
-                Button {
-                    Feel.selection()
-                    path.append(Route.programs)
-                } label: {
-                    TrnRow(title: "Programs", value: "\(TrainingProgram.all.count)") { TrnGlyph(kind: .program) }
-                }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityIdentifier("trainPrograms")
-                Button {
-                    Feel.selection()
-                    path.append(Route.library(dumbbells: false))
-                } label: {
-                    TrnRow(title: "Exercises", value: "\(ExerciseLibrary.everything.count)", last: !ready) {
-                        BruutLiftIcon(key: "bench", size: 22, color: BruutColor.grey1)
-                    }
-                }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityIdentifier("exerciseLibrary")
-                if ready {
-                    Button {
-                        // Under way: back to it. Otherwise pick lifts, then START.
-                        if session.isActive {
-                            Feel.selection()
-                            session.showsLogger = true
-                        } else {
-                            Feel.selection()
-                            emptyPage = true
-                        }
-                    } label: {
-                        TrnRow(title: "Empty workout") { TrnGlyph(kind: .watch) }
-                    }
-                    .buttonStyle(BruutPressStyle())
-                    .workoutZoomSource(workoutZoom)
-                    .accessibilityIdentifier("trainEmpty")
-                    Button {
-                        Feel.selection()
-                        quickLog = true
-                    } label: {
-                        TrnRow(title: "Quick log", sub: "A set done without the logger", last: true) { TrnGlyph(kind: .log) }
-                    }
-                    .buttonStyle(BruutPressStyle())
-                    .accessibilityIdentifier("quickLog")
-                }
-            }
-            .padding(.top, 4)
-        }
-    }
-}
-
-/// The program's notices, opened from the program tile's line.
-/// The program's notices: a line on Train that opens a page.
-enum TrainNotice: Identifiable, Hashable {
-    case welcomeBack(Int)
-    case waveDone
-
-    var id: String {
-        switch self {
-        case .welcomeBack: "welcomeBack"
-        case .waveDone: "waveDone"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .welcomeBack: "Welcome back"
-        case .waveDone: "Wave \(max(1, ProgramState.wave - 1)) done"
-        }
-    }
-
-    /// The words after the title on Train's line.
-    var detail: String {
-        switch self {
-        case .welcomeBack(let days): "\(days) days off: ease in"
-        case .waveDone: WaveDoneCard.summary
-        }
-    }
-
-    /// The tile's line while the notice waits.
-    var line: TileWords {
-        switch self {
-        case .welcomeBack(let days): TileWords([.bold("Welcome back."), .plain(" \(days) days off: ease in ›")])
-        case .waveDone: TileWords([.bold("\(title)."), .plain(" \(WaveDoneCard.summary) ›")])
-        }
     }
 }
 

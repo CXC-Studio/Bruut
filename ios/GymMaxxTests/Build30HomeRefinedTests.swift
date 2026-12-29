@@ -104,8 +104,9 @@ struct Build30HomeRefinedTests {
 
     /// The day with a workout to do, added up at the standard type size: its
     /// Start ends clear of the nav on each iPhone, at rest, for any number
-    /// of lifts. (Until build 32 the card was short enough for This week to
-    /// end there too.)
+    /// of lifts. What stands under the card, This week among it, rests
+    /// readable above the nav or wholly under it
+    /// (`Build32HomeSectionsTests`).
     @Test func startEndsAboveTheNav() {
         for phone in HomeStart.phones {
             var ends: [CGFloat] = []

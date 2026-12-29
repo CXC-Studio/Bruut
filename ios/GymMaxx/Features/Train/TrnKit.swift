@@ -723,6 +723,9 @@ struct TrnRemoveKey: View {
 // MARK: - Words
 
 enum TrnWords {
+    /// Under Quick log, in the Library and on Home's day with no program.
+    static let quickLog = "A set done without the logger"
+
     /// "1 lift", "6 lifts".
     static func lifts(_ n: Int) -> String { "\(n) \(n == 1 ? "lift" : "lifts")" }
 

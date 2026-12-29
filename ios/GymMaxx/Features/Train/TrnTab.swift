@@ -9,8 +9,9 @@ import SwiftUI
 
 // MARK: - The fold
 
-/// Where a section starts after the day's card, at rest: with its head and
-/// first row in the clear above the nav, or all of it under the nav's fade.
+/// Where a section starts after the day's card, at rest, on Train and on
+/// Home (`HomeRests`): with its head and first row in the clear above the
+/// nav, or all of it under the nav's fade.
 /// Never a head with a row under it that can't be read. Heights in points
 /// at the standard type size.
 nonisolated enum TrnFold {
@@ -144,29 +145,8 @@ struct TrnTabModel {
         return [week, note.isEmpty ? nil : note].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The next sessions the program has planned after the day Start opens,
-    /// as "Coming up" lists them: when, the workout, its top lift and its
-    /// length. At most `limit`.
-    func comingUp(limit: Int = 3) -> [TrnComing] {
-        var out: [TrnComing] = []
-        for d in ctx.trainDays {
-            guard out.count < limit else { break }
-            guard case .planned(let k) = d.kind, let w = ctx.workout(ahead: k) else { continue }
-            let date = ctx.date(d.index)
-            var top = ""
-            if let item = w.items.first {
-                let wt = TrainBoardState.weight(item.lift, top: item.top)
-                top = HomeLiftName.shown(item.lift.name) + (wt.value == "–" || wt.value == "BW" ? "" : " " + wt.value)
-            }
-            out.append(TrnComing(index: d.index, weekday: date.formatted(.dateTime.weekday(.abbreviated)),
-                                 day: ctx.cal.component(.day, from: date), name: HomeBuild.word(w), top: top,
-                                 minutes: TrainPace.estimate(w)))
-        }
-        return out
-    }
-
-    /// The note a few workouts back, for the week's count to roll on from.
-    func doneNote(back: Int) -> String { Self.doneWords(done: done - back, planned: planned) }
+    /// What "Coming up" lists on this tab.
+    func comingUp() -> [TrnComing] { ctx.comingUp() }
 
     /// "3 of 6 done", "2 done"; never below zero or past the plan.
     static func doneWords(done: Int, planned: Int) -> String {
@@ -178,8 +158,7 @@ struct TrnTabModel {
     var label: (text: String, note: String) {
         if program != nil {
             let text = "Program" + (week.map { " · week \(first ? 1 : $0)" } ?? "")
-            if first { return (text, "starts today") }
-            return (text, planned > 0 ? "\(min(done, planned)) of \(planned) done" : "\(done) done")
+            return (text, first ? "starts today" : Self.doneWords(done: done, planned: planned))
         }
         return ("No program", done > 0 ? "\(done) this week" : "")
     }
@@ -196,6 +175,30 @@ struct TrnComing: Identifiable, Equatable {
     let top: String
     let minutes: Int?
     var id: Int { index }
+}
+
+extension HomeContext {
+    /// The next sessions the program has planned after the day Start opens,
+    /// as "Coming up" lists them: when, the workout, its top lift and its
+    /// length. At most `limit`, after the first `skipping` (Home's rest day,
+    /// whose card already shows the next one).
+    func comingUp(skipping: Int = 0, limit: Int = 3) -> [TrnComing] {
+        var out: [TrnComing] = []
+        for d in trainDays.filter(\.isPlanned).dropFirst(skipping) {
+            guard out.count < limit else { break }
+            guard let k = d.ahead, let w = workout(ahead: k) else { continue }
+            let date = self.date(d.index)
+            var top = ""
+            if let item = w.items.first {
+                let wt = TrainBoardState.weight(item.lift, top: item.top)
+                top = HomeLiftName.shown(item.lift.name) + (wt.value == "–" || wt.value == "BW" ? "" : " " + wt.value)
+            }
+            out.append(TrnComing(index: d.index, weekday: date.formatted(.dateTime.weekday(.abbreviated)),
+                                 day: cal.component(.day, from: date), name: HomeBuild.word(w), top: top,
+                                 minutes: TrainPace.estimate(w)))
+        }
+        return out
+    }
 }
 
 // MARK: - The chosen day's line and key
@@ -309,7 +312,8 @@ enum TrnTabRules {
             case .start: return .start(id: waves ? "waveStart" : "trainStart")
             case .resume: return .resume
             case .anyway: return .anyway
-            case .none, .see: return card.done ? .view : .none
+            // The last two are only ever on another day's card, on Home.
+            case .none, .see, .trainNow, .program: return card.done ? .view : .none
             case .empty: return .start(id: "trainStart")
             }
         }
@@ -406,8 +410,8 @@ struct TrnDayStrip: View {
     let days: [HomeRowDay]
     let selected: Int
     let m: BruutMetrics
-    /// The week complete (S7): today's tile filling from its foot, 0 to 1,
-    /// over its "today" face. Nil when still.
+    /// Home's week complete (S7): today's tile filling from its foot, 0 to
+    /// 1, over its "today" face. Nil when still.
     var fill: CGFloat? = nil
     /// Each day's identifier: its index after this.
     var dayID = "trainDay"

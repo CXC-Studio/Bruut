@@ -120,6 +120,10 @@ struct HomeCardModel {
         case see
         /// No program: "Start empty workout" in red.
         case empty
+        /// Build 32, another day's card as Train has them: the next program
+        /// day, once today is settled, and a later one.
+        case trainNow
+        case program
     }
 
     var eyebrow: String
@@ -151,7 +155,7 @@ struct HomeCardModel {
     var then: [HomeThenLift] = []
     /// "Then", or "Next" while a workout runs.
     var thenLabel = "Then"
-    /// No program: Pick a program and Your routines.
+    /// No program: Pick a program, Your routines and Quick log.
     var free = false
     /// A workout under way since: the eyebrow's clock.
     var liveSince: Date? = nil

@@ -110,8 +110,8 @@ func withProgramState<T>(_ body: (UserDefaults) throws -> T) rethrows -> T {
 #endif
 
 #if DEBUG
-/// Where Home's Start ends, added up from the metrics and the grid its views
-/// use, at the standard type size.
+/// Where Home's Start ends and where the parts under its card rest, added up
+/// from the metrics and the grid its views use, at the standard type size.
 @MainActor
 enum HomeStart {
     /// Each iPhone's height and its page's height, at rest under the status
@@ -139,6 +139,82 @@ enum HomeStart {
         let fold = HomeLiftFold.fold(count: lifts, open: false)
         let rows = CGFloat(fold.shown + (fold.hidden > 0 ? 1 : 0)) * g.row
         return header + week + g.section + g.pad + title + words + rows + HomeCardRules.overKey(card, g) + BruutButton.primaryHeight
+    }
+
+    // MARK: Under the card
+
+    /// Where the card ends with a day's lifts and the red key.
+    static func cardEnd(screen: CGFloat, lifts: Int, coach: Int = 1, under: Bool = false) -> CGFloat {
+        end(screen: screen, lifts: lifts, coach: coach, under: under) + HomeGrid.pick(height: screen).pad
+    }
+
+    /// A rest day's card: the next workout's first lifts over Train anyway.
+    static func restCardEnd(screen: CGFloat) -> CGFloat {
+        cardEnd(screen: screen, lifts: HomeLiftFold.restRows, coach: 0) - BruutButton.primaryHeight + BruutButton.secondaryHeight
+    }
+
+    /// The card with no program: its three rows, half the block's space on
+    /// each side of them, in place of the lifts and theirs.
+    static func freeCardEnd(screen: CGFloat) -> CGFloat {
+        let g = HomeGrid.pick(height: screen)
+        let rows = CGFloat(HomeFreeRow.allCases.count)
+        return cardEnd(screen: screen, lifts: 1, coach: 0) - g.lead - g.row - g.foot
+            + g.block / 2 + rows * HomeFreeRows.row + (rows - 1) + HomeCardRules.overKey(HomeBuild.freeCard(), g)
+    }
+
+    /// One of Home's parts at rest: where what has to be read of it starts
+    /// down the page, and how tall that is.
+    struct Resting {
+        let part: HomePart
+        let top: CGFloat
+        let height: CGFloat
+        var foot: CGFloat { top + height }
+    }
+
+    /// Where the parts under a card that ends at `card` rest, laid out as the
+    /// page lays them out (`NavFold.places`), at the standard type size.
+    static func resting(phone: (screen: CGFloat, page: CGFloat), card: CGFloat, oneLine: Bool = true, coming: Int = 3,
+                        notice: Bool = false, routines: Int = 2, free: Bool = false) -> [Resting] {
+        let g = HomeGrid.pick(height: phone.screen)
+        let k = TrnMetrics(m: BruutMetrics.pick(height: phone.screen))
+        let section = TrnFold.rest(lead: k.sectionTop, factor: 1)
+        let head = k.sectionTop + TrnFold.head + TrnFold.rowsTop
+        let parts = HomeSections.parts(active: false, coming: coming > 0, notice: notice, free: free)
+            .filter { ![.header, .strip, .card].contains($0) }
+        let sizes: [(rest: NavFoldRest, height: CGFloat)] = parts.map { part in
+            switch part {
+            case .numbers:
+                let rest = HomeRests.numbers(g, oneLine: oneLine, factor: 1, large: false)
+                return (rest, rest.lead + rest.height + (oneLine ? 0 : g.rule + 1))
+            case .comingUp:
+                return (section, head + CGFloat(coming) * TrnFold.row + CGFloat(coming - 1))
+            case .notice:
+                let rest = HomeRests.notice(factor: 1)
+                return (rest, rest.lead + rest.height)
+            case .thisWeek:
+                let rest = HomeRests.thisWeek(g, lead: k.sectionTop, factor: 1)
+                return (rest, rest.lead + rest.height)
+            case .routines:
+                return (section, head + CGFloat(routines) * k.row2 + k.row1)
+            case .library:
+                let rest = free ? HomeRests.bareLibrary(g, row: k.row1, factor: 1) : section
+                return (rest, free ? rest.lead + rest.height : head + 3 * k.row1 + k.row2)
+            case .header, .strip, .card:
+                return (section, 0)
+            }
+        }
+        let tops = NavFold.places(heights: [card] + sizes.map(\.height), rests: [nil] + sizes.map { $0.rest },
+                                  navTop: navTop(page: phone.page), solid: NavEdgeFade.solid).tops.dropFirst()
+        return zip(parts, zip(tops, sizes)).map { part, place in
+            Resting(part: part, top: place.0 + place.1.rest.lead, height: place.1.rest.height)
+        }
+    }
+
+    /// Readable above the nav, clear of its fade's first words, or wholly
+    /// where the fade is solid.
+    static func rests(_ r: Resting, page: CGFloat) -> Bool {
+        let nav = navTop(page: page)
+        return r.foot <= nav - TrnFold.clear || r.top >= nav + NavEdgeFade.solid
     }
 }
 #endif

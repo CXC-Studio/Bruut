@@ -280,6 +280,9 @@ extension View {
 /// from another, or tapped again at its root.
 struct TabTopScroll: ViewModifier {
     let tab: AppTab
+    /// The page's own ask, when it goes up: Home's Coming up shows its day
+    /// on the card, which is off screen by then.
+    var ask = 0
     @Environment(\.tabTops) private var tops
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // No edge at first: a page keeps its own opening anchor.
@@ -297,11 +300,10 @@ struct TabTopScroll: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
+            .onChange(of: ask) { _, _ in toTop() }
             .onChange(of: count) { _, _ in
                 if tops.animated {
-                    withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
-                        position.scrollTo(edge: .top)
-                    }
+                    toTop()
                 } else {
                     var t = Transaction()
                     t.disablesAnimations = true
@@ -309,11 +311,18 @@ struct TabTopScroll: ViewModifier {
                 }
             }
     }
+
+    private func toTop() {
+        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+            position.scrollTo(edge: .top)
+        }
+    }
 }
 
 extension View {
-    /// On a tab's root scroll view: it goes to its top when the tab bar asks.
-    func tabTop(_ tab: AppTab) -> some View { modifier(TabTopScroll(tab: tab)) }
+    /// On a tab's root scroll view: it goes to its top when the tab bar
+    /// asks, or the page itself (`ask` goes up).
+    func tabTop(_ tab: AppTab, ask: Int = 0) -> some View { modifier(TabTopScroll(tab: tab, ask: ask)) }
 }
 
 /// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully

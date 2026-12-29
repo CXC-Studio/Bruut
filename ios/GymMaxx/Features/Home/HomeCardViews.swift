@@ -52,6 +52,10 @@ struct HomeCardActions {
     var why: () -> Void = {}
     var pickProgram: () -> Void = {}
     var openRoutines: () -> Void = {}
+    var quickLog: () -> Void = {}
+    /// Another day's keys.
+    var trainNow: () -> Void = {}
+    var openProgram: () -> Void = {}
 }
 
 /// The day's card, Home's one hero (build 32): the title and one quiet line
@@ -140,8 +144,9 @@ struct HomeDayCardBody: View {
                 HomeLiftRows(rows: model.lifts, m: m, grid: grid)
                     .padding(.top, coached ? grid.list : grid.lead)
             } else if model.free {
-                HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count, m: m,
-                             pickProgram: actions.pickProgram, openRoutines: actions.openRoutines)
+                HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count,
+                             hasLogs: !TrainingLog.logs.isEmpty, m: m, pickProgram: actions.pickProgram,
+                             openRoutines: actions.openRoutines, quickLog: actions.quickLog)
                     .padding(.top, grid.block / 2)
             } else {
                 legacy
@@ -500,14 +505,27 @@ struct HomeDayCardBody: View {
                 .accessibilityIdentifier("homeSeeWorkout")
                 .padding(.top, top)
         case .empty:
-            // A blank workout, and the key says so.
+            // It opens the page where you pick the lifts first; the
+            // logger grows out of that page's own Start.
             Button(action: actions.start) { BruutPlayLabel("Start empty") }
             .buttonStyle(BruutPrimaryStyle(height: height))
             .accessibilityLabel("Start empty workout")
-            .workoutZoomSource(zoom)
+            .accessibilityHint("Pick lifts first")
             .accessibilityIdentifier("startWorkout")
             .padding(.top, top)
             .splashArrival(.slot)
+        case .trainNow:
+            Button(action: actions.trainNow) { Text("Train now") }
+                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
+                .accessibilityLabel("Train now: \(model.title)")
+                .workoutZoomSource(zoom)
+                .accessibilityIdentifier("trainNow")
+                .padding(.top, top)
+        case .program:
+            Button(action: actions.openProgram) { Text("View program") }
+                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
+                .accessibilityIdentifier("trainViewProgram")
+                .padding(.top, top)
         }
     }
 }

@@ -91,6 +91,8 @@ struct HomeFirstLiftTests {
         #expect(card.meta == "No program")
         #expect(card.first == nil)
         if case .empty = card.key {} else { Issue.record("The free day's key isn't Start empty workout") }
+        // Build 32: lifts are picked first, on the page Empty workout opens.
+        #expect(HomeSections.picksLiftsFirst(card))
     }
 
     @Test func supplementsAndBodyWeightSitUnderTheCard() {

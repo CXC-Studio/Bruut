@@ -85,6 +85,21 @@ enum HomeCardRules {
         return card.hasCoach && !card.lifts.isEmpty && !small
     }
 
+    /// Another day's card with Train's key for it: Train now on the next
+    /// program day once today is settled, View program on a later one, and
+    /// neither while a workout is under way or stopped. Today's card, and a
+    /// day trained or gone, keeps its own.
+    static func keyed(_ card: HomeCardModel, day: HomeRowDay, quiet: Bool, active: Bool) -> HomeCardModel {
+        guard !day.isToday else { return card }
+        var out = card
+        switch TrnTabRules.key(day: day, card: card, quiet: quiet, active: active, waves: false) {
+        case .trainNow: out.key = .trainNow
+        case .program: out.key = .program
+        case .none, .start, .resume, .anyway, .view, .review: break
+        }
+        return out
+    }
+
     /// The space over the card's key.
     static func overKey(_ card: HomeCardModel, _ grid: HomeGrid) -> CGFloat {
         // The rows of a day with no program keep half that space themselves.

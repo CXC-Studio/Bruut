@@ -109,35 +109,77 @@ nonisolated enum HomeUpWords {
 
 // MARK: - No program
 
-/// The free day's two ways in: a program, or your routines.
+/// The free day's ways in, once each: Home leaves them out of the sections
+/// under the card (`HomeSections`).
+nonisolated enum HomeFreeRow: String, CaseIterable, Identifiable, Sendable {
+    case program, routines, quickLog
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .program: "Pick a program"
+        case .routines: "Your routines"
+        case .quickLog: "Quick log"
+        }
+    }
+
+    /// Under Your routines: the first two by name, or what its page does,
+    /// since New routine is only there on a day like this.
+    static func routines(_ names: [String], hasLogs: Bool) -> String {
+        guard names.isEmpty else { return names.prefix(2).joined(separator: ", ") }
+        return hasLogs ? "Make one, or repeat a recent workout" : "Make one"
+    }
+}
+
+/// The free day's rows: a program, your routines, or a set logged by hand.
 struct HomeFreeRows: View {
     let routines: [String]
     let programs: Int
+    /// A workout is saved, so there is a recent one to repeat.
+    let hasLogs: Bool
     let m: BruutMetrics
     let pickProgram: () -> Void
     let openRoutines: () -> Void
+    let quickLog: () -> Void
     @Environment(\.dynamicTypeSize) private var type
+
+    /// A row, at the standard type size.
+    static let row: CGFloat = 56
 
     var body: some View {
         VStack(spacing: 0) {
-            row(icon: "generic", title: "Pick a program", sub: "\(programs) to choose from",
-                id: "homePickProgram", action: pickProgram)
-            Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 36).accessibilityHidden(true)
-            row(icon: "push", title: "Your routines",
-                sub: routines.isEmpty ? "None yet" : routines.prefix(2).joined(separator: ", "),
-                id: "homeRoutines", action: openRoutines)
+            ForEach(HomeFreeRow.allCases) { r in
+                if r != .program {
+                    Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 36).accessibilityHidden(true)
+                }
+                switch r {
+                case .program:
+                    row(r, sub: "\(programs) to choose from", id: "homePickProgram", action: pickProgram) {
+                        BruutLiftIcon(key: "generic", size: 22, color: BruutColor.grey1, centred: true)
+                    }
+                case .routines:
+                    row(r, sub: HomeFreeRow.routines(routines, hasLogs: hasLogs), id: "homeRoutines", action: openRoutines) {
+                        BruutLiftIcon(key: "push", size: 22, color: BruutColor.grey1, centred: true)
+                    }
+                case .quickLog:
+                    row(r, sub: TrnWords.quickLog, id: TrnSectionHost.home.id("quickLog"), action: quickLog) {
+                        TrnGlyph(kind: .log)
+                    }
+                }
+            }
         }
         // Build 29: rows with a hairline on the hero, never a card inside it.
     }
 
-    private func row(icon: String, title: String, sub: String, id: String,
-                     action: @escaping () -> Void) -> some View {
+    private func row(_ r: HomeFreeRow, sub: String, id: String, action: @escaping () -> Void,
+                     @ViewBuilder icon: () -> some View) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                BruutLiftIcon(key: icon, size: 22, color: BruutColor.grey1, centred: true)
+                icon()
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
+                    Text(r.title)
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(BruutColor.text)
                     Text(sub)
@@ -148,7 +190,7 @@ struct HomeFreeRows: View {
                 Spacer(minLength: 4)
                 BruutEndChevron(size: 11)
             }
-            .frame(minHeight: 56)
+            .frame(minHeight: Self.row)
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
