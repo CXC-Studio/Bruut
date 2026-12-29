@@ -118,6 +118,14 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   source. Since then Home's card has become a row a lift against last time (`HomeLiftRows.swift`; the lineup of icons
   is gone, and Train's card is unchanged). That change has passed only the Linux check and unit tests until a run
   finishes.
+- 2026-12-29, the first run on `review/bruut-32` (bc4cfa7, build 31's source unchanged): compact Debug, the iPhone 16
+  Pro screenshot walk, performance and manual Release passed. Standard Debug built and passed 1,675 of 1,678 tests.
+  Two of the three failures are build 31's own: `WorkoutEditUITests.testEditASetThenDeleteAndUndo` (the edit page's
+  number is centred now, so a tap on the box's middle put the caret before it; the test taps past its end) and
+  `NavClearanceTests.testNothingIsCutByTheNavAtRest` (Health's shorter cards left Measurements' first line cut by the
+  nav; Health's last three parts now rest by `NavFoldStack`, `HealthFold` in HealthTab.swift). The third,
+  `DoneFlowTests.testFinishingAWorkoutShowsDone`, timed out taking a screenshot and has not been explained. Archive,
+  manual Debug and standard Release were cancelled for lack of a runner, so build 31's source has no result for them.
 - Build 30 is in progress on `claude/nice-allen-m6ecnh` and `review/bruut-30`. Its third push (bf93b59, run of
   2026-12-23) compiled in Xcode and passed standard Debug, manual Release and the iPhone 16 Pro screenshot walk; the
   second push (486e9f0) passed all four simulator suites, the Release archive and the iPhone SE walk. Jobs are often

@@ -21,14 +21,32 @@ struct HealthTab: View {
     /// twice says the same words.
     @State private var toastToken = 0
     @State private var m = BruutMetrics.phone
+    /// How tall the page shows: `foldTop` is read again when it changes.
+    @State private var pageHeight: CGFloat = 0
+    @Environment(\.navRoom) private var navRoom
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.zoomNamespace) private var zoom
 
+    private static let pageTop: CGFloat = 4
+
+    /// The nav's top edge in the page's column; nil with no nav (as on
+    /// Progress).
+    private var foldTop: CGFloat? {
+        let shown = pageHeight
+        guard navRoom > 0 else { return nil }
+        if let top = NavFold.windowNavTop() { return top - Self.pageTop }
+        return shown > 0 ? shown - BottomNav.floating(workout: false) - Self.pageTop : nil
+    }
+
     var body: some View {
         let now = HomeDemo.now
+        let factor = HomeType.factor(type)
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            // Build 32: the shorter cards of build 31 left Measurements'
+            // first line half behind the nav at rest. The parts at the foot
+            // rest readable above it, or wholly under it, as on Progress.
+            NavFoldStack(navTop: foldTop, solid: NavEdgeFade.solid) {
                 PrgTabHeader(title: "Health", sub: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
                              m: m, identifier: "healthHero", subAlways: true)
                 waterHero
@@ -39,15 +57,19 @@ struct HealthTab: View {
                     .padding(.top, m.gap)
                 bodyCard
                     .padding(.top, m.gap)
+                    .navFold(HealthFold.body(gap: m.gap, factor: factor))
                 MsrHealthCard(m: m, open: { path.append(Route.measurements) }, measure: { path.append(Route.measure(nil)) })
                     .padding(.top, m.gap)
+                    .navFold(HealthFold.measurements(m, factor: factor))
                 calculatorsRow
-                    .padding(.top, 8)
+                    .padding(.top, HealthFold.calculatorsLead)
+                    .navFold(HealthFold.calculators(m, factor: factor))
             }
             .padding(.horizontal, m.gutter)
-            .padding(.top, 4)
+            .padding(.top, Self.pageTop)
             .clearsNav()
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pageHeight = $0 }
         .scrollIndicators(.hidden)
         .tabTop(.health)
         // The screenshot walk's look at the tab's foot and middle.
@@ -347,6 +369,33 @@ struct HealthTab: View {
         }
         .buttonStyle(PrgRowButtonStyle())
         .accessibilityIdentifier("healthCalculators")
+    }
+}
+
+/// What of Health's last three parts has to be readable above the nav for
+/// the part to rest there (`NavFoldStack`); else it rests wholly under it.
+/// Each is a whole part: none of them is long enough to rest half shown.
+enum HealthFold {
+    /// How far above the nav a part has to end, as on Progress.
+    static let clear: CGFloat = 8
+    static let calculatorsLead: CGFloat = 8
+
+    /// Body weight's row: its 8 above and below, and the number over its
+    /// label (never less than the 44 pt of its touch target).
+    static func body(gap: CGFloat, factor: CGFloat) -> NavFoldRest {
+        NavFoldRest(lead: gap, height: 16 + max(44, 40 * factor), clear: clear)
+    }
+
+    /// Measurements' card: its figure, or its three lines of words where
+    /// larger text makes them the taller.
+    static func measurements(_ m: BruutMetrics, factor: CGFloat) -> NavFoldRest {
+        let figure: CGFloat = m.small ? 72 : 80
+        return NavFoldRest(lead: m.gap, height: (m.pad - 2) + 14 + max(figure, 36 + 34 * factor) + m.pad, clear: clear)
+    }
+
+    /// The Calculators row.
+    static func calculators(_ m: BruutMetrics, factor: CGFloat) -> NavFoldRest {
+        NavFoldRest(lead: calculatorsLead, height: max(m.prgRow1, 28 + 20 * factor), clear: clear)
     }
 }
 
