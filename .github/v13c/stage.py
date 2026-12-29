@@ -1,5 +1,5 @@
 """Verify and stage the development snapshot without other repository assets."""
-# Pinned for build 32 (ios tree 840cdd2).
+# Pinned for build 32 (ios tree fa6f84e).
 import hashlib,csv,sys,shutil
 from pathlib import Path
 base=Path(__file__).resolve().parent
@@ -7,7 +7,7 @@ source=Path(sys.argv[1]).resolve()
 out=Path(sys.argv[2]).resolve()
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 manifest=base/'candidate.sha256'
-assert digest(manifest)=='7827f27f5dcc0446359ac23667a4fedaec4d8f0ceae02768f7564bc1c0da7b93'
+assert digest(manifest)=='1460b3349cb4135890348f3905c6c0219ab8d4b7229e5949c1275e1923651a6c'
 assert not (out/'ios').exists()
 for line in manifest.read_text().splitlines():
  h,k=line.split('  ',1)
@@ -18,6 +18,6 @@ for line in manifest.read_text().splitlines():
  dest.parent.mkdir(parents=True,exist_ok=True)
  shutil.copyfile(f,dest)
  assert digest(dest)==h
-assert len([p for p in (out/'ios').rglob('*') if p.is_file()])==754
+assert len([p for p in (out/'ios').rglob('*') if p.is_file()])==756
 shutil.copyfile(manifest,out/'inputs.sha256')
 print('Build 32 source manifest verified.')
