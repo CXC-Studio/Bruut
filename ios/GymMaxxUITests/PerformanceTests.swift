@@ -50,11 +50,12 @@ final class PerformanceTests: XCTestCase {
 
         watch("home") { fling() }
 
-        tab("Train")
+        // Home's Library is under the card and its sections.
+        reach("exerciseLibrary")
         tap("exerciseLibrary")
         XCTAssertTrue(element("librarySearch").waitForExistence(timeout: 12))
         watch("library") { fling(5) }
-        // The library is a page in Train's stack now, with its own back.
+        // The library is a page in Home's stack, with its own back.
         tap("back")
 
         tab("Progress")
@@ -104,8 +105,8 @@ final class PerformanceTests: XCTestCase {
         XCTAssertTrue(quietSteps.waitForNonExistence(timeout: 10))
         XCTAssertTrue(steps.waitForExistence(timeout: 10), "Expected Health after Steps")
 
-        tab("Train")
-        tap("trainPlan")
+        tab("Home")
+        tap("todayHero")
         tap("lift-bench")
         XCTAssertTrue(element("liftPane").waitForExistence(timeout: 12))
         // Pulling down from the top of a sheet dismisses it. Scroll the
@@ -124,7 +125,7 @@ final class PerformanceTests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 15), "Missing preview Start button")
         let deadline = Date().addingTimeInterval(12)
         while !start.isHittable && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
-        let tabs = app.buttons["tab.Train"].firstMatch
+        let tabs = app.buttons["tab.Home"].firstMatch
         let bounds = start.frame
         print("PERF preview Start frame " + String(describing: bounds) + " hittable " + String(start.isHittable))
         XCTAssertTrue(start.isEnabled && app.frame.contains(bounds), "Preview Start offscreen or disabled")
@@ -165,8 +166,8 @@ final class PerformanceTests: XCTestCase {
         demo.launchArguments = ["-uiTesting", "-testAccess", "-onboarded", "YES", "-program", "6-Day Push Pull Legs"]
         demo.launch()
         defer { demo.terminate() }
-        let train = demo.buttons["tab.Train"].firstMatch
-        XCTAssertTrue(train.waitForExistence(timeout: 20))
+        let home = demo.buttons["tab.Home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 20))
         #endif
     }
 
@@ -238,6 +239,17 @@ final class PerformanceTests: XCTestCase {
         }
         XCTAssertTrue(e.isHittable, "PERF inaccessible control " + id)
         e.tap()
+    }
+
+    /// Scrolls down to a control far down the page, clear of the nav.
+    @MainActor
+    private func reach(_ id: String) {
+        let e = element(id)
+        XCTAssertTrue(e.waitForExistence(timeout: 12), "PERF missed \(id)")
+        for _ in 0..<10 {
+            if e.isHittable, e.frame.maxY < app.frame.maxY - 110 { break }
+            app.swipeUp()
+        }
     }
 
     @MainActor

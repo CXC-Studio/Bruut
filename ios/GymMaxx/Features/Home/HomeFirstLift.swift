@@ -5,8 +5,7 @@ import SwiftUI
 // bar; the card's first lift big on s2 with the kit you set up for it (the
 // dumbbell render, the bar loaded with the plates it takes, the machine
 // stack), its weight in 32 pt Unbounded; the lifts after it as a row of
-// 24 pt icons with a "+N" pill past what fits; a 60 pt red Start. Train
-// keeps the full list with every weight.
+// 24 pt icons with a "+N" pill past what fits; a 60 pt red Start.
 
 // MARK: - The model
 
@@ -163,7 +162,7 @@ struct HomeFreeRows: View {
                         BruutLiftIcon(key: "push", size: 22, color: BruutColor.grey1, centred: true)
                     }
                 case .quickLog:
-                    row(r, sub: TrnWords.quickLog, id: TrnSectionHost.home.id("quickLog"), action: quickLog) {
+                    row(r, sub: TrnWords.quickLog, id: TrnLibraryRow.quickLog.identifier, action: quickLog) {
                         TrnGlyph(kind: .log)
                     }
                 }

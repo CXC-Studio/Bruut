@@ -35,7 +35,7 @@ struct HomeHeaderTests {
         let c = gregorian()
         let sunday = c.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 7, minute: 42))!
         #expect(HomeDate.line(sunday, locale: english) == "Sun, Dec 6")
-        // The other tabs' "Sun, Dec 6 · Train" in the phone's language.
+        // The other tabs' "Sun, Dec 6" in the phone's language.
         #expect(HomeDate.line(sunday) == Day.header(sunday))
     }
 

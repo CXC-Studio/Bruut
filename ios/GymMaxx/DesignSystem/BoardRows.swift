@@ -8,7 +8,7 @@ import SwiftUI
 /// One lift on a board: glyph tile, name, sets × reps, the top weight as the
 /// number with "each" under it for a dumbbell pair, and a mark on the right
 /// (a green tick when it's done in the workout under way, a gold plate when
-/// it set a record). The one lift row for Home, Train and the calendar. At
+/// it set a record). The one lift row for Home and the calendar. At
 /// the largest text sizes the name sits above the numbers.
 struct LiftRow: View {
     let name: String

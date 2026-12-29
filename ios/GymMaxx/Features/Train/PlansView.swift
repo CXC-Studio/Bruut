@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// All your routines and the workouts you can do again (Train's "All"):
+/// All your routines and the workouts you can do again ("All" on Home):
 /// each routine opens its page; a recent workout repeats in one tap.
 struct PlansView: View {
     /// The tool pills' switch (TrainTools).

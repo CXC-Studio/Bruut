@@ -165,8 +165,7 @@ final class ScreenshotTests: XCTestCase {
 
         // Capture the real tabs on a single seeded account. A label alone
         // cannot prove that a tab is selected, so check a page-specific view.
-        for (title, marker) in [("Home", "homeWeek"), ("Train", "trainPlan"),
-                                ("Progress", "progressHero"), ("Health", "healthSteps")] {
+        for (title, marker) in [("Home", "homeWeek"), ("Progress", "progressHero"), ("Health", "healthSteps")] {
             section("Build 17 " + title)
             relaunch(Self.ppl + ["-untrainedToday", "-stepsToday", "7412"])
             if title != "Home" { tab(title) }
@@ -219,13 +218,13 @@ final class ScreenshotTests: XCTestCase {
         waitFor("dayOneStart", 5)
         snap("02-home", expect: "dayOneStart")
 
-        // Train, preview and lift details
+        // The program, preview and lift details, all from Home
         // Never having picked a program means My plan; this walk is on the
         // waves, as someone who picked them would be.
         section("Programs")
         launch(Self.newAccount + ["-program", "Training Max Waves"])
-        tab("Train")
-        snap("03-train", expect: "changeProgram")
+        // The header's program line, which opens the program's page.
+        snap("03-home-program", expect: "changeProgram")
         reveal("trainPrograms")
         tap("trainPrograms")
         snap("03b-program-picker", expect: "program-0")
@@ -237,7 +236,7 @@ final class ScreenshotTests: XCTestCase {
         back()
         back()
         top()
-        tap("trainPlan")
+        tap("todayHero")
         snap("03e-program-preview", expect: "previewStart")
         back()
 
@@ -248,17 +247,19 @@ final class ScreenshotTests: XCTestCase {
         // clear of the bar first, so the tap can't land on a tab.
         section("Push pull legs") {
             launch(Self.newAccount)
-            tab("Train")
         }
         reveal("trainPrograms")
         tap("trainPrograms")
         reveal("program-ppl")
         tap("program-ppl")
         tap("startProgram")
-        // Start program pops back to Train. Only a split like push pull legs
-        // has Plan to the workout preview (trainPlan), so finding it proves
-        // the switch. Its Start (trainStart) would open the logger instead.
-        tap("trainPlan", timeout: 8)
+        // Start program pops back to Home. The card's name opens the workout
+        // preview; its Start (dayOneStart) would open the logger instead.
+        if waitFor("changeProgram", 8) {
+            XCTAssertTrue(element("changeProgram").label.contains("Push Pull Legs"), "The program didn't change")
+        }
+        top()
+        tap("todayHero", timeout: 8)
         snap("04-preview", expect: "previewStart")
         tap("lift-bench")
         snap("05-lift-history", expect: "liftPane")
@@ -273,8 +274,7 @@ final class ScreenshotTests: XCTestCase {
             // Warm-ups are off unless asked for: this walk turns the
             // suggestion on to show the folded warm-up row.
             launch(Self.newAccount + Self.ppl + ["-suggestWarmups", "YES"])
-            tab("Train")
-            tap("trainPlan", timeout: 8)
+            tap("todayHero", timeout: 8)
         }
         tap("previewStart")
         waitFor("check-0", 5)
@@ -308,9 +308,8 @@ final class ScreenshotTests: XCTestCase {
         // Dumbbells: weight per hand, which pair to grab, and one-arm lifts left and right
         section("Dumbbells") {
             launch(Self.newAccount + Self.ppl)
-            tab("Train")
             // The hero's Start opens the logger in one tap.
-            tap("trainStart", timeout: 8)
+            tap("dayOneStart", timeout: 8)
         }
         openLive()
         tap("live-incline")
@@ -481,8 +480,7 @@ final class ScreenshotTests: XCTestCase {
         // Earlier sections may have relaunched the app with a different demo.
         section("Finish")
         relaunch(Self.ppl)
-        tab("Train")
-        tap("trainPlan", timeout: 8)
+        tap("todayHero", timeout: 8)
         tap("previewStart")
         // Finishing with nothing ticked only offers Discard now, so log the
         // first set (230 × 6 is the demo bench's record) and the Done
@@ -544,8 +542,8 @@ final class ScreenshotTests: XCTestCase {
         relaunch(["-lapsed", "YES", "-program", "Training Max Waves"])
         waitFor("comebackCard", 10)
         snap("28-comeback", expect: "comebackCard")
-        tab("Train")
-        waitFor("welcomeBack", 5)
+        // The notice stands under Coming up.
+        reveal("welcomeBack")
         snap("28b-program-welcome-back", expect: "welcomeBack")
         tap("welcomeBack")
         snap("28c-welcome-back-open", expect: "pickUpDay")
@@ -556,22 +554,22 @@ final class ScreenshotTests: XCTestCase {
         // The retired automated deload suggestion must stay absent.
         section("Wave done")
         relaunch(["-waveDone", "YES", "-deloadSuggested", "YES", "-program", "Training Max Waves"])
-        tab("Train")
         reveal("waveDone")
         XCTAssertFalse(element("deloadCard").exists)
         tap("waveDone")
         snap("30-wave-done", expect: "startWave")
 
         // Charts held mid-scrub: the header rewrites in place.
-        section("Train charts")
-        relaunch(["-chartScrub", "YES"])
+        section("Lift charts")
+        // On a program, so Home's card has a workout to open.
+        relaunch(Self.ppl + ["-chartScrub", "YES"])
         tab("Progress")
         reveal("progressVolume")
         tap("progressVolume")
         snap("33-volume-weeks", expect: "volumeWeeks")
         back()
-        tab("Train")
-        tap("trainPlan")
+        tab("Home")
+        tap("todayHero")
         tap("lift-bench")
         waitFor("strengthChart", 5)
         snap("33b-strength-scrub", expect: "strengthChart")
@@ -616,7 +614,7 @@ final class ScreenshotTests: XCTestCase {
             }
         }
 
-        // Your numbers: the hub, each calculator, then Train's percent.
+        // Your numbers: the hub and each calculator.
         section("Coach voice and equipment")
         relaunch(Self.ppl)
         tap("profileButton")
@@ -730,17 +728,17 @@ final class ScreenshotTests: XCTestCase {
         back()
 
         section("Percent of max") { relaunch(Self.ppl) }
-        tab("Train")
+        tab("Home")
         // The hero's Start opens the logger in one tap.
-        tap("trainStart")
+        tap("startWorkout")
         if !skipping {
             let weight = element("weight-0")
             if weight.waitForExistence(timeout: 5) {
                 weight.press(forDuration: 0.8)
                 waitFor("percentOfMax", 3)
-                snap("37h-train-percent", expect: "percentOfMax")
+                snap("37h-percent-of-max", expect: "percentOfMax")
             } else {
-                miss("weight-0: the logger didn't open, so 37h-train-percent wasn't taken")
+                miss("weight-0: the logger didn't open, so 37h-percent-of-max wasn't taken")
             }
         }
 
@@ -1439,7 +1437,8 @@ final class ScreenshotTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "bottomNav").firstMatch
     }
 
-    /// Taps a tab in the bottom nav by its name ("Home", "Train", "Progress"). The nav never shrinks, so one look is usually enough; a
+    /// Taps a tab in the bottom nav by its name ("Home", "Progress",
+    /// "Health"). The nav never shrinks, so one look is usually enough; a
     /// scroll up is tried in case a sheet was still closing.
     @MainActor
     @discardableResult

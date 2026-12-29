@@ -77,12 +77,12 @@ final class RefreshUITests: XCTestCase {
         checkSlowPull(app, page: "Home")
     }
 
-    @MainActor func testSlowPullFollowsTheFingerOnTrain() {
+    @MainActor func testSlowPullFollowsTheFingerOnHealth() {
         let app = launch()
-        app.buttons["tab.Train"].firstMatch.tap()
+        app.buttons["tab.Health"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(probe(app).waitForExistence(timeout: 10))
-        checkSlowPull(app, page: "Train")
+        checkSlowPull(app, page: "Health")
     }
 
     /// A quick fling past the threshold, let go at once: it never runs

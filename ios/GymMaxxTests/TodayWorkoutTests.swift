@@ -4,8 +4,8 @@ import Testing
 @testable import GymMaxx
 
 /// Today's workout, from one rule: the waves' day only when you picked the
-/// waves and your kit fits them, else today's plan. Then that Home, Train
-/// and Start agree lift for lift, set for set.
+/// waves and your kit fits them, else today's plan. Then that Home, its
+/// workout page and Start agree lift for lift, set for set.
 @MainActor
 @Suite("Today's workout", .serialized)
 struct TodayWorkoutTests {

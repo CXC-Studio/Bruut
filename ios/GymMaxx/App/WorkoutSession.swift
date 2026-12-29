@@ -963,7 +963,7 @@ final class WorkoutSession {
     }
 
     /// Today's workout: the program's day where you're on a program your
-    /// kit fits, else today's plan. Home, Train, the Start tab and the
+    /// kit fits, else today's plan. Home, its workout page and the
     /// widget show this, and Start opens it.
     var today: TodayWorkout { TodayWorkout.current(plan: planItems(), planName: title) }
 
@@ -2399,7 +2399,7 @@ final class WorkoutSession {
         open()
     }
 
-    /// Start from a routine or a recent workout (Train's Start from): those
+    /// Start from a routine or a recent workout (the logger's Start from): those
     /// lifts, from last time's weights, without becoming today's plan before
     /// or after. Use as today's plan, on a routine, is what changes the plan.
     func start(lifts planned: [Lift], name: String, comeback: Bool = false) {
@@ -2687,8 +2687,8 @@ final class WorkoutSession {
 
     // MARK: Edited history (build 28)
 
-    /// Bumped when a finished workout is edited or deleted, so Home, Train
-    /// and Progress read the log again.
+    /// Bumped when a finished workout is edited or deleted, so Home and
+    /// Progress read the log again.
     var historyRevision = 0
 
     /// The workout under way, which the edit page never opens.

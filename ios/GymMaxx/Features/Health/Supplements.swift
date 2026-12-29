@@ -293,8 +293,8 @@ struct SupplementsPage: View {
 
     // MARK: This week
 
-    /// This week, Monday first, in the strip Home, Train and the receipt
-    /// have: on the page, its first and last tile on the margins.
+    /// This week, Monday first, in the strip Home and the receipt have:
+    /// on the page, its first and last tile on the margins.
     private var week: some View {
         let cal = Calendar.current
         let days = store.lastSevenDaysByDay

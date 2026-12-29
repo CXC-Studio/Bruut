@@ -66,7 +66,7 @@ extension View {
     /// Pull to refresh with the pulley. Apply it to a ScrollView; `action`
     /// runs once per pull, and the gap stays open until it returns (and at
     /// least `RefreshWalk.minimum`). `surface` is what's behind the gap:
-    /// the day's wash (Home, Train, Progress) or flat black (Health, Steps).
+    /// the day's wash (Home, Progress) or flat black (Health, Steps).
     func bruutRefresh(on surface: RefreshSurface = .wash, _ action: @escaping () async -> Void) -> some View {
         modifier(BruutRefresh(surface: surface, action: action))
     }

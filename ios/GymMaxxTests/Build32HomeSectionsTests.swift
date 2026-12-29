@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import GymMaxx
 
-/// Build 32: Train's sections under Home's card. Which parts a day has and
+/// Build 32: the sections under Home's card. Which parts a day has and
 /// in what order, the shape of the day's numbers, what each card offers, and
 /// where every part rests against the nav.
 @MainActor
@@ -127,11 +127,11 @@ struct Build32HomeSectionsTests {
         #expect(today(c).homeMeta?.contains("tomorrow") == true)
         let home = c.comingUp(skipping: HomeSections.comingSkips(.rest))
         #expect(home.map(\.index) == [5, 7, 8])
-        // Train's own list keeps it.
+        // The list on its own keeps it.
         #expect(c.comingUp().map(\.index) == [4, 5, 7])
     }
 
-    @Test func anyOtherDaysComingUpIsTrains() throws {
+    @Test func anyOtherDaysComingUpStartsWithTheNextWorkout() throws {
         for state in [.plan(deload: false), .underWay, .comeback, .dayOne, .trained(record: true)] as [HomeDay] {
             #expect(HomeSections.comingSkips(state) == 0)
         }
@@ -358,18 +358,6 @@ struct Build32HomeSectionsTests {
         #expect(TrainNoticeBoard.welcome(days: TrainingLog.returnDays - 1, answered: false) == nil)
         #expect(TrainNoticeBoard.welcome(days: TrainingLog.returnDays, answered: false) == TrainingLog.returnDays)
         #expect(TrainNoticeBoard.welcome(days: TrainingLog.returnDays, answered: true) == nil)
-    }
-
-    // MARK: Identifiers
-
-    /// Both tabs stay alive, so a section's controls answer to one name on
-    /// each: Train's are the ones the UI tests had.
-    @Test func eachPagesControlsHaveTheirOwnNames() {
-        for name in ["quickLog", "routine-0", "newRoutine", "trainPlans", "exerciseLibrary", "trainPrograms", "trainEmpty",
-                     "trainComing4", "welcomeBack"] {
-            #expect(TrnSectionHost.train.id(name) == name)
-            #expect(TrnSectionHost.home.id(name) == "home-" + name)
-        }
     }
 }
 #endif

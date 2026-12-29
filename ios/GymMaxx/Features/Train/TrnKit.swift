@@ -37,7 +37,7 @@ extension EnvironmentValues {
 
 // MARK: - The pushed page
 
-/// A full page pushed over Train (UI.PAGE): the back circle top left, an
+/// A full page pushed over a tab (UI.PAGE): the back circle top left, an
 /// optional word top right (Edit, Save, Done), a centred title that fades in
 /// once the page's own title block has gone under the header, the content,
 /// and an optional key docked at the foot, above the nav. Swipe back works.

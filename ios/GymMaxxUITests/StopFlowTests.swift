@@ -12,11 +12,10 @@ final class StopFlowTests: XCTestCase {
                                "-homeNow", "2026-12-06T07:42", "-homeWeek", "x-x-x-p",
                                "-demoAtHomeNow", "-untrainedToday"]
         app.launch()
-        let train = app.buttons["tab.Train"].firstMatch
-        XCTAssertTrue(train.waitForExistence(timeout: 40))
-        train.tap()
-        let predicate = NSPredicate(format: "identifier IN %@", ["trainStart", "waveStart", "trainAnyway"])
-        let start = app.buttons.matching(predicate).firstMatch
+        let home = app.buttons["tab.Home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 40))
+        // Home's Start, or its Train anyway on a day the program rests.
+        let start = app.buttons["startWorkout"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         start.tap()
         let log = app.buttons["check-0"].firstMatch
@@ -52,7 +51,7 @@ final class StopFlowTests: XCTestCase {
         add(shot)
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 15))
-        XCTAssertTrue(train.waitForExistence(timeout: 10))
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
     }
 }
 #endif

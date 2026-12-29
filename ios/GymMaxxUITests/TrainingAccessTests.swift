@@ -63,8 +63,9 @@ final class TrainingAccessTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 15))
         if !row.exists { app.swipeUp() }
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["tab.Train"].exists)
-        XCTAssertFalse(app.buttons["trainStart"].exists)
+        XCTAssertFalse(app.buttons["tab.Home"].exists)
+        XCTAssertFalse(app.buttons["startWorkout"].exists)
+        XCTAssertFalse(app.buttons["dayOneStart"].exists)
         XCTAssertFalse(app.textFields["tdeeAge"].exists)
         #endif
     }

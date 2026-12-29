@@ -847,7 +847,7 @@ enum ProgramEngine {
 
     /// The day `k` workouts after today's, from your run as it stands:
     /// the same memory and kit, as written.
-    /// Train's cards for the days to come.
+    /// Home's cards for the days to come.
     static func ahead(_ program: TrainingProgram, by k: Int) -> ProgramDayPlan? {
         guard let plan = ProgramCatalog.plan(program.id) else { return nil }
         let inputs = Inputs.live(readiness: .green, comeback: 0)

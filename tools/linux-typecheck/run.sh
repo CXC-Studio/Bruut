@@ -89,6 +89,10 @@ prepare() {
   need "$MOD/libAppIntents.so" "No stand-ins. Run: $0 stubs"
   rm -rf "$SRC"
   python3 -I "$HERE/prep.py" "$IOS" "$SRC" GymMaxx GymMaxxWidgets GymMaxxTests
+  # Read by a test that compares them with the app, never compiled.
+  ln -sfn "$IOS/GymMaxxUITests" "$SRC/GymMaxxUITests"
+  ln -sfn "$IOS/Scripts" "$SRC/Scripts"
+  ln -sfn "$(cd "$IOS/.." && pwd)/.github" "$WORK/.github"
 }
 
 typecheck() {

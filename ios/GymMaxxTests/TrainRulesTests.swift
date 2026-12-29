@@ -275,61 +275,6 @@ struct TrainRulesTests {
 
     // MARK: Fitting the rows
 
-    @Test func rowsTightenThenTheLastSaysMore() {
-        let roomy = TrainRowFit.fit(available: 230, count: 5, natural: 44)
-        #expect(roomy.shown == 5)
-        #expect(roomy.height == 44)
-        #expect(roomy.more == 0)
-        let tight = TrainRowFit.fit(available: 180, count: 5, natural: 44)
-        #expect(tight.shown == 5)
-        #expect(tight.height == 36)
-        let full = TrainRowFit.fit(available: 150, count: 6, natural: 44)
-        #expect(full.shown == 3)
-        #expect(full.more == 3)
-    }
-
-    @Test func aShortDayOnATallCardGrowsItsRowsNotAHole() {
-        // Train's pager lets rows grow up to 58; the Calendar doesn't.
-        let short = TrainRowFit.fit(available: 222, count: 4, natural: 44, most: 58)
-        #expect(short.shown == 4)
-        #expect(short.height == 55.5)
-        let three = TrainRowFit.fit(available: 222, count: 3, natural: 44, most: 58)
-        #expect(three.height == 58)
-        let long = TrainRowFit.fit(available: 222, count: 6, natural: 44, most: 58)
-        #expect(long.height == 37)
-        #expect(TrainRowFit.fit(available: 222, count: 4, natural: 44).height == 44)
-    }
-
-    /// Finding 12: a two-lift day's rows grow to 84 with each set shown,
-    /// instead of 58 between a band above and below them; a tight card tries
-    /// 32 pt rows before dropping any, and the rows left after "+ n more"
-    /// share its room.
-    @Test func shortDaysFillTheCardAndTightDaysKeepTheirRows() {
-        let most = TrainRowFit.most(count: 2, natural: 44, available: 242)
-        #expect(most == TrainLook.rowTall)
-        let two = TrainRowFit.fit(available: 242, count: 2, natural: 44, most: most)
-        #expect(two.shown == 2)
-        #expect(two.height == 84)
-        #expect(two.height >= TrainLook.rowSets)
-        // Three lifts share what's there, up to 84 each.
-        #expect(TrainRowFit.fit(available: 222, count: 3, natural: 44,
-                                most: TrainRowFit.most(count: 3, natural: 44, available: 222)).height == 74)
-        // A long day keeps the old growth.
-        #expect(TrainRowFit.most(count: 5, natural: 44, available: 242) == 58)
-        // Five lifts in 162: 32 each, none dropped.
-        let tight = TrainRowFit.fit(available: 162, count: 5, natural: 44)
-        #expect(tight.shown == 5)
-        #expect(tight.more == 0)
-        #expect(tight.height == 32.4)
-        // The SE's plan card (154 for five): three rows share what "+ 2
-        // more" leaves, tall enough for their schemes again.
-        let se = TrainRowFit.fit(available: 154, count: 5, natural: 44)
-        #expect(se.shown == 3)
-        #expect(se.more == 2)
-        #expect(se.height == 40)
-        #expect(CGFloat(se.shown) * se.height + TrainLook.rowMin <= 154)
-    }
-
     @Test func aClimbingLiftShowsEachSet() {
         let waves = TrainCardWords.sets([(weight: 160, reps: 5, allOut: false), (weight: 185, reps: 5, allOut: false),
                                          (weight: 235, reps: 1, allOut: true)])

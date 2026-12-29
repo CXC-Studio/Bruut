@@ -102,9 +102,9 @@ A run cannot be re-run, only started again, and it stops if Apple already has bu
   styles. Its README used to say to copy the result into the app with `cp -R`. That replaces shipped red icons which no
   script here can draw again. `build.py --retired-b-ring` in the same folder writes an even older icon straight into the
   app.
-- `ios/Scripts/equipment/render_all.sh`: its `export.py` deletes all of `Equipment.xcassets` first. Fifteen image sets in
-  use have no generator in the repository and would be lost: `TodayHeroBar`, `RefreshLatBar`, `RefreshCable` and
-  `RefreshPulley00` to `RefreshPulley11`. `export_bars.py` alone does not clear the catalogue.
+- `ios/Scripts/equipment/render_all.sh`: its `export.py` deletes all of `Equipment.xcassets` first. Fourteen image sets in
+  use have no generator in the repository and would be lost: `RefreshLatBar`, `RefreshCable` and `RefreshPulley00` to
+  `RefreshPulley11`. `export_bars.py` alone does not clear the catalogue.
 
 The READMEs in both folders start with this warning.
 
@@ -116,11 +116,18 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   so neither ran for it. Build 32 starts from that commit on `review/bruut-32` for the One screen change (Train merged
   into Home, three tabs). Its first push changes only the CI targets, so that run is the first check of build 31's
   source. Since then Home's card has become a row a lift against last time (`HomeLiftRows.swift`; the lineup of icons
-  is gone, and Train's card is unchanged). That change has passed only the Linux check and unit tests until a run
-  finishes. Next, Train's sections moved into views of their own (`TrainSections.swift`) that Home draws too, under its
-  card (`HomeSections.swift` has the order and the rules). The Train tab is still there. Home's controls for them have
-  Train's identifiers with `home-` in front, since both tabs are alive at once. This too has passed only the Linux check
-  and unit tests.
+  is gone). That change has passed only the Linux check and unit tests until a run
+  finishes. Next, Train's sections moved into views of their own (`TrainSections.swift`) that Home draws under its
+  card (`HomeSections.swift` has the order and the rules). This too has passed only the Linux check and unit
+  tests.
+- 2026-12-29, the Train tab is removed: three tabs (Home, Progress, Health), a bar 234 wide, and Home is the one screen
+  for today. What selected Train selects Home, and `bruut://plan` opens the workout's page there. Home's header line opens
+  the program. The sections' controls have Train's identifiers back (`quickLog`, `routine-0`, `exerciseLibrary`), and the
+  program's name in the header is `changeProgram`. `TrainTab.swift` and `TrnTab.swift` are gone; the week strip is in
+  `TrnDayStrip.swift`, the week a program's page reads in `TrainBoardState.swift`, and the feature folder keeps its name.
+  A `-screen` name the app doesn't stage now stops the walk (and a Debug build), and `Build32ThreeTabsTests` compares the
+  walks' names with the app's. The walk is 139 screens (141 before). This has passed only the Linux check and unit tests
+  until a run finishes; the UI tests were edited by reading.
 - 2026-12-29, the first run on `review/bruut-32` (bc4cfa7, build 31's source unchanged): compact Debug, the iPhone 16
   Pro screenshot walk, performance and manual Release passed. Standard Debug built and passed 1,675 of 1,678 tests.
   Two of the three failures are build 31's own: `WorkoutEditUITests.testEditASetThenDeleteAndUndo` (the edit page's

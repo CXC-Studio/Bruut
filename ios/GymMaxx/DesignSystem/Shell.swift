@@ -1,23 +1,23 @@
 import SwiftUI
 
 // The app's shell (design/bruut-ahead/DESIGN.md, "Bottom nav" and "Look"):
-// the four tabs, the floating nav with the red pill on the current one,
+// the three tabs, the floating nav with the red pill on the current one,
 // the one-line day header with the avatar, and the day's wash behind
-// Home, Train and Progress.
+// Home and Progress.
 
 // MARK: - Tabs
 
-/// The four tabs, in the nav's order. Profile isn't one: it opens from the
-/// avatar (`ProfilePresenter`).
+/// The three tabs, in the nav's order. Training is on Home (build 32: Train
+/// was a tab of its own). Profile isn't one: it opens from the avatar
+/// (`ProfilePresenter`).
 enum AppTab: String, Hashable, CaseIterable, Identifiable {
-    case home, train, progress, health
+    case home, progress, health
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .home: "Home"
-        case .train: "Train"
         case .progress: "Progress"
         case .health: "Health"
         }
@@ -26,7 +26,6 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .home: "house.fill"
-        case .train: "dumbbell.fill"
         case .progress: "chart.bar.fill"
         case .health: "heart.fill"
         }
@@ -46,15 +45,6 @@ final class PadPresence {
 
     func shown() { count += 1 }
     func hidden() { count = max(0, count - 1) }
-}
-
-/// Build 28 then 29: Train's today card says when its Resume key is on
-/// screen, with the rest time in it. The workout bar stays away while it
-/// is (polish point 5), so two timers never show at once.
-@Observable
-final class TrainResumeShown {
-    static let shared = TrainResumeShown()
-    var visible = false
 }
 
 /// The pages on screen whose own key is docked over the nav (`docksKey`).
@@ -231,7 +221,6 @@ extension View {
 /// root scroll view goes to its top when its count changes (`tabTop`).
 nonisolated struct TabTops: Equatable, Sendable {
     var home = 0
-    var train = 0
     var progress = 0
     var health = 0
     /// The current tab tapped again scrolls up; another tab opened is
@@ -291,7 +280,6 @@ struct TabTopScroll: ViewModifier {
     private var count: Int {
         switch tab {
         case .home: tops.home
-        case .train: tops.train
         case .progress: tops.progress
         case .health: tops.health
         }
@@ -339,12 +327,21 @@ struct BottomNav: View {
     /// each side) and the others'.
     static let wideCell: CGFloat = 112
     static let cell: CGFloat = 52
+    /// Between two cells, and round them all.
+    static let cellGap: CGFloat = 2
+    static let inset: CGFloat = 7
+    /// The bar's width, whichever tab is current: one wide cell and the
+    /// others (234 with three tabs).
+    static func width(tabs: Int = AppTab.allCases.count) -> CGFloat {
+        let others = CGFloat(max(0, tabs - 1))
+        return wideCell + others * (cell + cellGap) + 2 * inset
+    }
     /// The workout bar over the nav while a workout is under way, and the
     /// gap between them.
     static let accessory: CGFloat = 50
     static let accessoryGap: CGFloat = Space.g2
-    /// The rest pill in the nav's own row, and its gap to the tabs. On a
-    /// 375 wide iPhone the two together run from margin to margin.
+    /// The rest pill in the nav's own row, and its gap to the tabs: the two
+    /// fit between the margins of a 375 wide iPhone.
     static func pill(small: Bool) -> CGFloat { small ? 50 : 58 }
     static func pillGap(small: Bool) -> CGFloat { small ? 5 : 10 }
 
@@ -380,12 +377,12 @@ struct BottomNav: View {
     static let tint = glassInk.opacity(0.82)
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: Self.cellGap) {
             ForEach(AppTab.allCases) { tab in
                 button(tab)
             }
         }
-        .padding(7)
+        .padding(Self.inset)
         .frame(height: Self.height)
         .glassEffect(.regular.tint(Self.tint), in: .capsule)
         .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
@@ -433,8 +430,8 @@ struct BottomNav: View {
     }
 }
 
-/// The nav's four icons as drawn in the mockups (nav-glass kit.js `IC`):
-/// a house, a horizontal barbell, rising bars, a heart with a pulse cut out.
+/// The nav's icons as drawn in the mockups (nav-glass kit.js `IC`): a
+/// house, rising bars, a heart with a pulse cut out.
 struct NavGlyph: View {
     let tab: AppTab
     let ink: Color
@@ -446,19 +443,6 @@ struct NavGlyph: View {
                 .font(.system(size: 17, weight: .bold))
                 .foregroundStyle(ink)
                 .frame(width: 22, height: 20)
-        case .train:
-            Canvas { c, size in
-                // 22 × 14 grid: plates 4 × 8 at each end, bar 14 × 3.
-                let s = min(size.width / 22, size.height / 14)
-                let ox = (size.width - 22 * s) / 2, oy = (size.height - 14 * s) / 2
-                func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ k: CGFloat) -> Path {
-                    Path(roundedRect: CGRect(x: ox + x * s, y: oy + y * s, width: w * s, height: h * s), cornerRadius: k * s)
-                }
-                c.fill(r(0, 3, 4, 8, 1.5), with: .color(ink))
-                c.fill(r(18, 3, 4, 8, 1.5), with: .color(ink))
-                c.fill(r(4, 5.5, 14, 3, 0), with: .color(ink))
-            }
-            .frame(width: 25, height: 16)
         case .progress:
             Canvas { c, size in
                 // 18 × 16 grid: three bars rising left to right.
@@ -498,7 +482,7 @@ struct NavGlyph: View {
 
 // MARK: - The day header
 
-/// A tab root's header: one line, "Fri, Dec 4 · Train", white 86%, and the
+/// A tab root's header: one line, "Fri, Dec 4 · Progress", white 86%, and the
 /// avatar that opens Profile on the right. No big title: the hero under it
 /// says what the screen is.
 struct DayHeader: View {

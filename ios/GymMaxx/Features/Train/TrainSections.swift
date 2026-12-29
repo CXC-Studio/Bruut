@@ -1,18 +1,41 @@
 import SwiftUI
 
-// What stands under the day's card (build 32): a notice, Coming up, Your
-// routines and Library. Train drew these itself; Home draws the same views
-// under its own card, so the two pages agree. A page hands in what a row
-// opens and keeps the pages, the sheet and the alert on its own stack.
+// What stands under the day's card on Home (build 32; the Train tab's until
+// then): a notice, Coming up, Your routines and Library. Home hands in what
+// a row opens and keeps the pages, the sheet and the alert on its own stack.
+// The controls have the identifiers they had on Train.
 
-/// The page a section is on. Both tabs stay alive behind each other, so
-/// Home's controls have identifiers of their own; Train keeps the ones the
-/// UI tests know.
-nonisolated enum TrnSectionHost: Sendable {
-    case train, home
+// MARK: - The fold
 
-    /// "quickLog" on Train, "home-quickLog" on Home.
-    func id(_ name: String) -> String { self == .train ? name : "home-" + name }
+/// Where a section starts after the day's card, at rest (Home's other parts
+/// have theirs in `HomeRests`): with its head and first row in the clear
+/// above the nav, or all of it under the nav's fade. Never a head with a row
+/// under it that can't be read. Heights in points at the standard type size.
+nonisolated enum TrnFold {
+    /// A section's head.
+    static let head: CGFloat = 22
+    /// The space between the head and its rows.
+    static let rowsTop: CGFloat = 4
+    /// A row.
+    static let row: CGFloat = 52
+    /// The first row ends this far above the nav, where its fade begins to
+    /// take the words.
+    static let clear: CGFloat = 8
+
+    /// The extra space over a head that would start at `top`, with the type
+    /// `factor` times its standard size and the nav's top edge at `navTop`,
+    /// both in the page's own points.
+    static func extra(top: CGFloat, factor: CGFloat, navTop: CGFloat, solid: CGFloat) -> CGFloat {
+        guard navTop > clear else { return 0 }
+        let rest = rest(lead: 0, factor: factor)
+        return NavFold.extra(top: top, height: rest.height, navTop: navTop - rest.clear, solid: solid + rest.clear)
+    }
+
+    /// The same, for the page's column (`NavFoldStack`), with `lead` over
+    /// the head.
+    static func rest(lead: CGFloat, factor: CGFloat) -> NavFoldRest {
+        NavFoldRest(lead: lead, height: rowsTop + (head + row) * factor, clear: clear)
+    }
 }
 
 // MARK: - Notices
@@ -53,9 +76,9 @@ enum TrainNotice: Identifiable, Hashable {
     }
 }
 
-/// The notices that wait, for both pages: answered on one, a notice is gone
-/// from the other. A page asks for a new reading each time it shows, since
-/// Home is alive from launch and a workout can end a wave under it.
+/// The notices that wait. Home asks for a new reading each time it shows,
+/// since it is alive from launch and a workout can end a wave under it; a
+/// notice answered on its own page is gone from Home when you are back.
 @Observable
 final class TrainNoticeBoard {
     static let shared = TrainNoticeBoard()
@@ -124,7 +147,6 @@ final class TrainNoticeBoard {
 
 struct TrainNoticeRow: View {
     let notice: TrainNotice
-    var host = TrnSectionHost.train
     let open: () -> Void
     @Environment(\.trnMetrics) private var k
     @Environment(\.dynamicTypeSize) private var type
@@ -149,7 +171,7 @@ struct TrainNoticeRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(BruutPressStyle())
-        .accessibilityIdentifier(host.id(notice.id))
+        .accessibilityIdentifier(notice.id)
         .padding(.top, Self.top)
     }
 }
@@ -194,6 +216,43 @@ struct TrainNoticePage: View {
 
 // MARK: - Coming up
 
+/// One session in "Coming up".
+struct TrnComing: Identifiable, Equatable {
+    /// Days from this week's Monday (7 and on is next week).
+    let index: Int
+    let weekday: String
+    let day: Int
+    let name: String
+    /// "Front Squat 185".
+    let top: String
+    let minutes: Int?
+    var id: Int { index }
+}
+
+extension HomeContext {
+    /// The next sessions the program has planned after the day Start opens,
+    /// as "Coming up" lists them: when, the workout, its top lift and its
+    /// length. At most `limit`, after the first `skipping` (Home's rest day,
+    /// whose card already shows the next one).
+    func comingUp(skipping: Int = 0, limit: Int = 3) -> [TrnComing] {
+        var out: [TrnComing] = []
+        for d in trainDays.filter(\.isPlanned).dropFirst(skipping) {
+            guard out.count < limit else { break }
+            guard let k = d.ahead, let w = workout(ahead: k) else { continue }
+            let date = self.date(d.index)
+            var top = ""
+            if let item = w.items.first {
+                let wt = TrainBoardState.weight(item.lift, top: item.top)
+                top = HomeLiftName.shown(item.lift.name) + (wt.value == "–" || wt.value == "BW" ? "" : " " + wt.value)
+            }
+            out.append(TrnComing(index: d.index, weekday: date.formatted(.dateTime.weekday(.abbreviated)),
+                                 day: cal.component(.day, from: date), name: HomeBuild.word(w), top: top,
+                                 minutes: TrainPace.estimate(w)))
+        }
+        return out
+    }
+}
+
 /// The next sessions the program has planned: when, the workout, its top
 /// lift and how long; a tap shows that day (this week) or the program (next
 /// week).
@@ -201,7 +260,6 @@ struct TrnComingUp: View {
     let next: [TrnComing]
     /// The program's own page opens from the head.
     let linked: Bool
-    var host = TrnSectionHost.train
     let openProgram: () -> Void
     /// A day of this week, by its place in the strip.
     let openDay: (Int) -> Void
@@ -213,7 +271,7 @@ struct TrnComingUp: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TrnSection(title: "Coming up", link: linked ? "Program" : nil, linkID: host.id("trainComingProgram"),
+            TrnSection(title: "Coming up", link: linked ? "Program" : nil, linkID: "trainComingProgram",
                        onLink: openProgram)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(next.enumerated()), id: \.element.id) { i, c in
@@ -272,7 +330,7 @@ struct TrnComingUp: View {
         }
         .buttonStyle(BruutPressStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(host.id("trainComing\(c.index)"))
+        .accessibilityIdentifier("trainComing\(c.index)")
     }
 }
 
@@ -282,7 +340,6 @@ struct TrnRoutines: View {
     let plans: [SavedPlan]
     /// A workout is saved, so there is a recent one to repeat.
     let hasLogs: Bool
-    var host = TrnSectionHost.train
     let openAll: () -> Void
     let open: (SavedPlan) -> Void
     let create: () -> Void
@@ -292,7 +349,7 @@ struct TrnRoutines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TrnSection(title: "Your routines", note: plans.isEmpty ? "" : "\(plans.count) saved",
-                       link: plans.isEmpty ? (hasLogs ? "Recent" : nil) : "All", linkID: host.id("trainPlans"),
+                       link: plans.isEmpty ? (hasLogs ? "Recent" : nil) : "All", linkID: "trainPlans",
                        onLink: { Feel.selection(); openAll() })
             VStack(alignment: .leading, spacing: 0) {
                 if plans.isEmpty {
@@ -311,7 +368,7 @@ struct TrnRoutines: View {
                         }
                     }
                     .buttonStyle(BruutPressStyle())
-                    .accessibilityIdentifier(host.id("routine-\(i)"))
+                    .accessibilityIdentifier("routine-\(i)")
                     .contextMenu {
                         if i > 0 { Button("Move up") { moved(SavedRoutines.move(plan, by: -1)) } }
                         if i + 1 < plans.count { Button("Move down") { moved(SavedRoutines.move(plan, by: 1)) } }
@@ -324,10 +381,10 @@ struct TrnRoutines: View {
                     TrnRow(title: "New routine", last: true) { TrnGlyph(kind: .plus) }
                 }
                 .buttonStyle(BruutPressStyle())
-                .accessibilityIdentifier(host.id("newRoutine"))
+                .accessibilityIdentifier("newRoutine")
             }
             .padding(.top, 4)
-            .accessibilityIdentifier(host.id("yourPlans"))
+            .accessibilityIdentifier("yourPlans")
         }
     }
 }
@@ -339,6 +396,16 @@ nonisolated enum TrnLibraryRow: String, CaseIterable, Identifiable, Sendable {
     case programs, exercises, empty, quickLog
 
     var id: Self { self }
+
+    /// The name the UI tests know the row by.
+    var identifier: String {
+        switch self {
+        case .programs: "trainPrograms"
+        case .exercises: "exerciseLibrary"
+        case .empty: "trainEmpty"
+        case .quickLog: "quickLog"
+        }
+    }
 
     /// The rows of a day: an empty workout and Quick log step aside while a
     /// workout is under way or stopped (`ready` is false), and all but
@@ -355,10 +422,8 @@ struct TrnLibrary: View {
     /// Off, the rows stand under a hairline with no head: one row alone
     /// says what it is.
     var headed = true
-    var host = TrnSectionHost.train
     let open: (TrnLibraryRow) -> Void
     @Environment(WorkoutSession.self) private var session
-    @Environment(\.workoutZoom) private var workoutZoom
     @Environment(\.trnMetrics) private var k
 
     var body: some View {
@@ -379,35 +444,33 @@ struct TrnLibrary: View {
     private func row(_ r: TrnLibraryRow, last: Bool) -> some View {
         switch r {
         case .programs:
-            button(r, "trainPrograms") {
+            button(r) {
                 TrnRow(title: "Programs", value: "\(TrainingProgram.all.count)", last: last) { TrnGlyph(kind: .program) }
             }
         case .exercises:
-            button(r, "exerciseLibrary") {
+            button(r) {
                 TrnRow(title: "Exercises", value: "\(ExerciseLibrary.everything.count)", last: last) {
                     BruutLiftIcon(key: "bench", size: 22, color: BruutColor.grey1)
                 }
             }
         case .empty:
-            button(r, "trainEmpty") {
+            button(r) {
                 TrnRow(title: "Empty workout", last: last) { TrnGlyph(kind: .watch) }
             }
-            // Home's one source for the logger's zoom is its card's key.
-            .workoutZoomSource(host == .train ? workoutZoom : nil)
         case .quickLog:
-            button(r, "quickLog") {
+            button(r) {
                 TrnRow(title: "Quick log", sub: TrnWords.quickLog, last: last) { TrnGlyph(kind: .log) }
             }
         }
     }
 
-    private func button(_ r: TrnLibraryRow, _ id: String, @ViewBuilder face: () -> some View) -> some View {
+    private func button(_ r: TrnLibraryRow, @ViewBuilder face: () -> some View) -> some View {
         Button {
             Feel.selection()
             // Under way: back to it. Otherwise pick lifts, then START.
             if r == .empty, session.isActive { session.showsLogger = true } else { open(r) }
         } label: { face() }
             .buttonStyle(BruutPressStyle())
-            .accessibilityIdentifier(host.id(id))
+            .accessibilityIdentifier(r.identifier)
     }
 }

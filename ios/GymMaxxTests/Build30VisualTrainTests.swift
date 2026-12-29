@@ -4,13 +4,13 @@ import SwiftUI
 import Testing
 @testable import GymMaxx
 
-/// The visual pass over build 30's first screenshots: Train's fold, the
+/// The visual pass over build 30's first screenshots: the sections' fold, the
 /// record said once, Home's weights at large text and the plain words.
 @MainActor
 @Suite
 struct Build30VisualTrainTests {
 
-    // MARK: Train at rest
+    // MARK: The sections at rest
 
     /// Where a head rests, with the page's top at 0: `cardEnd` plus the
     /// section's gap plus what the fold adds.

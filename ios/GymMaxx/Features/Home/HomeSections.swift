@@ -1,8 +1,7 @@
 import SwiftUI
 
-// What Home shows under its card (build 32): the day's numbers, then what
-// was Train's page, Coming up, This week, Your routines and Library
-// (TrainSections.swift). Which parts a day has, in what order, and where
+// What Home shows under its card (build 32): the day's numbers, Coming up,
+// This week, Your routines and Library (TrainSections.swift). Which parts a day has, in what order, and where
 // each rests against the nav are worked out here, apart from the drawing,
 // so the rules can be tested.
 
@@ -17,7 +16,7 @@ enum HomeSections {
     /// The page, top to bottom. A workout under way keeps Resume above the
     /// calendar. `free` is today with no program: its card has your routines
     /// itself, so the section with them isn't drawn under it. A notice stands
-    /// where Train has it, after Coming up.
+    /// after Coming up.
     nonisolated static func parts(active: Bool, coming: Bool, notice: Bool, free: Bool) -> [HomePart] {
         var out: [HomePart] = active ? [.header, .card, .strip] : [.header, .strip, .card]
         out.append(.numbers)
@@ -47,11 +46,15 @@ enum HomeSections {
         if case .empty = card.key { return true }
         return false
     }
+
+    /// The program's own page, or every program with none. The header's
+    /// line, Coming up's link and View program all open it.
+    static func program(_ name: String?) -> Route { name.map { .program($0) } ?? .programs }
 }
 
 /// Where Home's parts rest against the nav (`NavFoldStack`): readable above
 /// it, or wholly under it. Coming up, Your routines and Library go by
-/// Train's own rule (`TrnFold`), their head and first row. Added up from the
+/// `TrnFold`, their head and first row. Added up from the
 /// sizes the views use, with the type `factor` times its standard size;
 /// `large` is the accessibility sizes, where the numbers stand one under
 /// another.

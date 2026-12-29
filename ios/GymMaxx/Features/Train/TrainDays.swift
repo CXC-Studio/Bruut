@@ -1,13 +1,14 @@
 import Foundation
 
-// What Train's AD1 shows (design/bruut-ahead/train-tab.html), worked out
+// The days of a program, as the Train tab first drew them (AD1,
+// design/bruut-ahead/train-tab.html) and Home counts them now, worked out
 // as plain values so every rule is tested without a screen: which days
 // have a card and in what order, what sits in the slot for the card in
 // view, the program tile's bars and line, the lifts a trained day shows,
 // and when a workout started now would be done. Nothing here is sampled:
-// TrainView hands in the log, the program and the session.
+// the screens hand in the log, the program and the session.
 
-/// One day with a card on Train, and its initial in the row above it.
+/// One day with something on it: trained, today, or to come.
 nonisolated struct TrainDay: Identifiable, Equatable, Sendable {
     nonisolated enum Kind: Equatable, Sendable {
         /// A workout was saved that day.
@@ -52,7 +53,7 @@ nonisolated enum TrainToday: Equatable, Sendable {
     /// A rest day (readiness asked, or the program rests and the week is on track).
     case rest
 
-    /// Home's state for the day, in Train's words.
+    /// Home's state for the day, in these words.
     static func from(_ day: HomeDay) -> TrainToday {
         switch day {
         case .underWay: .underWay
@@ -424,7 +425,7 @@ nonisolated enum ProgramWeekRows {
     /// The seven rows. Nothing is sampled: `trained` is this week's log by
     /// weekday, `todayWorkout` the workout Start opens, and `ahead(k)` the
     /// program's workout `k` after it (`TrainBoardState.workout(ahead:)`),
-    /// counted as Train's cards count them (`TrainDays.make`).
+    /// counted as `TrainDays.make` counts them.
     /// - Parameters:
     ///   - plan: the program's week, a letter per day and "-" for rest.
     ///   - today: today, 0 for Monday.

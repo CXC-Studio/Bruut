@@ -23,9 +23,9 @@ enum BruutColor {
     static let homePage = hex(0x09090A)
     /// #121213: cards and tiles (L1). Build 29: no outline, no top light.
     static let surface = hex(0x121213)
-    /// #1C1C1F: the one hero on a screen (L2): Home's workout card, Train's
-    /// today card, Health's water. Radius 28, the 1 pt top light and a 7%
-    /// edge (`bruutHero`).
+    /// #1C1C1F: the one hero on a screen (L2): Home's workout card and
+    /// Health's water. Radius 28, the 1 pt top light and a 7% edge
+    /// (`bruutHero`).
     static let hero = hex(0x1C1C1F)
     /// #2A2A2D: a key or chip on the hero.
     static let heroKey = hex(0x2A2A2D)

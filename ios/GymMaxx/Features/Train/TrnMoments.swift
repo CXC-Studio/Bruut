@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Train's two moments (mockups/app-v1 motion-spec.txt) and the empty
-// workout's page (t-empty):
+// Two moments (mockups/app-v1 motion-spec.txt) and the empty workout's page
+// (t-empty):
 // S7, the week complete: the first time Home shows after the workout that
 // completes the program's week, today's tile fills from its foot and Full
 // plays once. After that it is still. (On Train until build 32.)

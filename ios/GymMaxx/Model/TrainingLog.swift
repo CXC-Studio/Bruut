@@ -129,7 +129,7 @@ enum TrainingLog {
     }
 
     private static func rawLogs(snapshot data: Data?) -> [WorkoutLog] {
-        // Home, Train and Profile read this many times a redraw, so the
+        // Home, Progress and Profile read this many times a redraw, so the
         // decoded list is kept until the saved bytes, the first-workout
         // flag or the day change.
         let firstDone = defaults.object(forKey: "firstWorkoutDone") as? Bool
@@ -382,7 +382,7 @@ enum TrainingLog {
     /// week, the last week the current one. Only days already started count.
     private static func demo(weeks: [Int], lapsed: Bool) -> [WorkoutLog] {
         let cal = calendar
-        // Train's walk (-demoAtHomeNow) pins the demo to Home's moment
+        // The walk's -demoAtHomeNow pins the demo to Home's moment
         // (-homeNow), this week's workouts on the days -homeWeek trained,
         // so the day cards show the week the mockups draw. UI tests only.
         let pinned = ProcessInfo.processInfo.arguments.contains("-demoAtHomeNow")

@@ -47,7 +47,7 @@ Source: `DesignSystem/BruutKit.swift` (`BruutSurface`), `DesignSystem/BruutToken
 - Three levels: the page, a card (radius 20, fill only), and one hero per screen (radius 28, a 1 pt edge of #D0D0D0 at
   7%, a 1 pt light along the top of white at 7.5%). No glow, gradient or shadow, and no card inside a card: groups
   within a card are rows with hairlines.
-- The heroes are Home's day card, Train's today card and Health's water card.
+- The heroes are Home's day card and Health's water card.
 
 | `BruutMetrics` | Phone / small |
 |---|---|
@@ -145,29 +145,28 @@ Source: `DesignSystem/Motion.swift` (`Motion`). One set of tokens, picked by wha
 Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `App/GymMaxxApp.swift` (`RootView`),
 `Features/Train/LgrRest.swift` (`RestPill`).
 
-- Four tabs: Home, Train, Progress, Health. Profile opens from the avatar.
+- Three tabs: Home, Progress, Health. Profile opens from the avatar.
 - A floating capsule 58 tall with 7 of padding, 4 above the bottom safe area.
 - The current tab is a red capsule, 112 × 44, with a near-black icon and its name at 14 bold. The others are icons only,
-  white at 90%, in a 52 × 44 target, 2 apart. The bar is 288 wide whichever tab is current, so nothing in it moves but
-  the red capsule, on `land`. The page changes at once.
-- Icons: a filled house, a horizontal barbell, three rising bars, a heart with a pulse cut out.
+  white at 90%, in a 52 × 44 target, 2 apart. The bar is 234 wide (`BottomNav.width`) whichever tab is
+  current, so nothing in it moves but the red capsule, on `land`. The page changes at once.
+- Icons: a filled house, three rising bars, a heart with a pulse cut out.
 - System Liquid Glass tinted #1C1C20 at 82%, with a black 45% shadow, radius 6, 2 down. The tint is dense so that colour
   passing underneath does not glow through.
 - Holding a tab shows its name large.
 - Behind it the page fades towards its own colour, from 18 above the bar to past the home indicator. It is solid from
   26 below the bar's top, so words resting there don't show beside the bar.
   A page with its own key docked at the foot (`docksKey()`) turns the fade off.
-- With the page at its top, a section on Home, Train, Progress or Health never rests half behind the bar (`NavFold`). Its
+- With the page at its top, a section on Home, Progress or Health never rests half behind the bar (`NavFold`). Its
   head and first row are either readable above the bar, 8 clear of it, or the section starts where the fade is solid. On
   Home that holds for the day's numbers and This week too (`HomeRests`). The page is
   laid out in one pass (`NavFoldStack`) from the window's own safe areas: the bar's top is 716 down the page on a
   402 × 874 phone and 585 on a 375 × 667 one.
 - A tab's page fades out over the 18 points under the status bar, only while it is scrolled (`statusFade`). A pushed
   page has its header there instead.
-- While a workout is under way and off screen, a round pill (58 / 50) sits left of the tabs, 10 / 5 away; on
-  the small phone the two run from margin to margin. It shows the
-  rest countdown in a ring that drains without stopping, then "Go" with the set number on white, or the lift and
-  progress when no rest is running. It opens the workout.
+- While a workout is under way and off screen, a round pill (58 / 50) sits left of the tabs, 10 / 5 away, and
+  the two are centred as one. It shows the rest countdown in a ring that drains without stopping, then "Go" with the set
+  number on white, or the lift and progress when no rest is running. It opens the workout.
 - The bar and pill are hidden while the keyboard or the set pad is up.
 - Tapping another tab opens it at its root, at the top. Tapping the current one goes back to its root, or to the top if
   already there.
@@ -188,7 +187,7 @@ Source: `DesignSystem/BruutPageHeader.swift` (`BruutPageLayout`, `BruutPageHeade
 - The title is Unbounded 30 / 26 with one line of facts under it, 15 medium `grey1`, the parts joined by dots. A title of
   several words wraps and keeps its size; one long word shrinks to its line.
 - After 46 / 40 of scrolling, when the title is under the header, its words show there at 17 semibold.
-- `PrgPage`, `PrfPage`, `TrnPage` and `ProgressDetailPage` (Badges) are the pages of Progress and Health, Profile, Train
+- `PrgPage`, `PrfPage`, `TrnPage` and `ProgressDetailPage` (Badges) are the pages of Progress and Health, Profile, training
   and Badges on this one top. `HltRefreshPage` adds pull to refresh; Steps and Body weight use it.
 - Save is in one place. A page that edits something has it as the word at the right of its header, grey until there is
   something to save (Measure) or saying what is missing when pressed (a new lift, the profile). A sheet, which has no
@@ -199,8 +198,8 @@ Source: `DesignSystem/BruutPageHeader.swift` (`BruutPageLayout`, `BruutPageHeade
 
 Source: `Features/Home/HomeView.swift`, `HomeCardViews.swift`, `HomeLiftRows.swift`, `HomeLineup.swift`,
 `HomeQuietLine.swift`, `HomeSections.swift` (the parts, their order and where they rest); the week strip is
-`TrnDayStrip` in `Features/Train/TrnTab.swift`, and Coming up, the notices, Your routines and Library are the views Train
-draws, in `Features/Train/TrainSections.swift`.
+`TrnDayStrip` in `Features/Train/TrnDayStrip.swift`, and Coming up, the notices, Your routines and Library are in
+`Features/Train/TrainSections.swift`. Home is the one screen for today: what to lift, Start, and every way into training.
 
 One margin (`gutter`, 20 or 16) holds every edge, and the spaces come from one grid (`HomeGrid` in
 `DesignSystem/HomeLook.swift`), which has four sizes by the screen's height: 860 and up, 830, 700, and under 700. The
@@ -210,7 +209,8 @@ Coming up and what follows start wholly under it, until the page is scrolled.
 
 From the top:
 
-1. Header: today's date, with the program and week or a greeting under it.
+1. Header: today's date, with the program and week under it ("Push Pull Legs · week 3" and a small chevron), which opens
+   the program's page, in a target 44 tall. With no program it is a greeting, plain words.
 2. Week strip: seven day tiles with the letter above and the date below, the first and the last on the margins. Today is
    a solid white tile (green once it's done) and its date is `redText`. Another day selected has a 2 pt white edge.
    A record day has a medal on its corner. Selecting a day slides the card's content 24 sideways, later days from the
@@ -224,7 +224,7 @@ From the top:
    day, or one with no lifts, they are three equal columns, each a label, a number and a 4 pt bar, over a hairline; the
    numbers' row has one height whatever is in it, so the bars line up. Supplements are a dash with none added. Both open
    Health, and keep today's shape while another day is on the card.
-5. Coming up: the program's next three workouts, as on Train. A tap shows that day on the card, and the page goes back to
+5. Coming up: the program's next three workouts. A tap shows that day on the card, and the page goes back to
    its top. On a rest day it starts a workout later, since the card has the next one. A notice follows it when there is
    one ("Welcome back", "Wave 2 done").
 6. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
@@ -267,26 +267,21 @@ The other days:
 The button is a red Start, or Resume with the rest countdown. "Train anyway", "Train now", "View program" and "See
 workout" are secondary, 48 tall.
 
-## Train
+## Training's pages
 
-Source: `Features/Train/TrainTab.swift`, `TrnTab.swift`, `TrnKit.swift`, `TrainSections.swift`.
+Source: `Features/Train/TrainView.swift` (`WorkoutPreview`), `ProgramPicker.swift`, `PlansView.swift`, `PlanEditor.swift`,
+`ExerciseLibraryView.swift`, `TrnMoments.swift` (`TrnEmptyWorkout`), `TrnKit.swift`.
 
-- With a program: a header with the program's name and week, the week strip on the page, then the selected day's card.
-  Without one, the strip is in the same place, and the card's top row opens the programs.
-- The card is the hero, with the margin of Home's card (24 / 16), so Start is one width on both tabs.
-  With a program and lifts to show, it has the day's name in Unbounded 40 / 34 on one line (it may shrink to 60%), and
-  the plate art (`TodayHeroBar`, 150 square) running 44 past the top right corner.
-- Lifts are listed in full up to 11. From 12, the first five show with an "N more lifts" row that opens the rest in
-  place.
-- The button follows the list: red Start or Resume, or a secondary such as "Train anyway", "Train now", "See workout" or
-  "View program".
-- A lift done with a dumbbell in each hand says "each hand" after its sets, here, on Home and on the workout's own page,
-  because its weight is for one hand (`Lift.eachHand`). A weight in a sentence reads "65 lb each hand" everywhere. Only
-  a column's head or the small word under a number is shorter: "LB EACH", "each".
-- Below the card: Coming up, a notice when there is one, Your routines, Library. Home draws the same sections
-  (`TrainSections.swift`), so a notice answered on one page is gone from the other. The week strip here doesn't play the
-  completed week; Home's does.
-- Changing the day slides the card's content sideways, as on Home.
+Training has no tab of its own since build 32. Its pages open from Home, on Home's stack:
+
+- The workout's page: the name on the day's card, and whatever asks for today's plan (a widget, the shortcut, Progress
+  before the first workout).
+- A program's page: the header's line, the link beside Coming up, a workout there that is next week, and "View program".
+- Programs, the exercise library and Empty workout: Library. Routines and the routine editor: Your routines.
+
+A lift done with a dumbbell in each hand says "each hand" after its sets, on Home and on the workout's own page, because
+its weight is for one hand (`Lift.eachHand`). A weight in a sentence reads "65 lb each hand" everywhere. Only a column's
+head or the small word under a number is shorter: "LB EACH", "each".
 
 The plan editor (`PlanEditor.swift`) and routines: the title is the plan's name, editable, with a pencil, at the
 height of every other page's title; the facts line under it says how many lifts. "Hold a lift to move it" says how to

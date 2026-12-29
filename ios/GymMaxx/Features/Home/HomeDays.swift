@@ -60,9 +60,6 @@ struct HomeLiftLine: Identifiable {
     var last: String? = nil
     /// A record in this lift that day.
     var best = false
-    /// "All sets", "2 of 3 full".
-    var full: String? = nil
-    var fullMet = false
     /// The live lift's sets, done or not.
     var dots: [Bool] = []
 
@@ -120,14 +117,13 @@ struct HomeCardModel {
         case see
         /// No program: "Start empty workout" in red.
         case empty
-        /// Build 32, another day's card as Train has them: the next program
-        /// day, once today is settled, and a later one.
+        /// Build 32, another day's card: the next program day, once today is
+        /// settled, and a later one.
         case trainNow
         case program
     }
 
     var eyebrow: String
-    var eyebrowColor: Color = BruutColor.grey2
     var meta = ""
     var title: String
     var check = false
@@ -136,7 +132,6 @@ struct HomeCardModel {
     var coachUp: String? = nil
     var coachTail = ""
     var why: [HomeWhyLine] = []
-    var rows: [HomeLiftLine] = []
     var record: HomeCardRecord? = nil
     var next: HomeCardNext? = nil
     var key: Key = .none
@@ -147,7 +142,7 @@ struct HomeCardModel {
     /// The rows show a day trained: the values are what was lifted.
     var done = false
 
-    // Build 27, Home's "First lift" card (round 3). Train reads the rows.
+    // Build 27, Home's "First lift" card (round 3).
 
     /// The first lift, big; nil draws the coach's line and the rows.
     var first: HomeFirstLift? = nil
@@ -161,14 +156,14 @@ struct HomeCardModel {
     var liveSince: Date? = nil
     var frozenTime: String? = nil
     var workingSet: HomeWorkingSet? = nil
-    /// Home's own words where they differ from Train's line: "Rest day"
-    /// over "Rest".
+    /// The card's own words where they differ from the title and the
+    /// eyebrow: "Rest" for "Rest day".
     var homeEyebrow: String? = nil
     var homeTitle: String? = nil
     var homeMeta: String? = nil
 
-    /// Build 32: Home's rows, the day's lifts as its card lists them. Train
-    /// reads `rows`. Empty draws the older layout.
+    /// Build 32: the day's lifts as the card lists them. Empty draws the
+    /// older layout.
     var lifts: [HomeLiftLine] = []
     /// How many of them have their tick.
     var liftsDone: Int { lifts.filter(\.done).count }
@@ -224,7 +219,7 @@ struct HomeContext {
         return HomeBuild.isBefore(date(index), start: planStart, calendar: cal)
     }
 
-    /// The workout a day to come holds (Train's rule).
+    /// The workout a day to come holds.
     func workout(ahead k: Int) -> TodayWorkout? {
         if k == 0 { return workout }
         if let w = TodayWorkout.ahead(k) { return w }
@@ -435,7 +430,7 @@ enum HomeBuild {
             let reason = line ?? whyWords(shown.change, up: shown.up, before: before)
             why.append(HomeWhyLine(id: i, lift: item.lift.name, target: target, reason: reason))
         }
-        var m = HomeCardModel(eyebrow: eyebrow, meta: meta, title: word(w), why: why, rows: rows,
+        var m = HomeCardModel(eyebrow: eyebrow, meta: meta, title: word(w), why: why,
                               titleID: "todayHero", opens: .workout)
         if let engine {
             m.coachLead = engine
@@ -539,8 +534,6 @@ enum HomeBuild {
                 row.dots = entries.map(\.done)
             } else if !entries.isEmpty, doneCount == entries.count {
                 row.detail = "\(doneCount) of \(entries.count) sets done"
-                row.full = "Done"
-                row.fullMet = true
             } else if !entries.isEmpty {
                 row.detail = "\(entries.count) × \(entries.first?.reps ?? lift.reps)" + (doneCount > 0 ? " · \(doneCount) done" : "")
             }
@@ -554,8 +547,8 @@ enum HomeBuild {
         let title = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
         // Build 29: the rest pill beside the nav keeps the time; Resume
         // stays one word.
-        var m = HomeCardModel(eyebrow: eyebrow, eyebrowColor: BruutColor.redText, meta: meta, title: title,
-                              rows: rows, key: .resume(rest: nil), titleID: "todayHero", opens: .logger)
+        var m = HomeCardModel(eyebrow: eyebrow, meta: meta, title: title,
+                              key: .resume(rest: nil), titleID: "todayHero", opens: .logger)
         // Home: the lift you're on, big, then the lifts still to do.
         m.liveSince = session.clockStart
         m.frozenTime = session.isPaused ? session.elapsed().clock : nil
@@ -606,18 +599,10 @@ enum HomeBuild {
             let special = l.equipment == Equipment.assisted.rawValue || l.equipment == Equipment.weighted.rawValue
             let value = special ? l.labeledValue() : l.value
             let unit: String? = special ? nil : (l.weight > 0 ? Units.current.symbol : (l.reps == 1 ? "rep" : "reps"))
-            let mine = daySets.filter { $0.lift.lowercased() == l.name.lowercased() && $0.dropOf == nil }
-            let judged = mine.compactMap(\.matchedTarget)
-            var row = HomeLiftLine(id: i, name: l.name, icon: BruutIcons.key(lift: l.name),
+            return HomeLiftLine(id: i, name: l.name, icon: BruutIcons.key(lift: l.name),
                                   // "each hand" as on the day before it was done.
                                   detail: LiftKit.lift(named: l.name)?.eachHand(l.scheme, top: l.weight) ?? l.scheme,
                                   value: value, unit: unit, best: l.record)
-            if !l.record, !judged.isEmpty {
-                let met = judged.filter { $0 }.count
-                row.full = met == judged.count ? "All sets" : "\(met) of \(judged.count) full"
-                row.fullMet = met == judged.count
-            }
-            return row
         }
         let plates = c.plates.filter { c.cal.isDate($0.date, inSameDayAs: date) }
         let best = plates.max {
@@ -638,9 +623,9 @@ enum HomeBuild {
             }
         }
         let count = max(plates.count, t?.records.count ?? 0)
-        var m = HomeCardModel(eyebrow: "Done · " + when, eyebrowColor: BruutColor.green, meta: metaParts.joined(separator: " · "),
+        var m = HomeCardModel(eyebrow: "Done · " + when, meta: metaParts.joined(separator: " · "),
                               title: (t?.name).flatMap { $0.isEmpty ? nil : HomeName.short($0) } ?? "Workout",
-                              check: true, rows: rows, record: record, titleID: isToday ? "trainedBand" : "homeDay\(index)",
+                              check: true, record: record, titleID: isToday ? "trainedBand" : "homeDay\(index)",
                               opens: .visit(date), done: true)
         m.key = .see
         // Home: the best set, big; the gold medal only for a record.
@@ -744,8 +729,7 @@ enum HomeBuild {
         return m
     }
 
-    /// Home's today with no program and no routine to suggest: a free day
-    /// (Train keeps your own plan's list).
+    /// Home's today with no program and no routine to suggest: a free day.
     static func isFreeDay(_ c: HomeContext) -> Bool {
         guard !c.quiet, case .plan(let deload) = c.state, !deload else { return false }
         return c.routine == nil && c.plan == nil && !c.workout.isProgramDay && c.workout.program == nil
@@ -769,7 +753,7 @@ enum HomeBuild {
         let days = TrainingLog.daysSinceLast(now: c.now)
         var m = HomeCardModel(eyebrow: days.map { "Welcome back · \($0) days off" } ?? "Welcome back",
                               meta: "\(c.back.count) \(c.back.count == 1 ? "lift" : "lifts")", title: "Comeback",
-                              coachLead: "Temporary targets. No progression today.", rows: rows,
+                              coachLead: "Temporary targets. No progression today.",
                               key: .start(label: "Start Comeback", id: "startComeback"), titleID: "comebackCard")
         if let lift = c.back.first, let row = rows.first {
             m.first = HomeFirstLift(label: "First up", note: .plain("Temporary targets"),

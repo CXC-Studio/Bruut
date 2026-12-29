@@ -17,7 +17,7 @@ jobs:
         suite: [screens-Debug, compact-Debug, performance-Debug]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    # Build 29's compact job (the set table tests, then a walk of 139 screens)
+    # Build 29's compact job (the set table tests, then a walk of 139 screens, as many as build 32's)
     # took 57 minutes on a slow runner; leave room.
     timeout-minutes: 90
     env:

@@ -11,8 +11,9 @@ final class RetainedRoutesV9Tests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["tab.Home"].waitForExistence(timeout: 35))
         XCTAssertTrue(app.buttons["tab.Progress"].exists)
-        XCTAssertTrue(app.buttons["tab.Train"].exists)
         XCTAssertTrue(app.buttons["tab.Health"].exists)
+        // Build 32: three tabs. Training is on Home.
+        XCTAssertFalse(app.buttons["tab.Train"].exists)
         return app
     }
 

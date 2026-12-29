@@ -4,8 +4,8 @@ import SwiftUI
 import Testing
 @testable import GymMaxx
 
-/// The third screenshot review of build 30, on both phones: where Train's
-/// sections rest against the nav, Home's superset bar, "each hand" and the
+/// The third screenshot review of build 30, on both phones: where the
+/// training sections rest against the nav, Home's superset bar, "each hand" and the
 /// words and sizes that changed with them. The numbers are measured from
 /// the iPhone 16 Pro and iPhone SE screenshots.
 @MainActor

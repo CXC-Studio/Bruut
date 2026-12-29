@@ -665,7 +665,7 @@ struct PlanEditorSheet: View {
                 }
                 .buttonStyle(BruutPressStyle(dimsDisabled: true))
                 .disabled(!canSave || savedRoutine || !TrainKit.valid(routineTitle))
-                .accessibilityHint("Your routines sit on Train, ready for another day.")
+                .accessibilityHint("Your routines sit on Home, ready for another day.")
                 .accessibilityIdentifier("planSaveRoutine")
                 .padding(.top, 8)
             }

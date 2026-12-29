@@ -20,9 +20,10 @@ drawn() {
   echo "NOT DRAWN $1: its first frame was not confirmed, so check the picture"
   sed 's/^/STAGE /' "$note" 2>/dev/null | tail -20 || true
 }
-# Every main screen and each rebuilt page: Train, the logger, Progress, Health with its calculators and
-# measurements (build 25), and the profile's pages.
-for screen in setup home train library plans programs preview logger loggerPad loggerMid loggerPlates loggerPlatesOdd loggerEZ loggerDumbbells loggerGreen done doneNormal doneShort share progress calendar lift records health steps body water profile settings \
+# Every main screen and each rebuilt page: Home and what it opens, the logger, Progress, Health with its
+# calculators and measurements (build 25), and the profile's pages. The app stages each by its name and
+# stops on a name it doesn't know, so a stale one is no picture of Home.
+for screen in setup home library plans programs preview logger loggerPad loggerMid loggerPlates loggerPlatesOdd loggerEZ loggerDumbbells loggerGreen done doneNormal doneShort share progress calendar lift records health steps body water profile settings \
   program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements weighIns \
   calculators calcMaintenance calcPad calcProtein calcMacros calcBmi calcBodyFat calcFfmi calcMax calcScore \
   measurements measureLog measurePad measureFilled bodyPart \
@@ -35,7 +36,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
   args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek xoxox-p -demoAtHomeNow -screen "$screen")
   case "$screen" in
     setup) args=(-uiTesting -testAccess -chooseMode -onboarded NO -firstWorkoutDone NO -healthOff YES);;
-    home|train|plans|preview|library|health|editor|howto|customExercise) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
+    home|plans|preview|library|health|editor|howto|customExercise) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
   esac
   xcrun simctl terminate "$id" "$bundle" >/dev/null 2>&1 || true
   if [[ -f "$note" ]]; then : > "$note"; fi
@@ -86,9 +87,12 @@ shoot home-first "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone NO -u
 shoot home-free "^root home" "${lifter[@]}" -firstWorkoutDone YES -untrainedToday -screen home
 shoot home-kg "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -weightUnit kg -screen home
 shoot home-scroll "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen home
-# The other tabs at their foot: the last line clears the nav (Progress's is
-# progressDoors, above), and Train on a lift day already done.
-shoot train-scroll "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen train
+# Between Home's card and its foot: Coming up, This week and Your routines.
+shoot home-middle "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeMiddle -screen home
+# Another day on Home's card: Friday, trained, with See workout.
+shoot home-past-day "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeDay 4 -screen home
+# Health at its foot: the last line clears the nav (Progress's is
+# progressDoors, above).
 shoot health-scroll "^root health" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen health
 # Build 25's cards between Health's ends, with nothing logged yet, in
 # kilograms, and at a large text size.
@@ -105,8 +109,9 @@ shoot calculators-large "^root calculators" "${fresh[@]}" "${large[@]}" -screen 
 shoot measurements-large "^root measurements" "${fresh[@]}" "${large[@]}" -screen measurements
 shoot measure-large "^root measureLog" "${fresh[@]}" "${large[@]}" -screen measureLog
 shoot profile-large "^root profile" "${fresh[@]}" "${large[@]}" -screen profile
-shoot train-done "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen train
-shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen trainActive
+# Home's foot with a workout under way: the Library without an empty
+# workout and Quick log, clear of the rest pill too.
+shoot home-live-scroll "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -homeScrolled -screen homeActive
 # Build 26: the plate panel in kilograms, and at a large text size.
 shoot plates-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerPlates
 shoot ez-kg "^ready" "${fresh[@]}" -weightUnit kg -screen loggerEZ
@@ -115,7 +120,7 @@ shoot plates-large "^ready" "${fresh[@]}" "${large[@]}" -screen loggerPlates
 # Build 28: the logger's header and the edit page at a large text size.
 shoot logger-large "^ready" "${fresh[@]}" "${large[@]}" -screen logger
 shoot workout-edit-large "^root workoutEdit" "${fresh[@]}" "${large[@]}" -screen workoutEdit
-# Build 27: Home's First lift card on dumbbells (and Train beside it); Health's Supplements card by time of day in each state (empty,
+# Build 27: Home's card on dumbbells; Health's Supplements card by time of day in each state (empty,
 # part way, all taken, eight, a full morning, long names and doses), the
 # protein calculator on lean bulk and on cut, and pull to refresh at ready
 # (staged, -refreshStage), with Reduce Motion too.
@@ -128,7 +133,6 @@ shoot supp-long "^root health" "${fresh[@]}" -supplementsDemo long -screen healt
 shoot protein-bulk "^root calcProtein" "${fresh[@]}" -proteinGoal bulk -screen calcProtein
 shoot protein-cut "^root calcProtein" "${fresh[@]}" -proteinGoal cut -screen calcProtein
 shoot home-dumbbells "^root home" "${lifter[@]}" -program "Dumbbell Push Pull Legs" -programDone 1 -firstWorkoutDone YES -untrainedToday -screen home
-shoot train-dumbbells "^root train" "${lifter[@]}" -program "Dumbbell Push Pull Legs" -programDone 1 -firstWorkoutDone YES -untrainedToday -screen train
 shoot refresh-ready "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage threshold -screen home
 shoot refresh-loading "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage loading -refreshAge 0.8 -screen home
 shoot refresh-done "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -refreshStage done -screen home

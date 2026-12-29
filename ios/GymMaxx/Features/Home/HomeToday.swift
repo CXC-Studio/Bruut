@@ -249,8 +249,7 @@ nonisolated struct HomeRecordSet: Equatable, Sendable {
 
 /// This week along the workout card's foot (home.html, CE2): seven days,
 /// Monday first, from the log (the days trained), the program you picked
-/// (the days it plans, the same week Train's squares show) and the weekly
-/// target (Train's "2 of 4" and Progress's weeks on target).
+/// (the days it plans) and the weekly target (Progress's weeks on target).
 nonisolated struct HomeWeek: Equatable, Sendable {
     nonisolated enum Kind: Equatable, Sendable {
         /// A workout was saved that day: green with a tick.

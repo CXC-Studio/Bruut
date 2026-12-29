@@ -1,8 +1,8 @@
 # Rendered equipment
 
 > **`render_all.sh` deletes art the app uses.** Its `export.py` removes the whole of `Equipment.xcassets` before it writes
-> its own images, a draft run included. Fifteen image sets in use have no generator in this repository and would be lost:
-> `TodayHeroBar`, `RefreshLatBar`, `RefreshCable` and `RefreshPulley00` to `RefreshPulley11`. (`MachineStack` would go too;
+> its own images, a draft run included. Fourteen image sets in use have no generator in this repository and would be lost:
+> `RefreshLatBar`, `RefreshCable` and `RefreshPulley00` to `RefreshPulley11`. (`MachineStack` would go too;
 > nothing uses it.) Commit first, and afterwards restore those folders with
 > `git checkout -- <folder>`. `export_bars.py` on its own is safe: it only writes its own ten image sets.
 

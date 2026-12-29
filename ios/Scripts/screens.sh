@@ -122,13 +122,13 @@ stack_of() {
   tr '\n' ';' < "$NOTE" 2>/dev/null | sed 's/^/  notes: /'; echo
 }
 
-# Train (AD1, design/bruut-ahead/train-tab.html): the owner's Sunday as
-# Home draws it, the demo log pinned to that moment (-demoAtHomeNow: Mon,
-# Wed and Fri trained), on the program the mockups draw (PPL's Pull day,
-# its Mon, Wed, Fri and Sun as -homeWeek plans them). -trainCard picks the
-# card in view (a day from Monday): Friday trained, next Monday to come.
+# Training on Home (build 32: Train was a tab of its own): the owner's
+# Sunday, the demo log pinned to that moment (-demoAtHomeNow: Mon, Wed and
+# Fri trained), on the program the mockups draw (PPL's Pull day, its Mon,
+# Wed, Fri and Sun as -homeWeek plans them). -homeDay puts another day on
+# the card (0 is Monday): Friday trained. -homeMiddle shows what is under
+# the card, Coming up first; -homeScrolled the page's foot.
 TRAIN_AM="$OWNER $PPL -programDone 1 $AM -demoAtHomeNow"
-TRAIN_PM="$TRAINED $PPL -programDone 2 -userName Sam -homeNow 2026-12-06T19:40 -homeWeek x-x-x-x -demoAtHomeNow"
 TRAIN_REST="$OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-05T09:10 -homeWeek x-x-x-p -demoAtHomeNow -restDay YES"
 # The pages: the preview and the editor on your own plan (its superset
 # and link circles), the logger on the demo's Push Day (last time from the
@@ -137,11 +137,9 @@ TRAIN_PLAN="$OWNER $AM -demoAtHomeNow"
 LOGGER="$TRAINED -userName Sam $AM -demoAtHomeNow"
 train_shots() {
   local T="$1"
-  shot "${T}train"                 $TRAIN_AM -screen train
-  shot "${T}train-past"            $TRAIN_AM -trainCard 4 -screen train
-  shot "${T}train-next"            $TRAIN_AM -trainCard 7 -screen train
-  shot "${T}train-trained"         $TRAIN_PM -screen train
-  shot "${T}train-rest"            $TRAIN_REST -screen train
+  shot "${T}home-past-day"         $TRAIN_AM -homeDay 4 -screen home
+  shot "${T}home-coming-up"        $TRAIN_AM -homeMiddle -screen home
+  shot "${T}home-rest-coming-up"   $TRAIN_REST -homeMiddle -screen home
   shot "${T}preview"               $TRAIN_PLAN -screen preview
   WAIT=12 STAGED=1 shot "${T}logger"        $LOGGER -screen logger
   WAIT=12 STAGED=1 shot "${T}logger-pad"    $LOGGER -screen loggerPad
@@ -176,7 +174,7 @@ new_ui_shots() {
   WAIT=12 STAGED=1 shot s193-kg-done          $LOGGER $KG -screen done
   WAIT=14 shot s194-kg-settings               $HDATA $KG -screen settings
   WAIT=14 shot s195-kg-equipment              $HDATA $KG -screen equipment
-  shot s196-kg-train                          $TRAIN_AM $KG -screen train
+  shot s196-kg-home                           $TRAIN_AM $KG -screen home
   shot s197-kg-preview                        $TRAIN_PLAN $KG -screen preview
   shot s198-kg-program-waves                  $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow $KG -screen programWaves
   WAIT=12 shot s200-kg-progress               $PROG $KG -screen progress
@@ -198,7 +196,7 @@ new_ui_shots() {
 
 # Progress (the Bento tab, design/bruut-ahead/progress-tab.html ?shot=C) and
 # its pages, at the mockups' moment: Sunday 7:42 AM, Mon, Wed and Fri
-# trained, Pull to do (the demo pinned to it, as Train's walk). The young
+# trained, Pull to do (the demo pinned to it, as TRAIN_AM). The young
 # logs: day one (nothing logged: no records, no badges) and the first week
 # (-firstWeek: three workouts, no records yet).
 PROG="$OWNER $PPL -programDone 1 $AM -demoAtHomeNow"
@@ -516,11 +514,14 @@ if [ "${ONLY:-all}" = "progress" ]; then
   exit 0
 fi
 
-# Train and the pages under it first (ONLY=train stops after them).
+# Home's training parts and the pages under them first (ONLY=train stops
+# after them): the waves' day, a finished wave's notice, the sections with
+# no program and with a workout under way.
 train_shots "s04-"
-WAIT=10 shot s99-train-waves      $OWNER $WAVES $AM -homeWeek x-x-x-p -demoAtHomeNow -screen train
-shot s100-train-no-program        $OWNER $AM -demoAtHomeNow -screen train
-WAIT=12 STAGED=1 shot s101-train-under-way $TRAINED $PPL -userName Sam -screen trainActive
+WAIT=10 shot s99-home-waves       $OWNER $WAVES $AM -homeWeek x-x-x-p -demoAtHomeNow -screen home
+shot s99b-home-wave-done          $OWNER $WAVES $AM -homeWeek x-x-x-p -demoAtHomeNow -waveDone YES -homeMiddle -screen home
+shot s100-home-no-program-scroll  $OWNER $AM -demoAtHomeNow -homeScrolled -screen home
+WAIT=12 STAGED=1 shot s101-home-under-way-scroll $TRAINED $PPL -userName Sam -homeScrolled -screen homeActive
 shot s102-plans                   $TRAINED $PPL -userName Sam $AM -demoAtHomeNow -screen plans
 shot s103-preview-program-day     $TRAIN_AM -screen preview
 WAIT=12 STAGED=1 shot s104-editor          $TRAIN_PLAN -screen editor
@@ -536,8 +537,7 @@ if [ "${ONLY:-all}" = "train" ]; then
   exit 0
 fi
 
-# The three tabs (Home, Train, Progress), Profile from the avatar,
-# and a few states worth seeing.
+# Home, and a few states worth seeing.
 shot s01-home         $TRAINED -screen home
 shot s02-home-day-one $NEW -stepsToday 0 -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home

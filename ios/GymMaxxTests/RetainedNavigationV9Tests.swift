@@ -7,7 +7,7 @@ import Testing
 @Suite("Build 17 retained navigation", .serialized)
 struct RetainedNavigationV9Tests {
     @Test func legacyScreenDecodesToSteps() {
-        #expect(AppTab.allCases.map(\.title) == ["Home", "Train", "Progress", "Health"])
+        #expect(AppTab.allCases.map(\.title) == ["Home", "Progress", "Health"])
         #expect(AppTab(rawValue: "health") == .health)
         #expect(BruutScreen(rawValue: "health") == .steps)
         #expect(BruutScreen.steps.url?.absoluteString == "bruut://steps")
@@ -15,12 +15,13 @@ struct RetainedNavigationV9Tests {
         #expect(BruutScreen.calendar.url?.absoluteString == "bruut://calendar")
     }
 
-    @Test func repeatedStepsRequestNeverStacksOrDropsTrain() {
+    @Test func repeatedRequestsNeverStackOrDropHomesPages() {
         let navigator = AppNavigator()
-        var paths = AppNavigator.Paths(home: NavigationPath(), train: NavigationPath(), progress: NavigationPath())
-        var tab: AppTab = .train
-        paths.train.append(Route.workout)
-        paths.home.append(Route.water)
+        var paths = AppNavigator.Paths(home: NavigationPath(), progress: NavigationPath())
+        var tab: AppTab = .home
+        // Programs, and the program's page over it.
+        paths.home.append(Route.programs)
+        paths.home.append(Route.program("Push Pull Legs"))
         paths.progress.append(Route.body)
         paths.progress.append(Route.supplements)
         for _ in 0..<2 {
@@ -30,8 +31,7 @@ struct RetainedNavigationV9Tests {
             #expect(tab == .health)
             #expect(paths.health.count == 1)
             #expect(paths.progress.count == 2)
-            #expect(paths.home.count == 1)
-            #expect(paths.train.count == 1)
+            #expect(paths.home.count == 2)
         }
         navigator.request = .healthHub
         navigator.apply(tab: &tab, paths: &paths)
@@ -40,11 +40,17 @@ struct RetainedNavigationV9Tests {
         navigator.request = .progress
         navigator.apply(tab: &tab, paths: &paths)
         #expect(paths.progress.count == 0)
-        navigator.request = .water
+        // Today's plan and water are on Home: each in place of what was open.
+        for screen in [BruutScreen.plan, .plan, .water] {
+            tab = .progress
+            navigator.request = screen
+            navigator.apply(tab: &tab, paths: &paths)
+            #expect(tab == .home)
+            #expect(paths.home.count == 1)
+        }
+        navigator.request = .home
         navigator.apply(tab: &tab, paths: &paths)
-        #expect(tab == .home)
-        #expect(paths.home.count == 1)
-        #expect(paths.train.count == 1)
+        #expect(paths.home.count == 0)
     }
 }
 #endif

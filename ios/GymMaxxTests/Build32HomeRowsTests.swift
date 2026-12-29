@@ -145,8 +145,6 @@ struct Build32HomeRowsTests {
         let card = planned(day.workout, state: .dayOne)
         #expect(card.lifts.allSatisfy { $0.value.isEmpty && HomeRowWords.second($0) == nil && HomeRowWords.chip($0) == nil })
         #expect(card.lifts.first?.detail.hasPrefix("Start light") == true)
-        // Train's rows are its own.
-        #expect(card.rows.first?.value == Units.number(165))
     }
 
     // MARK: The fold
@@ -206,8 +204,6 @@ struct Build32HomeRowsTests {
         // The key stays the grey one, and the coach is quiet.
         if case .see = card.key {} else { Issue.record("A finished day's key isn't See workout") }
         #expect(!HomeCardRules.showsCoach(card, small: false))
-        // Train's rows keep what they had.
-        #expect(card.rows.allSatisfy { $0.up == nil && !$0.done })
     }
 
     // MARK: A rest day
@@ -221,8 +217,6 @@ struct Build32HomeRowsTests {
         #expect(card.homeMeta?.hasPrefix("Push tomorrow") == true)
         #expect(card.lifts.map(\.name) == ["Bench Press", "Lat Pulldown", "Barbell Row"])
         #expect(card.lifts.allSatisfy { $0.quiet && !$0.done })
-        // Train still has no list on a rest day.
-        #expect(card.rows.isEmpty)
         if case .anyway = card.key {} else { Issue.record("A rest day's key isn't Train anyway") }
         #expect(!HomeCardRules.showsCoach(card, small: false))
     }

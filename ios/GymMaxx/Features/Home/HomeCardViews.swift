@@ -1,14 +1,31 @@
 import SwiftUI
 
-// Home's header and day card (the week strip is HomeFirstLift.swift's), drawn from `HomeBuild`'s models
+// Home's header and day card (the week strip is TrnDayStrip.swift's), drawn from `HomeBuild`'s models
 // (mockups/app-v1 home.js: HEADER, WEEKPANEL, K1CARD, COACHLINE, LIFTROWS,
 // STARTKEY, RECROW).
 
-/// The header: the red mark, the date and the program's week, the avatar.
+/// The header's line under the date: the program and its week, which is the
+/// way to the program's page, or the greeting, which is only words.
+nonisolated struct HomeHeaderLine: Equatable, Sendable {
+    let text: String
+    /// The program the line opens; nil and it isn't a button.
+    var program: String? = nil
+
+    /// "Push Pull Legs · week 3" on a program, else the greeting.
+    static func make(program: String?, week: String?, greeting: String) -> HomeHeaderLine {
+        guard let program, !program.isEmpty else { return HomeHeaderLine(text: greeting) }
+        return HomeHeaderLine(text: [program, week?.lowercased()].compactMap { $0 }.joined(separator: " · "),
+                              program: program)
+    }
+}
+
+/// The header: the red mark, the date over the program's week, the avatar.
 struct HomeHeader: View {
     let title: String
-    let sub: String?
+    let line: HomeHeaderLine
     let m: BruutMetrics
+    /// The program's page.
+    let openProgram: () -> Void
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -24,12 +41,21 @@ struct HomeHeader: View {
                     .minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("homeGreeting")
-                if let sub, !sub.isEmpty {
-                    Text(sub.replacingOccurrences(of: "Week ", with: "Week\u{00A0}"))
-                        .font(BruutFont.text(15, .medium, type))
-                        .foregroundStyle(BruutColor.grey2)
-                        .lineLimit(large ? 2 : 1)
-                        .minimumScaleFactor(0.8)
+                if line.program != nil {
+                    Button(action: openProgram) {
+                        HStack(spacing: 4) {
+                            words
+                            BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
+                                .accessibilityHidden(true)
+                        }
+                        .hitSlop44()
+                    }
+                    .buttonStyle(BruutPressStyle())
+                    .accessibilityLabel(line.text)
+                    .accessibilityHint("Opens your program")
+                    .accessibilityIdentifier("changeProgram")
+                } else if !line.text.isEmpty {
+                    words
                 }
             }
             .splashArrival(.greeting)
@@ -38,6 +64,14 @@ struct HomeHeader: View {
                 .splashArrival(.avatar)
         }
         .frame(minHeight: m.header + 8)
+    }
+
+    private var words: some View {
+        Text(line.text.replacingOccurrences(of: "week ", with: "week\u{00A0}"))
+            .font(BruutFont.text(15, .medium, type))
+            .foregroundStyle(BruutColor.grey2)
+            .lineLimit(type.isAccessibilitySize ? 2 : 1)
+            .minimumScaleFactor(0.8)
     }
 }
 
@@ -76,7 +110,7 @@ struct HomeDayCard: View {
     /// day with no lifts. Over the rows the line is simply there.
     var pen = false
     /// The day on the card. When it changes the hero stays where it is and
-    /// only what is on it changes, as on Train.
+    /// only what is on it changes.
     var day = 0
     /// How far to the side the new day comes in from: right for a later
     /// day, left for an earlier one. The old day leaves the other way, so
@@ -179,7 +213,7 @@ struct HomeDayCardBody: View {
     /// 29 min" on a rest day. The line is never cut: beside a longer name
     /// ("Push Day") the title gives up a tenth of its size, and beside one
     /// that still doesn't fit ("Upper Body Strength") the line goes under
-    /// it, the title at its full size, as Train's card has it.
+    /// it, the title at its full size.
     @ViewBuilder
     private var header: some View {
         let size: CGFloat = m.small ? 34 : 40
@@ -527,141 +561,6 @@ struct HomeDayCardBody: View {
                 .accessibilityIdentifier("trainViewProgram")
                 .padding(.top, top)
         }
-    }
-}
-
-/// A workout's lifts on Train's card: a row each with a hairline between,
-/// then "+N more" past the limit. Home's card has its own (`HomeLiftRows`).
-struct HomeLiftList: View {
-    let rows: [HomeLiftLine]
-    /// Rows before "+N more".
-    let limit: Int
-    let m: BruutMetrics
-    let openMore: () -> Void
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        let shown = Array(rows.prefix(limit))
-        let more = rows.count - shown.count
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(shown) { row in
-                if row.id > 0 { hairline }
-                HomeLiftRow(row: row, m: m)
-            }
-            if more > 0 {
-                hairline
-                Button(action: openMore) {
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: m.textColumn, height: 1)
-                        Text("+\(more) more")
-                            .font(BruutFont.text(13, .semibold, type))
-                            .foregroundStyle(BruutColor.grey1)
-                        Spacer(minLength: 4)
-                        BruutEndChevron(size: 11)
-                    }
-                    .frame(minHeight: m.more)
-                    .hitSlop44()
-                }
-                .buttonStyle(BruutPressStyle())
-                .accessibilityLabel("\(more) more lifts")
-                .accessibilityIdentifier("homeLiftsMore")
-            }
-        }
-    }
-
-    private var hairline: some View {
-        Rectangle()
-            .fill(BruutColor.hair)
-            .frame(height: 1)
-            .padding(.leading, m.textColumn)
-            .accessibilityHidden(true)
-    }
-}
-
-/// One lift: its figure, name and sets, and the weight on the right. On
-/// the small iPhone the sets sit on the name's line when both fit, so the
-/// key under the rows stays clear of the nav.
-struct HomeLiftRow: View {
-    let row: HomeLiftLine
-    let m: BruutMetrics
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        let large = type.isAccessibilitySize
-        HStack(alignment: .top, spacing: 0) {
-            BruutLiftIcon(key: row.icon, size: m.rowIcon, color: BruutColor.grey1)
-                .frame(width: m.textColumn, height: 20, alignment: .leading)
-                .padding(.top, 1)
-                .accessibilityHidden(true)
-            let layout = large
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-            layout {
-                if tight {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            name
-                            detail
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            name
-                            detail
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        name
-                        detail
-                    }
-                    if !large { Spacer(minLength: 4) }
-                }
-                VStack(alignment: large ? .leading : .trailing, spacing: 4) {
-                    HStack(spacing: 8) {
-                        if row.best {
-                            BruutChip(kind: .best)
-                        } else if let up = row.up {
-                            BruutChip(kind: .up(up))
-                        }
-                        BruutNumber(value: row.value, unit: row.unit, size: 17,
-                                    color: row.best ? BruutColor.gold : BruutColor.text)
-                    }
-                    if !row.dots.isEmpty {
-                        HomeSetDots(done: row.dots)
-                            .frame(height: 8)
-                    } else if let full = row.full {
-                        HStack(spacing: 4) {
-                            if row.fullMet { BruutGlyphView(glyph: .check, size: 10, color: BruutColor.green) }
-                            Text(full)
-                                .font(BruutFont.text(13, .medium, type))
-                                .foregroundStyle(BruutColor.grey1)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.vertical, tight ? 4 : 7)
-        .frame(minHeight: m.row, alignment: tight ? .center : .top)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("homeLift-\(row.id)")
-    }
-
-    private var tight: Bool { m.small && !type.isAccessibilitySize }
-
-    private var name: some View {
-        LiftNameText(row.name)
-            .font(BruutFont.text(15, .semibold, type))
-            .foregroundStyle(BruutColor.text)
-            .lineLimit(type.isAccessibilitySize ? 3 : 1)
-            .minimumScaleFactor(0.8)
-    }
-
-    private var detail: some View {
-        Text(row.detail)
-            .font(BruutFont.text(13, row.bright ? .semibold : .regular, type))
-            .foregroundStyle(row.bright ? BruutColor.text : BruutColor.grey1)
-            .lineLimit(type.isAccessibilitySize ? 3 : 1)
-            .minimumScaleFactor(0.8)
     }
 }
 

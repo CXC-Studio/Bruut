@@ -14,5 +14,5 @@ OnboardingTests/theRequestOmitsUnusedActiveEnergy       # HealthKit types have n
 OnboardingTopTests/theBarsSitAtOneHeightOnEveryStep     # lays out a view
 ProfilePhotoTests/itLivesInApplicationSupportNotUserDefaults # Linux has no Application Support folder
 ProfilePhotoTests/theCropIsA512PixelJPEG                # draws and encodes a picture
-RetainedNavigationV9Tests/repeatedStepsRequestNeverStacksOrDropsTrain # NavigationPath keeps no count
+RetainedNavigationV9Tests/repeatedRequestsNeverStackOrDropHomesPages # NavigationPath keeps no count
 StoryShareTests/cardsRenderAt1080By1920AndTheStickerAt1080Wide # renders a view

@@ -434,7 +434,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-/// The four tabs (Home, Train, Progress, Health) under the floating nav
+/// The three tabs (Home, Progress, Health) under the floating nav
 /// (Shell.swift). Each tab keeps its own navigation stack, made the first
 /// time the tab is opened and kept while you switch, so a tab comes back
 /// where you left it. Pages pushed from a tab keep the nav with that tab lit;
@@ -447,7 +447,6 @@ struct RootView: View {
     /// The one Profile, over whichever tab is showing.
     @State private var profile = ProfilePresenter.shared
     @State private var homePath = NavigationPath()
-    @State private var trainPath = NavigationPath()
     @State private var progressPath = NavigationPath()
     @State private var healthPath = NavigationPath()
     /// Each tab's ask to show its top (`tabTop`).
@@ -459,7 +458,6 @@ struct RootView: View {
     /// Build 30: a page with its own key docked over the nav.
     @State private var docked = DockedKeys.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var trainResume = TrainResumeShown.shared
 
     /// The keyboard or a number pad is up: no nav, no rest pill.
     private var navAside: Bool { keyboardUp || pads.up }
@@ -489,7 +487,6 @@ struct RootView: View {
     /// One zoom namespace per tab's stack (`zoomNamespace`), so a screen
     /// open in two tabs at once never finds the other tab's source.
     @Namespace private var homeZoom
-    @Namespace private var trainZoom
     @Namespace private var progressZoom
     @Namespace private var healthZoom
 
@@ -611,10 +608,9 @@ struct RootView: View {
         .environment(\.workoutZoom, workoutZoom)
         // A screen an App Intent, a widget or a link asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
-            var paths = AppNavigator.Paths(home: homePath, train: trainPath, progress: progressPath, health: healthPath)
+            var paths = AppNavigator.Paths(home: homePath, progress: progressPath, health: healthPath)
             AppNavigator.shared.apply(tab: &tab, paths: &paths)
             homePath = paths.home
-            trainPath = paths.train
             progressPath = paths.progress
             healthPath = paths.health
         }
@@ -644,7 +640,6 @@ struct RootView: View {
     private func path(_ t: AppTab) -> NavigationPath {
         switch t {
         case .home: homePath
-        case .train: trainPath
         case .progress: progressPath
         case .health: healthPath
         }
@@ -653,7 +648,6 @@ struct RootView: View {
     private func setPath(_ t: AppTab, _ value: NavigationPath) {
         switch t {
         case .home: homePath = value
-        case .train: trainPath = value
         case .progress: progressPath = value
         case .health: healthPath = value
         }
@@ -662,7 +656,6 @@ struct RootView: View {
     private func showTop(_ t: AppTab) {
         switch t {
         case .home: tops.home += 1
-        case .train: tops.train += 1
         case .progress: tops.progress += 1
         case .health: tops.health += 1
         }
@@ -680,26 +673,27 @@ struct RootView: View {
     @ViewBuilder private func page(_ t: AppTab) -> some View {
         switch t {
         case .home: stack(t, $homePath, homeZoom) { HomeView(path: $homePath) }
-        case .train: stack(t, $trainPath, trainZoom) { TrainView(path: $trainPath) }
         case .health: stack(t, $healthPath, healthZoom) { HealthTab(path: $healthPath) }
         case .progress: stack(t, $progressPath, progressZoom) { ProgressTab(path: $progressPath) }
         }
     }
 
-    /// Design-review renders (Scripts/screens.sh): `-screen train` and the
-    /// like open that screen at launch, so a Simulator screenshot needs no
-    /// UI-test taps. UI tests only.
+    /// Design-review renders (Scripts/screens.sh): `-screen progress` and
+    /// the like open that screen at launch, so a Simulator screenshot needs
+    /// no UI-test taps. UI tests only.
     private func stageForScreens() {
         guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
-        stage(screen)
+        // A stop nobody stages: Home would be photographed under its name.
+        guard stage(screen) else { return ScreenStage.unknown(screen) }
         // A stop on a page is confirmed by the page itself (`notesStagedPage`);
         // one on a tab's own root is on screen now.
         if (profile.staged ? profile.path : path(tab)).isEmpty { ScreenStage.rootAppeared() }
     }
 
-    private func stage(_ screen: String) {
+    /// False when no such screen is staged here.
+    private func stage(_ screen: String) -> Bool {
         switch screen {
-        case "train": tab = .train
+        case "home": tab = .home
         case "progress", "progressDoors": tab = .progress
         case "calendar", "calendarScrolled":
             tab = .progress
@@ -772,36 +766,36 @@ struct RootView: View {
             tab = .health
             healthPath.append(Route.steps)
         case "preview":
-            tab = .train
-            trainPath.append(Route.workout)
+            tab = .home
+            homePath.append(Route.workout)
         case "programs":
-            tab = .train
-            trainPath.append(Route.programs)
+            tab = .home
+            homePath.append(Route.programs)
         case "program":
-            tab = .train
-            trainPath.append(Route.programs)
-            trainPath.append(Route.program("Power Upper Lower"))
+            tab = .home
+            homePath.append(Route.programs)
+            homePath.append(Route.program("Power Upper Lower"))
         case "editor":
-            // TrainView pushes its editor when it sees this screen.
-            tab = .train
+            // HomeView pushes the plan's editor when it sees this screen.
+            tab = .home
         case "library", "libraryCustom", "customExercise":
             // "libraryCustom": searching for your own lift (-customDemo);
             // "customExercise": the page to make one, over the library.
-            tab = .train
-            trainPath.append(Route.library(dumbbells: false))
+            tab = .home
+            homePath.append(Route.library(dumbbells: false))
         case "plans":
-            tab = .train
-            trainPath.append(Route.plans)
+            tab = .home
+            homePath.append(Route.plans)
         case "howto":
-            tab = .train
-            trainPath.append(Route.howTo("Bench Press"))
+            tab = .home
+            homePath.append(Route.howTo("Bench Press"))
         case "howtoDeadlift":
-            tab = .train
-            trainPath.append(Route.howTo("Deadlift"))
+            tab = .home
+            homePath.append(Route.howTo("Deadlift"))
         case "programWaves":
-            tab = .train
-            trainPath.append(Route.programs)
-            trainPath.append(Route.program("Training Max Waves"))
+            tab = .home
+            homePath.append(Route.programs)
+            homePath.append(Route.program("Training Max Waves"))
         // The workout's stops are staged here, in the first update, with no
         // waits: the logger or Done is in the first frame. Work deferred past
         // the first frames (a `Task.sleep`, a run loop timer) often never ran
@@ -934,10 +928,10 @@ struct RootView: View {
             if screen == "prfExport" { path.append(PrfRoute.data) }
             profile.path = path
             profile.staged = true
-        case "homeActive", "trainActive", "homeGo":
-            // Home (or Train) with a workout under way: two sets logged,
-            // the logger put away, the workout bar over the nav.
-            tab = screen == "trainActive" ? .train : .home
+        case "homeActive", "homeGo":
+            // Home with a workout under way: two sets logged, the logger
+            // put away, the rest pill beside the tabs.
+            tab = .home
             ScreenStage.inline = true
             guard !ScreenStage.workoutStaged else { break }
             ScreenStage.workoutStaged = true
@@ -948,8 +942,9 @@ struct RootView: View {
             if screen == "homeGo" { session.stageRestOver() }
             session.showsLogger = false
             ScreenStage.ready("active")
-        default: tab = .home
+        default: return false
         }
+        return true
     }
 
     private func stack<Content: View>(_ tab: AppTab, _ path: Binding<NavigationPath>, _ zoom: Namespace.ID,
@@ -960,8 +955,8 @@ struct RootView: View {
                 .navigationDestination(for: Route.self) { route in
                     RouteScreen(route: route, zoom: zoom, reset: { path.wrappedValue = NavigationPath() },
                                 switchTo: { next in
-                                    // Train's tool pills: the page on top gives
-                                    // way to the next, at once, as a switch.
+                                    // The training pages' tool pills: the page on top
+                                    // gives way to the next, at once, as a switch.
                                     var t = Transaction()
                                     t.disablesAnimations = true
                                     withTransaction(t) {
@@ -1004,7 +999,7 @@ enum ScreenStage {
         case "done", "share", "doneNotes", "doneNormal", "doneShort", "doneFirst": "done"
         case "loggerSwap": "library"
         case "editor": "editor"
-        case "trainActive", "homeActive", "homeGo": "active"
+        case "homeActive", "homeGo": "active"
         default: nil
         }
     }
@@ -1015,6 +1010,15 @@ enum ScreenStage {
         guard let screen, let wanted = waitsFor(screen) else { return }
         note(piece == wanted ? "ready \(piece)" : "shown \(piece)")
         if piece == wanted { noteDrawn(screen) }
+    }
+
+    /// The walk asked for a screen the app doesn't stage (a stale name, a
+    /// typo). Nothing is noted as on screen, so the walk stops at it, and a
+    /// Debug build stops too. UI tests only.
+    static func unknown(_ screen: String) {
+        guard Motion.uiTesting else { return }
+        note("unknown screen \(screen)")
+        assertionFailure("No screen named \(screen) to stage")
     }
 
     private static var rootNoted = false
@@ -1135,7 +1139,7 @@ private struct RouteScreen: View {
     let route: Route
     let zoom: Namespace.ID
     let reset: () -> Void
-    /// Puts another page in place of this one (Train's tool pills).
+    /// Puts another page in place of this one (the training pages' tool pills).
     var switchTo: ((Route) -> Void)? = nil
 
     var body: some View {
@@ -1264,7 +1268,7 @@ enum ZoomID {
     static let muscles = "zoom.muscles"
     /// Home’s steps row and Progress into Steps.
     static let steps = "zoom.steps"
-    /// Train's program tile into Programs.
+    /// The program tile into Programs.
     static let programs = "zoom.programs"
 }
 

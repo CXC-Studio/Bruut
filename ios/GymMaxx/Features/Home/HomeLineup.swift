@@ -218,8 +218,7 @@ nonisolated struct HomeLineupColumns: Layout {
     }
 }
 
-/// The lift under way, a dot a set, on Home's and Train's cards: emerald
-/// done, white the next one, grey the rest.
+/// The lift under way, a dot a set, on Home's card: emerald done, white the next one, grey the rest.
 struct HomeSetDots: View {
     let done: [Bool]
 

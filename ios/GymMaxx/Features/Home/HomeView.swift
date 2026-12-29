@@ -37,6 +37,8 @@ struct HomeView: View {
 
     // What the sections under the card open (build 32), and the notices.
     @State private var creating = false
+    /// The screenshot walk's "editor" stage opens the plan's editor.
+    @State private var editing = false
     @State private var quickLog = false
     @State private var emptyPage = false
     @State private var reorderFailed = false
@@ -52,8 +54,7 @@ struct HomeView: View {
 
     private static let pageTop: CGFloat = 4
 
-    /// The nav's top edge in the page's column; nil with no nav (as on
-    /// Train).
+    /// The nav's top edge in the page's column; nil with no nav.
     private var foldTop: CGFloat? {
         let shown = pageHeight
         guard navRoom > 0 else { return nil }
@@ -85,8 +86,8 @@ struct HomeView: View {
     }
 
     /// This week for the eyebrow's count and the splash: the days trained
-    /// from the log, the days planned from the program you picked (Train's
-    /// week), today and the same target as Train and Progress.
+    /// from the log, the days planned from the program you picked, today and
+    /// the same target as Progress.
     private func week(now: Date, trainedToday: Bool) -> HomeWeek {
         let cal = TrainingLog.calendar
         let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
@@ -207,7 +208,7 @@ struct HomeView: View {
 
     // MARK: Page
 
-    @State private var picked: Int?
+    @State private var picked = HomeDemo.day
     /// The side the picked day's card comes in from (`HomeDayCard.slide`).
     @State private var slide: CGFloat = 0
     /// The day waiting for its card to turn round (`select`).
@@ -233,19 +234,15 @@ struct HomeView: View {
         HomeDemo.week == nil ? ProgramRun.activeSince(program) : nil
     }
 
-    var body: some View {
-        let _ = reloads
-        let _ = session.historyRevision
-        let _ = routines
-        let _ = program
+    /// Everything Home reads for a pass. `base` is today's workout as the
+    /// session has it.
+    private func context(_ base: TodayWorkout) -> HomeContext {
         let now = HomeDemo.now
         let cal = TrainingLog.calendar
         // Use the same verified history as Progress. The simulator fixture
         // has workout receipts but LiftHistory.all is intentionally empty.
         let sets = PlateWall.currentSets(now: now)
         let done = trained(now: now, sets: sets)
-        // Today's workout, the one Start opens: Train shows the same.
-        let base = session.today
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         let routine: SavedPlan? = !base.isProgramDay && !session.isActive && firstDone
             ? TrainKit.suggestedRoutine(now: now, logs: logs) : nil
@@ -256,16 +253,26 @@ struct HomeView: View {
         let thisWeek = week(now: now, trainedToday: done != nil)
         let back = TrainingLog.isLapsed ? Lift.comeback : []
         let today = day(done, workout, week: thisWeek, hasReturn: !back.isEmpty)
-        let quiet = session.hasStoppedWork || NotificationPlanner.isSuppressed
-        let numbers = glance(now: now, done: done, sets: sets, today: today, workout: workout)
         let plan = weekPlan()
         let trainedSet = Set(thisWeek.days.filter { $0.kind == .trained }.map(\.index))
-        let ctx = HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: thisWeek.today,
-                              logs: logs, sets: sets, plates: PlateWall.current(now: now), week: thisWeek, plan: plan,
-                              state: today, quiet: quiet, done: done, workout: workout, routine: routine, back: back,
-                              trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
-                                                        state: TrainToday.from(today)),
-                              firstDone: firstDone, planStart: planStart())
+        return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: thisWeek.today,
+                           logs: logs, sets: sets, plates: PlateWall.current(now: now), week: thisWeek, plan: plan,
+                           state: today, quiet: session.hasStoppedWork || NotificationPlanner.isSuppressed, done: done,
+                           workout: workout, routine: routine, back: back,
+                           trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
+                                                     state: TrainToday.from(today)),
+                           firstDone: firstDone, planStart: planStart())
+    }
+
+    var body: some View {
+        let _ = reloads
+        let _ = session.historyRevision
+        let _ = routines
+        let _ = program
+        // Today's workout, the one Start opens.
+        let base = session.today
+        let ctx = context(base)
+        let numbers = glance(now: ctx.now, done: ctx.done, sets: ctx.sets, today: ctx.state, workout: ctx.workout)
         let page = self.page(ctx, base: base, glance: numbers)
         ScrollView {
             // Each section rests readable above the nav, or wholly under it.
@@ -287,14 +294,16 @@ struct HomeView: View {
             }
         }
         .navigationDestination(item: $visit) { date in TrainingVisitPage(date: date) }
-        // What the sections under the card open, as Train has them.
+        // What the sections under the card open.
         .navigationDestination(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
+        .navigationDestination(isPresented: $editing) { PlanEditorSheet() }
         .navigationDestination(isPresented: $emptyPage) { TrnEmptyWorkout() }
         .navigationDestination(for: TrainNotice.self) { n in TrainNoticePage(notice: n, path: $path) }
         .sheet(isPresented: $quickLog) { ManualTrainingView() }
         .alert("Couldn’t reorder routines", isPresented: $reorderFailed) { Button("Close", role: .cancel) {} }
-        // The screenshot walk's look at the glance (-homeScrolled).
-        .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
+        // The screenshot walk's looks under the card (-homeScrolled,
+        // -homeMiddle).
+        .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : HomeDemo.middle ? .center : nil)
         .bruutRefresh { await reload() }
         .alert("Workout updated", isPresented: $comebackChanged) {
             Button("OK", role: .cancel) {}
@@ -303,7 +312,7 @@ struct HomeView: View {
         }
         .sheet(item: $why) { HomeWhySheet(lines: $0.lines) }
         // The splash lands on Home; with no wordmark here it cross-fades.
-        .onChange(of: SplashHome(day: today, week: thisWeek, rest: today == .rest), initial: true) { _, state in
+        .onChange(of: SplashHome(day: ctx.state, week: ctx.week, rest: ctx.state == .rest), initial: true) { _, state in
             SplashStage.shared.noteHome(state)
         }
         // Another tab and back: Home opens on today.
@@ -329,6 +338,7 @@ struct HomeView: View {
         .onAppear {
             shown = true
             notices.read()
+            if ScreenStage.screen == "editor" { editing = true }
         }
         // Home is alive from launch: what changed under the logger or behind
         // another tab is read when it shows again.
@@ -388,11 +398,13 @@ struct HomeView: View {
         switch part {
         case .header:
             HomeHeader(title: p.ctx.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
-                       sub: headerLine(p.ctx.workout, now: p.ctx.now), m: m)
+                       line: HomeHeaderLine.make(program: p.program, week: p.ctx.workout.weekText,
+                                                 greeting: Self.greeting(p.ctx.now, name: name)), m: m,
+                       openProgram: { openProgram(p.program) })
                 .padding(.horizontal, m.gutter)
                 .rise(0, $shown)
         case .strip:
-            TrnDayStrip(days: p.row, selected: p.shownDay, m: m, fill: weekFill, dayID: "homeDayTile", stripID: "homeWeek",
+            TrnDayStrip(days: p.row, selected: p.shownDay, m: m, fill: weekFill, stripID: "homeWeek",
                         behind: BruutColor.homePage, splash: true) { i in
                 select(i, today: p.ctx.today)
             }
@@ -408,7 +420,7 @@ struct HomeView: View {
                 .rise(2, $shown)
                 .navFold(HomeRests.numbers(grid, oneLine: p.oneLine, factor: factor, large: type.isAccessibilitySize))
         case .comingUp:
-            TrnComingUp(next: p.coming, linked: p.program != nil, host: .home, openProgram: { openProgram(p.program) },
+            TrnComingUp(next: p.coming, linked: p.program != nil, openProgram: { openProgram(p.program) },
                         openDay: { i in
                             select(i, today: p.ctx.today)
                             toTop += 1
@@ -417,7 +429,7 @@ struct HomeView: View {
                 .navFold(TrnFold.rest(lead: lead, factor: factor))
         case .notice:
             if let n = p.notice {
-                TrainNoticeRow(notice: n, host: .home) { path.append(n) }
+                TrainNoticeRow(notice: n) { path.append(n) }
                     .rise(3, $shown)
                     .navFold(HomeRests.notice(factor: factor))
             }
@@ -430,14 +442,14 @@ struct HomeView: View {
             .rise(3, $shown)
             .navFold(HomeRests.thisWeek(grid, lead: lead, factor: factor))
         case .routines:
-            TrnRoutines(plans: SavedRoutines.shown, hasLogs: !p.ctx.logs.isEmpty, host: .home,
+            TrnRoutines(plans: SavedRoutines.shown, hasLogs: !p.ctx.logs.isEmpty,
                         openAll: { path.append(Route.plans) }, open: { preview = $0.reference },
                         create: { creating = true }, moved: { reorderFailed = !$0 })
                 .rise(3, $shown)
                 .navFold(TrnFold.rest(lead: lead, factor: factor))
         case .library:
             TrnLibrary(rows: TrnLibraryRow.shown(ready: !session.isActive && !p.ctx.quiet, offered: p.free),
-                       headed: !p.free, host: .home, open: openLibrary)
+                       headed: !p.free, open: openLibrary)
                 .padding(.top, p.free ? grid.rule : 0)
                 .rise(3, $shown)
                 .navFold(p.free ? HomeRests.bareLibrary(grid, row: TrnMetrics(m: m).row1, factor: factor)
@@ -466,7 +478,7 @@ struct HomeView: View {
 
     private func openProgram(_ name: String?) {
         Feel.selection()
-        path.append(name.map { Route.program($0) } ?? Route.programs)
+        path.append(HomeSections.program(name))
     }
 
     private func openLibrary(_ row: TrnLibraryRow) {
@@ -495,16 +507,17 @@ struct HomeView: View {
     /// Full.
     private func weekMoment() async {
         guard stage.seen, !Motion.uiTesting else { return }
-        let quiet = session.hasStoppedWork || NotificationPlanner.isSuppressed
-        let model = TrnTabModel.make(session: session, program: program, firstDone: firstDone, quiet: quiet)
-        guard TrnWeekFill.due(planned: model.planned, done: model.done,
-                              todayDone: model.row[safe: model.ctx.today]?.look == .done,
-                              weekStart: model.ctx.weekStart, played: TrnWeekFill.played) else { return }
+        let ctx = context(session.today)
+        // The program's real training days (a six-day program is "of 6").
+        let planned = ProgramRun.trainingDays(program) ?? ctx.plan.map { ProgramRun.trainingDays(in: $0) } ?? 0
+        guard TrnWeekFill.due(planned: planned, done: ctx.week.done,
+                              todayDone: HomeBuild.row(ctx, session: session)[safe: ctx.today]?.look == .done,
+                              weekStart: ctx.weekStart, played: TrnWeekFill.played) else { return }
         weekFill = 0
         try? await Task.sleep(for: .milliseconds(300))
         // Left before it began: it plays the next time Home is seen.
         guard !Task.isCancelled else { weekFill = nil; return }
-        TrnWeekFill.markPlayed(model.ctx.weekStart)
+        TrnWeekFill.markPlayed(ctx.weekStart)
         withAnimation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion)) { weekFill = 1 }
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { weekFill = nil; return }
@@ -514,14 +527,6 @@ struct HomeView: View {
     }
 
     // MARK: Header
-
-    /// "Push Pull Legs · week 3" on a program, else the greeting.
-    private func headerLine(_ workout: TodayWorkout, now: Date) -> String {
-        if let program = workout.program, !program.isEmpty {
-            return [program, workout.weekText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
-        }
-        return Self.greeting(now, name: name)
-    }
 
     /// "Good morning, Sam", or "Good morning" with no name. Onboarding's
     /// strip says the same as you type.
@@ -737,10 +742,16 @@ enum HomeDemo {
         Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-homeScrolled")
     }
 
-    /// Opens Health halfway down (-homeMiddle), for the walk's look at the
-    /// cards between its ends.
+    /// Opens Home or Health halfway down (-homeMiddle), for the walk's look
+    /// at what is between its ends.
     static var middle: Bool {
         Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-homeMiddle")
+    }
+
+    /// The day on Home's card (-homeDay 4 is Friday), as a tap on the strip
+    /// puts it there; nil is today.
+    static var day: Int? {
+        argument("-homeDay").flatMap { Int($0) }.flatMap { (0..<7).contains($0) ? $0 : nil }
     }
 
     /// The walk's week: the days trained and the plan.

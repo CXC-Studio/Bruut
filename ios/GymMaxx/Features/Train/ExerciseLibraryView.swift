@@ -16,7 +16,7 @@ struct ExerciseLibraryView: View {
     /// Swapping: the lifts already there, the one going out among them. They
     /// are never offered (`ExerciseLibrary.offered`). Kept as it opened too.
     @State private var taken: [String]
-    /// A page in a tab's stack (Train's Exercises), not a sheet.
+    /// A page in a tab's stack (Exercises on Home), not a sheet.
     var pushed = false
     /// The tool pills' switch (TrainTools), on that page.
     var switchTo: ((Route) -> Void)?

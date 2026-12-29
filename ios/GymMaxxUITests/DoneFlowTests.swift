@@ -1,7 +1,7 @@
 #if !BRUUT_LOG_ONLY
 import XCTest
 
-/// Finishing a workout the way a lifter does: Train's Start opens the
+/// Finishing a workout the way a lifter does: Home's Start opens the
 /// logger in its full-screen cover, the row tick logs set 1, Finish and then
 /// "Finish and save", and the Done cover comes up with its Done button.
 /// Done closes it again. Every push runs this (ios.yml), on the regular
@@ -19,20 +19,13 @@ final class DoneFlowTests: XCTestCase {
                                "-homeNow", "2026-12-06T07:42", "-homeWeek", "x-x-x-p", "-demoAtHomeNow", "-untrainedToday"]
         app.launch()
 
-        let train = app.buttons["tab.Train"].firstMatch
-        XCTAssertTrue(train.waitForExistence(timeout: 40), "The tabs never appeared")
-        train.tap()
+        let home = app.buttons["tab.Home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 40), "The tabs never appeared")
 
         // Start, or Train anyway on a day the program rests.
-        let starts = ["trainStart", "waveStart", "trainAnyway"].map { app.buttons[$0].firstMatch }
-        let until = Date().addingTimeInterval(15)
-        var start: XCUIElement?
-        while start == nil, Date() < until {
-            start = starts.first { $0.exists }
-            if start == nil { Thread.sleep(forTimeInterval: 0.5) }
-        }
-        let go = try XCTUnwrap(start, "Train has no Start")
-        tapCentre(go)
+        let start = app.buttons["startWorkout"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15), "Home has no Start")
+        tapCentre(start)
 
         let log = app.buttons["check-0"].firstMatch
         XCTAssertTrue(log.waitForExistence(timeout: 20), "The logger never opened")
@@ -70,7 +63,7 @@ final class DoneFlowTests: XCTestCase {
 
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 15), "Done didn't close")
-        XCTAssertTrue(train.waitForExistence(timeout: 10), "The tabs didn't come back after Done")
+        XCTAssertTrue(home.waitForExistence(timeout: 10), "The tabs didn't come back after Done")
     }
 
     /// Tap a button even when XCTest reports a transition in progress.

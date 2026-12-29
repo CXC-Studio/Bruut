@@ -2,9 +2,9 @@
 import XCTest
 
 /// Build 24: nothing ends under the floating nav. Every tab, and a page
-/// pushed on one, scrolls its last line clear of the pill (and of the
-/// workout bar), Start sits clear of it at rest, and Train's card lists
-/// the workout Home's card lists.
+/// pushed on one, scrolls its last line clear of the pill (and of the rest
+/// pill beside it), Start sits clear of it at rest, and Home's card and
+/// header open the workout and the program.
 final class NavClearanceTests: XCTestCase {
     private static let demo = ["-uiTesting", "-testAccess", "-onboarded", "YES", "-firstWorkoutDone", "YES",
                                "-program", "6-Day Push Pull Legs", "-programDone", "1", "-untrainedToday",
@@ -61,12 +61,10 @@ final class NavClearanceTests: XCTestCase {
 
     @MainActor func testEveryTabScrollsClearOfTheNav() {
         let app = launch()
-        // Build 32: Home has Train's sections under its card, so it ends on
-        // the Library's last row, as Train does.
+        // Build 32: Home has the training sections under its card, so it
+        // ends on the Library's last row.
         XCTAssertTrue(find("homeWeekRow", app).waitForExistence(timeout: 10), "Home lost This week")
-        checkEnd("home-quickLog", on: "Home", app)
-        tab("Train", app)
-        checkEnd("quickLog", on: "Train", app)
+        checkEnd("quickLog", on: "Home", app)
         tab("Progress", app)
         XCTAssertTrue(find("progressTime", app).waitForExistence(timeout: 10))
         checkEnd(find("yearInIron", app).exists ? "yearInIron" : "progressTime", on: "Progress", app)
@@ -85,15 +83,14 @@ final class NavClearanceTests: XCTestCase {
         checkEnd("waterReset", on: "Water", app)
     }
 
-    @MainActor func testTrainScrollsClearOfTheWorkoutBar() {
+    @MainActor func testHomeScrollsClearOfTheRestPill() {
         // The seeded run lets the staged Start open the program's day.
         let app = launch(["-seedProgramRun", "-screen", "homeActive"])
         XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 15), "No workout under way")
-        // Empty workout and Quick log step aside on Home too.
-        XCTAssertFalse(find("home-quickLog", app).exists)
-        checkEnd("home-exerciseLibrary", on: "Home, workout under way", app)
-        tab("Train", app)
-        XCTAssertTrue(find("trainResume", app).waitForExistence(timeout: 10))
+        // Empty workout and Quick log step aside while one is under way.
+        XCTAssertFalse(find("trainEmpty", app).exists)
+        XCTAssertFalse(find("quickLog", app).exists)
+        checkEnd("exerciseLibrary", on: "Home, workout under way", app)
         // Build 29: the workout bar is gone. A round pill sits in the nav's
         // row, beside it and never over it, on every tab while the workout
         // is under way.
@@ -108,46 +105,36 @@ final class NavClearanceTests: XCTestCase {
         XCTAssertLessThanOrEqual(nav.frame.maxX, app.frame.maxX)
         tab("Health", app)
         XCTAssertTrue(pill.waitForExistence(timeout: 5), "The pill left with the tab")
-        tab("Train", app)
-        // Empty workout and Quick log step aside while one is under way.
-        XCTAssertFalse(find("quickLog", app).exists)
-        checkEnd("exerciseLibrary", on: "Train, workout under way", app)
+        // Back on Home, the card still has the way in too.
+        tab("Home", app)
+        XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 10))
         // The pill opens the logger.
         pill.tap()
         XCTAssertTrue(find("finishWorkout", app).waitForExistence(timeout: 10), "The pill didn't open the logger")
         XCTAssertFalse(pill.exists, "The pill shows inside the logger")
     }
 
-    @MainActor func testTrainListsHomesWorkoutAndStartIsClearAtRest() {
+    @MainActor func testHomeStartIsClearAtRestAndItsCardAndHeaderOpenTheirPages() {
         let app = launch()
         let homeStart = find("startWorkout", app)
         XCTAssertTrue(homeStart.waitForExistence(timeout: 10))
         let homeGap = chromeTop(app) - homeStart.frame.maxY
         XCTAssertGreaterThan(homeGap, 0, "Home's Start sits under the nav at rest")
-        // Build 32: both cards list the lifts by name. Home folds the rest
-        // of a day of seven or more behind its sixth row.
-        let home = lifts(app)
-        XCTAssertGreaterThan(home.count, 2)
-
-        tab("Train", app)
-        let trainStart = find("trainStart", app)
-        XCTAssertTrue(trainStart.waitForExistence(timeout: 10))
-        let trainGap = chromeTop(app) - trainStart.frame.maxY
-        XCTAssertGreaterThan(trainGap, 0, "Train's Start sits under the nav at rest")
-        print("NAVCLEAR at rest, Home \(homeGap), Train \(trainGap)")
-        let train = lifts(app)
-        XCTAssertGreaterThan(train.count, 2)
-        for (i, row) in train.enumerated() where i < home.count {
-            // Home's row reads "Barbell Row, 4 × 8, 135 lb, up 5 from 130";
-            // the lift's name leads both.
-            let name = home[i].components(separatedBy: ",").first ?? home[i]
-            XCTAssertTrue(row.hasPrefix(name), "Train's card lists another workout than Home's: \(row) for \(name)")
-        }
-        // What the card keeps: the program, the week and the way in.
-        XCTAssertTrue(find("changeProgram", app).exists)
-        XCTAssertTrue(find("trainDay0", app).exists)
-        find("trainPlan", app).tap()
+        print("NAVCLEAR at rest, Home \(homeGap)")
+        // Build 32: the card lists the lifts by name.
+        XCTAssertGreaterThan(lifts(app).count, 2)
+        XCTAssertTrue(find("homeDayTile0", app).exists)
+        // The card's name opens the workout's page.
+        find("todayHero", app).tap()
         XCTAssertTrue(find("previewStart", app).waitForExistence(timeout: 15), "The workout's page didn't open")
+        // Home tapped again is Home's own page.
+        tab("Home", app)
+        XCTAssertTrue(homeStart.waitForExistence(timeout: 10), "Home didn't come back")
+        // The header's program line opens the program's page.
+        let program = find("changeProgram", app)
+        XCTAssertTrue(program.label.contains("Push Pull Legs"), "The header says \(program.label)")
+        program.tap()
+        XCTAssertTrue(find("programWorkload", app).waitForExistence(timeout: 15), "The program's page didn't open")
     }
 
     /// Build 29: while a number pad is up the nav pill steps aside, and it
@@ -186,7 +173,7 @@ final class NavClearanceTests: XCTestCase {
     /// (`HomeRests`): read above the nav, or not shown at all.
     @MainActor func testNothingIsCutByTheNavAtRest() {
         let app = launch()
-        for name in ["Home", "Train", "Health", "Progress"] {
+        for name in ["Home", "Health", "Progress"] {
             tab(name, app)
             Thread.sleep(forTimeInterval: 1)
             let edge = chromeTop(app)

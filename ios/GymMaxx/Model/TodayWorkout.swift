@@ -1,6 +1,6 @@
 import Foundation
 
-/// Today's workout, worked out in one place, so Home, Train, the Start tab
+/// Today's workout, worked out in one place, so Home, its workout page
 /// and the widget all show the workout Start opens: the same lifts in the
 /// same order with the same sets, reps and weights.
 ///
@@ -109,7 +109,7 @@ struct TodayWorkout {
     var ownDays: Bool { isProgramDay && open != nil }
     /// A Training Max Waves day, with its day page.
     var isWaves: Bool { isProgramDay && open == nil }
-    /// The plan can be edited (Train's Edit), and so can a program's day
+    /// The plan can be edited (Edit on the workout's page), and so can a program's day
     /// built from its days (the change keeps for that day). A waves day is
     /// the waves', so it only has its day page.
     var editable: Bool { source == .plan || ownDays }

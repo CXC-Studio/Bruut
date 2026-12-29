@@ -748,7 +748,7 @@ struct ProgramDetailView: View {
     @ViewBuilder
     private func foundationOptions(_ run: ProgramProgress, planned: Int) -> some View {
         TrnSub(text: "Try an easy set first. Swap a lift, use less weight or stop early. Unfinished lifts don’t count as misses.")
-        TrnSub(text: "Finishing a program workout with a completed working set moves to the next day, even if you only did lifts you added. For extra training, tap + Empty in Train to keep your place.")
+        TrnSub(text: "Finishing a program workout with a completed working set moves to the next day, even if you only did lifts you added. For extra training, use Empty workout in Home’s Library to keep your place.")
         if run.foundationVolume == nil {
             TrnSub(text: "Your saved plan keeps its original sets and A/B rotation.")
         } else if !run.edits.isEmpty {
@@ -1166,7 +1166,7 @@ struct ProgramDetailView: View {
     /// day's caps, its name and its top set, a green disc on a day trained
     /// this week, TODAY on today, rest days grey. On the program you're on
     /// it is your week: the days trained from the log, today's workout and
-    /// the program's days to come, as Train's cards count them. On any
+    /// the program's days to come, as Home's strip counts them. On any
     /// other program, show the sample rotation with its set counts.
     private func theWeek(_ snapshot: ProgramWeekPlan, schedule: [Character], combined: Bool) -> some View {
         let week = isCurrent ? liveWeek() : plannedWeek(snapshot, schedule: schedule, combined: combined)
@@ -1619,7 +1619,7 @@ extension Lift {
     }
 }
 
-// MARK: - Cards on Train
+// MARK: - Folded cards
 
 /// A Train interstitial folded to one row, about 64 pt: an icon, a title,
 /// one line of detail and a chevron. A tap opens the card's content in
