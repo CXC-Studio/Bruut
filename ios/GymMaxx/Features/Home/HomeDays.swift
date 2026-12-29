@@ -22,6 +22,26 @@ struct HomeRowDay: Identifiable, Equatable {
     var id: Int { index }
 }
 
+/// Today's top weight against the last time the lift was done.
+enum HomeLiftChange: Equatable {
+    /// Nothing to compare: an assisted or bodyweight lift, or no weight on
+    /// one of the two days.
+    case none
+    /// No earlier sets of this lift.
+    case first
+    case up, same, down
+
+    /// `before` is last time's top weight, nil with no earlier sets.
+    /// `plain` is false for assisted and bodyweight lifts, whose numbers
+    /// don't read as heavier or lighter.
+    static func of(today: Int, before: Int?, plain: Bool) -> HomeLiftChange {
+        guard let before else { return .first }
+        guard plain, before > 0, today > 0 else { return .none }
+        if today > before { return .up }
+        return today == before ? .same : .down
+    }
+}
+
 /// A lift on the card.
 struct HomeLiftLine: Identifiable {
     let id: Int
@@ -34,6 +54,10 @@ struct HomeLiftLine: Identifiable {
     var unit: String?
     /// "+5": heavier than last time.
     var up: String? = nil
+    /// How today's weight stands against last time.
+    var change: HomeLiftChange = .none
+    /// Last time's top weight as shown ("160"), when the two compare.
+    var last: String? = nil
     /// A record in this lift that day.
     var best = false
     /// "All sets", "2 of 3 full".
@@ -381,8 +405,10 @@ enum HomeBuild {
                                   detail: item.lift.eachHand(item.scheme, top: item.top), value: wt.value, unit: unit)
             let before = last[item.lift.name.lowercased()]
             let plain = item.lift.equipment != .assisted && item.lift.equipment != .bodyweight
-            if plain, let before, before > 0, item.top > before {
-                row.up = Units.gap(item.top, before)
+            row.change = HomeLiftChange.of(today: item.top, before: before, plain: plain)
+            if let before, row.change == .up || row.change == .same || row.change == .down {
+                row.last = TrainBoardState.weight(item.lift, top: before).value
+                if row.change == .up { row.up = Units.gap(item.top, before) }
             }
             rows.append(row)
             let prescribed = w.open?.slots.first { $0.slot == ProgramEngine.slotIndex(item.lift.id) }
