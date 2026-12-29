@@ -120,11 +120,11 @@ struct TrnTrainTests {
         #expect(TrnTabRules.when(TrnTabRules.line(day: day(3, .today), card: live, today: 3, quiet: false, hasRoutine: false)) == "Live")
     }
 
-    @Test func bothCardsListSixLiftsAndThreeOnTheSmallPhone() {
-        #expect(HomeLiftList.limit(small: false, keyed: true) == 6)
-        #expect(HomeLiftList.limit(small: false, keyed: false) == 6)
-        #expect(HomeLiftList.limit(small: true, keyed: true) == 3)
-        #expect(HomeLiftList.limit(small: true, keyed: false) == 6)
+    @Test func homesCardHasSixPlacesAndTrainsListsEleven() {
+        let home = HomeLiftFold.fold(count: 11, open: false)
+        #expect(home.shown == 5 && home.hidden == 6)
+        let train = TrnDayLifts.fold(count: 11, expanded: false)
+        #expect(train.listed == 11 && train.hidden == 0)
     }
 
     // MARK: The foot of a page

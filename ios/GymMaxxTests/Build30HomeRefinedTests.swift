@@ -4,8 +4,8 @@ import SwiftUI
 import Testing
 @testable import GymMaxx
 
-/// Home's refined layout: one margin, one set of spaces, today's white tile
-/// and the lineup's equal circles.
+/// Home's refined layout: one margin, one set of spaces, today's white tile,
+/// the card's six places and the receipt's equal circles.
 @MainActor
 @Suite
 struct Build30HomeRefinedTests {
@@ -46,28 +46,33 @@ struct Build30HomeRefinedTests {
                    isToday: today, spoken: "")
     }
 
-    // MARK: The lineup
+    // MARK: The circles, on Done's first receipt
 
     /// Four lifts and more run from margin to margin; fewer keep together on
     /// the left.
-    @Test func theCirclesFillTheCard() {
+    @Test func theCirclesFillTheWidth() {
         for inside in [303, 311, 314] as [CGFloat] {
             for count in 4...HomeLineupFit.columns {
-                let circle = HomeLineupFit.circle(count: count, small: false)
+                let circle: CGFloat = 46
                 let gap = HomeLineupFit.gap(count: count, width: inside, circle: circle)
                 #expect(abs(circle * CGFloat(count) + gap * CGFloat(count - 1) - inside) < 0.01)
-                #expect(gap >= 7)
+                #expect(gap >= 5)
             }
-            #expect(HomeLineupFit.gap(count: 2, width: inside, circle: 50) == 40)
+            #expect(HomeLineupFit.gap(count: 2, width: inside, circle: 46) == 40)
         }
         #expect(HomeLineupFit.gap(count: 5, width: 314, circle: 50) == 16)
         #expect(HomeLineupFit.gap(count: 1, width: 314, circle: 50) == 16)
     }
 
-    @Test func aLongRowNeverRunsTogether() {
-        for inside in [303, 311, 314, 352] as [CGFloat] {
-            let circle = HomeLineupFit.circle(count: 8, small: false)
-            #expect(HomeLineupFit.column(width: inside, circle: circle) >= circle + 4)
+    // MARK: The card's places
+
+    /// A long day takes the same six places as a six-lift day, folded.
+    @Test func aLongDayKeepsItsPlaces() {
+        for count in 1...12 {
+            let fold = HomeLiftFold.fold(count: count, open: false)
+            let places = fold.shown + (fold.hidden > 0 ? 1 : 0)
+            #expect(places == min(count, HomeLiftFold.places))
+            #expect(fold.shown + fold.hidden == count)
         }
     }
 
@@ -83,6 +88,12 @@ struct Build30HomeRefinedTests {
             #expect(less.pad <= more.pad)
             #expect(less.block <= more.block)
             #expect(less.line <= more.line)
+            #expect(less.lead <= more.lead)
+            #expect(less.list <= more.list)
+            #expect(less.row <= more.row)
+            #expect(less.foot <= more.foot)
+            // A row is never under the 44 pt a tap needs.
+            #expect(less.row >= 44)
         }
         // The small layout begins where the metrics' does.
         #expect(BruutMetrics.pick(height: 699).small)
@@ -91,24 +102,22 @@ struct Build30HomeRefinedTests {
         #expect(HomeGrid.pick(height: 700) == .short)
     }
 
-    /// The day with a workout to do, added up at the standard type size, ends
-    /// clear of the nav on each iPhone (its page's height, at rest).
-    @Test func thisWeekEndsAboveTheNav() {
-        for (screen, page) in [(667, 647), (812, 728), (844, 763), (852, 759), (874, 778)] as [(CGFloat, CGFloat)] {
-            let g = HomeGrid.pick(height: screen)
-            let m = BruutMetrics.pick(height: screen)
-            let header = 4 + m.header + 8
-            let week = g.strip + 16 + g.day + m.weekTile + g.day + 16
-            let circle = HomeLineupFit.circle(count: 5, small: m.small)
-            let card = g.pad + (m.small ? 28 : 32) + g.block + circle + g.value + 12 + g.line + 1 + g.line + 44
-                + g.block + 56 + g.pad
-            let numbers = 16 + g.label + 16 + g.bar + 4 + g.rule + 1
-            let thisWeek = g.rule + 24 + g.week + 24
-            let end = header + week + g.section + card + g.section + numbers + thisWeek
-            let clear = page - BottomNav.floating(workout: false) - end
-            // Above the nav's fade too, so the numbers aren't dimmed.
-            #expect(clear >= NavEdgeFade.reach, "\(screen): This week ends \(clear) above the nav")
-            #expect(clear <= 60, "\(screen): This week ends \(clear) above the nav")
+    /// The day with a workout to do, added up at the standard type size: its
+    /// Start ends clear of the nav on each iPhone, at rest, for any number
+    /// of lifts. (Until build 32 the card was short enough for This week to
+    /// end there too.)
+    @Test func startEndsAboveTheNav() {
+        for phone in HomeStart.phones {
+            var ends: [CGFloat] = []
+            for lifts in 1...12 {
+                let end = HomeStart.end(screen: phone.screen, lifts: lifts)
+                let clear = HomeStart.navTop(page: phone.page) - end
+                // Above the nav's fade too, so the key isn't dimmed.
+                #expect(clear >= NavEdgeFade.reach, "\(phone.screen): Start ends \(clear) above the nav with \(lifts) lifts")
+                ends.append(end)
+            }
+            // From six lifts Start stands still.
+            #expect(Set(ends.suffix(7)).count == 1)
         }
     }
 

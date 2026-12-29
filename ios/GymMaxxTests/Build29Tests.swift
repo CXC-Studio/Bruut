@@ -3,81 +3,51 @@ import Foundation
 import Testing
 @testable import GymMaxx
 
-/// Build 29: Home's card F (the lineup), the week counted against the
+/// Build 29: Home's card (rows since build 32), the week counted against the
 /// program's real training days, gold only on records that still stand,
 /// and the Calculators hub's rough ranges.
 @MainActor
-@Suite("Build 29: lineup, week, records, ranges")
+@Suite("Build 29: card, week, records, ranges")
 struct Build29Tests {
-    // MARK: Card F
+    // MARK: Home's card
 
-    private func lifts(_ n: Int) -> [HomeLineupLift] {
-        (0..<n).map { i in
-            HomeLineupLift(id: i, name: "Lift \(i)", icon: "bench", value: "\(100 + i * 5)", big: "\(100 + i * 5)",
-                           unit: "lb", detail: "3 × 8")
-        }
-    }
-
-    @Test func upToSixLiftsFitAndSevenScroll() {
+    @Test func upToSixLiftsFitAndSevenFold() {
+        #expect(HomeLiftFold.places == 6)
+        for n in 1...6 { #expect(!HomeLiftFold.folds(count: n), "\(n) lifts should all be listed") }
+        #expect(HomeLiftFold.folds(count: 7))
+        #expect(HomeLiftFold.folds(count: 8))
+        // Done's first receipt still stands six circles side by side.
         #expect(HomeLineupFit.columns == 6)
-        for n in 1...6 { #expect(!HomeLineupFit.scrolls(n), "\(n) lifts should fit as columns") }
-        #expect(HomeLineupFit.scrolls(7))
-        #expect(HomeLineupFit.scrolls(8))
-        // A scrolling row cuts the sixth circle in half at the edge, so it
-        // says there is more without a "+N".
-        let circle = HomeLineupFit.circle(count: 7, small: false)
-        let column = HomeLineupFit.column(width: 314, circle: circle)
-        #expect(abs(column * 5 + circle / 2 - 314) < 0.01)
-        // Build 30 ("Refined"): every lift has a circle, 50 pt, and 44 from
-        // six lifts or on the small phone (they were 56 and 50).
-        #expect(HomeLineupFit.circle(count: 5, small: false) == 50)
-        #expect(HomeLineupFit.circle(count: 6, small: false) == 44)
-        #expect(HomeLineupFit.circle(count: 3, small: true) == 44)
     }
 
-    @Test func eachStateMarksItsCircles() {
-        var today = lifts(5)
-        today[0].mark = .next
-        #expect(today.filter { $0.mark == .next }.count == 1)
-        #expect(today[0].spoken == "Lift 0, 100 lb, next")
-        #expect(today[1].spoken == "Lift 1, 105 lb")
+    @Test func eachStateMarksItsRows() {
+        var row = HomeLiftLine(id: 0, name: "Barbell Row", icon: "row", detail: "3 × 8", value: "160", unit: "lb")
+        #expect(HomeRowWords.spoken(row) == "Barbell Row, 3 × 8, 160 lb")
+        row.done = true
+        #expect(HomeRowWords.spoken(row) == "Barbell Row, 3 × 8, 160 lb, done")
 
-        var live = today
-        live[0].mark = .done
-        live[1].mark = .next
-        live[1].dots = [true, false, false]
-        #expect(live[0].isDone && !live[1].isDone)
-        #expect(live[1].spoken.hasSuffix("under way"))
-
-        let done = HomeLineupBuild.done([
+        let lifts = [
             TrainDoneLift(name: "Barbell Row", sets: 3, weight: 160, reps: 8, record: true, even: true),
             TrainDoneLift(name: "Pull-Up", sets: 3, weight: 0, reps: 10, record: false, even: true),
             TrainDoneLift(name: "Assisted Dip", sets: 3, weight: 40, reps: 8, record: false, even: true,
                           equipment: Equipment.assisted.rawValue),
-        ])
-        let marks = done.map { $0.mark }
-        let allDone = done.allSatisfy { $0.isDone }
-        #expect(marks == [.record, .done, .done])
-        #expect(allDone)
-        #expect(done[1].value == "BW" && done[1].unit == nil)
-        #expect(done[2].value == HomeLineupWords.minus + "40")
-        #expect(done[0].spoken.hasSuffix("done, a new record"))
+            TrainDoneLift(name: "Plank", sets: 3, weight: 0, reps: 40, record: false, even: true),
+        ]
+        let done: [HomeLiftLine] = lifts.enumerated().map { i, l in
+            let base = HomeLiftLine(id: i, name: l.name, icon: "bench", detail: l.scheme, value: l.value, unit: "reps",
+                                    best: l.record)
+            return HomeBuild.doneLine(base, l, before: nil)
+        }
+        #expect(done.allSatisfy { $0.done })
+        #expect(done.map(\.best) == [true, false, false, false])
+        #expect(HomeRowWords.spoken(done[0]).hasSuffix("a new record, done"))
+        #expect(done[1].value == "10" && done[1].unit == "reps")
+        // Help is said beside the number, and a hold is in seconds.
+        #expect(done[2].value == Units.number(40) && done[2].unit == "assist")
+        #expect(done[3].value == "40" && done[3].unit == "sec")
     }
 
-    @Test func supersetsShareABarOnlySideBySide() {
-        var row = lifts(4)
-        HomeLineupBuild.markPairs(&row, ids: ["a", "b", "c", "d"], pairs: ["b": "c"])
-        #expect(row.map(\.pair) == [nil, 1, 1, nil])
-        var apart = lifts(4)
-        HomeLineupBuild.markPairs(&apart, ids: ["a", "b", "c", "d"], pairs: ["a": "c"])
-        #expect(apart.allSatisfy { $0.pair == nil })
-    }
-
-    @Test func theLineupsWords() {
-        #expect(HomeLineupWords.plates([45, 45, 25, 5]) == "2×45 + 25 + 5\u{A0}a\u{A0}side")
-        #expect(HomeLineupWords.plates([]) == "just the bar")
-        #expect(HomeLineupWords.each("Single-Arm DB Row") == "each arm")
-        #expect(HomeLineupWords.each("Dumbbell Curl") == "each hand")
+    @Test func theCardsWords() {
         #expect(HomeLineupWords.holdScheme(sets: 3, seconds: 40) == "3 × 40 s")
         #expect(HomeLineupWords.planMeta(lifts: 5, minutes: 29) == "5 lifts · 29 min")
         #expect(HomeLineupWords.planMeta(lifts: 1, minutes: nil) == "1 lift")

@@ -61,14 +61,14 @@ struct Build30RoundThreeTests {
         #expect(moved.end == 840)
     }
 
-    // MARK: Home's superset bar
+    // MARK: The superset bar in a row of circles
 
     @Test func theSupersetBarIsInTheMiddleOfItsGap() {
         // The card's inside on the iPhone 16 Pro, the iPhone SE and between.
         for width in [315, 330, 338] as [CGFloat] {
             for count in 2...HomeLineupFit.columns {
-                for small in [true, false] {
-                    let circle = HomeLineupFit.circle(count: count, small: small)
+                // Done's circles, on the small iPhone and the others.
+                for circle in [40, 46] as [CGFloat] {
                     let gap = HomeLineupFit.gap(count: count, width: width, circle: circle)
                     for i in 0..<(count - 1) {
                         let left = CGFloat(i) * (circle + gap) + circle

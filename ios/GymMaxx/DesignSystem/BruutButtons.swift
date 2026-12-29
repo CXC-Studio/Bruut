@@ -85,8 +85,8 @@ struct BruutPlayLabel: View {
 
 // MARK: - Press
 
-/// For a tappable thing that draws its own face (a day tile, a lift in the
-/// lineup, an answer, a row): it dips to 0.97 under the finger. Under
+/// For a tappable thing that draws its own face (a day tile, an answer, a
+/// row): it dips to 0.97 under the finger. Under
 /// Reduce Motion it only dims. A disabled one looks as its face draws it;
 /// `dimsDisabled` is for a face that doesn't say so itself.
 struct BruutPressStyle: ButtonStyle {

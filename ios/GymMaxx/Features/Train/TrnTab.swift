@@ -547,9 +547,8 @@ private struct TrnDaySplash: ViewModifier {
 
 // MARK: - The day's lifts
 
-/// The chosen day's workout on the card, as Home's card lists it: its name
-/// and day over the same lift rows (`HomeLiftList`). The name opens what
-/// the day's line opens.
+/// The chosen day's workout on the card: its name and day over a row for
+/// each lift (`HomeLiftList`). The name opens what the day's line opens.
 struct TrnDayLifts: View {
     let line: TrnDayLine
     let card: HomeCardModel

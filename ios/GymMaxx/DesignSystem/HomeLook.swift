@@ -149,7 +149,7 @@ enum HomeLook {
 /// (`BruutMetrics.gutter`) for the week's tiles, the card, the day's numbers
 /// and This week, one space between them, and one set of spaces inside the
 /// card. The drawing is the 402 x 874 iPhone's; a shorter phone takes the
-/// same page with less space, so This week still ends clear of the nav.
+/// same page with less space, so the card's Start still ends clear of the nav.
 nonisolated struct HomeGrid: Equatable, Sendable {
     /// From the header's row to the week strip.
     let strip: CGFloat
@@ -159,12 +159,18 @@ nonisolated struct HomeGrid: Equatable, Sendable {
     let rule: CGFloat
     /// The card's padding, the same on all four sides.
     let pad: CGFloat
-    /// In the card: under the title, and over the key.
+    /// In a card with no lifts: over the key.
     let block: CGFloat
     /// In the card: on each side of the hairline.
     let line: CGFloat
-    /// From a lift's circle to its weight.
-    let value: CGFloat
+    /// In the card: from the title to the coach's line, or to the lifts.
+    let lead: CGFloat
+    /// From the coach's line to the lifts.
+    let list: CGFloat
+    /// A lift's row, and the row that opens the rest of a long day.
+    let row: CGFloat
+    /// From the lifts to the key.
+    let foot: CGFloat
     /// From a day's tile to its letter and its date.
     let day: CGFloat
     /// The day's numbers: from the label to the number, and on to the bar.
@@ -174,18 +180,19 @@ nonisolated struct HomeGrid: Equatable, Sendable {
     let week: CGFloat
 
     /// 402 x 874 and taller, as drawn.
-    static let tall = HomeGrid(strip: 18, section: 20, rule: 16, pad: 24, block: 24, line: 20, value: 10, day: 9,
-                               label: 8, bar: 12, week: 16)
+    static let tall = HomeGrid(strip: 18, section: 20, rule: 16, pad: 24, block: 24, line: 20, lead: 12, list: 8,
+                               row: 48, foot: 14, day: 9, label: 8, bar: 12, week: 16)
     /// 390 x 844 and 393 x 852: the same card, closer to its neighbours.
-    static let medium = HomeGrid(strip: 14, section: 16, rule: 12, pad: 24, block: 24, line: 20, value: 10, day: 9,
-                                 label: 8, bar: 12, week: 16)
-    /// 375 x 812: a tighter card too.
-    static let short = HomeGrid(strip: 14, section: 16, rule: 12, pad: 20, block: 20, line: 16, value: 10, day: 9,
-                                label: 8, bar: 12, week: 16)
+    static let medium = HomeGrid(strip: 14, section: 16, rule: 12, pad: 24, block: 24, line: 20, lead: 12, list: 8,
+                                 row: 48, foot: 14, day: 9, label: 8, bar: 12, week: 16)
+    /// 375 x 812: a tighter card too, its rows as low as the small iPhone's,
+    /// so a coach's line of three lines still leaves Start clear of the nav.
+    static let short = HomeGrid(strip: 14, section: 16, rule: 12, pad: 20, block: 20, line: 16, lead: 12, list: 8,
+                                row: 44, foot: 14, day: 9, label: 8, bar: 12, week: 16)
     /// 375 x 667. The space comes off round the day's numbers, never in the
     /// card.
-    static let small = HomeGrid(strip: 10, section: 12, rule: 10, pad: 16, block: 12, line: 12, value: 8, day: 4,
-                                label: 6, bar: 8, week: 12)
+    static let small = HomeGrid(strip: 10, section: 12, rule: 10, pad: 16, block: 12, line: 12, lead: 12, list: 8,
+                                row: 44, foot: 12, day: 4, label: 6, bar: 8, week: 12)
 
     /// By the screen's height, safe areas included. Under 700 it is always
     /// `small`, where `BruutMetrics` is too.
@@ -204,10 +211,9 @@ nonisolated enum HomeInk {
     /// The font's line, in its own size.
     static let line: CGFloat = 1.24
     /// The lines Home gives it, in its own size: the day's title, a lift's
-    /// weight, the focus line's number, the day's numbers, the week's.
+    /// weight, the day's numbers, the week's.
     static let title: CGFloat = 0.8
     static let value: CGFloat = 0.8
-    static let big: CGFloat = 34 / 44
     static let stat: CGFloat = 16 / 17
     static let week: CGFloat = 24 / 28
 

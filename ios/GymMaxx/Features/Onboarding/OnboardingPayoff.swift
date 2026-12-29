@@ -143,17 +143,6 @@ struct OnboardingPayoff: View {
         return n.count > 8 ? ["You\u{2019}re set,", "\(n)."] : [title(name: name)]
     }
 
-    /// Day one as Home's card F: its lineup with the weights, the first
-    /// lift ringed, and no button of its own (START is under it).
-    static func cardF(_ day: TodayWorkout) -> HomeCardModel {
-        var m = HomeCardModel(eyebrow: "Today · Workout 1", title: HomeName.short(day.name).isEmpty ? day.name : HomeName.short(day.name),
-                              titleID: "obCard")
-        m.lineup = HomeLineupBuild.plan(day, ringFirst: true)
-        m.focus = m.lineup.isEmpty ? nil : 0
-        m.homeMeta = HomeLineupWords.planMeta(lifts: day.items.count, minutes: TrainPace.freshEstimate(day))
-        return m
-    }
-
     /// "6-Day Push Pull Legs" / "Build muscle · 6 days a week · Change".
     private func programRow(_ p: TrainingProgram?, later: Bool) -> some View {
         let why = ["Get stronger", "Build muscle", "Lose fat, keep muscle", "Just show up"][min(3, max(0, goal))]

@@ -5,7 +5,7 @@ import Testing
 @testable import GymMaxx
 
 /// The visual pass over build 30's first screenshots: Train's fold, the
-/// record said once, the lineup's weights at large text and the plain words.
+/// record said once, Home's weights at large text and the plain words.
 @MainActor
 @Suite
 struct Build30VisualTrainTests {
@@ -83,17 +83,13 @@ struct Build30VisualTrainTests {
         #expect(!RecordSeen.hidden(row: row, top: 900, height: 0))
     }
 
-    // MARK: The lineup's weights
+    // MARK: Home's weights
 
-    @Test func sixWeightsStopGrowingBeforeTheyTouch() {
-        #expect(HomeLineupFit.valueSize(count: 6, .large) == 15)
-        #expect(HomeLineupFit.valueSize(count: 4, .accessibility3) == 15)
-        // Drawn 19.5 pt at every accessibility size, with five or six.
+    @Test func aRowsWeightStopsGrowingAtTheAccessibilitySizes() {
+        #expect(BruutFont.wideSize(20, .large) == 20)
+        // Drawn 32 pt at every accessibility size, on a line of its own.
         for type in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
-            for count in [5, 6] {
-                let drawn = BruutFont.wideSize(HomeLineupFit.valueSize(count: count, type), type)
-                #expect(abs(drawn - 19.5) < 0.01, "\(count) lifts at \(type) draw \(drawn)")
-            }
+            #expect(abs(BruutFont.wideSize(20, type) - 32) < 0.01)
         }
     }
 

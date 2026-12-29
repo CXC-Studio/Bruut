@@ -119,8 +119,8 @@ final class NavClearanceTests: XCTestCase {
         XCTAssertTrue(homeStart.waitForExistence(timeout: 10))
         let homeGap = chromeTop(app) - homeStart.frame.maxY
         XCTAssertGreaterThan(homeGap, 0, "Home's Start sits under the nav at rest")
-        // Build 27: Home shows the first lift big and the rest as icons,
-        // each named for VoiceOver; Train lists them with their weights.
+        // Build 32: both cards list the lifts by name. Home folds the rest
+        // of a day of seven or more behind its sixth row.
         let home = lifts(app)
         XCTAssertGreaterThan(home.count, 2)
 
@@ -133,7 +133,7 @@ final class NavClearanceTests: XCTestCase {
         let train = lifts(app)
         XCTAssertGreaterThan(train.count, 2)
         for (i, row) in train.enumerated() where i < home.count {
-            // Build 29: Home's lineup reads "Barbell Row, 135 lb, next";
+            // Home's row reads "Barbell Row, 4 × 8, 135 lb, up 5 from 130";
             // the lift's name leads both.
             let name = home[i].components(separatedBy: ",").first ?? home[i]
             XCTAssertTrue(row.hasPrefix(name), "Train's card lists another workout than Home's: \(row) for \(name)")

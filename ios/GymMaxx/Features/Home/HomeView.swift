@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Home (build 30, "Refined"): the header with the date and the program's
 /// week; Train's week strip, done in emerald and today in white; the chosen
-/// day's card (the lineup, the lift in focus and the red Start); steps,
+/// day's card (the coach's line, a row a lift and the red Start); steps,
 /// water and supplements in three equal columns that open Health; and This
 /// week in one row that opens Progress. Every edge is on one margin and the
 /// spaces come from one grid (`HomeGrid`). Every number is
@@ -184,8 +184,7 @@ struct HomeView: View {
     @State private var slide: CGFloat = 0
     /// The day waiting for its card to turn round (`select`).
     @State private var turning = LatestChange()
-    @State private var why: [HomeWhyLine] = []
-    @State private var showsWhy = false
+    @State private var why: HomeWhy?
     @State private var visit: Date?
     /// When Home's Start was last tapped: its own haptic has played.
     @State private var startedHere: Date?
@@ -310,7 +309,7 @@ struct HomeView: View {
         } message: {
             Text("Your plan or equipment changed. Check today’s workout before starting.")
         }
-        .sheet(isPresented: $showsWhy) { HomeWhySheet(lines: why) }
+        .sheet(item: $why) { HomeWhySheet(lines: $0.lines) }
         // The splash lands on Home; with no wordmark here it cross-fades.
         .onChange(of: SplashHome(day: today, week: thisWeek, rest: today == .rest), initial: true) { _, state in
             SplashStage.shared.noteHome(state)
@@ -431,8 +430,7 @@ struct HomeView: View {
         let lines = card.why
         a.why = {
             Feel.selection()
-            why = lines
-            showsWhy = true
+            why = HomeWhy(lines: lines)
         }
         if card.free {
             // No program: an empty workout.

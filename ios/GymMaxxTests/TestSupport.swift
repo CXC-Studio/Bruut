@@ -108,3 +108,37 @@ func withProgramState<T>(_ body: (UserDefaults) throws -> T) rethrows -> T {
     return try body(scratch.defaults)
 }
 #endif
+
+#if DEBUG
+/// Where Home's Start ends, added up from the metrics and the grid its views
+/// use, at the standard type size.
+@MainActor
+enum HomeStart {
+    /// Each iPhone's height and its page's height, at rest under the status
+    /// bar and over the home indicator.
+    static let phones: [(screen: CGFloat, page: CGFloat)] = [(667, 647), (812, 728), (844, 763), (852, 759), (874, 778)]
+
+    /// The nav's top edge, down the page.
+    static func navTop(page: CGFloat) -> CGFloat { page - BottomNav.floating(workout: false) }
+
+    /// `coach` is the coach's line's own lines (none on the small iPhone);
+    /// `under` puts the quiet line under the title, where a longer name
+    /// ("Full body") leaves it no room beside.
+    static func end(screen: CGFloat, lifts: Int, coach: Int = 1, under: Bool = false) -> CGFloat {
+        let g = HomeGrid.pick(height: screen)
+        let m = BruutMetrics.pick(height: screen)
+        let line: CGFloat = 18
+        let header = 4 + m.header + 8
+        let week = g.strip + 16 + g.day + m.weekTile + g.day + 16
+        let title = HomeInk.title * (m.small ? 34 : 40) + (under ? 8 + line : 0)
+        var card = HomeCardModel(eyebrow: "", title: "Push", key: .start(label: "Start Push", id: "startWorkout"), titleID: "todayHero")
+        card.lifts = (0..<lifts).map { HomeLiftLine(id: $0, name: "Lift", icon: "bench", detail: "3 × 5", value: "165", unit: "lb") }
+        if coach > 0 { card.coachLead = "Bench Press" }
+        let coached = HomeCardRules.showsCoach(card, small: m.small)
+        let words = g.lead + (coached ? CGFloat(coach) * line + g.list : 0)
+        let fold = HomeLiftFold.fold(count: lifts, open: false)
+        let rows = CGFloat(fold.shown + (fold.hidden > 0 ? 1 : 0)) * g.row
+        return header + week + g.section + g.pad + title + words + rows + HomeCardRules.overKey(card, g) + BruutButton.primaryHeight
+    }
+}
+#endif

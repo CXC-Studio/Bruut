@@ -114,7 +114,9 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
 - 2026-12-29: build 31 (`review/bruut-31`, 92f3d39, pushed by the owner) left both workflows on `review/bruut-30`,
   so neither ran for it. Build 32 starts from that commit on `review/bruut-32` for the One screen change (Train merged
   into Home, three tabs). Its first push changes only the CI targets, so that run is the first check of build 31's
-  source.
+  source. Since then Home's card has become a row a lift against last time (`HomeLiftRows.swift`; the lineup of icons
+  is gone, and Train's card is unchanged). That change has passed only the Linux check and unit tests until a run
+  finishes.
 - Build 30 is in progress on `claude/nice-allen-m6ecnh` and `review/bruut-30`. Its third push (bf93b59, run of
   2026-12-23) compiled in Xcode and passed standard Debug, manual Release and the iPhone 16 Pro screenshot walk; the
   second push (486e9f0) passed all four simulator suites, the Release archive and the iPhone SE walk. Jobs are often

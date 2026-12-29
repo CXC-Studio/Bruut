@@ -196,12 +196,14 @@ Source: `DesignSystem/BruutPageHeader.swift` (`BruutPageLayout`, `BruutPageHeade
 
 ## Home
 
-Source: `Features/Home/HomeView.swift`, `HomeCardViews.swift`, `HomeLineup.swift`, `HomeQuietLine.swift`; the week strip
-is `TrnDayStrip` in `Features/Train/TrnTab.swift`.
+Source: `Features/Home/HomeView.swift`, `HomeCardViews.swift`, `HomeLiftRows.swift`, `HomeLineup.swift`,
+`HomeQuietLine.swift`; the week strip is `TrnDayStrip` in `Features/Train/TrnTab.swift`.
 
 One margin (`gutter`, 20 or 16) holds every edge, and the spaces come from one grid (`HomeGrid` in
 `DesignSystem/HomeLook.swift`), which has four sizes by the screen's height: 860 and up, 830, 700, and under 700. The
-card's own margin is 24, 24, 20 and 16. This week ends above the bar's fade on every iPhone.
+card's own margin is 24, 24, 20 and 16. The card's Start ends above the bar's fade on every iPhone, however many lifts
+the day has. The day's numbers and This week come after it, and under a day of five or six lifts they can rest behind the
+bar until the page is scrolled.
 
 From the top:
 
@@ -211,27 +213,36 @@ From the top:
    A record day has a medal on its corner. Selecting a day slides the card's content 24 sideways, later days from the
    right; the hero behind it stays still. The last day tapped always wins.
 3. Day card, the hero: the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
-   the lineup, a hairline, the focus line and the button.
+   the coach's line, a row for every lift and the button.
 4. The day's numbers: steps, water and supplements in three equal columns on the page itself, with no card, each a label,
    a number and a 4 pt bar, over a hairline. The numbers' row has one height whatever is in it, so the bars line up.
    Supplements read "3 of 5", or a dash with none added. It opens Health.
 5. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
 
-The lineup shows each lift as an icon in a circle (50, or 44 on the small phone and at six lifts or more) with its
-weight under it. Four to six lifts share the width, the first and the last on the card's margins; fewer keep to the left,
-40 apart; from seven the row scrolls sideways. The circle is `heroKey` grey for a lift to do, a white ring
-for the next lift, green when done, white while previewed; a record adds a medal. The lift under way shows a dot
-per set in place of its weight, and a short bar joins a superset, midway between its two circles. The focus
-line reads the next lift in full: "Deadlift · 1 × 5" over "2×45 + 25 + 5 a side", with the weight in Unbounded 44 / 38 at
-the right (26 / 22 each for a superset's two). Tapping another lift previews it there for 6 seconds.
+A lift's row is 48 tall, 44 on a phone under 830 tall: its icon, its name over its sets, and at the right today's weight
+in Unbounded 20 over a line of 13 pt that sets it against the last time. A weight that went up has the green chip (an
+arrow and "5") and "last 160"; one that came down says "last 170" and has no chip, since green is only for going up; one
+that held says "same" and is grey. A lift's first time, body weight, a band and help from a machine say nothing. The
+card never says which day the last time was. A band is named by its level and a hold's sets are in seconds.
 
-A rest day shows one sentence, such as "Next: Pull tomorrow, 29 min.", and the next day's lifts without weights. No lift
-is in focus until one is tapped.
+The card has six places. Up to six lifts take one each. From seven, five show and the sixth place reads "2 more lifts",
+which opens the rest inside the card and can fold them again, so Start stands in one place however long the day is.
 
-A day with no lineup, such as a missed day, shows the coach's line and plain rows, up to six (three on the small phone
-when there is a button) and then "+N more". On the small phone a lift's sets sit on its name's line when both fit. With
-no program, the card offers programs and routines, and its button reads "Start empty". Days before the program began
-read "No workout".
+Over the rows of a day that Start opens is the coach's line, such as "Bench Press +5 lb today.", with Why when there is a
+reason to show. Why opens a sheet with every lift's target and the reason for it. The small phone has no room for the
+line, and a day to come, done or under way doesn't have it.
+
+The other days:
+
+- The first workout: the rows without weights, the first one saying to start light.
+- A workout under way: the set you are on, Resume, and "Exercises", closed, which holds the same rows. The lift under way
+  shows a dot per set under its weight, and a lift done has a green tick.
+- A day done: every row has a green tick before its sets. A record's weight is gold with the "Best" medal chip, and its
+  line says what it beat ("beat 225 × 5"). The others stand against the workout before, as on the day to do.
+- A rest day: "Rest", what is next at the title's right ("Pull tomorrow · 29 min"), and that workout's first three lifts,
+  in grey.
+- No lifts to list, such as a missed day: the coach's line. With no program, the card offers programs and routines, and
+  its button reads "Start empty". Days before the program began read "No workout".
 
 The button is a red Start, or Resume with the rest countdown. "Train anyway" and "See workout" are secondary, 48 tall.
 
@@ -418,8 +429,9 @@ The receipt after Finish leads with three numbers at one size, the largest that 
 and weight. Share and Done sit at the foot; Done is the strong secondary. On the small phone at the accessibility text
 sizes only Done is docked, and Share is at the receipt's end, so the numbers are on the first screen.
 There the numbers also come before the record and the week, minutes and sets on one line and the weight under them, and
-the words about the week move with its strip. A first workout's lifts start at the left, as on Home. The Share page keeps
-the page's margin (20 / 16). The week is Home's strip, the same tiles from margin to margin, but its days are not buttons.
+the words about the week move with its strip. A first workout's lifts stand in a row of circles from the left. The Share
+page keeps the page's margin (20 / 16). The week is Home's strip, the same tiles from margin to margin, but its days are
+not buttons.
 
 ## Onboarding
 

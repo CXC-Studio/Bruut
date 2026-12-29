@@ -104,8 +104,8 @@ nonisolated enum HomeUpWords {
 }
 
 // The first lift's block, its kit art and the "Then" row were Home's
-// card in build 27. Build 29's card F (HomeLineup.swift) replaces them;
-// the model types above stay for the rules they keep.
+// card in build 27. The card's rows (HomeLiftRows.swift) replace them; the
+// model types above stay for the rules they keep.
 
 // MARK: - No program
 

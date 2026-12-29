@@ -4,37 +4,37 @@ import Testing
 import UIKit
 @testable import GymMaxx
 
-/// Build 30: Home's lineup words, the onboarding strip's facts and the
+/// Build 30: Home's card words, the onboarding strip's facts and the
 /// nav's fade over docked keys.
 @MainActor
 @Suite
 struct Build30ShellHomeTests {
-    private func lift(detail: String, scheme: String) -> HomeLineupLift {
-        HomeLineupLift(id: 0, name: "Deadlift", icon: "bench", value: "285", big: "285", unit: "lb",
-                       detail: detail, scheme: scheme)
+    /// The set a workout under way is on, and the payoff's first set.
+    @Test func theSetsPlatesAreForOneSide() {
+        let set = HomeWorkingSet(lift: newBench(), weight: 225, reps: 5, ordinal: 1, count: 3)
+        #expect(set.instructions == "Set 1 of 3 · 5 reps")
+        #expect(set.big == Units.number(225))
+        #expect(set.unit == Units.current.symbol)
+        #expect(set.plates?.hasSuffix(" per side") == true)
     }
 
-    @Test func equalPlatesAreCounted() {
-        #expect(HomeLineupWords.plates([45, 45, 45]) == "3×45\u{A0}a\u{A0}side")
-        #expect(HomeLineupWords.plates([45, 25, 2.5]) == "45 + 25 + 2.5\u{A0}a\u{A0}side")
+    @Test func aPlannedRowsSetsStandUnderItsName() {
+        let row = HomeLiftLine(id: 0, name: "Deadlift", icon: "bench", detail: "1 × 5", value: "285", unit: "lb")
+        #expect(HomeRowWords.spoken(row) == "Deadlift, 1 × 5, 285 lb")
+        // A hold's sets are in seconds.
+        let plank = LiftKit.lift(named: "Plank")
+        let hold = HomeLiftLine(id: 0, name: "Plank", icon: "bench", detail: "3 × 40", value: "BW", unit: nil)
+        #expect(plank.map { HomeBuild.homeLine(hold, lift: $0, top: 0, hold: (sets: 3, seconds: 40)).detail } == "3 × 40 s")
     }
 
-    @Test func thePlannedSetsSitBesideTheName() {
-        let words = lift(detail: "1 × 5 · 2×45 + 25", scheme: "1 × 5").focusWords
-        #expect(words.name == "Deadlift\u{A0}· 1\u{A0}×\u{A0}5")
-        #expect(words.detail == "2×45 + 25")
-        let alone = lift(detail: "3 × 8", scheme: "3 × 8").focusWords
-        #expect(alone.detail.isEmpty)
-    }
-
-    @Test func otherFocusWordsStayUnderTheName() {
-        // A lift under way, and day one's hint, keep the name clean.
-        let live = lift(detail: "Set 2 of 3 · 5 reps", scheme: "3 × 5").focusWords
-        #expect(live.name == "Deadlift")
-        #expect(live.detail == "Set 2 of 3 · 5 reps")
-        let done = lift(detail: "3 × 5", scheme: "").focusWords
-        #expect(done.name == "Deadlift")
-        #expect(done.detail == "3 × 5")
+    @Test func aSetSaysItsLoadTheWayItIsDone() throws {
+        let bench = newBench()
+        #expect(HomeWorkingSet.load(bench, weight: 0, reps: 5).big == "–")
+        let pull = try #require(LiftKit.lift(named: "Pull-Up"))
+        #expect(HomeWorkingSet.load(pull, weight: 0, reps: 8).big == "BW")
+        let plank = try #require(LiftKit.lift(named: "Plank"))
+        #expect(HomeWorkingSet.load(plank, weight: 0, reps: 40).big == "40")
+        #expect(HomeWorkingSet.load(plank, weight: 0, reps: 40).unit == "s")
     }
 
     @Test func aRestDaySaysWhatIsNext() {

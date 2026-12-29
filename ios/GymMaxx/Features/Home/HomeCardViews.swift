@@ -54,12 +54,12 @@ struct HomeCardActions {
     var openRoutines: () -> Void = {}
 }
 
-/// The day's card, Home's one hero (build 29, card F "Lineup"): the title
-/// and one quiet line at its right, then the lifts as a lineup, a hairline,
-/// the focus line and the key. No caps labels on it: the ring, the emerald
-/// and the done disc say what TODAY, FIRST UP and DONE used to. A day with
-/// no lifts to line up (a day missed, a pause, no program) draws the
-/// coach's line and its rows instead.
+/// The day's card, Home's one hero (build 32): the title and one quiet line
+/// at its right, the coach's line over a day to do, then every lift as a
+/// named row (`HomeLiftRows`) and the key. No caps labels on it: the rows'
+/// ticks and the done disc say what TODAY and DONE used to. A day with no
+/// lifts (a day missed, a pause, no program) draws the coach's line or its
+/// own rows instead.
 struct HomeDayCard: View {
     let model: HomeCardModel
     let m: BruutMetrics
@@ -68,7 +68,8 @@ struct HomeDayCard: View {
     var grid: HomeGrid? = nil
     let actions: HomeCardActions
     var zoom: Namespace.ID? = nil
-    /// The coach's pen writes the line once a launch (motion spec S9).
+    /// The coach's pen writes the line once a launch (motion spec S9), on a
+    /// day with no lifts. Over the rows the line is simply there.
     var pen = false
     /// The day on the card. When it changes the hero stays where it is and
     /// only what is on it changes, as on Train.
@@ -115,11 +116,6 @@ struct HomeDayCardBody: View {
     @Environment(\.tabShown) private var tabShown
     @State private var written: CGFloat = 1
     private static var penPlayed = false
-    /// The lift a tap is reading in the focus line (card F §4).
-    @State private var preview: Int?
-
-    /// How long a preview stays before the focus line goes back to the next.
-    static let previewSeconds: Double = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -135,19 +131,14 @@ struct HomeDayCardBody: View {
                     BruutColor.hair.frame(height: 1).padding(.vertical, grid.line)
                     HomeWorkingSetRow(set: set)
                 }
-            } else if !model.lineup.isEmpty {
-                HomeLineup(lifts: model.lineup, preview: preview, small: m.small, value: grid.value) { id in tapped(id) }
-                    .padding(.top, grid.block)
-                // A rest day has no lift in focus until one is tapped.
-                if focusIndex != nil {
-                    Rectangle()
-                        .fill(BruutColor.hair)
-                        .frame(height: 1)
-                        .padding(.top, grid.line)
-                        .accessibilityHidden(true)
-                    focusLine
-                        .padding(.top, grid.line)
+            } else if !model.lifts.isEmpty {
+                let coached = HomeCardRules.showsCoach(model, small: m.small)
+                if coached {
+                    coach
+                        .padding(.top, grid.lead)
                 }
+                HomeLiftRows(rows: model.lifts, m: m, grid: grid)
+                    .padding(.top, coached ? grid.list : grid.lead)
             } else if model.free {
                 HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count, m: m,
                              pickProgram: actions.pickProgram, openRoutines: actions.openRoutines)
@@ -155,14 +146,11 @@ struct HomeDayCardBody: View {
             } else {
                 legacy
             }
-            // The rows of a day with no program keep half that space
-            // themselves.
-            key(top: model.free ? grid.block / 2 : grid.block)
-            if case .resume = model.key, !model.lineup.isEmpty {
+            key(top: HomeCardRules.overKey(model, grid))
+            if case .resume = model.key, !model.lifts.isEmpty {
                 DisclosureGroup("Exercises") {
-                    HomeLineup(lifts: model.lineup, preview: preview, small: m.small, value: grid.value) { id in tapped(id) }
-                        .padding(.top, grid.line)
-                    if preview != nil { focusLine.padding(.top, grid.line) }
+                    HomeLiftRows(rows: model.lifts, m: m, grid: grid, all: true)
+                        .padding(.top, grid.lead)
                 }
                 .font(BruutFont.text(14, .semibold, type))
                 .foregroundStyle(BruutColor.grey1)
@@ -172,50 +160,10 @@ struct HomeDayCardBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // A preview goes back to the next lift after 6 s, on leaving Home,
-        // or on another tab.
-        .task(id: preview) {
-            guard preview != nil else { return }
-            try? await Task.sleep(for: .seconds(Self.previewSeconds))
-            guard !Task.isCancelled else { return }
-            withAnimation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion)) { preview = nil }
-        }
-        .onDisappear { preview = nil }
-        .onChange(of: tabShown) { _, shown in if !shown { preview = nil } }
-        // A lift turning emerald while you watch: the success haptic. Not
+        // A lift getting its tick while you watch: the success haptic. Not
         // under the logger, where finishing it has just played one.
-        .onChange(of: model.lineup.filter(\.isDone).count) { old, new in
+        .onChange(of: model.liftsDone) { old, new in
             if new > old, tabShown, !covered { Feel.play(.done, ownTap: false) }
-        }
-    }
-
-    /// A tap on a glyph previews it; a second tap, or a tap on the lift
-    /// already in focus, goes back to the next.
-    private func tapped(_ id: Int) {
-        Feel.selection()
-        let next: Int? = preview == id ? nil : id
-        withAnimation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion)) { preview = next }
-    }
-
-    /// The lift the focus line reads: the preview, else the model's.
-    private var focusIndex: Int? {
-        if let preview, model.lineup.indices.contains(preview) { return preview }
-        return model.focus.flatMap { model.lineup.indices.contains($0) ? $0 : nil }
-    }
-
-    @ViewBuilder
-    private var focusLine: some View {
-        if let i = focusIndex {
-            let lift = model.lineup[i]
-            // A superset reads both: its partner beside it.
-            let partner: HomeLineupLift? = lift.pair.flatMap { pair in
-                model.lineup.first { $0.pair == pair && $0.id != lift.id }
-            }
-            let first = partner.map { $0.id < lift.id } ?? false
-            let reading = i == model.focus && preview == nil
-            HomeFocusLine(lift: first ? partner! : lift, partner: partner.map { first ? lift : $0 },
-                          record: reading && model.focusRecord,
-                          title: reading ? model.focusTitle : nil, small: m.small)
         }
     }
 
@@ -270,12 +218,12 @@ struct HomeDayCardBody: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The quiet line: the model's, or for a day with no lineup the old
+    /// The quiet line: the model's, or for a day with no lifts the old
     /// eyebrow's words in sentence case.
     private var metaText: String {
         if let home = model.homeMeta, !home.isEmpty { return home }
         if !model.meta.isEmpty { return model.meta }
-        return model.lineup.isEmpty ? model.eyebrow : ""
+        return model.lifts.isEmpty ? model.eyebrow : ""
     }
 
     @ViewBuilder
@@ -306,19 +254,14 @@ struct HomeDayCardBody: View {
         }
     }
 
-    /// A day with no lifts to line up (a day missed, a pause): the coach's
-    /// line, the rows, the next workout or the record.
+    /// A day with no lifts to list (a day missed, a pause): the coach's
+    /// line, the next workout or the record.
     @ViewBuilder
     private var legacy: some View {
         Group {
             if model.hasCoach {
                 coach
                     .padding(.top, 12)
-            }
-            if !model.rows.isEmpty {
-                HomeLiftList(rows: model.rows, limit: HomeLiftList.limit(small: m.small, keyed: hasKey), m: m,
-                             openMore: actions.openTitle)
-                    .padding(.top, 8)
             }
             if let next = model.next {
                 nextRow(next)
@@ -374,7 +317,8 @@ struct HomeDayCardBody: View {
         let lead = model.coachLead ?? ""
         let sentence = self.sentence
         let hasWhy = !model.why.isEmpty
-        let line = HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // Its words start where the lifts' names do.
+        let line = HStack(alignment: .firstTextBaseline, spacing: m.textColumn - 16) {
             BruutLogoMark(width: 16, color: BruutColor.grey2)
                 .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
                 .accessibilityHidden(true)
@@ -393,7 +337,7 @@ struct HomeDayCardBody: View {
         }
         .onAppear(perform: write)
         if hasWhy {
-            Button(action: actions.why) { line.contentShape(.rect) }
+            Button(action: actions.why) { line.hitSlop44() }
                 .buttonStyle(BruutPressStyle())
                 .accessibilityLabel(lead + (model.coachUp.map { " " + $0 } ?? "") + model.coachTail)
                 .accessibilityHint("Shows why")
@@ -408,18 +352,13 @@ struct HomeDayCardBody: View {
     /// S9: the line writes in from the left over 0.4 s, once a launch.
     /// Silent: nobody has touched anything yet.
     private func write() {
-        guard pen, !Self.penPlayed, !Motion.uiTesting else { return }
+        guard pen, model.lifts.isEmpty, !Self.penPlayed, !Motion.uiTesting else { return }
         Self.penPlayed = true
         if reduceMotion {
             return
         }
         written = 0
         withAnimation(.easeOut(duration: 0.4)) { written = 1 }
-    }
-
-    private var hasKey: Bool {
-        if case .none = model.key { return false }
-        return true
     }
 
     private var hairline: some View {
@@ -573,8 +512,8 @@ struct HomeDayCardBody: View {
     }
 }
 
-/// A workout's lifts, the same on Home's card and Train's: a row each with
-/// a hairline between, then "+N more" past the limit.
+/// A workout's lifts on Train's card: a row each with a hairline between,
+/// then "+N more" past the limit. Home's card has its own (`HomeLiftRows`).
 struct HomeLiftList: View {
     let rows: [HomeLiftLine]
     /// Rows before "+N more".
@@ -582,12 +521,6 @@ struct HomeLiftList: View {
     let m: BruutMetrics
     let openMore: () -> Void
     @Environment(\.dynamicTypeSize) private var type
-
-    static let shownRows = 6
-    /// The small iPhone's rows under a key: START stays clear of the nav on open.
-    static let compactRows = 3
-
-    static func limit(small: Bool, keyed: Bool) -> Int { small && keyed ? compactRows : shownRows }
 
     var body: some View {
         let shown = Array(rows.prefix(limit))
