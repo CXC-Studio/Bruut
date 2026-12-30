@@ -118,7 +118,7 @@ struct HomeStepsTile: View {
     @State private var walkStart: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var goal: Int { steps.kind == .save || NotificationPlanner.isSuppressed ? 0 : steps.goal.goal }
+    private var goal: Int { steps.kind == .save ? 0 : steps.goal.goal }
     private var count: Int { steps.hasTodayReading ? steps.count : 0 }
     private var met: Bool { goal > 0 && count >= goal }
     private var target: Double { goal > 0 ? Double(count) / Double(goal) : 0 }
@@ -127,7 +127,6 @@ struct HomeStepsTile: View {
         if !steps.hasTodayReading { return TileWords([.plain("No reading")]) }
         if steps.kind == .save { return TileWords([.plain("Day saved")]) }
         if steps.sick { return TileWords([.plain("Goal paused")]) }
-        if NotificationPlanner.isSuppressed { return TileWords([.plain("Recorded today")]) }
         return nil
     }
     private var countText: String { steps.hasTodayReading ? count.formatted() : "–" }

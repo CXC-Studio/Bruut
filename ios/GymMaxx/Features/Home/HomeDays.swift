@@ -187,7 +187,6 @@ struct HomeContext {
     let week: HomeWeek
     let plan: [Character]?
     let state: HomeDay
-    let quiet: Bool
     let done: HomeTrained?
     let workout: TodayWorkout
     let routine: SavedPlan?
@@ -250,11 +249,7 @@ enum HomeBuild {
             var record = false
             var ahead: Int? = nil
             var state: String
-            if isToday && c.quiet {
-                look = .today
-                icon = BruutIcons.key(workout: session.isActive ? session.title : c.workout.name)
-                state = "today"
-            } else if c.trained(i) {
+            if c.trained(i) {
                 look = .done
                 icon = BruutIcons.key(workout: name(onDay: date, c, today: isToday, session: session))
                 record = recordDays.contains(c.cal.startOfDay(for: date)) || (isToday && !(c.done?.records.isEmpty ?? true))
@@ -334,12 +329,6 @@ enum HomeBuild {
     }
 
     private static func today(_ c: HomeContext, session: WorkoutSession) -> HomeCardModel {
-        if c.quiet {
-            let active = session.isActive
-            return HomeCardModel(eyebrow: "Today · Workout", title: active ? "Review" : "Stopped",
-                                 coachLead: active ? "Check your completed sets." : "View saved sets in Progress.",
-                                 titleID: "homeStoppedWorkout", opens: active ? .logger : .calendar)
-        }
         switch c.state {
         case .underWay:
             return live(c, session: session)
@@ -579,6 +568,13 @@ enum HomeBuild {
             }
         }
         m.lifts = lifts
+        // End workout, not saved yet: nothing left to resume. The card stays,
+        // and its key opens the page that saves or discards the sets. A
+        // workout with one exercise ended goes on, so it keeps Resume.
+        if session.pausedForSafety {
+            m.key = .see
+            m.liveSince = nil
+        }
         return m
     }
 
@@ -731,7 +727,7 @@ enum HomeBuild {
 
     /// Home's today with no program and no routine to suggest: a free day.
     static func isFreeDay(_ c: HomeContext) -> Bool {
-        guard !c.quiet, case .plan(let deload) = c.state, !deload else { return false }
+        guard case .plan(let deload) = c.state, !deload else { return false }
         return c.routine == nil && c.plan == nil && !c.workout.isProgramDay && c.workout.program == nil
     }
 

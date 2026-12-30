@@ -230,8 +230,7 @@ From the top:
    one ("Welcome back", "Wave 2 done").
 6. This week: weight lifted ("55k lb lifted") and workouts done ("3 of 6 done"), with a link to Progress.
 7. Your routines: each with its lifts and minutes, New routine, and a link to all of them.
-8. Library: Programs, Exercises, Empty workout and Quick log. The last two aren't there while a workout is under way or
-   stopped.
+8. Library: Programs, Exercises, Empty workout and Quick log. The last two aren't there while a workout is under way.
 
 What these open is a page on Home's own stack, or the Quick log sheet. While a workout is under way the card stands over
 the week strip, so Resume is first. The notices are read again each time Home shows.
@@ -263,10 +262,14 @@ The other days:
   where you pick the lifts first. What the card offers isn't repeated under it: there is no Your routines section, and
   the Library is its Exercises row alone, under a hairline.
 - Another day the program trains: its lifts, with "Train now" on the next one once today is done or a rest day, and "View
-  program" on any other. Neither shows while a workout is under way or stopped.
+  program" on any other. Neither shows while a workout is under way.
 
 The button is a red Start, or Resume with the rest countdown. "Train anyway", "Train now", "View program" and "See
 workout" are secondary, 48 tall.
+
+End workout in the logger silences alerts until the next Start, and nothing else (`NotificationPlanner.suppressAfterStop`).
+Once it is saved the day is a finished day like any other, and the next has its Start. Until then the card stays, with
+"See workout", which opens Save and Discard. A workout with one exercise ended goes on, so it keeps Resume.
 
 ## Training's pages
 

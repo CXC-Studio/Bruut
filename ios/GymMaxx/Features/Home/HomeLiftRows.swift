@@ -87,10 +87,10 @@ enum HomeCardRules {
 
     /// Another day's card with its key: Train now on the next program day
     /// once today is settled, View program on a later one, and neither while
-    /// a workout is under way or stopped. Today's card, and a day trained or
+    /// a workout is under way. Today's card, and a day trained or
     /// gone, keeps its own.
-    static func keyed(_ card: HomeCardModel, day: HomeRowDay, quiet: Bool, active: Bool) -> HomeCardModel {
-        guard !day.isToday, !card.done, !quiet, !active, let ahead = day.ahead else { return card }
+    static func keyed(_ card: HomeCardModel, day: HomeRowDay, active: Bool) -> HomeCardModel {
+        guard !day.isToday, !card.done, !active, let ahead = day.ahead else { return card }
         var out = card
         out.key = ahead == 0 ? .trainNow : .program
         return out

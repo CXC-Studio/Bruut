@@ -551,7 +551,7 @@ struct HomeStepsRow: View {
     var body: some View {
         let goal = steps.goal.goal
         let count = steps.hasTodayReading ? steps.count : 0
-        let met = !NotificationPlanner.isSuppressed && steps.kind != .save && goal > 0 && count >= goal
+        let met = steps.kind != .save && goal > 0 && count >= goal
         let progress = goal > 0 ? Double(count) / Double(goal) : 0
         let miles = StepsTileWords.miles(steps.hasTodayReading ? steps.today.miles : nil)
         let sub = subLine(count: count, goal: goal, size: HomeType.size(12, type))
@@ -589,7 +589,6 @@ struct HomeStepsRow: View {
         if !steps.hasTodayReading { return HomeSubLine.make(amount: "", rest: "No reading today", size: size) }
         if steps.kind == .save { return HomeSubLine.make(amount: "", rest: "Day saved", size: size) }
         if goal <= 0 { return HomeSubLine.make(amount: "", rest: "Goal paused", size: size) }
-        if NotificationPlanner.isSuppressed { return HomeSubLine.make(amount: "", rest: "Recorded today", size: size) }
         if count >= goal { return HomeSubLine.reached(size: size) }
         return HomeSubLine.make(amount: (goal - count).formatted(), rest: " to go", size: size)
     }
@@ -600,7 +599,7 @@ struct HomeStepsRow: View {
         if steps.kind == .save { parts.append("Day saved") }
         else if goal > 0 {
             parts.append("goal \(goal.formatted())")
-            if !NotificationPlanner.isSuppressed { parts.append(count >= goal ? "goal reached" : "\((goal - count).formatted()) to go") }
+            parts.append(count >= goal ? "goal reached" : "\((goal - count).formatted()) to go")
         } else { parts.append("Goal paused") }
         if let walked = steps.today.miles { parts.append(DistanceWords.spoken(walked)) }
         return parts.joined(separator: ", ")

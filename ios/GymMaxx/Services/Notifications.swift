@@ -43,6 +43,8 @@ struct NotificationText: Hashable {
 }
 
 /// One local opt-out after a stop, independent of per-kind preferences.
+/// It silences alerts and the Lock Screen's activity until the next Start,
+/// and nothing else: Home, the widgets and every Start go on as usual.
 /// A generation also invalidates tasks suspended before a stop/resume.
 struct TrainingCueGate {
     static let key = "trainingPromptsPausedV1"

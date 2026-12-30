@@ -2677,7 +2677,7 @@ final class WorkoutSession {
         clearRecords()
         RestAlerts.shared.endActivity()
         // The Lock Screen says it's saved for a couple of minutes, then goes.
-        if hasStoppedWork { WorkoutLiveActivity.shared.stop() }
+        if hasStoppedWork { WorkoutLiveActivity.shared.endAll() }
         else { WorkoutLiveActivity.shared.end(final: activityState(finished: true)) }
         // Done's numbers, once, now that the workout is in the log.
         doneSummary = DoneSummary.make(session: self)
@@ -4299,7 +4299,9 @@ final class WorkoutSession {
             if pausedForSafety { NotificationPlanner.suppressAfterStop() }
             WorkoutControl.invalidate()
             RestAlerts.shared.endActivity()
-            WorkoutLiveActivity.shared.stop()
+            // A disputed draft takes the widgets' plan with it; ending an
+            // exercise or the workout doesn't.
+            if recoveryConflict { WorkoutLiveActivity.shared.stop() } else { WorkoutLiveActivity.shared.endAll() }
             SetSounds.cancelWorkoutCues()
             Feel.cancelWorkoutCues()
         }

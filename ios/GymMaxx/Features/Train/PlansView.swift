@@ -56,7 +56,7 @@ struct PlansView: View {
             }
             .padding(.top, 8)
             .accessibilityIdentifier("yourPlans")
-            if !recent.isEmpty && !session.isActive && !NotificationPlanner.isSuppressed {
+            if !recent.isEmpty && !session.isActive {
                 TrnSection(title: "Repeat a recent workout")
                 VStack(spacing: 0) {
                     ForEach(Array(recent.enumerated()), id: \.element.id) { i, w in
@@ -283,29 +283,27 @@ struct LibraryWorkout: View {
                     .foregroundStyle(BruutColor.grey2)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-            if !NotificationPlanner.isSuppressed && !session.hasStoppedWork {
-                Button {
-                    if session.isActive {
-                        Feel.selection()
-                        session.showsLogger = true
-                    } else if let saved {
-                        guard let fresh = SavedRoutines.resolve(saved.reference) else { failed = true; return }
-                        Feel.play(.start)
-                        session.start(lifts: fresh.liftList, name: fresh.name)
-                    } else if routine == nil, session.today.program == title {
-                        Feel.play(.start)
-                        session.start(session.today)
-                    }
-                } label: {
-                    BruutPlayLabel(session.isActive ? "Resume" : "Start")
+            Button {
+                if session.isActive {
+                    Feel.selection()
+                    session.showsLogger = true
+                } else if let saved {
+                    guard let fresh = SavedRoutines.resolve(saved.reference) else { failed = true; return }
+                    Feel.play(.start)
+                    session.start(lifts: fresh.liftList, name: fresh.name)
+                } else if routine == nil, session.today.program == title {
+                    Feel.play(.start)
+                    session.start(session.today)
                 }
-                .buttonStyle(BruutRedKeyStyle(height: TrnMetrics(m: .phone).key))
-                .workoutZoomSource(workoutZoom)
-                .disabled(items.isEmpty && !session.isActive)
-                .accessibilityLabel(session.isActive ? "Resume workout" : "Start \(name)")
-                .accessibilityIdentifier("routineStart")
-                .padding(.top, 6)
+            } label: {
+                BruutPlayLabel(session.isActive ? "Resume" : "Start")
             }
+            .buttonStyle(BruutRedKeyStyle(height: TrnMetrics(m: .phone).key))
+            .workoutZoomSource(workoutZoom)
+            .disabled(items.isEmpty && !session.isActive)
+            .accessibilityLabel(session.isActive ? "Resume workout" : "Start \(name)")
+            .accessibilityIdentifier("routineStart")
+            .padding(.top, 6)
         }
         .trnCard(top: 2, bottom: 14)
         .onAppear {

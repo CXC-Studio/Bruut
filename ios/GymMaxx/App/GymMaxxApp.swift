@@ -376,23 +376,19 @@ private struct TrainingRoot: View {
         switch url.host {
         case "resume":
             // A stale surface can reveal only the currently open workout.
-            // It cannot open a fresh session or clear a stop.
-            if session.isActive, session.finishedAt == nil,
-               !session.hasStoppedWork, !NotificationPlanner.isSuppressed {
+            // It cannot open a fresh session. One that was ended opens on
+            // Save and Discard.
+            if session.isActive, session.finishedAt == nil {
                 session.showsLogger = true
             } else {
                 AppNavigator.shared.request = .home
             }
         case "start":
-            if session.hasStoppedWork || NotificationPlanner.isSuppressed {
-                AppNavigator.shared.request = .home
-            } else {
-                session.start()
-            }
+            session.start()
         case "recap":
-            if !session.hasStoppedWork && !NotificationPlanner.isSuppressed { session.showsRecap = true }
+            session.showsRecap = true
         case "plan":
-            AppNavigator.shared.request = session.hasStoppedWork || NotificationPlanner.isSuppressed ? .home : .plan
+            AppNavigator.shared.request = .plan
         case "calendar": AppNavigator.shared.request = .calendar
         case "water": AppNavigator.shared.request = .water
         case "muscles": AppNavigator.shared.request = .muscles
@@ -632,7 +628,7 @@ struct RootView: View {
                 try? await Task.sleep(for: .milliseconds(1300))
                 guard !Task.isCancelled, TrainingMode.canTrain, ProOffer.startAfter else { return }
                 ProOffer.clear()
-                if !session.isActive, !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
+                if !session.isActive { session.start() }
             }
         }
     }
@@ -666,8 +662,7 @@ struct RootView: View {
     private func proClosed() {
         let start = ProOffer.startAfter
         ProOffer.clear()
-        if start, TrainingMode.canTrain, !session.isActive,
-           !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
+        if start, TrainingMode.canTrain, !session.isActive { session.start() }
     }
 
     @ViewBuilder private func page(_ t: AppTab) -> some View {

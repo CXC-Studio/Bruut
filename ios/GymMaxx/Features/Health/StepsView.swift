@@ -221,7 +221,7 @@ struct StepsView: View {
     private func celebrateIfNeeded() {
         let key = Date.now.formatted(.iso8601.year().month().day())
         let goal = store.goal.goal
-        guard !NotificationPlanner.isSuppressed, store.kind != .save, (goal > 0), (store.count >= goal), (celebrated != key), !Motion.uiTesting else { return }
+        guard store.kind != .save, (goal > 0), (store.count >= goal), (celebrated != key), !Motion.uiTesting else { return }
         celebrated = key
         Feel.setDone()
     }
@@ -240,7 +240,7 @@ struct StepsHero: View {
 
     private var goal: Int { store.goal.goal }
     private var count: Int { store.count }
-    private var comparing: Bool { goal > 0 && store.kind != .save && !NotificationPlanner.isSuppressed }
+    private var comparing: Bool { goal > 0 && store.kind != .save }
     private var met: Bool { comparing && count >= goal }
     private var best: Bool { comparing && store.isNewBest }
 

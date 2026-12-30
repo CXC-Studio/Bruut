@@ -23,8 +23,8 @@ struct TrnTrainTests {
     }
 
     /// The key a day's card gets on Home, by its case's name.
-    private func key(_ day: HomeRowDay, _ card: HomeCardModel, quiet: Bool = false, active: Bool = false) -> String {
-        "\(HomeCardRules.keyed(card, day: day, quiet: quiet, active: active).key)"
+    private func key(_ day: HomeRowDay, _ card: HomeCardModel, active: Bool = false) -> String {
+        "\(HomeCardRules.keyed(card, day: day, active: active).key)"
     }
 
     // MARK: Keys
@@ -35,9 +35,8 @@ struct TrnTrainTests {
         #expect(key(day(4, .planned, ahead: 0), plan) == "trainNow")
         // Later days only lead to the program.
         #expect(key(day(5, .planned, ahead: 1), plan) == "program")
-        // Nothing starts another day while a workout is under way or paused.
+        // Nothing starts another day while a workout is under way.
         #expect(key(day(4, .planned, ahead: 0), plan, active: true) == "none")
-        #expect(key(day(4, .planned, ahead: 0), plan, quiet: true) == "none")
         // A past day trained: See workout. A past day missed: nothing to start.
         #expect(key(day(1, .done), card("Done · Tue", title: "Legs", key: .see, done: true)) == "see")
         #expect(key(day(1, .missed), card("Tue, Dec 8", title: "Not logged")) == "none")

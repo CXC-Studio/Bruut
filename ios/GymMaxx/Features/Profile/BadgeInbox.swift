@@ -58,11 +58,6 @@ final class BadgeInbox {
             since = now
             defaults.set(now.timeIntervalSince1970, forKey: Self.sinceKey)
         }
-        if NotificationPlanner.isSuppressed {
-            markSeen(badges.filter { !$0.locked }.map(\.id))
-            remember(badges.filter { StepAwards.windowed.contains($0.id) && !$0.locked })
-            return
-        }
         let cutoff = start.addingTimeInterval(-2 * 86_400)
         var quietly: [String] = []
         for b in badges where !b.locked && !seen.contains(b.id) && !pending.contains(where: { $0.id == b.id }) {
@@ -157,7 +152,7 @@ struct BadgeMoments: ViewModifier {
     }
 
     private func present() {
-        guard !NotificationPlanner.isSuppressed, showing == nil, let next = inbox.next(among: badges) else { return }
+        guard showing == nil, let next = inbox.next(among: badges) else { return }
         more = inbox.waiting(among: badges, after: next.id)
         inbox.markSeen([next.id])
         var t = Transaction()

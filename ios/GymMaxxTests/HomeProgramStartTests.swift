@@ -30,7 +30,7 @@ struct HomeProgramStartTests {
         return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3,
                            logs: [], sets: [], plates: [],
                            week: HomeWeek.make(trained: [], plan: plan, today: 3, target: 4), plan: plan,
-                           state: .plan(deload: false), quiet: false, done: nil, workout: workout, routine: nil, back: [],
+                           state: .plan(deload: false), done: nil, workout: workout, routine: nil, back: [],
                            trainDays: [], firstDone: true, planStart: start)
     }
 

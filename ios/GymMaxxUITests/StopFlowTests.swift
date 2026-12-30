@@ -52,6 +52,11 @@ final class StopFlowTests: XCTestCase {
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 15))
         XCTAssertTrue(home.waitForExistence(timeout: 10))
+        // Build 32: Home goes on as after any workout. The walk's day reads
+        // as not trained, so its card has a way to start again.
+        XCTAssertTrue(app.buttons["startWorkout"].firstMatch.waitForExistence(timeout: 15),
+                      "Home has no Start after End workout")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "homeStoppedWorkout").firstMatch.exists)
     }
 }
 #endif

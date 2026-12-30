@@ -79,16 +79,8 @@ enum HomeWidgets {
             return
         }
         publishHeatmap(read.logs, now: now)
-        if session.pausedForSafety || session.hasStoppedWork || NotificationPlanner.isSuppressed {
-            // Withdraw queued training prompts, keeping factual history and step access.
-            for key in [TodaySnapshot.key, ProgressSnapshot.key] {
-                AppGroupStore.defaults?.removeObject(forKey: key)
-            }
-            WidgetCenter.shared.reloadAllTimelines()
-        } else {
-            publishProgress(read, now: now)
-            publishToday(session, read: read, now: now)
-        }
+        publishProgress(read, now: now)
+        publishToday(session, read: read, now: now)
         WidgetSync.publishSummary(session, plan: read.plan, streak: read.summary, now: now)
     }
 

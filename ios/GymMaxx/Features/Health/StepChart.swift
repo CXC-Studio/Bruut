@@ -68,13 +68,13 @@ enum StepScrubFeel {
     private static var last = Date.distantPast
 
     static func prepare() {
-        guard Feel.hapticsOn, !Motion.uiTesting, !NotificationPlanner.isSuppressed else { return }
+        guard Feel.hapticsOn, !Motion.uiTesting else { return }
         soft.prepare()
         firm.prepare()
     }
 
     static func tick(strong: Bool) {
-        guard Feel.hapticsOn, !Motion.uiTesting, !NotificationPlanner.isSuppressed else { return }
+        guard Feel.hapticsOn, !Motion.uiTesting else { return }
         let now = Date.now
         guard now.timeIntervalSince(last) > 0.045 else { return }
         last = now

@@ -34,7 +34,8 @@ struct WorkoutPreview: View {
         return t.isProgramDay ? t : nil
     }
 
-    private var reviewing: Bool { session.isActive && session.hasStoppedWork }
+    /// End workout, not saved yet. One exercise ended is a workout under way.
+    private var reviewing: Bool { session.isActive && session.pausedForSafety }
     private var editable: Bool { !session.isActive && (programDay?.editable ?? true) }
 
     /// A row of the card: a lift alone, or a superset's two.
@@ -74,7 +75,7 @@ struct WorkoutPreview: View {
                 TrnNote(text: note)
                     .padding(.top, 12)
                     .accessibilityIdentifier("previewProgramGuidance")
-            } else if !NotificationPlanner.isSuppressed, let line = mathsLine(now: now) {
+            } else if let line = mathsLine(now: now) {
                 TrnNote(text: line)
                     .padding(.top, 12)
                     .accessibilityIdentifier("previewMaths")
@@ -135,15 +136,15 @@ struct WorkoutPreview: View {
         return shown.isEmpty ? nil : shown.joined(separator: "\n")
     }
 
-    /// START, RESUME, or Review log once work has stopped.
+    /// START, RESUME, or Review log once the workout has ended.
     @ViewBuilder
     private func startKey(_ preview: TodayWorkout?) -> some View {
         let label = reviewing ? "Review log" : session.isActive ? "Resume workout" : "Start " + (preview?.title ?? session.title)
-        if reviewing || NotificationPlanner.isSuppressed {
+        if reviewing {
             Button {
                 Feel.selection()
-                if session.isActive { session.showsLogger = true } else { session.start() }
-            } label: { Text(reviewing ? "Review log" : session.isActive ? "Resume" : "Start") }
+                session.showsLogger = true
+            } label: { Text("Review log") }
                 .buttonStyle(BruutKeyStyle(height: BruutButton.primaryHeight, ink: BruutColor.text))
                 .accessibilityLabel(label)
                 .accessibilityIdentifier("previewStart")

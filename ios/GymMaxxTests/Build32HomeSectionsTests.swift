@@ -29,8 +29,7 @@ struct Build32HomeSectionsTests {
     }
 
     /// A program that trains Monday, Tuesday, Thursday, Friday and Saturday.
-    private func context(_ w: TodayWorkout, state: HomeDay, plan: [Character]? = Array("AB-ABA-"), trained: Set<Int> = [],
-                         quiet: Bool = false) -> HomeContext {
+    private func context(_ w: TodayWorkout, state: HomeDay, plan: [Character]? = Array("AB-ABA-"), trained: Set<Int> = []) -> HomeContext {
         let now = at(10, 15)
         let done: HomeTrained?
         if case .trained = state {
@@ -40,7 +39,7 @@ struct Build32HomeSectionsTests {
         }
         return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: [],
                            sets: [], plates: [], week: HomeWeek.make(trained: trained, plan: plan, today: 3, target: 4),
-                           plan: plan, state: state, quiet: quiet, done: done, workout: w, routine: nil, back: [],
+                           plan: plan, state: state, done: done, workout: w, routine: nil, back: [],
                            trainDays: TrainDays.make(trained: trained, plan: plan, today: 3, state: TrainToday.from(state)),
                            firstDone: true)
     }
@@ -48,9 +47,9 @@ struct Build32HomeSectionsTests {
     private func today(_ c: HomeContext) -> HomeCardModel { HomeBuild.day(3, c, session: WorkoutSession()) }
 
     /// The card of a day picked on the strip, with its key.
-    private func picked(_ i: Int, _ c: HomeContext, quiet: Bool = false, active: Bool = false) -> HomeCardModel {
+    private func picked(_ i: Int, _ c: HomeContext, active: Bool = false) -> HomeCardModel {
         let s = WorkoutSession()
-        return HomeCardRules.keyed(HomeBuild.day(i, c, session: s), day: HomeBuild.row(c, session: s)[i], quiet: quiet, active: active)
+        return HomeCardRules.keyed(HomeBuild.day(i, c, session: s), day: HomeBuild.row(c, session: s)[i], active: active)
     }
 
     private func isTrainNow(_ card: HomeCardModel) -> Bool { if case .trainNow = card.key { true } else { false } }
@@ -91,9 +90,8 @@ struct Build32HomeSectionsTests {
         #expect(rest.lifts.count == HomeLiftFold.restRows)
         #expect(!HomeSections.oneLine(rest, state: .rest))
         #expect(!HomeSections.oneLine(HomeBuild.freeCard(), state: .plan(deload: false)))
-        // A plan with nothing on it, and training stopped.
+        // A plan with nothing on it.
         #expect(!HomeSections.oneLine(today(context(try workout([]), state: .plan(deload: false))), state: .plan(deload: false)))
-        #expect(!HomeSections.oneLine(today(context(w, state: .plan(deload: false), quiet: true)), state: .plan(deload: false)))
     }
 
     private func reading(steps: Int?, taken: Int = 3, of total: Int = 5) -> HomeQuietLine.Reading {
@@ -187,11 +185,10 @@ struct Build32HomeSectionsTests {
         #expect(isProgram(picked(5, pending)))
     }
 
-    @Test func aWorkoutUnderWayOrStoppedHidesBoth() throws {
+    @Test func aWorkoutUnderWayHidesBoth() throws {
         let c = context(try workout(), state: .rest)
         for i in [4, 5] {
             if case .none = picked(i, c, active: true).key {} else { Issue.record("A key while a workout runs") }
-            if case .none = picked(i, c, quiet: true).key {} else { Issue.record("A key while training is stopped") }
         }
     }
 

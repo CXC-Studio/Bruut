@@ -22,7 +22,7 @@ final class WorkoutLiveActivity {
     /// unchanged state again, for its new stale date ("Keep going").
     func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false, codes: [String]? = nil) {
         guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
-        guard !NotificationPlanner.isSuppressed else { stop(); return }
+        guard !NotificationPlanner.isSuppressed else { endAll(); return }
         if state.total > 0 && state.controlToken == nil && state.resumeOnly != true {
             if SessionSnapshot.load() != nil { clearSession() }
         } else {
@@ -87,7 +87,8 @@ final class WorkoutLiveActivity {
         }
     }
 
-    /// Prevent new lock-screen actions synchronously, before asynchronous dismissal.
+    /// Prevent new lock-screen actions synchronously, before asynchronous
+    /// dismissal. For a draft that can't be trusted: the widgets' plan goes too.
     func stop() {
         endAll()
         WidgetSync.clearTrainingSummary()
@@ -133,7 +134,7 @@ final class WorkoutLiveActivity {
     /// along with any rest-only activity an older build left.
     func reattach(workoutStart: Date?) {
         guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
-        guard !NotificationPlanner.isSuppressed else { stop(); return }
+        guard !NotificationPlanner.isSuppressed else { endAll(); return }
         WorkoutControl.invalidate()
         // A crash after draft removal can leave a valid-looking live preview.
         // Only an exact restored session owns its data.

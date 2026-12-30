@@ -43,7 +43,7 @@ struct HomeStepsGlance: View {
         let goal = steps.goal.goal
         let has = steps.hasTodayReading
         let count = has ? steps.count : 0
-        let met = has && !NotificationPlanner.isSuppressed && steps.kind != .save && goal > 0 && count >= goal
+        let met = has && steps.kind != .save && goal > 0 && count >= goal
         Button(action: open) {
             BruutTile(label: "Steps", height: m.smallTile, pad: m.pad, caption: has ? nil : Text("No reading today")) {
                 if has {

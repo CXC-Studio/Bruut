@@ -162,7 +162,7 @@ struct HomeView: View {
 
         var volumes = logs.filter { !cal.isDate($0.date, inSameDayAs: now) }.map { (date: $0.date, volume: $0.volume) }
         if let done { volumes.append((date: now, volume: done.volume)) }
-        let active = today == .underWay && session.finishedAt == nil && !session.hasStoppedWork
+        let active = today == .underWay && session.finishedAt == nil
         if active { volumes.append((date: now, volume: session.volume)) }
         let volume = HomeGlance.volumeWeeks(volumes, now: now, calendar: cal).map { Units.whole($0) }
 
@@ -257,7 +257,7 @@ struct HomeView: View {
         let trainedSet = Set(thisWeek.days.filter { $0.kind == .trained }.map(\.index))
         return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: thisWeek.today,
                            logs: logs, sets: sets, plates: PlateWall.current(now: now), week: thisWeek, plan: plan,
-                           state: today, quiet: session.hasStoppedWork || NotificationPlanner.isSuppressed, done: done,
+                           state: today, done: done,
                            workout: workout, routine: routine, back: back,
                            trainDays: TrainDays.make(trained: trainedSet, plan: plan, today: thisWeek.today,
                                                      state: TrainToday.from(today)),
@@ -377,10 +377,9 @@ struct HomeView: View {
         let free = HomeBuild.isFreeDay(ctx)
         let todays = free ? HomeBuild.freeCard() : HomeBuild.day(ctx.today, ctx, session: session)
         let card = shownDay == ctx.today ? todays
-            : HomeCardRules.keyed(HomeBuild.day(shownDay, ctx, session: session), day: row[shownDay], quiet: ctx.quiet,
-                                  active: session.isActive)
-        let coming = ctx.quiet ? [] : ctx.comingUp(skipping: HomeSections.comingSkips(ctx.state))
-        let notice = ctx.quiet ? nil : notices.current(active: session.isActive, waves: base.isWaves)
+            : HomeCardRules.keyed(HomeBuild.day(shownDay, ctx, session: session), day: row[shownDay], active: session.isActive)
+        let coming = ctx.comingUp(skipping: HomeSections.comingSkips(ctx.state))
+        let notice = notices.current(active: session.isActive, waves: base.isWaves)
         return Page(ctx: ctx, m: BruutMetrics.pick(height: screen.height), grid: HomeGrid.pick(height: screen.height),
                     glance: glance, row: row, shownDay: shownDay, card: card, free: free,
                     oneLine: HomeSections.oneLine(todays, state: ctx.state), coming: coming, notice: notice,
@@ -448,7 +447,7 @@ struct HomeView: View {
                 .rise(3, $shown)
                 .navFold(TrnFold.rest(lead: lead, factor: factor))
         case .library:
-            TrnLibrary(rows: TrnLibraryRow.shown(ready: !session.isActive && !p.ctx.quiet, offered: p.free),
+            TrnLibrary(rows: TrnLibraryRow.shown(ready: !session.isActive, offered: p.free),
                        headed: !p.free, open: openLibrary)
                 .padding(.top, p.free ? grid.rule : 0)
                 .rise(3, $shown)

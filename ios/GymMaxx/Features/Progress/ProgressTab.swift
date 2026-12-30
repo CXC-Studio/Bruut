@@ -483,7 +483,7 @@ struct ProgressTab: View {
             PrgNote(text: "After your first workout, check your lifts, records and weekly volume here.", size: 15, color: BruutColor.grey1)
                 .padding(.top, 4)
             Button {
-                AppNavigator.shared.request = session.hasStoppedWork ? .home : .plan
+                AppNavigator.shared.request = .plan
             } label: {
                 Text("See today’s workout").frame(maxWidth: .infinity)
             }
