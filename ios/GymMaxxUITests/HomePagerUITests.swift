@@ -12,6 +12,11 @@ final class HomePagerUITests: XCTestCase {
                                    "-homeNow", "2026-12-10T07:42", "-homeWeek", "xxxppp-", "-demoAtHomeNow",
                                    "-stepsToday", "7412", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
 
+    /// For a test that presses Start: the program's stored place then matches
+    /// the one `-programDone` shows, and without that Start opens nothing
+    /// (`ProgramRun.open`), day change or none.
+    private static let seeded = ["-seedProgramRun"]
+
     @MainActor private func launch(_ args: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -72,7 +77,7 @@ final class HomePagerUITests: XCTestCase {
 
     @MainActor func testATileTakesTheCardsStraightToItsDay() {
         // Opened on Friday (-homeDay), at rest there.
-        let app = launch(["-homeDay", "4"])
+        let app = launch(Self.seeded + ["-homeDay", "4"])
         check(4, title: "homeDay4", app)
         find("homeDayTile0", app).tap()
         check(0, title: "homeDay0", app)
@@ -89,7 +94,7 @@ final class HomePagerUITests: XCTestCase {
     /// The two ways to another day and back, each on its own, so a Start that
     /// stops starting says which of them it was.
     @MainActor func testStartStartsAfterTheWeekStripShowedAnotherDay() {
-        let app = launch()
+        let app = launch(Self.seeded)
         check(3, title: "todayHero", app)
         find("homeDayTile4", app).tap()
         check(4, title: "homeDay4", app)
@@ -99,7 +104,7 @@ final class HomePagerUITests: XCTestCase {
     }
 
     @MainActor func testStartStartsAfterASwipeAwayAndBack() {
-        let app = launch()
+        let app = launch(Self.seeded)
         check(3, title: "todayHero", app)
         let y = find("todayHero", app).frame.midY
         swipe(from: 0.75, to: 0.2, y: y, app)
