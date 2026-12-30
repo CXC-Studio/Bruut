@@ -164,6 +164,9 @@ final class BodyStore {
             || defaults.bool(forKey: Self.healthSyncKey))
     }
 
+    /// Apple Health's weigh-ins are asked for, so a refresh can bring some.
+    var readsHealth: Bool { mayReadHealth }
+
     func disconnectHealth() {
         healthEpoch = UUID()
         for task in syncTasks.values { task.cancel() }

@@ -68,6 +68,15 @@ extension View {
     /// least `RefreshWalk.minimum`). `surface` is what's behind the gap:
     /// the day's wash (Home, Progress) or flat black (Health, Steps).
     func bruutRefresh(on surface: RefreshSurface = .wash, _ action: @escaping () async -> Void) -> some View {
+        modifier(BruutRefresh(surface: surface, action: {
+            await action()
+            return true
+        }))
+    }
+
+    /// The same for a page that may have nothing it can read: `action` says
+    /// whether it did, and the green tick is drawn only then.
+    func bruutRefreshReading(on surface: RefreshSurface = .wash, _ action: @escaping () async -> Bool) -> some View {
         modifier(BruutRefresh(surface: surface, action: action))
     }
 }
@@ -102,7 +111,8 @@ private struct RefreshSlotFade: ViewModifier {
 
 struct BruutRefresh: ViewModifier {
     let surface: RefreshSurface
-    let action: () async -> Void
+    /// True when something was read, for the tick.
+    let action: () async -> Bool
 
     /// UI tests and checks: outline the measured gap.
     static let debug: Bool = Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-refreshDebug")
@@ -370,13 +380,17 @@ struct BruutRefresh: ViewModifier {
         let words: String = "Refreshing"
         AccessibilityNotification.Announcement(words).post()
         Task {
-            await action()
+            let read: Bool = await action()
             let left: Double = RefreshWalk.minimum - Date.now.timeIntervalSince(began)
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             if Self.tracing { RefreshTrace.shared.done() }
-            // Done: the tick over the hub, then the page springs shut.
-            doneSince = .now
-            try? await Task.sleep(for: .seconds(RefreshWalk.confirm))
+            // Done: the tick over the hub, then the page springs shut. With
+            // nothing read there is no tick, and it shuts at once.
+            AccessibilityNotification.Announcement(RefreshWalk.outcome(read: read)).post()
+            if read {
+                doneSince = .now
+                try? await Task.sleep(for: .seconds(RefreshWalk.confirm))
+            }
             // Never shut under a finger: a page grabbed while loading stays
             // where the finger has it until it lets go.
             while dragging { try? await Task.sleep(for: .milliseconds(50)) }

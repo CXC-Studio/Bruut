@@ -74,9 +74,11 @@ struct HealthTab: View {
         .tabTop(.health)
         // The screenshot walk's look at the tab's foot and middle.
         .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : HomeDemo.middle ? .center : nil)
-        .bruutRefresh {
+        .bruutRefreshReading {
             await BodyStore.shared.refresh()
             await steps.refresh()
+            // Without Apple Health both end at once with nothing read.
+            return Motion.uiTesting || (ExternalAccess.featuresOn && (access.asked || bodyStore.readsHealth))
         }
         .prgMetrics($m)
         .statusFade(BruutColor.page, tab: true)

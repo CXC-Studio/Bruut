@@ -42,6 +42,9 @@ nonisolated enum RefreshWalk {
     static let minimum: Double = 0.9
     /// The done tick holds this long before the gap closes.
     static let confirm: Double = 0.45
+
+    /// What VoiceOver hears when a refresh ends, after "Refreshing".
+    static func outcome(read: Bool) -> String { read ? "Updated" : "Nothing to update" }
     /// The release settles onto the hold with this spring (response, damping).
     static let settleResponse: Double = 0.32
     static let settleDamping: Double = 0.86
