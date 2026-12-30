@@ -92,8 +92,8 @@ struct HomeCardActions {
     var openProgram: () -> Void = {}
 }
 
-/// The day's card, Home's one hero (build 32): the title and one quiet line
-/// at its right, the coach's line over a day to do, then every lift as a
+/// The day's card, Home's one hero (build 32): the title, red over the Start
+/// that opens it and white on any other day, and one quiet line at its right, the coach's line over a day to do, then every lift as a
 /// named row (`HomeLiftRows`) and the key. No caps labels on it: the rows'
 /// ticks and the done disc say what TODAY and DONE used to. A day with no
 /// lifts (a day missed, a pause, no program) draws the coach's line or its
@@ -156,18 +156,20 @@ struct HomeDayCardBody: View {
     private static var penPlayed = false
 
     var body: some View {
+        let first = HomeCardRules.startsFirst(model, large: type.isAccessibilitySize)
         VStack(alignment: .leading, spacing: 0) {
             header
+            if first { key(top: grid.foot) }
             if case .resume = model.key {
                 Text(metaText)
                     .font(BruutFont.text(15, .medium, type))
                     .foregroundStyle(BruutColor.grey1)
                     .monospacedDigit()
-                    .padding(.top, 6)
+                    .padding(.top, grid.lead)
                     .accessibilityIdentifier("homeCardMeta")
                 if let set = model.workingSet {
                     BruutColor.hair.frame(height: 1).padding(.vertical, grid.line)
-                    HomeWorkingSetRow(set: set)
+                    HomeWorkingSetRow(set: set, names: HomeGrid.names)
                 }
             } else if !model.lifts.isEmpty {
                 let coached = HomeCardRules.showsCoach(model, small: m.small)
@@ -175,7 +177,7 @@ struct HomeDayCardBody: View {
                     coach
                         .padding(.top, grid.lead)
                 }
-                HomeLiftRows(rows: model.lifts, m: m, grid: grid)
+                HomeLiftRows(rows: model.lifts, grid: grid)
                     .padding(.top, coached ? grid.list : grid.lead)
             } else if model.free {
                 HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count,
@@ -185,10 +187,10 @@ struct HomeDayCardBody: View {
             } else {
                 legacy
             }
-            key(top: HomeCardRules.overKey(model, grid))
+            if !first { key(top: HomeCardRules.overKey(model, grid)) }
             if case .resume = model.key, !model.lifts.isEmpty {
                 DisclosureGroup("Exercises") {
-                    HomeLiftRows(rows: model.lifts, m: m, grid: grid, all: true)
+                    HomeLiftRows(rows: model.lifts, grid: grid, all: true)
                         .padding(.top, grid.lead)
                 }
                 .font(BruutFont.text(14, .semibold, type))
@@ -257,13 +259,7 @@ struct HomeDayCardBody: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The quiet line: the model's, or for a day with no lifts the old
-    /// eyebrow's words in sentence case.
-    private var metaText: String {
-        if let home = model.homeMeta, !home.isEmpty { return home }
-        if !model.meta.isEmpty { return model.meta }
-        return model.lifts.isEmpty ? model.eyebrow : ""
-    }
+    private var metaText: String { HomeCardRules.quiet(model, small: m.small) }
 
     @ViewBuilder
     private var meta: some View {
@@ -321,7 +317,7 @@ struct HomeDayCardBody: View {
         let words = HStack(alignment: .center, spacing: 12) {
             Text.tight(name, -0.03 * size)
                 .font(BruutFont.wide(size, type))
-                .foregroundStyle(BruutColor.text)
+                .foregroundStyle(HomeCardRules.titleIsRed(model) ? BruutColor.red : BruutColor.text)
                 .lineLimit(2)
                 .minimumScaleFactor(0.55)
                 .homeInk(HomeInk.title, size: size, type, from: name)
@@ -343,48 +339,67 @@ struct HomeDayCardBody: View {
         }
     }
 
-    /// The coach's line: the mark, the sentence, and Why when there's a
-    /// reason to show.
-    private var sentence: Text {
-        let lead = Text(model.coachLead ?? "").foregroundStyle(BruutColor.grey1)
-        guard let up = model.coachUp else { return lead }
-        return Text("\(lead) \(Text(up).foregroundStyle(BruutColor.green).fontWeight(.bold))\(Text(model.coachTail).foregroundStyle(BruutColor.grey1))")
-    }
-
+    /// The coach's line: the mark, the sentence, and Why at the right end
+    /// when there's a reason to show. One line; a caution may take two.
     @ViewBuilder
     private var coach: some View {
-        let lead = model.coachLead ?? ""
-        let sentence = self.sentence
+        let large = type.isAccessibilitySize
         let hasWhy = !model.why.isEmpty
         // Its words start where the lifts' names do.
-        let line = HStack(alignment: .firstTextBaseline, spacing: m.textColumn - 16) {
-            BruutLogoMark(width: 16, color: BruutColor.grey2)
-                .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
+        let line = HStack(alignment: .firstTextBaseline, spacing: HomeGrid.names - HomeGrid.mark) {
+            BruutLogoMark(width: HomeGrid.mark, color: BruutColor.grey2)
+                .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 1 }
                 .accessibilityHidden(true)
-            (hasWhy
-                ? Text("\(sentence) \(Text("Why ›").foregroundStyle(BruutColor.text).fontWeight(.semibold))")
-                : sentence)
-                .font(BruutFont.text(15, .medium, type))
-                .lineLimit(type.isAccessibilitySize ? 6 : 3)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-                .mask(alignment: .leading) {
-                    GeometryReader { g in
-                        Rectangle().frame(width: g.size.width * written)
-                    }
+            if large {
+                VStack(alignment: .leading, spacing: 4) {
+                    sentence
+                    if hasWhy { whyWord }
                 }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    sentence
+                    Spacer(minLength: 0)
+                    if hasWhy { whyWord }
+                }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear(perform: write)
         if hasWhy {
             Button(action: actions.why) { line.hitSlop44() }
                 .buttonStyle(BruutPressStyle())
-                .accessibilityLabel(lead + (model.coachUp.map { " " + $0 } ?? "") + model.coachTail)
+                .accessibilityLabel(model.coachLead ?? "")
                 .accessibilityHint("Shows why")
                 .accessibilityIdentifier("homeCoach")
         } else {
             line
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("homeCoach")
+        }
+    }
+
+    private var sentence: some View {
+        Text(model.coachLead ?? "")
+            .font(BruutFont.text(15, .medium, type))
+            .foregroundStyle(BruutColor.grey1)
+            .lineLimit(HomeCardRules.coachLines(model, type))
+            .minimumScaleFactor(0.85)
+            .fixedSize(horizontal: false, vertical: true)
+            .mask(alignment: .leading) {
+                GeometryReader { g in
+                    Rectangle().frame(width: g.size.width * written)
+                }
+            }
+    }
+
+    private var whyWord: some View {
+        HStack(spacing: 4) {
+            Text("Why")
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.text)
+                .lineLimit(1)
+                .fixedSize()
+            BruutEndChevron(size: 10, color: BruutColor.text)
         }
     }
 
@@ -490,13 +505,17 @@ struct HomeDayCardBody: View {
     /// the large sizes), the secondary on the hero for the rest.
     @ViewBuilder
     private func key(top: CGFloat) -> some View {
-        let height = max(BruutButton.primaryHeight, type.isAccessibilitySize ? 61 : 56)
+        // At the accessibility sizes the red key is taller and its word stops
+        // growing where it still fits beside the triangle.
+        let red = type.isAccessibilitySize ? HomeGrid.largeKey : BruutButton.primaryHeight
+        let quiet = type.isAccessibilitySize ? 61 : BruutButton.secondaryHeight
         switch model.key {
         case .none:
             EmptyView()
         case .start(let label, let id):
             Button(action: actions.start) { BruutPlayLabel("Start") }
-            .buttonStyle(BruutPrimaryStyle(height: height))
+            .buttonStyle(BruutPrimaryStyle(height: red))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityLabel(label)
             // The workout grows out of the key (motion spec S3).
             .workoutZoomSource(zoom)
@@ -520,21 +539,22 @@ struct HomeDayCardBody: View {
                     }
                 }
             }
-            .buttonStyle(BruutPrimaryStyle(height: height))
+            .buttonStyle(BruutPrimaryStyle(height: red))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityLabel(rest == nil ? "Resume workout" : "Resume workout, resting")
             .workoutZoomSource(zoom)
             .accessibilityIdentifier("homeResume")
             .padding(.top, top)
         case .anyway:
             Button(action: actions.anyway) { Text("Train anyway") }
-                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
+                .buttonStyle(BruutSecondaryStyle(height: quiet, onHero: true))
                 .accessibilityLabel("Train anyway")
                 .workoutZoomSource(zoom)
                 .accessibilityIdentifier("startWorkout")
                 .padding(.top, top)
         case .see:
             Button(action: actions.openTitle) { Text("See workout") }
-                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
+                .buttonStyle(BruutSecondaryStyle(height: quiet, onHero: true))
                 .accessibilityLabel("See workout")
                 .accessibilityIdentifier("homeSeeWorkout")
                 .padding(.top, top)
@@ -542,7 +562,8 @@ struct HomeDayCardBody: View {
             // It opens the page where you pick the lifts first; the
             // logger grows out of that page's own Start.
             Button(action: actions.start) { BruutPlayLabel("Start empty") }
-            .buttonStyle(BruutPrimaryStyle(height: height))
+            .buttonStyle(BruutPrimaryStyle(height: red))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityLabel("Start empty workout")
             .accessibilityHint("Pick lifts first")
             .accessibilityIdentifier("startWorkout")
@@ -550,14 +571,14 @@ struct HomeDayCardBody: View {
             .splashArrival(.slot)
         case .trainNow:
             Button(action: actions.trainNow) { Text("Train now") }
-                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
+                .buttonStyle(BruutSecondaryStyle(height: quiet, onHero: true))
                 .accessibilityLabel("Train now: \(model.title)")
                 .workoutZoomSource(zoom)
                 .accessibilityIdentifier("trainNow")
                 .padding(.top, top)
         case .program:
             Button(action: actions.openProgram) { Text("View program") }
-                .buttonStyle(BruutSecondaryStyle(height: type.isAccessibilitySize ? height : BruutButton.secondaryHeight, onHero: true))
+                .buttonStyle(BruutSecondaryStyle(height: quiet, onHero: true))
                 .accessibilityIdentifier("trainViewProgram")
                 .padding(.top, top)
         }

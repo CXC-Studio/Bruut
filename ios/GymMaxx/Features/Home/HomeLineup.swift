@@ -112,15 +112,20 @@ struct HomeWorkingSet {
 
 struct HomeWorkingSetRow: View {
     let set: HomeWorkingSet
+    /// Home's card: where its names start, so the figure, the words and the
+    /// bar's line keep the rows' columns. Nil lays it out on its own.
+    var names: CGFloat? = nil
     @Environment(\.dynamicTypeSize) private var type
+
+    private static let icon = HomeGrid.icon
 
     var body: some View {
         let layout = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                BruutLiftIcon(key: set.icon, size: 26, color: BruutColor.text)
+            HStack(alignment: .center, spacing: names.map { $0 - Self.icon } ?? 12) {
+                BruutLiftIcon(key: set.icon, size: Self.icon, color: BruutColor.text)
                     .accessibilityHidden(true)
                 layout {
                     VStack(alignment: .leading, spacing: 3) {
@@ -162,6 +167,7 @@ struct HomeWorkingSetRow: View {
                 .foregroundStyle(BruutColor.grey1)
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, names ?? 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

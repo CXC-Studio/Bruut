@@ -51,31 +51,33 @@ struct Build32HomeRowsTests {
         HomeBuild.day(3, context(w, state: state, sets: sets), session: WorkoutSession())
     }
 
-    private func line(_ change: HomeLiftChange, last: String? = nil, up: String? = nil) -> HomeLiftLine {
+    private func line(_ change: HomeLiftChange, last: String? = nil, reps: String? = "5", up: String? = nil) -> HomeLiftLine {
         var row = HomeLiftLine(id: 0, name: "Bench Press", icon: "bench", detail: "3 × 5", value: "165", unit: "lb", up: up)
         row.change = change
         row.last = last
+        row.lastReps = last == nil ? nil : reps
         return row
     }
 
     // MARK: The line under the weight
 
-    @Test func aWeightThatChangedSaysTheLastOne() {
-        #expect(HomeRowWords.second(line(.up, last: "160", up: "5")) == "last 160")
-        #expect(HomeRowWords.second(line(.down, last: "170")) == "last 170")
+    @Test func everyRowThatComparesSaysLastTimesBestSet() {
+        #expect(HomeRowWords.second(line(.up, last: "160", up: "5")) == "last 160 × 5")
+        #expect(HomeRowWords.second(line(.reps, last: "95", reps: "8", up: "1 rep")) == "last 95 × 8")
+        #expect(HomeRowWords.second(line(.same, last: "165")) == "last 165 × 5")
+        #expect(HomeRowWords.second(line(.sameWeight, last: "165", reps: "8")) == "last 165 × 8")
+        #expect(HomeRowWords.second(line(.down, last: "170")) == "last 170 × 5")
     }
 
-    @Test func aWeightThatHeldSaysSame() {
-        #expect(HomeRowWords.second(line(.same, last: "165")) == "same")
-    }
-
-    @Test func nothingToCompareSaysNothing() {
-        #expect(HomeRowWords.second(line(.first)) == nil)
+    @Test func aFirstTimeSaysSoAndNothingToCompareSaysNothing() {
+        #expect(HomeRowWords.second(line(.first)) == "first time")
         #expect(HomeRowWords.second(line(.none)) == nil)
     }
 
     @Test func greenIsOnlyForGoingUp() {
-        #expect(HomeRowWords.chip(line(.up, last: "160", up: "5")) == .up("5"))
+        #expect(HomeRowWords.chip(line(.up, last: "160", up: "5")) == .up("+5"))
+        #expect(HomeRowWords.chip(line(.reps, last: "160", up: "1 rep")) == .up("+1 rep"))
+        #expect(HomeRowWords.chip(line(.sameWeight, last: "165", reps: "8")) == nil)
         #expect(HomeRowWords.chip(line(.down, last: "170")) == nil)
         #expect(HomeRowWords.chip(line(.same, last: "165")) == nil)
         #expect(HomeRowWords.chip(line(.first)) == nil)
@@ -85,8 +87,9 @@ struct Build32HomeRowsTests {
     @Test func aRowReadsAsOneLine() {
         #expect(HomeRowWords.spoken(line(.up, last: "160", up: "5")) == "Bench Press, 3 × 5, 165 lb, up 5 from 160")
         #expect(HomeRowWords.spoken(line(.same, last: "165")) == "Bench Press, 3 × 5, 165 lb, same as last time")
-        #expect(HomeRowWords.spoken(line(.down, last: "170")) == "Bench Press, 3 × 5, 165 lb, last time 170")
-        #expect(HomeRowWords.spoken(line(.first)) == "Bench Press, 3 × 5, 165 lb")
+        #expect(HomeRowWords.spoken(line(.down, last: "170")) == "Bench Press, 3 × 5, 165 lb, last time 170 × 5")
+        #expect(HomeRowWords.spoken(line(.first)) == "Bench Press, 3 × 5, 165 lb, first time")
+        #expect(HomeRowWords.spoken(line(.none)) == "Bench Press, 3 × 5, 165 lb")
     }
 
     // MARK: The day to do
@@ -96,17 +99,19 @@ struct Build32HomeRowsTests {
         let card = planned(day.workout, day.sets)
         #expect(card.lifts.map(\.name) == ["Bench Press", "Lat Pulldown", "Barbell Row", "Hammer Curl"])
         let words = card.lifts.map { HomeRowWords.second($0) }
-        #expect(words == ["last " + Units.number(160), "same", "last " + Units.number(170), nil])
+        #expect(words == ["last \(Units.number(160)) × 5", "last \(Units.number(95)) × 8", "last \(Units.number(170)) × 8",
+                          "first time"])
         let chips = card.lifts.map { HomeRowWords.chip($0) }
-        #expect(chips == [.up(Units.gap(165, 160)), nil, nil, nil])
+        #expect(chips == [.up("+" + Units.gap(165, 160)), nil, nil, nil])
         #expect(card.liftsDone == 0)
     }
 
     @Test func theCoachsLineAndWhyStandOverADayToDo() throws {
         let day = try pushDay()
         let card = planned(day.workout, day.sets)
-        #expect(card.coachLead == "Bench Press")
-        #expect(card.coachUp == "+\(Units.gap(165, 160)) \(Units.current.symbol)")
+        // The reason, never the weight: the row has that.
+        #expect(card.coachLead == "Bench goes up today.")
+        #expect(!card.coachWarns)
         #expect(HomeCardRules.showsCoach(card, small: false))
         #expect(card.why.count == 4)
         #expect(card.why.map(\.reason).last == "No earlier sets of this lift.")
@@ -136,7 +141,7 @@ struct Build32HomeRowsTests {
         #expect(row.value.isEmpty)
         #expect(row.detail.hasSuffix(BandLevel.text(3)))
         #expect(HomeRowWords.chip(row) == nil && HomeRowWords.second(row) == nil)
-        #expect(card.coachUp == nil)
+        #expect(card.coachLead == nil)
         #expect(card.why.first?.reason == "No weight to compare with last time.")
     }
 
@@ -200,7 +205,7 @@ struct Build32HomeRowsTests {
         #expect(!plate.before.isEmpty)
         #expect(HomeRowWords.second(bench) == "beat " + plate.before)
         #expect(HomeRowWords.chip(card.lifts[1]) == nil)
-        #expect(HomeRowWords.second(card.lifts[1]) == "same")
+        #expect(HomeRowWords.second(card.lifts[1]) == "last \(Units.number(150)) × 8")
         // The key stays the grey one, and the coach is quiet.
         if case .see = card.key {} else { Issue.record("A finished day's key isn't See workout") }
         #expect(!HomeCardRules.showsCoach(card, small: false))
