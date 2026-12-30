@@ -535,7 +535,7 @@ private struct WaterKey<Face: View>: View {
 
 /// A press on water's keys: in a little and back on the press spring, with
 /// no tick of its own, because what the key does plays its own haptic.
-/// Still under Reduce Motion.
+/// Under Reduce Motion it dims and stays still.
 struct WaterPress: ButtonStyle {
     /// The finger landed.
     var down: () -> Void = {}
@@ -557,6 +557,8 @@ private struct WaterPressFace<Label: View>: View {
     var body: some View {
         label
             .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            // Nothing moves under Reduce Motion, so the press dims instead.
+            .opacity(pressed && reduceMotion ? 0.6 : 1)
             .animation(BruutSpring.pick(BruutSpring.press, reduceMotion: reduceMotion), value: pressed)
             .onChange(of: pressed) { _, now in
                 if now { down() }
