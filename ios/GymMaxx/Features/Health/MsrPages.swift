@@ -294,6 +294,7 @@ struct MsrPartPage: View {
             }
         }
         .prgMetrics($m)
+        .bodyUndo(store)
         .safeAreaInset(edge: .bottom) {
             if failedDelete != nil {
                 BodyDeleteRetry(attempt: $failedDelete, currentUnits: store.units,

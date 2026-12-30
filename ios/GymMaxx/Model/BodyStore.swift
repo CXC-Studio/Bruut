@@ -315,6 +315,55 @@ final class BodyStore {
         return true
     }
 
+    // MARK: Undo a delete
+
+    /// What a delete took, kept until its toast has gone. Never saved.
+    enum Removed: Equatable {
+        case weight(WeightEntry)
+        case measurement(MeasurementEntry)
+
+        var id: UUID {
+            switch self {
+            case .weight(let e): e.id
+            case .measurement(let e): e.id
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .weight: "Weigh-in deleted"
+            case .measurement: "Measurement deleted"
+            }
+        }
+    }
+    private(set) var removed: Removed?
+
+    /// Puts the last one deleted back as it was, and into Apple Health again
+    /// when that's on: its copy there went with it.
+    @discardableResult
+    func undoRemoval() -> Bool {
+        guard let gone = removed else { return false }
+        removed = nil
+        switch gone {
+        case .weight(var e):
+            guard weight(e.id) == nil else { return false }
+            e.healthSampleID = nil
+            guard commitWeights(weights + [e]) else { return false }
+            rebuild()
+            saveToHealth(.mass, entryID: e.id, value: e.kilograms, date: e.date)
+        case .measurement(var e):
+            guard measurement(e.id) == nil else { return false }
+            e.healthSampleID = nil
+            guard commitMeasurements(measurements + [e]) else { return false }
+            rebuild()
+            if let kind = e.site.healthKind { saveToHealth(kind, entryID: e.id, value: e.value, date: e.date) }
+        }
+        return true
+    }
+
+    /// The time to undo it is up.
+    func forgetRemoval() { removed = nil }
+
     // MARK: Weigh-ins
 
     /// Logs a weigh-in. Nil when the weight or date is out of range.
@@ -363,6 +412,7 @@ final class BodyStore {
         forgetHealthSamples(entryID: id, sampleID: old.healthSampleID)
         rebuild()
         if let s = old.healthSampleID { deleteFromHealth(.mass, sampleID: s) }
+        removed = .weight(old)
         return true
     }
 
@@ -420,6 +470,7 @@ final class BodyStore {
         forgetHealthSamples(entryID: id, sampleID: old.healthSampleID)
         rebuild()
         if let kind = old.site.healthKind, let s = old.healthSampleID { deleteFromHealth(kind, sampleID: s) }
+        removed = .measurement(old)
         return true
     }
 
@@ -485,6 +536,7 @@ final class BodyStore {
     /// Erase all data. What Bruut saved to Apple Health stays there.
     func eraseAll() {
         disconnectHealth()
+        removed = nil
         weights = []
         measurements = []
         healthSamples = []

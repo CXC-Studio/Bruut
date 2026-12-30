@@ -95,6 +95,7 @@ struct BodyPage: View {
                 .padding(.top, m.gap)
         })
         .prgMetrics($m)
+        .bodyUndo(store)
         .task { await store.refreshIfNeeded() }
         .safeAreaInset(edge: .bottom) {
             if failedDelete != nil {
@@ -418,6 +419,47 @@ enum BodyDates {
     static func spoken(_ d: Date) -> String {
         d.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
     }
+}
+
+// MARK: - Deleted, with Undo
+
+/// "Weigh-in deleted · Undo" at the foot of a page that lists them, for five
+/// seconds as in Water. Only the page on top has it: a page under another
+/// would say it twice to VoiceOver.
+private struct BodyUndo: ViewModifier {
+    let store: BodyStore
+    @State private var here = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if here, let gone = store.removed {
+                    UndoToast(message: gone.message) {
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = store.undoRemoval() }
+                    }
+                    .id(gone.id)
+                    .clearsNav()
+                    .transition(.opacity)
+                    .task(id: gone.id) {
+                        try? await Task.sleep(for: .seconds(5))
+                        guard !Task.isCancelled else { return }
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.forgetRemoval() }
+                    }
+                }
+            }
+            .onAppear { here = true }
+            .onDisappear {
+                here = false
+                store.forgetRemoval()
+            }
+    }
+}
+
+extension View {
+    /// Offers Undo after a weigh-in or a measurement was deleted here or on
+    /// a sheet over this page.
+    func bodyUndo(_ store: BodyStore) -> some View { modifier(BodyUndo(store: store)) }
 }
 
 // MARK: - Chart
