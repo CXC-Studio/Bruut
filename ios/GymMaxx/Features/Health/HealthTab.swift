@@ -204,10 +204,8 @@ struct HealthTab: View {
     /// The bottle shows the fill level. Quick adds remain separate controls.
     private var waterHero: some View {
         let amount = Int(water.unit.rounded(water.todayMilliliters))
-        let goal = Int(water.unit.rounded(water.goalMilliliters))
         let unit = water.unit.label
-        let line = !water.hasGoal ? "No goal set"
-            : (water.reachedGoal ? "\(goal) \(unit) goal met" : "\(goal) \(unit) goal · \(water.remainingText) left")
+        let line = water.goalLine
         let large = type.isAccessibilitySize
         let bottleWidth: CGFloat = m.small ? 68 : 76
         let size: CGFloat = m.small ? 42 : 48

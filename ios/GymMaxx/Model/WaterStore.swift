@@ -757,6 +757,18 @@ final class WaterStore {
     var goalText: String { hasGoal ? format(goalMilliliters) : "Off" }
     /// "42 oz".
     var remainingText: String { format(remainingMilliliters) }
+    /// The Health card's line, in the Steps card's words: "76 oz to go of
+    /// 100", "Goal 100 oz" before the first drink, "Goal met", "Goal met,
+    /// 12 oz over".
+    var goalLine: String {
+        guard hasGoal else { return "No goal set" }
+        guard !reachedGoal else {
+            let over = todayMilliliters - goalMilliliters
+            return unit.rounded(over) > 0 ? "Goal met, \(format(over)) over" : "Goal met"
+        }
+        guard unit.rounded(todayMilliliters) > 0 else { return "Goal " + goalText }
+        return "\(remainingText) to go of \(number(goalMilliliters))"
+    }
     /// "120 / 100 oz".
     var progressText: String { hasGoal ? number(todayMilliliters) + " / " + format(goalMilliliters) : format(todayMilliliters) }
     /// "120%".
