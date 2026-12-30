@@ -230,8 +230,8 @@ struct StepsView: View {
 // MARK: - The hero
 
 /// Today (P_STEPS hero): the count as the hero number with the goal beside
-/// it (a green tick once it's met, gold only for a new best day, which is a
-/// record), what's left at the right, the meter, then distance, floors and
+/// it (a green tick once it's met; never gold, which is for lifts), what's
+/// left at the right, the meter, then distance, floors and
 /// today against your usual.
 struct StepsHero: View {
     let store: StepsStore
@@ -242,7 +242,18 @@ struct StepsHero: View {
     private var count: Int { store.count }
     private var comparing: Bool { goal > 0 && store.kind != .save }
     private var met: Bool { comparing && count >= goal }
-    private var best: Bool { comparing && store.isNewBest }
+
+    /// "Most steps in 70 days", once four weeks are there to be the most of.
+    /// `earlier` is each of those days' steps, today's left out.
+    nonisolated static func mostLine(count: Int, earlier: [Int]) -> String? {
+        guard earlier.count >= 28, let most = earlier.max(), count > most else { return nil }
+        return "Most steps in \(earlier.count) days"
+    }
+
+    private var most: String? {
+        guard store.hasTodayReading else { return nil }
+        return Self.mostLine(count: count, earlier: store.history.filter { !Calendar.current.isDateInToday($0.date) }.map(\.steps))
+    }
 
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -254,7 +265,7 @@ struct StepsHero: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 BruutNumber(value: reading ? count.formatted() : "–", size: m.small ? 34 : 40,
-                            color: best ? BruutColor.gold : BruutColor.text)
+                            color: BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
@@ -292,8 +303,8 @@ struct StepsHero: View {
                 }
                 .padding(.top, m.small ? 8 : 10)
             }
-            if best, reading, let was = store.best?.steps {
-                PrgCaption("Best day in 70 days · it was \(was.formatted())", color: BruutColor.gold)
+            if let most {
+                PrgCaption(most)
                     .padding(.top, 6)
             }
         }
@@ -362,7 +373,7 @@ struct StepsHero: View {
         if store.kind == .save { parts.append("Saved for your streak today") }
         else if store.sick { parts.append("Goal paused") }
         else if comparing { parts.append(met ? "goal met" : "\((goal - count).formatted()) to go of \(goal.formatted())") }
-        if best { parts.append("best day in 70 days") }
+        if let most { parts.append(most) }
         let t = store.today
         if let miles = t.miles, miles > 0 { parts.append(DistanceWords.spoken(miles)) }
         if t.floors > 0 { parts.append("\(t.floors) floors") }
