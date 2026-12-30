@@ -1170,6 +1170,7 @@ private struct RouteScreen: View {
         case .settings: SettingsView()
         case .equipment: EquipmentSettingsView()
         case .volume: PrgVolumePage()
+        case .trainingTime: TrainingWeeksPage(board: Dashboard(now: HomeDemo.now), time: true)
         case .weighIns: HltWeighInsPage()
         case .calculators: YourNumbersView()
         case .calculator(let kind): CalcRoutePage(kind: kind)

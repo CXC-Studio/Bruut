@@ -534,6 +534,9 @@ enum Route: Hashable {
     /// them.
     case volume
     case weighIns
+    /// Progress › Time training. In the tab's own path, as Volume is, so a tap
+    /// on the current tab can go back to its root.
+    case trainingTime
     /// The screenshot walk's look at the edit page (build 28): the demo's
     /// latest workout, opened for editing (`-screen workoutEdit`).
     case workoutEdit

@@ -136,7 +136,7 @@ struct ProgressTab: View {
     private func volumeCard(_ s: PrgSummary) -> some View {
         let unit = Units.current.symbol
         let values = s.bars.map { Double(Units.whole(Int($0.volumePerWeek.rounded()))) }
-        return NavigationLink { PrgVolumePage() } label: {
+        return Button { path.append(Route.volume) } label: {
             PrgCard(m: m, bottom: m.pad - 1) {
                 PrgCardLabel(label: "Volume", chevron: true)
                 PrgNumberRow(value: PrgVolume.short(s.volume), unit: unit, size: m.tileNumber)
@@ -438,7 +438,7 @@ struct ProgressTab: View {
             }
             .buttonStyle(PrgRowButtonStyle())
             .accessibilityIdentifier("progressBody")
-            NavigationLink { TrainingWeeksPage(board: Dashboard(now: now), time: true) } label: {
+            Button { path.append(Route.trainingTime) } label: {
                 PrgRow(glyph: .clock, title: "Time training", last: ready == nil && recap.sessions == 0, m: m)
             }
             .buttonStyle(PrgRowButtonStyle())
