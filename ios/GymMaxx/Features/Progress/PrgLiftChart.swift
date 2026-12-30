@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The lift page's chart (mockups/app-v1 src/c-pages2.js LIFTCHART): one
 /// point per session on a time axis, joined by a white line; a session that
-/// beat every earlier one wears the gold medal; the newest point is larger;
+/// saved a record wears the gold medal; the newest point is larger;
 /// the scale is labelled on the right; a goal is a dashed line with its
 /// number. Drag or tap to hold a session.
 struct PrgLiftChart: View {
@@ -49,7 +49,7 @@ struct PrgLiftChart: View {
                         .position(x: plot.minX + 14, y: scale.y(goal, in: plot) - 9)
                 }
                 ForEach(points.indices, id: \.self) { i in
-                    if points[i].best {
+                    if points[i].session.record {
                         BruutMedal(size: i == held || i == points.count - 1 ? 14 : 11, ring: BruutColor.surface)
                             .position(x: xs[i], y: ys[i])
                     }
@@ -107,9 +107,10 @@ struct PrgLiftChart: View {
                 }
                 c.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
             }
-            for i in points.indices where !points[i].best {
+            // A new high that saved no record is a larger dot, never a medal.
+            for i in points.indices where !points[i].session.record {
                 let last = i == points.count - 1
-                let r: CGFloat = last || i == held ? 3.4 : 2.2
+                let r: CGFloat = last || i == held || points[i].best ? 3.4 : 2.2
                 c.fill(Path(ellipseIn: CGRect(x: xs[i] - r, y: ys[i] - r, width: 2 * r, height: 2 * r)), with: .color(ink))
             }
         }

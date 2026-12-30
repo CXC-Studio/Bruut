@@ -251,7 +251,8 @@ struct LiftSeries {
     }
 
     private static func hasEstimate(_ lift: Lift, _ rule: LiftHistory.Rule) -> Bool {
-        rule == .load && lift.equipment != .weighted
+        // A band's number is its level, never pounds to work a max out from.
+        rule == .load && lift.equipment != .weighted && lift.equipment != .band
     }
 
     // MARK: Metrics
@@ -269,8 +270,12 @@ struct LiftSeries {
 
     /// Volume only means weight moved for kit that loads a weight: a
     /// bodyweight lift's "volume" would be your body weight times reps, so
-    /// it's left out, as the Muscles screen leaves it out.
-    var countsVolume: Bool { ![Equipment.bodyweight, .weighted, .assisted].contains(lift.equipment) }
+    /// it's left out, as the Muscles screen leaves it out. A band's level is
+    /// no weight either.
+    var countsVolume: Bool { ![Equipment.bodyweight, .weighted, .assisted, .band].contains(lift.equipment) }
+
+    /// Logged by band level (`BandLevel`), not by weight.
+    var isBand: Bool { lift.equipment == .band }
 
     /// Whether a bigger number is better: not for an assisted lift's top
     /// set, where less help is the progress.
@@ -460,6 +465,10 @@ struct LiftSeries {
             if unit == "sec" { return "\(abs(count)) sec" }
             return abs(count) == 1 ? "1 rep" : "\(abs(count)) reps"
         }
+        if unit == bandUnit, now.weight != before.weight {
+            let d = now.weight - before.weight
+            return d > 0 ? .up("+" + bands(d)) : .down("−" + bands(d))
+        }
         switch rule {
         case .reps:
             let d = now.reps - before.reps
@@ -513,6 +522,31 @@ struct LiftSeries {
 
     // MARK: Words
 
+    /// What a band's level counts in, where a weight has its pounds.
+    static let bandUnit = "band"
+
+    /// "1 band", "2 bands".
+    static func bands(_ n: Int) -> String { countLabel(abs(n), bandUnit) }
+
+    /// A metric's number and its unit as a page prints them: "241" and "lb",
+    /// or a band by its level, which has no unit: "Band 3".
+    func amount(_ metric: Metric, _ v: Double) -> (value: String, unit: String?) {
+        if isBand, metric == .topSet { return (value: "Band \(BandLevel.clamp(Int(v.rounded())))", unit: nil) }
+        return (value: Self.valueText(v), unit: unit(metric))
+    }
+
+    /// The same on one line: "241 lb", "Band 3".
+    func amountText(_ metric: Metric, _ v: Double) -> String {
+        let a = amount(metric, v)
+        return a.value + (a.unit.map { " " + $0 } ?? "")
+    }
+
+    /// How far a metric moved, without its sign: "15 lb", "1 band".
+    func gapText(_ metric: Metric, _ v: Double) -> String {
+        if isBand, metric == .topSet { return Self.bands(Int(v.rounded())) }
+        return "\(Self.valueText(abs(v))) \(unit(metric))"
+    }
+
     /// The unit after a metric's number.
     func unit(_ metric: Metric) -> String { unit(metric, Units.current) }
 
@@ -524,6 +558,7 @@ struct LiftSeries {
             case .bodyweight: return lift.isTimedHold ? "sec" : "reps"
             case .assisted: return "\(u) assist"
             case .weighted: return "\(u) added"
+            case .band: return Self.bandUnit
             default: return lift.isPair ? "\(u) each hand" : u
             }
         case .estimate: return lift.isPair ? "\(u) each hand" : u
@@ -537,7 +572,7 @@ struct LiftSeries {
     func shown(_ metric: Metric, _ v: Double, _ weightUnit: WeightUnit = Units.current) -> Double {
         guard weightUnit == .kg else { return v }
         switch metric {
-        case .topSet: return rule == .reps ? v : Units.value(Int(v.rounded()), .kg)
+        case .topSet: return rule == .reps || isBand ? v : Units.value(Int(v.rounded()), .kg)
         case .estimate: return Units.value(Int(v.rounded()), .kg)
         case .volume: return Double(Units.whole(Int(v.rounded()), .kg))
         case .repsAt: return v
@@ -570,6 +605,7 @@ struct LiftSeries {
         switch lift.equipment {
         case .bodyweight: return lift.isTimedHold ? "\(l.reps) sec" : "\(l.reps) reps"
         case .weighted: return "+\(w) × \(l.reps)"
+        case .band: return "Band \(BandLevel.clamp(l.weight)) × \(l.reps)"
         default: return "\(w) × \(l.reps)"
         }
     }
@@ -590,6 +626,7 @@ struct LiftSeries {
         switch lift.equipment {
         case .bodyweight: return lift.isTimedHold ? reps + " sec" : reps
         case .weighted: return "+\(w)×\(reps)"
+        case .band: return "Band \(BandLevel.clamp(s.weight))×\(reps)"
         default: return "\(w)×\(reps)"
         }
     }

@@ -76,6 +76,12 @@ struct LiftRecordBoard {
         return plates.first { $0.date == t.date }
     }
 
+    /// A best that was saved as a record when it was done, and beat one
+    /// before it: the only one the lift's page prints in gold.
+    func isRecord(_ best: BoardBest) -> Bool {
+        best.beat != nil && plates.contains { $0.date == best.date }
+    }
+
     static func build(_ series: LiftSeries, calendar: Calendar = .current) -> LiftRecordBoard {
         let sessions = series.sessions
         let rule = series.rule

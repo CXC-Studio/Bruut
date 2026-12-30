@@ -202,10 +202,11 @@ struct LiftPage: View {
                        selected: Binding(get: { span }, set: { span = $0; reload() }),
                        identifier: { "span-\($0.rawValue)" }, label: "Range")
                 .padding(.bottom, m.small ? 12 : 16)
-            PrgCardLabel(label: label, note: head?.source, labelColor: newBest ? BruutColor.gold : BruutColor.grey2)
+            PrgCardLabel(label: label, note: head?.source, labelColor: head?.record == true ? BruutColor.gold : BruutColor.grey2)
             if let head {
-                PrgNumberRow(value: LiftSeries.valueText(head.value), unit: series.unit(metric),
-                             color: newBest ? BruutColor.gold : BruutColor.text, size: m.small ? 26 : 30)
+                let shown = series.amount(metric, head.value)
+                PrgNumberRow(value: shown.value, unit: shown.unit,
+                             color: head.record ? BruutColor.gold : BruutColor.text, size: m.small ? 26 : 30)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("liftHero")
                 PrgCaption(sinceText(head))
@@ -266,8 +267,7 @@ struct LiftPage: View {
         guard head.gain != 0 else { return Text(span == .all ? "Your best so far" : "Your best in this range") }
         // The best never trails the range's first session, so any change is
         // progress: less help on an assisted lift counts too.
-        let change = LiftSeries.valueText(abs(head.gain))
-        let lead = Text("\(head.gain > 0 ? "+" : "−")\(change) \(series.unit(metric))").foregroundStyle(BruutColor.green)
+        let lead = Text("\(head.gain > 0 ? "+" : "−")\(series.gapText(metric, head.gain))").foregroundStyle(BruutColor.green)
         return Text("\(lead) since \(LiftSeries.shortDay(head.from, now: HomeDemo.now))")
     }
 
@@ -276,8 +276,8 @@ struct LiftPage: View {
         if let h = held, points.indices.contains(h) {
             let p = points[h]
             let set = series.compactSet(p.session.top)
-            let value = "\(LiftSeries.valueText(p.value)) \(series.unit(metric))"
-            let tail = p.best ? Text(" · \(Text("record").foregroundStyle(BruutColor.gold))") : Text("")
+            let value = series.amountText(metric, p.value)
+            let tail = p.session.record ? Text(" · \(Text("record").foregroundStyle(BruutColor.gold))") : Text("")
             Text("\(Text(Self.day(p.session.date)).foregroundStyle(BruutColor.text).fontWeight(.semibold)) · \(set) · \(value)\(tail)")
                 .font(BruutFont.text(13, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
@@ -285,12 +285,15 @@ struct LiftPage: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         } else {
+            // The key to the medals, while one is drawn.
             HStack(spacing: 6) {
                 BruutMedal(size: 10)
                 Text("Record")
             }
             .font(BruutFont.text(11, .medium, type))
             .foregroundStyle(BruutColor.grey2)
+            .opacity(points.contains { $0.session.record } ? 1 : 0)
+            .accessibilityHidden(!points.contains { $0.session.record })
         }
     }
 
@@ -305,11 +308,11 @@ struct LiftPage: View {
             VStack(spacing: 0) {
                 if let e = board.estimate {
                     bestRow(title: "Est. max", sub: Self.day(e.date) + (e.set.map { " · from \(series.compactSet($0))" } ?? ""),
-                            value: Units.number(e.value), unit: Units.current.symbol, last: board.topSet == nil)
+                            value: Units.number(e.value), unit: Units.current.symbol, record: board.isRecord(e), last: board.topSet == nil)
                 }
                 if let t = board.topSet {
-                    bestRow(title: lift.isTimedHold ? "Longest hold" : (lift.equipment == .bodyweight ? "Most reps" : "Heaviest set"), sub: Self.day(t.date),
-                            value: t.set.map { series.compactSet($0) } ?? Units.number(t.value), unit: nil, last: true)
+                    bestRow(title: lift.isTimedHold ? "Longest hold" : (lift.equipment == .bodyweight ? "Most reps" : series.isBand ? "Highest band" : "Heaviest set"), sub: Self.day(t.date),
+                            value: t.set.map { series.compactSet($0) } ?? Units.number(t.value), unit: nil, record: board.isRecord(t), last: true)
                 }
             }
             .padding(.top, 2)
@@ -323,7 +326,7 @@ struct LiftPage: View {
                                 .font(BruutFont.text(11, .semibold, type))
                                 .foregroundStyle(BruutColor.grey2)
                                 .lineLimit(1)
-                            Text(lift.equipment == .bodyweight ? "\(r.reps)" : Units.number(r.weight))
+                            Text(lift.equipment == .bodyweight ? "\(r.reps)" : series.isBand ? "\(r.weight)" : Units.number(r.weight))
                                 .font(BruutFont.wide(17, type))
                                 .tracking(-0.5)
                                 .foregroundStyle(BruutColor.text)
@@ -336,7 +339,7 @@ struct LiftPage: View {
                     }
                 }
                 .padding(.top, 8)
-                PrgCaption("Heaviest weight for each rep count", color: BruutColor.grey2)
+                PrgCaption(series.isBand ? "Highest band for each rep count" : "Heaviest weight for each rep count", color: BruutColor.grey2)
                     .padding(.top, 10)
             }
         }
@@ -347,10 +350,19 @@ struct LiftPage: View {
         .bruutSurface()
     }
 
-    private func bestRow(title: String, sub: String, value: String, unit: String?, last: Bool) -> some View {
-        HStack(spacing: 0) {
-            BruutMedal(size: 16)
-                .frame(width: m.prgIcon + m.prgTextGap, alignment: .leading)
+    /// Gold and the medal only for a best that was saved as a record: the
+    /// first workout sets a baseline, which beat nothing.
+    private func bestRow(title: String, sub: String, value: String, unit: String?, record: Bool, last: Bool) -> some View {
+        let ink = record ? BruutColor.gold : BruutColor.text
+        return HStack(spacing: 0) {
+            Group {
+                if record {
+                    BruutMedal(size: 16)
+                } else {
+                    BruutLiftIcon(key: BruutIcons.key(lift: lift.name), size: 16, color: BruutColor.grey2)
+                }
+            }
+            .frame(width: m.prgIcon + m.prgTextGap, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
                     .font(BruutFont.text(15, .semibold, type))
@@ -363,7 +375,7 @@ struct LiftPage: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
-            BruutNumber(value: value, unit: unit, size: m.small ? 16 : 17, color: BruutColor.gold, unitColor: BruutColor.gold, unitSize: 11)
+            BruutNumber(value: value, unit: unit, size: m.small ? 16 : 17, color: ink, unitColor: ink, unitSize: 11)
         }
         .frame(minHeight: m.prgRow2)
         .overlay(alignment: .bottom) {
@@ -521,7 +533,7 @@ struct LiftPage: View {
     private func metricTitle(_ m: LiftSeries.Metric) -> String {
         switch m {
         case .estimate: return "Est. max"
-        case .repsAt: return series.keyWeights().first.map { "Reps at \(Units.number($0))" } ?? "Reps at"
+        case .repsAt: return series.keyWeights().first.map { series.isBand ? "Reps at band \($0)" : "Reps at \(Units.number($0))" } ?? "Reps at"
         default: return m.title
         }
     }
@@ -551,7 +563,7 @@ struct LiftPage: View {
     private func callout(_ p: LiftSeries.Point) -> [String] {
         let top = series.compactSet(p.session.top)
         return ["\(p.session.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(top)",
-                "\(LiftSeries.valueText(p.value)) \(series.unit(metric))"]
+                series.amountText(metric, p.value) + (p.session.record ? ", record" : "")]
     }
 
     /// "**Your best.** 6 lb over Oct 26." (gold), or the change on the
@@ -592,6 +604,9 @@ struct LiftHeadline: Equatable {
     let source: String
     /// The latest session set it, and it beats every session before.
     let newBest: Bool
+    /// `newBest`, on a workout that saved a record: what gold means here. A
+    /// new high in volume is no record.
+    let record: Bool
     /// Against the range's first session, in the metric's own sign.
     let gain: Double
     /// The range's first session with this metric.
@@ -614,8 +629,9 @@ struct LiftHeadline: Equatable {
         case .topSet: set = series.compactSet(best.session.top)
         case .volume, .repsAt: set = nil
         }
+        let newBest = best.best && best.date == series.sessions.last?.date
         return LiftHeadline(value: best.value, date: best.date, source: set.map { "\($0) · \(day)" } ?? day,
-                            newBest: best.best && best.date == series.sessions.last?.date,
+                            newBest: newBest, record: newBest && metric != .volume && best.session.record,
                             gain: best.value - first.value, from: first.date, count: points.count)
     }
 }
