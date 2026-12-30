@@ -72,7 +72,7 @@ struct PrgBucket: Identifiable, Hashable {
 /// The tab's numbers for one range.
 struct PrgSummary {
     let range: PrgRange
-    /// The first day counted: a Monday.
+    /// The first day counted: a Monday, never before the first workout's.
     let from: Date
     let now: Date
     /// The verified workouts from `from` to now, oldest first.
@@ -81,7 +81,7 @@ struct PrgSummary {
     let allWorkouts: Int
     /// One bar per week (or per few weeks), oldest first, this week last.
     let bars: [PrgBucket]
-    /// Weeks in the range, this one included.
+    /// Weeks counted from `from`, this one included.
     let weekCount: Int
     /// Records from `from`, newest first.
     let records: [RecordPlate]
@@ -115,6 +115,16 @@ struct PrgSummary {
 
     private var thisWeek: Date { bars.last?.start ?? from }
 
+    /// The Workouts card's line: the average of the finished weeks, or
+    /// "This week" while there is none to average.
+    var workoutsText: String {
+        guard weekCount > 1 else { return "This week" }
+        return workoutsPerWeek.formatted(.number.precision(.fractionLength(1))) + " a week"
+    }
+
+    /// The Volume card's line, by the same rule.
+    var volumeText: String { weekCount > 1 ? PrgVolume.perWeek(volumePerWeek) : "This week" }
+
     /// "Sep 1", the day the range starts.
     var fromText: String { from.formatted(.dateTime.month(.abbreviated).day()) }
 
@@ -126,14 +136,17 @@ struct PrgSummary {
                      streak: Int, target: Int, maxBars: Int = 26) -> PrgSummary {
         let past = logs.filter { $0.date <= now }.sorted { $0.date < $1.date }
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
+        let joined = past.first.map { min(thisWeek, cal.dateInterval(of: .weekOfYear, for: $0.date)?.start ?? thisWeek) }
         let firstWeek: Date
         if let n = range.weeks {
             firstWeek = cal.date(byAdding: .day, value: -7 * (n - 1), to: thisWeek) ?? thisWeek
-        } else if let first = past.first?.date {
-            firstWeek = min(thisWeek, cal.dateInterval(of: .weekOfYear, for: first)?.start ?? thisWeek)
         } else {
-            firstWeek = thisWeek
+            firstWeek = joined ?? thisWeek
         }
+        // No count starts before the week of the first workout, so a new log
+        // is never averaged over weeks from before it began. The bars keep
+        // the range's own width, empty where there was no log yet.
+        let from = max(firstWeek, joined ?? firstWeek)
         var starts: [Date] = []
         var week = firstWeek
         while week <= thisWeek, starts.count < 2_000 {
@@ -160,8 +173,8 @@ struct PrgSummary {
         }
         let days = Set(past.filter { $0.date >= thisWeek }.map { cal.startOfDay(for: $0.date) }).count
         let records = plates.filter { $0.date >= firstWeek && $0.date <= now }.sorted { $0.date > $1.date }
-        return PrgSummary(range: range, from: firstWeek, now: now, logs: inRange, allWorkouts: past.count, bars: bars,
-                          weekCount: starts.count, records: records, streak: streak, target: target,
+        return PrgSummary(range: range, from: from, now: now, logs: inRange, allWorkouts: past.count, bars: bars,
+                          weekCount: max(1, starts.filter { $0 >= from }.count), records: records, streak: streak, target: target,
                           daysThisWeek: days)
     }
 

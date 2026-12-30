@@ -140,7 +140,7 @@ struct ProgressTab: View {
             PrgCard(m: m, bottom: m.pad - 1) {
                 PrgCardLabel(label: "Volume", chevron: true)
                 PrgNumberRow(value: PrgVolume.short(s.volume), unit: unit, size: m.tileNumber)
-                PrgCaption(s.weekCount > 1 ? PrgVolume.perWeek(s.volumePerWeek) : "This week")
+                PrgCaption(s.volumeText)
                 VStack(spacing: 0) {
                     PrgBars(values: values, current: values.count - 1)
                         .frame(height: m.small ? 48 : 56)
@@ -177,7 +177,7 @@ struct ProgressTab: View {
                             .layoutPriority(1)
                     }
                 }
-                PrgCaption(s.workoutsPerWeek.formatted(.number.precision(.fractionLength(1))) + " a week")
+                PrgCaption(s.workoutsText)
                 VStack(spacing: 0) {
                     PrgBars(values: values, current: values.count - 1, target: Double(s.target), top: top)
                         .frame(height: m.small ? 40 : 44)
@@ -582,12 +582,19 @@ struct ProgressMax: Identifiable {
     }
 
     /// Change in logged bests over up to 90 days, as one percent:
-    /// the summed estimates now against their baselines.
+    /// the summed estimates now against their baselines. A lift done in one
+    /// workout only has nothing to be compared with and is left out.
     static func stronger(now: Date = .now) -> Int? {
+        stronger(MainLift.allCases.map { sets($0, now: now) }, now: now)
+    }
+
+    /// The same from each lift's own sets.
+    static func stronger(_ lifts: [[LoggedSet]], now: Date) -> Int? {
         var before = 0, after = 0
-        for lift in MainLift.allCases {
-            let sets = sets(lift, now: now)
-            guard let old = baseline(sets, now: now), let new = StrengthTrend.best(sets, through: now) else { continue }
+        for sets in lifts {
+            let counted = sets.filter { $0.date <= now && SmartSets.estimatedMax(weight: $0.weight, reps: $0.reps) != nil }
+            guard Set(counted.map(\.date)).count > 1, let old = baseline(sets, now: now),
+                  let new = StrengthTrend.best(sets, through: now) else { continue }
             before += old
             after += new.e1rm
         }

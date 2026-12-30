@@ -77,9 +77,9 @@ struct PrgSummaryTests {
     @Test func weeklyAveragesLeaveThisWeekOut() {
         let logs = [log(12, 1, volume: 6_000), log(12, 8, volume: 4_000), log(12, 15, volume: 50_000)]
         let s = PrgSummary.make(range: .month, now: now, logs: logs, plates: [], calendar: calendar(), streak: 0, target: 3)
-        // Three finished weeks (Nov 23, Nov 30, Dec 7): 10,000 between them.
-        #expect(abs(s.volumePerWeek - 10_000.0 / 3) < 0.001)
-        #expect(abs(s.workoutsPerWeek - 2.0 / 3) < 0.001)
+        // Two finished weeks since the first workout (Nov 30, Dec 7).
+        #expect(abs(s.volumePerWeek - 5_000) < 0.001)
+        #expect(abs(s.workoutsPerWeek - 1) < 0.001)
     }
 
     @Test func theVolumePageShowsEightWeeksAndEveryWeek() {
