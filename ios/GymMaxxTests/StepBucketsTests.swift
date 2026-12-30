@@ -49,7 +49,8 @@ struct StepBucketsTests {
         #expect(p.bars[4].isFuture)
         #expect(p.counted == 4)
         #expect(p.total == 33_000)
-        #expect(p.average == 8_250)
+        // Today, still short, is in the total and out of the average.
+        #expect(p.average == 9_666)
         #expect(p.met == 2)
         #expect(p.goalLine == 10_000)
         #expect(p.lastIndex == 3)
@@ -113,7 +114,7 @@ struct StepBucketsTests {
                        today: StepDayValue(date: today, steps: 0, goal: 8_000)]
         for range in [StepRange.week, .month, .year] {
             let p = StepBuckets.period(range, containing: now, days: history, now: now, calendar: cal)
-            #expect(p.total == 8_000 && p.average == 4_000 && p.counted == 2 && p.met == 1)
+            #expect(p.total == 8_000 && p.average == 8_000 && p.counted == 2 && p.averaged == 1 && p.met == 1)
             #expect(p.goalDays == 2 && p.excused == 0)
         }
         let week = StepBuckets.period(.week, containing: now, days: history, now: now, calendar: cal)
@@ -210,7 +211,7 @@ struct StepBucketsTests {
         let this = StepBuckets.period(.week, containing: now, days: history, now: now, calendar: cal)
         let last = StepBuckets.period(.week, containing: StepBuckets.shift(now, .week, by: -1, calendar: cal), days: history, now: now, calendar: cal)
 
-        #expect(StepBuckets.change(this, from: last) == 25)
+        #expect(StepBuckets.change(this, from: last) == 2_000)
         #expect(StepBuckets.change(last, from: StepBuckets.period(.week, containing: when(cal, 2026, 11, 20), days: history, now: now, calendar: cal)) == nil)
     }
 

@@ -157,7 +157,7 @@ struct StepChartCard: View {
                         }
                     }
                     if range != .day {
-                        Text(p.counted > 0 ? p.average.formatted() : "–")
+                        Text(p.averaged > 0 ? p.average.formatted() : "–")
                             .font(BruutFont.wide(22, typeSize))
                             .foregroundStyle(BruutColor.text)
                             .lineLimit(1)
@@ -175,7 +175,7 @@ struct StepChartCard: View {
             }
             if range != .day, p.counted > 0 {
                 weekLine(p, previous: previous)
-                HealthFootnote(text: "\(p.total.formatted()) steps over \(countLabel(p.counted, "day")). Days with no reading don’t count.")
+                HealthFootnote(text: "\(p.total.formatted()) steps over \(countLabel(p.counted, "day")). \(p.averaged == 0 ? "The average starts tomorrow." : p.isCurrent ? "The average leaves out today and days with no reading." : "Days with no reading don’t count.")")
             }
             if p.counted > 0, range != .day || hasHourlyData {
                 // The callout says the held bar; words under the chart would
@@ -225,8 +225,8 @@ struct StepChartCard: View {
         let lead = Text("\(p.met) of \(p.goalDays)").foregroundStyle(BruutColor.text).fontWeight(.semibold)
         var line = p.goalDays == 0 ? Text("No recorded goals") : Text("\(lead) goals met or excused")
         if let previous, let change = StepBuckets.change(p, from: previous) {
-            let arrow = Text("\(change >= 0 ? "▲" : "▼") \(abs(change))%").foregroundStyle(change >= 0 ? BruutColor.green : BruutColor.grey1)
-            line = Text("\(line) · \(arrow) on last \(range.rawValue.lowercased())")
+            let words = Text(StepBuckets.changeWords(change, p)).foregroundStyle(change > 0 ? BruutColor.green : BruutColor.grey1)
+            line = Text("\(line) · \(words)")
         }
         return line
             .font(BruutFont.text(13, .medium, typeSize))
@@ -304,12 +304,13 @@ struct StepChartCard: View {
 
     private func spokenSummary(_ p: StepPeriod) -> String {
         guard p.counted > 0 else { return "No readings for this period." }
+        let average = p.averaged > 0 ? "Average \(p.average.formatted()) steps a day" : "The average starts tomorrow"
         if range != .day && p.goalDays == 0 {
-            return "Average \(p.average.formatted()) steps a day, total \(p.total.formatted()). No recorded goals."
+            return "\(average), total \(p.total.formatted()). No recorded goals."
         }
         return switch range {
         case .day: "\(p.total.formatted()) steps, \(p.met) of \(p.counted) hours at \(StepRules.hourTarget) or more"
-        case .week, .month, .year: "Average \(p.average.formatted()) steps a day, total \(p.total.formatted()), \(p.met) of \(p.goalDays) goals met or excused"
+        case .week, .month, .year: "\(average), total \(p.total.formatted()), \(p.met) of \(p.goalDays) goals met or excused"
         }
     }
 

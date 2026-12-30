@@ -74,7 +74,8 @@ nonisolated struct StepPeriod: Hashable, Sendable {
     let bars: [StepBar]
     /// Every step in the period so far.
     let total: Int
-    /// Steps a day over the days counted; on Day, steps an hour so far.
+    /// Steps a day over the finished days counted, 0 with none: today would
+    /// drag it down until midnight. On Day, steps an hour so far.
     let average: Int
     /// Days (hours on Day) that have happened and that Health has history for.
     let counted: Int
@@ -88,6 +89,8 @@ nonisolated struct StepPeriod: Hashable, Sendable {
     /// Only measured days with a recorded target or explicit exemption.
     var goalDays = 0
     var excused = 0
+    /// The finished days (hours so far on Day) the average is over.
+    var averaged = 0
     var best: StepBar? { bars.first { $0.isBest } }
     /// The last bar that has happened, where a scrub stops.
     var lastIndex: Int? { bars.last { !$0.isFuture }?.index }
@@ -173,7 +176,7 @@ nonisolated enum StepBuckets {
         return StepPeriod(range: .day, interval: span, bars: bars, total: total,
                           average: past.isEmpty ? 0 : total / past.count, counted: past.count,
                           met: past.filter(\.met).count, goalLine: target > 0 ? target : nil,
-                          isCurrent: span.start <= now && now < span.end)
+                          isCurrent: span.start <= now && now < span.end, averaged: past.count)
     }
 
     private static func dailyPeriod(_ range: StepRange, _ span: DateInterval, days: [Date: StepDayValue], first: Date?,
@@ -200,11 +203,12 @@ nonisolated enum StepBuckets {
         let total = counted.map(\.steps).reduce(0, +)
         let current = span.start <= now && now < span.end
         let line = commonGoal(counted)
+        let finished = counted.filter { $0.date < today }.map(\.steps)
         return StepPeriod(range: range, interval: span, bars: bars, total: total,
-                          average: counted.isEmpty ? 0 : total / counted.count, counted: counted.count,
+                          average: mean(finished) ?? 0, counted: counted.count,
                           met: counted.filter(\.met).count, goalLine: line, isCurrent: current,
                           goalDays: counted.filter { $0.goal > 0 || $0.excused }.count,
-                          excused: counted.filter(\.excused).count)
+                          excused: counted.filter(\.excused).count, averaged: finished.count)
     }
 
     private static func yearPeriod(_ span: DateInterval, days: [Date: StepDayValue], first: Date?,
@@ -226,7 +230,8 @@ nonisolated enum StepBuckets {
             }
             let sum = counted.map(\.steps).reduce(0, +)
             let goals = counted.filter { !$0.excused && $0.goal > 0 }.map(\.goal)
-            let avg = counted.isEmpty ? 0 : sum / counted.count
+            // A month with only today in it has nothing finished to average.
+            let avg = mean(counted.filter { $0.date < today }.map(\.steps)) ?? sum
             let goal = goals.isEmpty ? nil : goals.reduce(0, +) / goals.count
             let future = month.start > today
             bars.append(StepBar(index: m, start: month.start, end: month.end, steps: avg, goal: goal,
@@ -237,11 +242,16 @@ nonisolated enum StepBuckets {
             monthStart = month.end
         }
         let total = all.map(\.steps).reduce(0, +)
+        let finished = all.filter { $0.date < today }.map(\.steps)
         return StepPeriod(range: .year, interval: span, bars: bars, total: total,
-                          average: all.isEmpty ? 0 : total / all.count, counted: all.count,
+                          average: mean(finished) ?? 0, counted: all.count,
                           met: all.filter(\.met).count, goalLine: commonGoal(all), isCurrent: span.start <= now && now < span.end,
                           goalDays: all.filter { $0.goal > 0 || $0.excused }.count,
-                          excused: all.filter(\.excused).count)
+                          excused: all.filter(\.excused).count, averaged: finished.count)
+    }
+
+    private static func mean(_ steps: [Int]) -> Int? {
+        steps.isEmpty ? nil : steps.reduce(0, +) / steps.count
     }
 
     /// A single line cannot describe different targets or unknown goals.
@@ -260,16 +270,30 @@ nonisolated enum StepBuckets {
         if let top, bars.indices.contains(top) { bars[top].isBest = true }
         return StepPeriod(range: p.range, interval: p.interval, bars: bars, total: p.total, average: p.average,
                           counted: p.counted, met: p.met, goalLine: p.goalLine, isCurrent: p.isCurrent,
-                          goalDays: p.goalDays, excused: p.excused)
+                          goalDays: p.goalDays, excused: p.excused, averaged: p.averaged)
     }
 
     // MARK: Comparisons
 
-    /// The change in steps a day against the page before, in whole percent,
-    /// or nil when either page has nothing to compare.
+    /// Steps a day more (or fewer) than the page before, or nil when either
+    /// has no finished day. The week or month under way is measured against
+    /// as many days of the one before, so a Tuesday never meets a full week.
     static func change(_ current: StepPeriod, from previous: StepPeriod) -> Int? {
-        guard (current.counted > 0), (previous.counted > 0), (previous.average > 0) else { return nil }
-        return Int((Double(current.average - previous.average) / Double(previous.average) * 100).rounded())
+        guard current.averaged > 0 else { return nil }
+        var before = previous.averaged > 0 ? previous.average : nil
+        if current.isCurrent, current.range == .week || current.range == .month,
+           let today = current.bars.first(where: \.isCurrent)?.index {
+            before = mean(previous.bars.filter { $0.index < today && $0.hasReading }.map(\.steps))
+        }
+        return before.map { current.average - $0 }
+    }
+
+    /// "1,200 more a day than last week by this point", or "fewer".
+    static func changeWords(_ change: Int, _ period: StepPeriod) -> String {
+        let name = period.range.rawValue.lowercased()
+        let other = !period.isCurrent ? "the \(name) before" : period.range == .year ? "last year" : "last \(name) by this point"
+        guard change != 0 else { return "same as \(other)" }
+        return "\(abs(change).formatted()) \(change > 0 ? "more" : "fewer") a day than \(other)"
     }
 
     /// Days in a row that met their goal, ending today. Today counts once
