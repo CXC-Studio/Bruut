@@ -497,13 +497,13 @@ nonisolated enum BodyRange: String, CaseIterable, Identifiable, Sendable {
         return calendar.date(byAdding: .month, value: -months, to: calendar.startOfDay(for: end))
     }
 
-    /// The days to plot: one point a day, or a week's mean a point once
+    /// The days to plot, counted back from today, so a break shows as one:
+    /// a point a day, or a week's mean a point once
     /// All spans more than about 14 months, so the chart stays readable.
     /// Each point keeps the trend as it stood at its last day.
     func points(_ days: [TrendDay], now: Date, calendar: Calendar) -> [TrendDay] {
-        let end = days.last?.day ?? now
         let inRange: [TrendDay]
-        if let start = start(endingAt: end, calendar: calendar) {
+        if let start = start(endingAt: now, calendar: calendar) {
             inRange = days.filter { $0.day >= start }
         } else {
             inRange = days

@@ -525,10 +525,13 @@ struct BodyWeightChart: View {
             return Text("\(day) · \(BodyFormat.one(u.mass(held.mean))) · trend \(BodyFormat.one(u.mass(held.trend)))")
         }
         guard let first = pts.first, let last = pts.last, pts.count > 1 else {
-            return Text("The line starts with your second weigh-in")
+            guard store.trendDays.count > 1 else { return Text("The line starts with your second weigh-in") }
+            return Text(HltWeight.lastWeighed(store))
         }
         let change = Text("\(BodyFormat.signed(u.mass(last.trend - first.trend))) \(u.massSymbol)").foregroundStyle(BruutColor.text)
-        return Text("\(BodyDates.day(first.day, calendar: store.calendar)) – today · \(change)")
+        // The line ends at the last weigh-in, which may not be today's.
+        let end = store.calendar.isDateInToday(last.day) ? "today" : BodyDates.day(last.day, calendar: store.calendar)
+        return Text("\(BodyDates.day(first.day, calendar: store.calendar)) – \(end) · \(change)")
     }
 
     // MARK: Plot
@@ -541,8 +544,8 @@ struct BodyWeightChart: View {
     }
 
     private func xDomain(_ pts: [TrendDay]) -> ClosedRange<Date> {
-        let end = (pts.last?.day ?? .now).addingTimeInterval(86_400)
-        let start = range.start(endingAt: pts.last?.day ?? .now, calendar: store.calendar) ?? (pts.first?.day ?? end.addingTimeInterval(-30 * 86_400))
+        let end = store.calendar.startOfDay(for: .now).addingTimeInterval(86_400)
+        let start = range.start(endingAt: .now, calendar: store.calendar) ?? (pts.first?.day ?? end.addingTimeInterval(-30 * 86_400))
         return min(start, end.addingTimeInterval(-7 * 86_400))...end
     }
 
@@ -633,7 +636,7 @@ struct BodyWeightChart: View {
     }
 
     private func xFormat(_ pts: [TrendDay]) -> Date.FormatStyle {
-        guard let a = pts.first?.day, let b = pts.last?.day, b.timeIntervalSince(a) > 300 * 86_400 else {
+        guard let a = pts.first?.day, Date.now.timeIntervalSince(a) > 300 * 86_400 else {
             return Date.FormatStyle().month(.abbreviated)
         }
         return Date.FormatStyle().month(.abbreviated).year(.twoDigits)

@@ -447,11 +447,28 @@ enum HltSteps {
 enum HltWeight {
     /// "Trend 184.2 · −0.6 a week": the smoothed line in words, always
     /// second to the weigh-in. Nil with one weigh-in: there is no trend yet.
-    static func trendLine(_ store: BodyStore) -> String? {
+    static func trendLine(_ store: BodyStore, now: Date = .now) -> String? {
         guard store.trendDays.count >= 2, let trend = store.trend else { return nil }
         let words = "Trend \(BodyFormat.one(store.units.mass(trend)))"
+        // A pace is about now: after two weeks off the scale there is none.
+        if let last = store.latest?.date, isOld(last, now: now, calendar: store.calendar) {
+            return words + " · last weighed " + day(last, store)
+        }
         return pace(store).map { words + " · " + $0 } ?? words
     }
+
+    /// Two weeks or more since that weigh-in.
+    static func isOld(_ last: Date, now: Date, calendar: Calendar) -> Bool {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: now)).day ?? 0
+        return days >= 14
+    }
+
+    /// "Last weighed Oct 20", for a chart with nothing recent to draw.
+    static func lastWeighed(_ store: BodyStore) -> String {
+        store.latest.map { "Last weighed " + day($0.date, store) } ?? "No weigh-ins yet"
+    }
+
+    private static func day(_ date: Date, _ store: BodyStore) -> String { BodyDates.day(date, calendar: store.calendar) }
 
     /// "−0.6 a week", "steady"; nil until there is a rate to tell.
     static func pace(_ store: BodyStore) -> String? {
