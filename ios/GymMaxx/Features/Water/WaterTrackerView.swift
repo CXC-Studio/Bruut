@@ -148,7 +148,7 @@ struct WaterTrackerView: View {
             let over = water.todayMilliliters - water.goalMilliliters
             HStack(spacing: 3) {
                 BruutGlyphView(glyph: .check, size: 12, color: BruutColor.green)
-                Text(water.unit.rounded(over) > 0 ? "+" + water.format(over) : "goal")
+                Text(water.unit.rounded(over) > 0 ? water.format(over) + " over" : "goal met")
             }
             .font(BruutFont.text(15, .semibold, type))
             .foregroundStyle(BruutColor.green)
