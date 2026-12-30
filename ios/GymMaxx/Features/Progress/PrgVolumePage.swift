@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Volume page (mockups/app-v1 src/c-pages.js P_VOLUME), opened from
 /// Progress's Volume card and Home's volume tile: this week's total, the
-/// weekly bars (8 weeks or all of them; tap or drag a bar for that week),
+/// weekly bars (8 weeks or all of them; tap a bar for that week),
 /// that week's workouts, and what counts. The weeks come from the same
 /// `PrgSummary` as the tab, so the numbers match. Plans and muscle-group
 /// targets are left out while programs are on hold.
@@ -59,23 +59,24 @@ struct PrgVolumePage: View {
             PrgCardLabel(label: label, note: countLabel(workouts, "workout"))
             PrgNumberRow(value: PrgVolume.short(week?.volume ?? 0), unit: Units.current.symbol, size: m.tileNumber)
             PrgCaption(week.map { model.line(for: $0) } ?? "Finished weeks line up here")
-            VStack(spacing: 0) {
-                PrgBars(values: values, current: weeks.count - 1, selected: week?.current == true ? nil : index)
-                    .frame(height: m.small ? 96 : 118)
-                    .id(all)
-                    .transition(.opacity)
-                    .contentShape(.rect)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
-                    .onTapGesture(coordinateSpace: .local) { at in
-                        // The bars share the width evenly.
-                        let n = max(1, weeks.count)
-                        let i = Int(at.x / max(1, chartWidth / CGFloat(n)))
-                        pick(weeks, min(n - 1, max(0, i)))
+            Group {
+                // Bars too thin to read or to tap scroll sideways, and open
+                // on this week.
+                if let wide = PrgVolumeModel.chartWidth(weeks: weeks.count, in: chartWidth) {
+                    ScrollView(.horizontal) {
+                        bars(values, weeks: weeks, index: index, width: wide)
+                            .frame(width: wide)
                     }
-                BruutAxis(leading: weeks.first.map { $0.current ? "" : $0.start.formatted(.dateTime.month(.abbreviated).day()) } ?? "",
-                          trailing: "This week")
-                    .padding(.top, 4)
+                    .scrollIndicators(.hidden)
+                    .defaultScrollAnchor(.trailing)
+                } else {
+                    bars(values, weeks: weeks, index: index, width: chartWidth)
+                }
             }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
+            .id(all)
+            .transition(.opacity)
             .padding(.top, 12)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Weekly volume")
@@ -87,6 +88,24 @@ struct PrgVolumePage: View {
                 @unknown default: break
                 }
             }
+        }
+    }
+
+    /// The bars over their dates, `width` wide. Only the picked one is white.
+    private func bars(_ values: [Double], weeks: [PrgBucket], index: Int, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            PrgBars(values: values, selected: index)
+                .frame(height: m.small ? 96 : 118)
+                .contentShape(.rect)
+                .onTapGesture(coordinateSpace: .local) { at in
+                    // The bars share the width evenly.
+                    let n = max(1, weeks.count)
+                    let i = Int(at.x / max(1, width / CGFloat(n)))
+                    pick(weeks, min(n - 1, max(0, i)))
+                }
+            BruutAxis(leading: weeks.first.map { $0.current ? "" : $0.start.formatted(.dateTime.month(.abbreviated).day()) } ?? "",
+                      trailing: "This week")
+                .padding(.top, 4)
         }
     }
 
@@ -241,6 +260,17 @@ struct PrgVolumeModel {
             .sorted { $0.start > $1.start }
         return PrgVolumeModel(recent: Array(weekly(.quarter).suffix(8)), all: weekly(.all), workouts: workouts,
                               now: now, calendar: cal)
+    }
+
+    /// The least a bar and its gap take, wide enough to see and to tap near.
+    static let barPitch: CGFloat = 8
+
+    /// How wide the bars are drawn when a bar each would be thinner than
+    /// that in `width`; nil while they all fit. Before the page has been
+    /// measured they fit.
+    static func chartWidth(weeks: Int, in width: CGFloat) -> CGFloat? {
+        let wide = CGFloat(weeks) * barPitch
+        return width > 1 && wide > width ? wide : nil
     }
 
     /// The week's workouts, newest first.
