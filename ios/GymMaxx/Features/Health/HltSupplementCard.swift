@@ -132,7 +132,7 @@ struct HltSupplementCard: View {
                         .foregroundStyle(BruutColor.text)
                     if !type.isAccessibilitySize { Spacer(minLength: 0) }
                     if !items.isEmpty {
-                        Text("\(taken) of \(items.count) taken")
+                        Text("\(taken) of \(items.count)")
                             .font(BruutFont.text(14, .medium, type))
                             .foregroundStyle(all ? BruutColor.green : BruutColor.grey1)
                             .monospacedDigit()
