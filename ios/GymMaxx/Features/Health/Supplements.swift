@@ -53,7 +53,7 @@ final class SupplementStore {
     static let key = "supplementStack.v1"
 
     private(set) var items: [SupplementEntry] = []
-    @ObservationIgnored private let defaults: UserDefaults
+    private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -62,6 +62,7 @@ final class SupplementStore {
 
     /// Reads the saved list again, so an erase elsewhere shows at once.
     func reload() {
+        if deleted != nil { deleted = nil }
         if Motion.uiTesting {
             // The walk's phone with nothing added (-supplementsNone).
             if items.isEmpty, !ProcessInfo.processInfo.arguments.contains("-supplementsNone") { items = Self.demo }
@@ -96,10 +97,29 @@ final class SupplementStore {
         return true
     }
 
+    /// The last one deleted and where it stood, for Undo. Never saved.
+    private(set) var deleted: (entry: SupplementEntry, index: Int)?
+
+    /// Takes it off your list at once. `undoDelete` can put it back.
     func delete(_ id: UUID) {
-        items.removeAll { $0.id == id }
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        deleted = (entry: items.remove(at: i), index: i)
         write()
     }
+
+    /// Puts the last one deleted back in its place, its ticks with it.
+    @discardableResult
+    func undoDelete() -> Bool {
+        guard let gone = deleted else { return false }
+        deleted = nil
+        guard !contains(gone.entry.id) else { return false }
+        items.insert(gone.entry, at: min(gone.index, items.count))
+        write()
+        return true
+    }
+
+    /// The time to undo it is up.
+    func forgetDeleted() { deleted = nil }
 
     func contains(_ id: UUID) -> Bool { items.contains { $0.id == id } }
 
@@ -285,9 +305,28 @@ struct SupplementsPage: View {
                 .padding(.top, 16)
         }
         .prgMetrics($m)
+        .overlay(alignment: .bottom) { undo }
         .onAppear { store.reload() }
+        .onDisappear { store.forgetDeleted() }
         .sheet(item: $editor) { entry in
             SupplementEditor(draft: entry, isNew: !store.contains(entry.id))
+        }
+    }
+
+    /// "Creatine deleted · Undo", for five seconds as in Water.
+    @ViewBuilder private var undo: some View {
+        if let gone = store.deleted {
+            UndoToast(message: "\(gone.entry.name) deleted") {
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = store.undoDelete() }
+            }
+            .id(gone.entry.id)
+            .clearsNav()
+            .transition(.opacity)
+            .task(id: gone.entry.id) {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.forgetDeleted() }
+            }
         }
     }
 
@@ -458,7 +497,6 @@ struct SupplementEditor: View {
     let isNew: Bool
     @State private var draft: SupplementEntry
     @State private var store = SupplementStore.shared
-    @State private var confirmingDelete = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -487,8 +525,10 @@ struct SupplementEditor: View {
                     }
                     slots
                     if !isNew {
+                        // At once: the page behind offers Undo.
                         Button("Delete \(trimmedName.isEmpty ? "this supplement" : trimmedName)", role: .destructive) {
-                            confirmingDelete = true
+                            dismiss()
+                            Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.delete(draft.id) }
                         }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Sprint.destructive)
@@ -521,14 +561,6 @@ struct SupplementEditor: View {
                 .padding(.horizontal, Space.g3)
                 .padding(.bottom, Space.g2)
                 .accessibilityIdentifier("saveSupplement")
-            }
-            .confirmationDialog("Delete \(trimmedName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    store.delete(draft.id)
-                    dismiss()
-                }
-            } message: {
-                Text("Its ticks go with it.")
             }
         }
         .bruutSheet()
