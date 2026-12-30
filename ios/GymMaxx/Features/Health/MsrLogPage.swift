@@ -297,9 +297,15 @@ struct MsrLogPage: View {
                     Spacer(minLength: 4)
                     BruutEndChevron()
                 } else {
-                    Label("Add photo", systemImage: "plus")
-                        .font(BruutFont.text(15, .semibold, type))
-                        .foregroundStyle(BruutColor.text)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Add photo", systemImage: "plus")
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                        Text(MsrWords.photosStay)
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: 4)
                 }
             }
@@ -310,6 +316,7 @@ struct MsrLogPage: View {
         .buttonStyle(PrgRowButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(photo == nil ? "Add photo" : "Progress photo added")
+        .accessibilityValue(photo == nil ? MsrWords.photosStay : "")
         .accessibilityHint(photo == nil ? "Takes or chooses a photo" : "Replaces or removes it")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("measurePhoto")

@@ -12,6 +12,9 @@ nonisolated enum MsrWords {
     static let order: [BodyPart] = [.waist, .bodyFat, .neck, .shoulders, .chest, .arm, .forearm, .abdomen, .hips, .thigh, .calf]
     static let sites: [BodySite] = order.flatMap { $0.sites }
 
+    /// Under Add photo: photos are left out of the phone's backups.
+    static let photosStay = "Stays on this phone. Not in your backup."
+
     /// "Last measured today", "Last measured Dec 2".
     @MainActor static func lastMeasured(_ date: Date, calendar: Calendar) -> String {
         let day = BodyDates.relative(date, calendar: calendar)
