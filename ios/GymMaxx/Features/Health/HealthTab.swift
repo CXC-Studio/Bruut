@@ -245,7 +245,7 @@ struct HealthTab: View {
             .frame(maxWidth: .infinity, minHeight: m.small ? 200 : 216, alignment: .topLeading)
             .background(alignment: .bottomTrailing) {
                 if !large {
-                    WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
+                    WaterBottleView(fill: water.bottleFill, style: .compact, disturbance: water.changeCount,
                                     celebrate: moments.celebrations, tiltEnabled: false)
                         .frame(width: bottleWidth, height: bottleWidth * 2.4)
                         .padding(.bottom, 16)

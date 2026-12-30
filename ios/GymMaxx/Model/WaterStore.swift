@@ -374,7 +374,14 @@ final class WaterStore {
     /// Today against the goal, uncapped: 1.2 at 120%.
     var hasGoal: Bool { goalMilliliters > 0 }
     var progress: Double { hasGoal ? todayMilliliters / goalMilliliters : 0 }
-    /// For the bottle: 0...1. Over the goal stays full.
+    /// What the bottle on Health is filled to: the goal, or with none set
+    /// eight of your drink, as the glasses on the Water page count. Only a
+    /// drawing: nothing calls the eight a goal.
+    var bottleFill: Double {
+        guard !hasGoal else { return progress }
+        return quickAddMilliliters > 0 ? todayMilliliters / (quickAddMilliliters * 8) : 0
+    }
+    /// For the splash and its haptics: 0...1. Over the goal stays full.
     var fillFraction: Double { min(max(progress, 0), 1) }
     /// Never negative.
     var remainingMilliliters: Double { max(0, goalMilliliters - todayMilliliters) }
