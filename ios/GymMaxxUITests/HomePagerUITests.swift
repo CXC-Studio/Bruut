@@ -96,7 +96,7 @@ final class HomePagerUITests: XCTestCase {
                 start.tap()
                 again = find("finishWorkout", app).waitForExistence(timeout: 10) ? "opened the logger" : "did nothing"
             }
-            XCTFail("Start didn't open the logger. On screen: \(there). Start at \(key), nav at \(nav). A second press \(again).")
+            XCTFail("Start didn't open the logger. App state \(app.state.rawValue). On screen: \(there). Start at \(key), nav at \(nav). A second press \(again).")
         }
     }
 }
