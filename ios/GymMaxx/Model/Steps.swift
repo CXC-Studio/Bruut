@@ -82,6 +82,23 @@ enum StepGoal {
         }
     }
 
+    /// Why today's goal is lower, on the page itself: "Legs yesterday. Goal
+    /// is 5,500 until 7:12 PM." `finish` is when that workout ended.
+    static func legLine(goal: Int, finish: Date?, now: Date, calendar cal: Calendar) -> String {
+        guard let finish else { return "Goal is \(goal.formatted()) after leg training." }
+        let end = finish.addingTimeInterval(StepAdjustment.window)
+        func back(_ date: Date) -> Int {
+            cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day ?? 0
+        }
+        let when = switch back(finish) {
+        case 0: "today"
+        case 1: "yesterday"
+        default: "on " + finish.formatted(.dateTime.weekday(.wide))
+        }
+        let until = end.formatted(date: .omitted, time: .shortened) + (back(end) == -1 ? " tomorrow" : "")
+        return "Legs \(when). Goal is \(goal.formatted()) until \(until)."
+    }
+
     /// A step goal never depends on sleep availability, duration or a score.
     static func todayKind(sick: Bool, legsRecovering: Bool, adjustAfterLegs: Bool = false) -> StepDayKind {
         if sick { return .sick }
@@ -331,6 +348,13 @@ final class StepsStore {
         }
         guard kind == .save else { return result }
         return (result.goal, "Saved for your streak today. " + result.reason)
+    }
+
+    /// The page's line for a goal lowered after legs; nil on any other day,
+    /// and when you chose today's goal yourself.
+    var legLine: String? {
+        guard kind == .legDay, personalGoal == nil else { return nil }
+        return StepGoal.legLine(goal: goal.goal, finish: legFinish, now: .now, calendar: .current)
     }
 
     /// Called after a completed workout and when re-reading history.

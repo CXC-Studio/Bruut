@@ -288,6 +288,10 @@ struct StepsHero: View {
                 PrgCaption("Paused days keep the week; steps still count", color: BruutColor.grey2)
                     .padding(.top, 2)
             }
+            if let legs = store.legLine {
+                PrgNote(text: legs, size: 15, color: BruutColor.grey1)
+                    .padding(.top, 6)
+            }
             let stats = self.stats
             if !stats.isEmpty {
                 let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -373,6 +377,7 @@ struct StepsHero: View {
         if store.kind == .save { parts.append("Saved for your streak today") }
         else if store.sick { parts.append("Goal paused") }
         else if comparing { parts.append(met ? "goal met" : "\((goal - count).formatted()) to go of \(goal.formatted())") }
+        if let legs = store.legLine { parts.append(String(legs.dropLast())) }
         if let most { parts.append(most) }
         let t = store.today
         if let miles = t.miles, miles > 0 { parts.append(DistanceWords.spoken(miles)) }
