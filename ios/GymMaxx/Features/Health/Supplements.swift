@@ -53,8 +53,12 @@ final class SupplementStore {
     static let key = "supplementStack.v1"
 
     private(set) var items: [SupplementEntry] = []
+    @ObservationIgnored private let defaults: UserDefaults
 
-    init() { reload() }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        reload()
+    }
 
     /// Reads the saved list again, so an erase elsewhere shows at once.
     func reload() {
@@ -64,24 +68,24 @@ final class SupplementStore {
             return
         }
         var saved: [SupplementEntry] = []
-        if let data = UserDefaults.standard.data(forKey: Self.key),
+        if let data = defaults.data(forKey: Self.key),
            let decoded = try? JSONDecoder().decode([SupplementEntry].self, from: data) {
             saved = decoded
         }
         if saved != items { items = saved }
     }
 
+    /// Adds it, or saves its new name, dose and time of day. Its ticks stay
+    /// with it: a corrected dose is still the same supplement. False only
+    /// for an empty name.
+    @discardableResult
     func save(_ entry: SupplementEntry) -> Bool {
         var e = entry
         e.name = e.name.trimmingCharacters(in: .whitespacesAndNewlines)
         e.dose = e.dose.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !e.name.isEmpty else { return false }
         if let i = items.firstIndex(where: { $0.id == e.id }) {
-            let current = items[i]
-            guard current.takenDays.isEmpty || (e.name == current.name && e.dose == current.dose) else {
-                return false
-            }
-            e.takenDays = current.takenDays
+            e.takenDays = items[i].takenDays
             items[i] = e
         } else {
             // A new entry never imports another item's history.
@@ -177,7 +181,7 @@ final class SupplementStore {
 
     private func write() {
         guard !Motion.uiTesting, let data = try? JSONEncoder().encode(items) else { return }
-        UserDefaults.standard.set(data, forKey: Self.key)
+        defaults.set(data, forKey: Self.key)
     }
 
     /// The mockup's stack, for the screenshot walk only: five, the morning
@@ -455,7 +459,6 @@ struct SupplementEditor: View {
     @State private var draft: SupplementEntry
     @State private var store = SupplementStore.shared
     @State private var confirmingDelete = false
-    @State private var changedHistory = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -499,11 +502,6 @@ struct SupplementEditor: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(Sprint.bg)
-            .alert("Entry not changed", isPresented: $changedHistory) {
-                Button("OK") {}
-            } message: {
-                Text("Check that this entry still exists. To keep earlier check marks with the original product and dose, add changes as a new entry.")
-            }
             .navigationTitle(isNew ? "Add supplement" : "Edit supplement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -513,10 +511,7 @@ struct SupplementEditor: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button("Save") {
-                    guard (isNew || store.contains(draft.id)), store.save(draft) else {
-                        changedHistory = true
-                        return
-                    }
+                    guard store.save(draft) else { return }
                     Feel.entered()
                     dismiss()
                 }
