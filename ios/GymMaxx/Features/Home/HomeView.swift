@@ -463,6 +463,17 @@ struct HomeView: View {
         if case .trainNow = p.card.key { starts = true }
         return HomeDayCard(model: p.card, m: p.m, grid: p.grid, actions: actions(p), zoom: starts ? workoutZoom : nil,
                            pen: p.isToday, day: p.shownDay, slide: slide, covered: session.showsLogger)
+            // A swipe across the card shows the day after or before, as a
+            // tap on its tile does. Beside the page's own scroll: only a
+            // drag that ends mostly sideways counts.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: HomeDaySwipe.reach)
+                    .onEnded { drag in
+                        guard let day = HomeDaySwipe.day(from: p.shownDay, across: drag.translation.width,
+                                                         down: drag.translation.height) else { return }
+                        select(day, today: p.ctx.today)
+                    }
+            )
             .padding(.horizontal, p.m.gutter)
             .padding(.top, p.grid.section)
             .rise(1, $shown)
@@ -545,8 +556,8 @@ struct HomeView: View {
 
     // MARK: The week row
 
-    /// A tap on a day shows its card; today's tile (or today again) goes
-    /// back to today.
+    /// A tap on a day shows its card, and so does a swipe across the card
+    /// (`HomeDaySwipe`); today's tile (or today again) goes back to today.
     private func select(_ index: Int, today: Int) {
         let next: Int? = index == today ? nil : index
         // The newest tap wins: a day still waiting is dropped.
@@ -864,4 +875,26 @@ private struct SectionLabel<Trailing: View>: View {
 
 extension SectionLabel where Trailing == EmptyView {
     init(text: String) { self.init(text: text) { EmptyView() } }
+}
+
+/// A swipe across Home's card (build 32): to the left shows the day after
+/// the one on the card, to the right the day before, within the week the
+/// strip shows. Which day, worked out apart from the gesture so the rule can
+/// be tested.
+nonisolated enum HomeDaySwipe {
+    /// How far a finger travels before the drag counts at all.
+    static let reach: CGFloat = 24
+    /// How far sideways a swipe has to end to turn the day.
+    static let turn: CGFloat = 48
+    /// The week's days, Monday to Sunday.
+    static let days = 0...6
+
+    /// The day a drag ending `across` points sideways and `down` points
+    /// along the page turns to; nil for a drag that is short, more along the
+    /// page than across it (a scroll), or off the end of the week.
+    static func day(from shown: Int, across: CGFloat, down: CGFloat) -> Int? {
+        guard abs(across) >= turn, abs(across) > 2 * abs(down) else { return nil }
+        let next = across < 0 ? shown + 1 : shown - 1
+        return days.contains(next) ? next : nil
+    }
 }

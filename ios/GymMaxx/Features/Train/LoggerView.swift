@@ -2214,6 +2214,8 @@ private final class LoggerPlaces {
 enum SetGrid {
     /// SET: the set number, or a record's medal.
     static let badge: CGFloat = 30
+    /// The record's medal beside the set number: the smallest with its star.
+    static let medal: CGFloat = 14
     /// LAST: sized for "1,000 × 12" in 15 pt tabular figures.
     static let previous: CGFloat = 92
     /// The widest a weight box grows in its column, and a reps box.
@@ -2497,9 +2499,10 @@ private struct SetRow: View {
             .frame(width: SetGrid.badge, height: SetGrid.height)
             .overlay(alignment: .leading) {
                 if set.done, set.isRecord, !session.recoveryConflict {
-                    Image(systemName: "medal.fill")
-                        .font(BruutFont.text(13, .bold, typeSize))
-                        .foregroundStyle(BruutColor.onGreen)
+                    // Build 32: the record's medal is gold again, as up to
+                    // build 30. The row is solid emerald now, so the medal
+                    // keeps a dark halo to read on it.
+                    BruutMedal(size: SetGrid.medal, ring: BruutColor.onGreen)
                         .offset(x: -10).accessibilityHidden(true)
                 }
             }

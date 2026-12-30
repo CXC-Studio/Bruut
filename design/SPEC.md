@@ -213,7 +213,8 @@ From the top:
    the program's page, in a target 44 tall. With no program it is a greeting, plain words.
 2. Week strip: seven day tiles with the letter above and the date below, the first and the last on the margins. Today is
    a solid white tile (green once it's done) and its date is `redText`. Another day selected has a 2 pt white edge.
-   A record day has a medal on its corner. Selecting a day slides the card's content 24 sideways, later days from the
+   A record day has a medal on its corner. A swipe across the card selects the day after (to the left) or before (to the right), within the week; a drag that
+   is short or more along the page than across it does nothing (`HomeDaySwipe`). Selecting a day slides the card's content 24 sideways, later days from the
    right; the hero behind it stays still. The last day tapped always wins. Once a week, the first time Home is seen after
    the workout that completes the program's week, today's tile fills with green from its foot (a fade under Reduce
    Motion).
@@ -395,11 +396,11 @@ The rows:
 - The columns are the set number (30), last time's set (92), the weight and reps, then the tick in a fixed column 56
   wide, so it is in the same place on every lift.
 - An open tick is an empty box, brighter on the next set. A check only ever means done.
-- Logging a set sweeps solid green across the row from the left. After a quarter of a second it settles to the `upChip`
-  tint, with white numbers and a solid green tick. Under Reduce Motion it fades to the tint.
-- A record puts a medal in the set number's place and one line under the row: "New record · est. max 276, was 270". A tap
-  on the line opens the record while it is new. The banner in the dock says the same thing, so it shows only when that
-  line can't be read: scrolled out of the list, or another lift on screen (`RecordSeen`).
+- A logged row is solid green and stays green, with dark numbers (build 31: no sweep and no tint).
+- A record puts the gold medal beside the set number, with a dark halo so it reads on the green row (build 32; build 31
+  drew it in dark ink). A tap on the set number opens the record while it is new. The banner in the dock says the same
+  thing, so it shows only when that row can't be read: scrolled out of the list, or another lift on screen
+  (`RecordSeen`).
 - The chips under the lift's name are the rest time, the bar and the plates. The plate dock has a "Plates you
   have" key, which turns it into the list of plates to tap on and off, then reads Done.
 - The list moves by itself only after something you did, such as logging a set or opening a box, and not once you have
