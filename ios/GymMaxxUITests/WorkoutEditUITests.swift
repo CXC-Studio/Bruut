@@ -86,8 +86,12 @@ final class WorkoutEditUITests: XCTestCase {
         // Edit the first set's weight and save.
         let field = find("editWeight-0-0", app)
         // The number is centred in its box (build 31), so a tap on the
-        // box's middle can put the caret before it. Tap past its end.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        // box's middle can put the caret before it. Take the keyboard
+        // with that tap, then put the caret past the number's end with a
+        // second one, inside the field itself (its last 6 pt are padding,
+        // and a tap there took no focus).
+        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + typed)
         XCTAssertEqual(field.value as? String, typed)
         app.buttons["editSave"].firstMatch.tap()
