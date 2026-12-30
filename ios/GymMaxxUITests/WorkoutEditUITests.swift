@@ -93,16 +93,16 @@ final class WorkoutEditUITests: XCTestCase {
         // there took no focus) and delete again. Type the new number only
         // into an empty box, and once more from empty if a key was lost.
         field.tap()
-        var shown = field.value as? String ?? ""
-        for round in 0..<4 where shown != typed {
+        var reads = field.value as? String ?? ""
+        for round in 0..<4 where reads != typed {
             if round > 0 { field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap() }
-            if !shown.isEmpty {
-                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: shown.count + 2))
-                shown = field.value as? String ?? ""
+            if !reads.isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: reads.count + 2))
+                reads = field.value as? String ?? ""
             }
-            if shown.isEmpty {
+            if reads.isEmpty {
                 field.typeText(typed)
-                shown = field.value as? String ?? ""
+                reads = field.value as? String ?? ""
             }
         }
         XCTAssertEqual(field.value as? String, typed)
