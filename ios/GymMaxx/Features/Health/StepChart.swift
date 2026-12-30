@@ -542,7 +542,7 @@ struct StepChartCard: View {
 
     // MARK: Insights
 
-    /// The best hour (or day, or month) and the days in a row in green, over a
+    /// The best hour (or day, or month) and the days in a row, over a
     /// hairline. (The awards row is out with badges; the awards still count.)
     private func insights(_ p: StepPeriod) -> some View {
         let best = p.best
@@ -568,7 +568,7 @@ struct StepChartCard: View {
             layout {
                 insight(bestValue, "\(bestLabel)\n\(bestWhen)")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                insight("\(model.streak)", HltStepWords.streakLabel(model.streak), tint: model.streak > 0 ? BruutColor.green : BruutColor.text)
+                insight("\(model.streak)", HltStepWords.streakLabel(model.streak))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

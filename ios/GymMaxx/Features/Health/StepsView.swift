@@ -588,7 +588,7 @@ struct StepGoalSheet: View {
                     HStack(alignment: .firstTextBaseline) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text("\(store.streak)").bigNumber(34)
-                                .foregroundStyle(store.streak > 0 ? BruutColor.green : Color.white)
+                                .foregroundStyle(Color.white)
                             Text("week streak").tTitle()
                         }
                         Spacer()

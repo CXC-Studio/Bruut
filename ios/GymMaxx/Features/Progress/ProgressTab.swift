@@ -171,7 +171,8 @@ struct ProgressTab: View {
                     if s.streak > 0 {
                         Text("\(s.streak)-week streak")
                             .font(BruutFont.text(13, .semibold, type))
-                            .foregroundStyle(BruutColor.green)
+                            // Grey: a run of weeks is neither done nor up.
+                            .foregroundStyle(BruutColor.grey1)
                             .monospacedDigit()
                             .lineLimit(1)
                             .layoutPriority(1)
