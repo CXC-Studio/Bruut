@@ -84,7 +84,7 @@ regenerated. From the repository root, after committing the source:
    or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 744 at build 30, 753 at build 31, 754 at build 32's
    second push, 756 with Home's rows, 757 with the Health fix, 760 with Train's sections on Home,
    758 with the Train tab gone, 759 with the day swipe,
-   764 with the audit fixes).
+   764 with the audit fixes, 765 with the reworked Home's card).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
