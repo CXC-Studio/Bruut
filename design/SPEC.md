@@ -17,9 +17,9 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 | `page` | #151515 | The page, on every screen, sheet and cover |
 | `surface` | #202023 | Every container: cards, tiles, docked pads; no outline |
 | `homePage`, `homeCard`, `hero` | `page`, `surface`, `surface` | Home's page, its day card, the one hero on a screen: names for the same two colours |
-| `peekEdge` | White at 10% | The edge of the days beside it, filled with `heroKey` |
+| `peekEdge` | White at 10% | Not used since build 33, when the days beside Home's card stopped showing |
 | `homeTile` | #222224 | A day to come in Home's week strip |
-| `heroKey`, `raised` | #2A2A2D | A key, chip or raised control on a container or on the page, pad function keys; on Home, the days beside the card |
+| `heroKey`, `raised` | #2A2A2D | A key, chip or raised control on a container or on the page, pad function keys |
 | `avatar` | #1B1B1D | The avatar's plate with no photo, on the page with a `rim2` ring |
 | `track` | #2F2F33 | Unfilled meters and bars |
 | `homeTrack` | #222224 | Unfilled meters where Home draws them, on its page, and the rest pill's ring on the nav's glass |
@@ -299,21 +299,27 @@ Source: `Features/Home/HomePager.swift` (`HomePagerRules`, `HomePager`, `HomeCar
 
 - Seven days, seven cards side by side, every day a stop, a rest day and a missed one too. They follow the finger; one
   swipe moves one day, and never leaves the week. It is the system's sideways scroll view, with the page's gutter as its
-  margin and 8 between cards, so it tells a swipe from a scroll, takes back a press that turns into a swipe, and bounces
-  at Monday and Sunday.
-- The card is where it was, on the margins. Beside it 12 of each neighbour shows, 8 on the small phone: `heroKey` with a
-  10% white edge and no words. As a neighbour comes in it takes the card's own colour in step with the finger.
-- Each card has its own height. On the way from one to another both have one, which slides between the two with the
-  finger: the key stays at the card's foot, and the lifts above it are covered or uncovered from below. The day's numbers
-  and all that is under them ride along, and a section the nav pushes down for one of the two cards goes there gradually.
+  margin and twice that between cards, so a day is as wide as the screen. It tells a swipe from a scroll, takes back a
+  press that turns into a swipe, and bounces at Monday and Sunday.
+- At rest there is one card, on the margins, and nothing of another day shows (build 33). The next one begins a margin
+  past the screen's edge, 20 or 16, and comes in once a finger moves it: a card like any other, `homeCard` with all that
+  is on it.
+- No card changes size on the way. Each is as tall as its own day, whole from its title to the key at its foot, and the
+  two are level at the top.
+- The page under the cards goes from where it rests under the one card to where it rests under the other, in step with
+  the finger, and a section the nav pushes down for one of the two goes there gradually. When the card settles there is
+  nothing left to move. Between a short day and a longer one the longer card reaches past where the day's numbers begin:
+  it slides over them, and they are never drawn on a card. The scroll view is as tall as the taller of the two, so a
+  press on either is that card's, and after a tap across the week nothing is cut at its foot (`scrollClipDisabled`).
 - The day changes when the card settles: the strip's edge, the selection haptic and what the keys do. A tap on a tile, or
   on a workout in Coming up, slides its card in at once on `travel`, however far; the newest tap wins.
 - Only the card in the middle is there for VoiceOver, is what the logger grows out of, and plays a haptic. "2 more lifts"
   opened on it folds again when it leaves. A flick up or down on its title turns one day, says it ("Friday 11, planned,
   Pull, 6 lifts") and moves the focus to that day's title.
-- While a workout is under way there is one card with no neighbours and no swipe. A tap on a tile fades another day in.
+- While a workout is under way there is one card and no swipe. A tap on a tile fades another day in.
 - Under Reduce Motion nothing follows the finger: a swipe of 48 or more, mostly sideways, fades the next day in when it
-  ends (`HomeDaySwipe`). The neighbours' edges are still there.
+  ends (`HomeDaySwipe`). It is one card, which eases to the new day's height as
+  what is on it fades.
 - A day chosen is forgotten when the date changes, at midnight or on coming back to the app: Home opens on today.
 
 ### The other days
