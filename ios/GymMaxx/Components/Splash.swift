@@ -454,11 +454,12 @@ enum SplashFrame {
 
     /// The colours, read once a frame.
     struct Colours {
-        /// The icon's red: the mark, the B, the falling plates and the word on black.
+        /// The icon's red: the mark, the B, the falling plates and the word on the ground.
         var brand: Color
         /// The plane that rises: the wash's own top colour, so it thins into it.
         var plane: Color
-        var black: Color
+        /// What the mark stands on: the page's colour, as the launch screen has it.
+        var ground: Color
         var ink: Color
         var trained: Color
         var planned: Color
@@ -467,7 +468,7 @@ enum SplashFrame {
         init(rest: Bool) {
             brand = SplashFrame.brand
             plane = DayKind.top(rest: rest)
-            black = Sprint.bg
+            ground = Sprint.bg
             ink = Sprint.onRed
             trained = Sprint.done
             planned = HomeLook.planned
@@ -494,7 +495,7 @@ enum SplashFrame {
             // holds, then cross-fades into Home.
             let a = SplashScript.fade(input.t)
             guard a > 0.001 else { return }
-            ctx.fill(screen, with: .color(c.black.opacity(a)))
+            ctx.fill(screen, with: .color(c.ground.opacity(a)))
             for piece in pieces { ctx.fill(piece.applying(toMark), with: .color(c.brand.opacity(a))) }
             return
         }
@@ -504,7 +505,7 @@ enum SplashFrame {
         let t = input.t
         let w = SplashScript.word(t: t, times: times, mark: mark, target: target, screen: size)
 
-        // The plane: black above its 11° edge, its colour below, thinning onto the wash.
+        // The plane: the ground above its 11° edge, its colour below, thinning onto the wash.
         let lean = SplashScript.lean
         let yLeft = w.edge + size.width / 2 * lean
         let yRight = w.edge - size.width / 2 * lean
@@ -516,7 +517,7 @@ enum SplashFrame {
         below.addLines([CGPoint(x: -20, y: yLeft + 20 * lean), CGPoint(x: size.width + 20, y: yRight - 20 * lean),
                         CGPoint(x: size.width + 20, y: size.height + 80), CGPoint(x: -20, y: size.height + 80)])
         below.closeSubpath()
-        ctx.fill(above, with: .color(c.black))
+        ctx.fill(above, with: .color(c.ground))
         if w.plane > 0.001 { ctx.fill(below, with: .color(c.plane.opacity(w.plane))) }
 
         // The B, from the mark onto the big word's B.
@@ -571,7 +572,7 @@ enum SplashFrame {
         }
 
         // The word: fades in over the B, RUUT wipes out from it; red on
-        // black above the plane's edge, Home's black ink below it.
+        // the ground above the plane's edge, Home's black ink below it.
         if w.opacity > 0.001 {
             let h = target.height * w.scale
             let word = WordmarkPath.path(height: h).offsetBy(dx: w.origin.x, dy: w.origin.y)

@@ -337,7 +337,7 @@ nonisolated enum SplashScript {
         return -1
     }
 
-    /// Reduce Motion: the mark's opacity (and the black's) at `t`.
+    /// Reduce Motion: the mark's opacity (and the ground's) at `t`.
     static func fade(_ t: Double) -> Double {
         1 - easeInOut(seg(t, fadeHold, fadeEnd))
     }

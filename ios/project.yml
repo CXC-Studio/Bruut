@@ -39,9 +39,10 @@ targets:
         # Animation work is held to 60 Hz; the springs and number rolls want 120.
         CADisableMinimumFrameDurationOnPhone: true
         # The splash's first frame (DESIGN.md "Splash"): the icon's mark,
-        # plates on, 26 pt over the middle, on the app's black
+        # plates on, 26 pt over the middle, on the app's page
         # (Resources/Launch.xcassets, Scripts/launch-mark.py), so the launch
-        # lands on the same picture.
+        # lands on the same picture. LaunchBlack is that page, #151515 since
+        # build 33 (`BruutColor.page`); the name is older.
         UILaunchScreen:
           UIColorName: LaunchBlack
           UIImageName: LaunchMark

@@ -121,6 +121,9 @@ private struct TrainingRouter: View {
                 }
             }
         }
+        // Behind whatever is fading in: the launch screen's page, not the
+        // window's black.
+        .background(BruutColor.page.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             unlocked = true
@@ -455,7 +458,7 @@ struct RootView: View {
     @State private var docked = DockedKeys.shared
     /// Home's own page is showing on its tab, not one pushed over it.
     @State private var homeFront = HomeFront.shared
-    /// Home's grey at the foot of the screen, or the other pages' black.
+    /// The grey at the foot of the screen (`ShellGround`).
     private var ground: ShellGround { ShellGround.of(tab: tab, atRoot: homeFront.atRoot) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
