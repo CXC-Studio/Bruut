@@ -5,7 +5,7 @@ import Testing
 @testable import GymMaxx
 
 /// Build 32, audit fix 5: Year in Iron was drawn for a red page. Its bars,
-/// its rest days and the share card's wordmark read on the black one.
+/// its rest days and the share card's wordmark read on the app's own page.
 @MainActor
 @Suite("Build 32 audit: Year in Iron's colours")
 struct Build32AuditFix5Tests {

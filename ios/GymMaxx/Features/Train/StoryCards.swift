@@ -105,7 +105,7 @@ struct StorySquareCard: View {
         }
         .padding(24)
         .frame(width: StoryCanvas.square, height: StoryCanvas.square, alignment: .topLeading)
-        .background(BruutColor.page)
+        .background(BruutColor.pictureGround)
         .foregroundStyle(Color.white)
         .environment(\.colorScheme, .dark)
     }
@@ -128,7 +128,7 @@ private struct StoryPage<Content: View>: View {
         .padding(.top, StoryCanvas.contentTop)
         .padding(.bottom, StoryCanvas.size.height - StoryCanvas.contentBottom)
         .frame(width: StoryCanvas.size.width, height: StoryCanvas.size.height, alignment: .topLeading)
-        .background(BruutColor.page)
+        .background(BruutColor.pictureGround)
     }
 }
 

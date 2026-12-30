@@ -727,7 +727,7 @@ struct PlateShareCard: View {
         }
         .padding(Space.g6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Sprint.bg)
+        .background(BruutColor.pictureGround)
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(.large)
     }

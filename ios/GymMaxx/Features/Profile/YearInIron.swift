@@ -962,7 +962,7 @@ private struct YearFour: View {
     }
 }
 
-/// The year's colours, on the app's own page. It was drawn for a red one,
+/// The year's colours, on the app's own page and its shared picture. It was drawn for a red one,
 /// where black at 30% was the quiet fill.
 enum YearInk {
     /// A month's bar or a weekday's: the best one white.
@@ -1053,7 +1053,7 @@ struct YearShareCard: View {
             YearFour(recap: recap, streak: streak, size: 24)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 2)
-                .aheadTile()
+                .aheadTile(fill: BruutColor.pictureTile)
                 .padding(.top, 14)
             VStack(alignment: .leading, spacing: 10) {
                 TrainCaps(text: "Days trained")
@@ -1061,7 +1061,7 @@ struct YearShareCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
-            .aheadTile()
+            .aheadTile(fill: BruutColor.pictureTile)
             .padding(.top, 10)
             Spacer(minLength: 8)
             HStack {
@@ -1078,7 +1078,7 @@ struct YearShareCard: View {
         .padding(.top, 22)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Sprint.bg)
+        .background(BruutColor.pictureGround)
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(.large)
     }
