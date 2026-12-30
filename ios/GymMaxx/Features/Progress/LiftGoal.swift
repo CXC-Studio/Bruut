@@ -9,6 +9,12 @@ nonisolated struct LiftGoal: Codable, Equatable {
     let target: Int
     let date: Date
 
+    /// The lifts a goal can be set on: Home's main lifts, and every main lift
+    /// Progress lists, Deadlift among them.
+    @MainActor static func offers(_ lift: String) -> Bool {
+        HomeGlance.isMainLift(lift) || MainLift.allCases.contains { $0.exercise.lowercased() == lift.lowercased() }
+    }
+
     static func read(_ data: Data) -> Self? {
         guard let goal = try? JSONDecoder().decode(Self.self, from: data),
               goal.start > 0, goal.target > goal.start, goal.target <= 100_000 else { return nil }

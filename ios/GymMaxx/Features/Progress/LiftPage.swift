@@ -65,7 +65,7 @@ struct LiftPage: View {
     /// starts from. Nil where this page shows no goal card.
     static func goalLift(named name: String, now: Date) -> (name: String, best: Int)? {
         let (lift, series) = read(name, now: now)
-        guard TrainingMode.featuresOn, series.sessions.count > 1, HomeGlance.isMainLift(lift.name),
+        guard TrainingMode.featuresOn, series.sessions.count > 1, LiftGoal.offers(lift.name),
               let estimate = LiftRecordBoard.build(series).estimate else { return nil }
         return (lift.name, estimate.value)
     }
@@ -137,7 +137,7 @@ struct LiftPage: View {
                 hero
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.small ? 12 : 16)
-                if TrainingMode.featuresOn, series.sessions.count > 1, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
+                if TrainingMode.featuresOn, series.sessions.count > 1, let estimate = board.estimate, LiftGoal.offers(lift.name) {
                     LiftGoalControl(lift: lift.name, value: estimate.value, m: m)
                         .padding(.horizontal, m.gutter)
                         .padding(.top, m.gap)
