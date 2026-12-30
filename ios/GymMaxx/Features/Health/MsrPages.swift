@@ -345,8 +345,9 @@ struct MsrPartPage: View {
                                     .accessibilityIdentifier("partEntryDelete")
                             }
                         }
-                        .accessibilityAction(named: "Delete") {
-                            if let id = r.entryID { delete(id, units) }
+                        // Only on one you logged: Bruut can't delete another app's.
+                        .accessibilityActions {
+                            if let id = r.entryID { Button("Delete") { delete(id, units) } }
                         }
                 }
             }

@@ -105,9 +105,12 @@ struct HltWeighInsPage: View {
                                         }
                                     }
                                 }
-                                .accessibilityAction(named: "Delete") {
+                                // Only on one you logged: Bruut can't delete another app's.
+                                .accessibilityActions {
                                     if let id = r.entryID {
-                                        failedDelete = store.deleteWeight(id, screenUnits: units) ? nil : BodyDeleteAttempt(id: id, units: units)
+                                        Button("Delete") {
+                                            failedDelete = store.deleteWeight(id, screenUnits: units) ? nil : BodyDeleteAttempt(id: id, units: units)
+                                        }
                                     }
                                 }
                         }
