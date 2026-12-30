@@ -70,6 +70,16 @@ struct LiftPage: View {
         return (lift.name, estimate.value)
     }
 
+    /// The lift's workouts as this page counts them, for the Progress tab's
+    /// row: the same sets, without the drop sets the page prints under them.
+    static func sessions(of name: String, now: Date) -> LiftSeries {
+        let lift = loggedLift(named: name)
+        let key = lift.name.lowercased()
+        let sets = Motion.uiTesting ? PlateWall.currentSets(now: now).filter { $0.lift.lowercased() == key && $0.date <= now }
+            : LiftHistory.compatibleSets(for: lift)
+        return LiftSeries.build(sets, lift: lift)
+    }
+
     private static func read(_ name: String, now: Date) -> (Lift, LiftSeries) {
         let base = Self.loggedLift(named: name)
         let lift = LiftHistory.apply(base)

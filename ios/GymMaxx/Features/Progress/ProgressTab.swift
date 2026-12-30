@@ -4,8 +4,8 @@ import SwiftUI
 /// date, the range (1M / 3M / All) that drives every card, strength across
 /// the four main lifts (90 days) over their estimated maxes, the newest
 /// records, Workouts and Volume as weekly bars, then History, Muscles and
-/// Body weight. Nothing repeats a Home tile: Home shows this week, Progress
-/// shows the range. Every number comes from `PrgSummary` and `PrgLift`: one
+/// Body weight. Home shows this week, Progress shows the range; where a card
+/// names this week it uses Home's goal and words. Every number comes from `PrgSummary` and `PrgLift`: one
 /// log, one start date.
 struct ProgressTab: View {
     @Binding var path: NavigationPath
@@ -277,7 +277,7 @@ struct ProgressTab: View {
                         .font(BruutFont.text(15, .semibold, type))
                         .foregroundStyle(l.value == nil ? BruutColor.grey1 : BruutColor.text)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(l.set ?? "No set yet")
+                    Text(l.line)
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()
@@ -324,9 +324,11 @@ struct ProgressTab: View {
     }
 
     private func liftSpoken(_ l: PrgLift) -> String {
-        guard let value = l.value else { return "No estimate yet" }
+        let set = l.set?.replacingOccurrences(of: " · ", with: ", ")
+        guard let value = l.value else { return set.map { "Best set \($0), no estimate yet" } ?? "No set yet" }
         var parts = ["\(Units.spoken(value)) estimated max"]
-        if let set = l.set { parts.append("best set \(set)") }
+        if let set { parts.append("best set \(set)") }
+        if l.fromSetup { parts.append("from your setup answer") }
         if let change = l.changeText, change != "0" { parts.append("\(change) \(Units.current.spoken) in this range") }
         return parts.joined(separator: ", ")
     }

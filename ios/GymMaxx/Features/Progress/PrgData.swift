@@ -215,23 +215,31 @@ enum PrgVolume {
 
 // MARK: - Main lifts
 
-/// One main lift on Progress: its estimated max (the same rule as Home's
-/// tile, `MaxTileModel`), the set behind it, how far it moved in the
-/// range, and its best estimate after each workout in the range.
+/// One main lift on Progress: its best estimated max and the set behind it,
+/// both the lift's own page's (`LiftHeadline` over All), how far that best
+/// rose in the range, and the best estimate of each workout in the range.
+/// One rule for both screens: the row never shows a number that the page it
+/// opens doesn't. The cautious estimate the programs plan from
+/// (`ProgramEngine.representativeSet`) forgets a lift after two weeks off,
+/// so it is no measure of what you have done.
 struct PrgLift: Identifiable {
     let lift: MainLift
-    /// Pounds; nil with nothing logged.
+    /// Pounds; nil with nothing to estimate from.
     let value: Int?
-    /// The set the estimate stands on, as the row shows it: "225 × 5".
+    /// The set the estimate stands on, as the row shows it: "225 × 5", with
+    /// its day when it is from before the range: "225 × 5 · Dec 8". With no
+    /// estimate, the best set there is. Nil only with nothing logged.
     let set: String?
-    /// Pounds gained (or lost) since the range began; nil with no earlier
-    /// estimate to compare with.
+    /// Pounds the best rose since the range began; nil without a workout in
+    /// the range, or an earlier one to compare with.
     let change: Int?
     /// Each workout's best estimate in the range, in the display unit.
     let points: [Double]
     /// The best before the first of `points`, in the display unit; nil with
     /// nothing earlier.
     var from: Double? = nil
+    /// The number is your answer in setup: nothing is logged yet.
+    var fromSetup = false
     var id: String { lift.rawValue }
 
     /// Up over the range, as the row's change says it.
@@ -240,38 +248,47 @@ struct PrgLift: Identifiable {
     /// "Bench Press", "Standing Overhead Press".
     var name: String { HomeLiftName.shown(lift.exercise) }
 
+    /// The row's second line.
+    var line: String { self.set ?? (fromSetup ? "From your setup answer" : "No set yet") }
+
     /// The four lifts, in Home's order.
     static func current(from: Date, now: Date) -> [PrgLift] {
-        let tiles = MaxTileModel.current(now: now)
-        let all = PlateWall.currentSets(now: now).filter { $0.date <= now && $0.dropOf == nil }
-        return MainLift.allCases.map { lift in
-            let name = lift.exercise.lowercased()
-            let sets = all.filter { $0.lift.lowercased() == name }
-            let value = tiles.first { $0.lift == lift }?.value
-            let behind: StrengthTrend.Best?
-            if Motion.uiTesting {
-                behind = StrengthTrend.best(sets, through: now)
-            } else {
-                behind = ProgramEngine.representativeSet(lift.exercise, now: now).map {
-                    StrengthTrend.Best(e1rm: $0.value, weight: $0.row.weight, reps: $0.row.reps, date: $0.row.date)
-                }
-            }
-            let inRange = sets.filter { $0.date >= from }
-            let days = Dictionary(grouping: inRange, by: { TrainingLog.calendar.startOfDay(for: $0.date) })
-            let points: [Double] = days.keys.sorted().compactMap { day in
-                StrengthTrend.best(days[day] ?? [], through: now).map { Units.value($0.e1rm) }
-            }
-            let before = StrengthTrend.best(sets, through: from.addingTimeInterval(-1))?.e1rm
-                ?? days.keys.min().flatMap { StrengthTrend.best(days[$0] ?? [], through: now)?.e1rm }
-            let change: Int? = value.flatMap { v in before.map { v - $0 } }
-            let shown = Array(points.suffix(24))
-            // The best so far when the drawn points begin.
-            var from: Double? = before.map { Units.value($0) }
-            if let dropped = points.dropLast(shown.count).max() { from = max(from ?? dropped, dropped) }
-            return PrgLift(lift: lift, value: value,
-                           set: behind.map { "\(Units.number($0.weight)) × \($0.reps)" },
-                           change: change, points: shown, from: from)
+        MainLift.allCases.map { lift in
+            make(lift, series: LiftPage.sessions(of: lift.exercise, now: now), from: from, now: now,
+                 setup: Motion.uiTesting ? nil : lift.setupEstimate)
         }
+    }
+
+    static func make(_ lift: MainLift, series: LiftSeries, from: Date, now: Date, setup: Int? = nil) -> PrgLift {
+        let sessions = series.sessions.filter { $0.date <= now }
+        guard !sessions.isEmpty else {
+            return PrgLift(lift: lift, value: setup, set: nil, change: nil, points: [], fromSetup: setup != nil)
+        }
+        // The first session to reach the best, as the page counts it.
+        func best(_ list: [LiftSeries.Session]) -> LiftSeries.Session? {
+            var out: LiftSeries.Session?
+            for s in list where (s.estimate ?? 0) > (out?.estimate ?? 0) { out = s }
+            return out
+        }
+        func words(_ line: LiftSeries.SetLine, _ date: Date) -> String {
+            series.compactSet(line) + (date < from ? " · " + LiftSeries.shortDay(date, now: now) : "")
+        }
+        let known = sessions.filter { $0.estimate != nil }
+        guard let top = best(known), let value = top.estimate else {
+            let set = sessions.reduce(sessions[0]) { LiftSeries.isBetter($1.top, than: $0.top, rule: series.rule) ? $1 : $0 }
+            return PrgLift(lift: lift, value: nil, set: words(set.top, set.date), change: nil, points: [])
+        }
+        let inRange = known.filter { $0.date >= from }
+        let earlier = known.filter { $0.date < from }
+        let before = best(earlier)?.estimate ?? inRange.first?.estimate
+        let change: Int? = known.count > 1 && !inRange.isEmpty ? before.map { value - $0 } : nil
+        let points = inRange.compactMap { $0.estimate.map { Units.value($0) } }
+        let shown = Array(points.suffix(24))
+        // The best so far when the drawn points begin.
+        var base: Double? = before.map { Units.value($0) }
+        if let dropped = points.dropLast(shown.count).max() { base = max(base ?? dropped, dropped) }
+        return PrgLift(lift: lift, value: value, set: words(top.estimateFrom ?? top.top, top.date),
+                       change: change, points: shown, from: base)
     }
 
     /// "+15", "−5", "0" in the display unit.
