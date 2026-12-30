@@ -126,13 +126,14 @@ struct LiftPage: View {
     var body: some View {
         let board = LiftRecordBoard.build(series)
         let first = series.sessions.first
-        let sessions = series.isEmpty ? "No sessions yet"
+        let unread = series.isEmpty && StationBook.requires(lift.kit) ? Self.savedSets(lift, now: HomeDemo.now) : 0
+        let sessions = series.isEmpty ? (unread > 0 ? countLabel(unread, "set") + " logged" : "No sessions yet")
             : countLabel(series.sessions.count, "session") + (first.map { " since " + Self.short($0.date) } ?? "")
         let facts = [lift.primary, lift.kitLabel, sessions].filter { !$0.isEmpty }.joined(separator: " · ")
         PrgPage(title: ProgressInk.name(lift.name), identifier: "liftPage") {
             PrgPageTitle(title: ProgressInk.name(lift.name), facts: facts, m: m)
             if series.isEmpty {
-                empty
+                empty(saved: unread)
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.small ? 12 : 16)
             } else {
@@ -524,15 +525,35 @@ struct LiftPage: View {
         .bruutSurface()
     }
 
-    /// A lift with nothing logged: one card that says so.
-    private var empty: some View {
-        PrgCard(m: m) {
-            PrgCardLabel(label: "Est. max")
-            Text("No sets yet")
+    /// Every set saved under the lift's name, on any machine or none: the
+    /// page's own list leaves out those not on the machine picked for it.
+    private static func savedSets(_ lift: Lift, now: Date) -> Int {
+        Motion.uiTesting ? 0 : LiftHistory.sets(for: lift.name).filter { $0.date <= now }.count
+    }
+
+    /// What the page says with no session to show. A cable, machine or
+    /// assisted lift keeps one history a machine, so sets can be in the log
+    /// and none be here: it never says then that nothing was logged.
+    nonisolated static func emptyWords(saved: Int, needsMachine: Bool, picked: Bool) -> (title: String, line: String) {
+        guard saved > 0, needsMachine else { return (title: "No sets yet", line: "Log one set and its history starts here.") }
+        let sets = countLabel(saved, "set")
+        if picked { return (title: "No sets on this machine yet", line: "\(sets) logged without it \(saved == 1 ? "stays" : "stay") in your log.") }
+        return (title: "\(sets) logged, no machine picked",
+                line: "Pick your machine in Profile, under Equipment, to track this lift here. Past sets stay in your log.")
+    }
+
+    /// A lift with nothing to show: one card that says why.
+    private func empty(saved: Int) -> some View {
+        let words = Self.emptyWords(saved: saved, needsMachine: StationBook.requires(lift.kit),
+                                    picked: StationBook.currentID(kit: lift.kit, exerciseID: lift.exerciseID) != nil)
+        return PrgCard(m: m) {
+            PrgCardLabel(label: series.isBand ? "Top set" : "Est. max")
+            Text(words.title)
                 .font(BruutFont.text(15, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 36, alignment: .leading)
-            PrgCaption("Log one set and its history starts here", color: BruutColor.grey2)
+            PrgNote(text: words.line)
         }
     }
 
