@@ -12,6 +12,12 @@ nonisolated enum MsrWords {
     static let order: [BodyPart] = [.waist, .bodyFat, .neck, .shoulders, .chest, .arm, .forearm, .abdomen, .hips, .thigh, .calf]
     static let sites: [BodySite] = order.flatMap { $0.sites }
 
+    /// "Last measured today", "Last measured Dec 2".
+    @MainActor static func lastMeasured(_ date: Date, calendar: Calendar) -> String {
+        let day = BodyDates.relative(date, calendar: calendar)
+        return "Last measured " + (["Today", "Yesterday"].contains(day) ? day.lowercased() : day)
+    }
+
     static func title(_ part: BodyPart) -> String {
         switch part {
         case .arm: "Biceps"

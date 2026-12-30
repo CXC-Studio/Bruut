@@ -382,7 +382,7 @@ struct MsrLogPage: View {
                 if typed.isEmpty {
                     // Small, grey and named: what you had last time, not
                     // what Save will keep.
-                    Text(hint.map { "Last \(MsrWords.amount($0, symbol))" } ?? "Add \(symbol)")
+                    Text(hint.map { "Last \(MsrWords.amount($0, symbol))" } ?? "Add")
                         .font(BruutFont.text(13, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .monospacedDigit()

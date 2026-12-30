@@ -91,13 +91,13 @@ struct MsrPage: View {
     @Environment(\.dynamicTypeSize) private var type
 
     private var lastDate: Date? {
-        store.siteReadings.values.compactMap { $0.last?.date }.max()
+        store.siteReadings.values.compactMap { list in list.last { $0.isLogged }?.date }.max()
     }
 
     var body: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: m.gap, alignment: .top), count: type.isAccessibilitySize ? 1 : 2)
         PrgPage(title: "Measurements", identifier: "measurementsPage") {
-            PrgTitleBlock(label: lastDate.map { "Last measured \(BodyDates.relative($0, calendar: store.calendar))" } ?? "",
+            PrgTitleBlock(label: lastDate.map { MsrWords.lastMeasured($0, calendar: store.calendar) } ?? "",
                           title: "Measurements", m: m)
                 .padding(.horizontal, m.gutter)
             NavigationLink { MsrLogPage() } label: {
