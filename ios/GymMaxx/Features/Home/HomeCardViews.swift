@@ -90,6 +90,30 @@ struct HomeCardActions {
     /// Another day's keys.
     var trainNow: () -> Void = {}
     var openProgram: () -> Void = {}
+    /// VoiceOver's flick on the title: the day after (true) or before. Nil
+    /// where the day can't be swiped.
+    var turnDay: ((Bool) -> Void)? = nil
+
+    /// The same, but a press does nothing while `takes` says no: a finger
+    /// that swipes the card has pressed none of its keys.
+    func unless(swiping takes: @escaping () -> Bool) -> HomeCardActions {
+        func held(_ act: @escaping () -> Void) -> () -> Void { { if takes() { act() } } }
+        var a = self
+        a.start = held(start)
+        a.resume = held(resume)
+        a.anyway = held(anyway)
+        a.openTitle = held(openTitle)
+        a.openRecords = held(openRecords)
+        let next = openNext
+        a.openNext = { i in if takes() { next(i) } }
+        a.why = held(why)
+        a.pickProgram = held(pickProgram)
+        a.openRoutines = held(openRoutines)
+        a.quickLog = held(quickLog)
+        a.trainNow = held(trainNow)
+        a.openProgram = held(openProgram)
+        return a
+    }
 }
 
 /// The day's card, Home's one hero (build 32): the title, red over the Start
@@ -109,34 +133,31 @@ struct HomeDayCard: View {
     /// The coach's pen writes the line once a launch (motion spec S9), on a
     /// day with no lifts. Over the rows the line is simply there.
     var pen = false
-    /// The day on the card. When it changes the hero stays where it is and
-    /// only what is on it changes.
+    /// The day on the card. Where one card shows every day (`HomeStillCard`)
+    /// the hero stays where it is and what is on it fades to the next.
     var day = 0
-    /// How far to the side the new day comes in from: right for a later
-    /// day, left for an earlier one. The old day leaves the other way, so
-    /// set it a frame before `day` (`HomeView.select`).
-    var slide: CGFloat = 0
+    /// The card that counts: in the middle of the pager. Only it is the
+    /// logger's zoom, plays a haptic and arrives with the splash.
+    var front = true
+    /// The pager the card is one of seven in, which gives it its height and
+    /// its grey; nil for a card on its own.
+    var pager: HomePager? = nil
+    /// VoiceOver's focus goes by it (`HomeTitleTurn`), in the pager or not.
+    var focus: HomePager? = nil
     /// The logger covers Home: a lift done there has had its own haptic.
     var covered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var arrival: AnyTransition {
-        guard !reduceMotion, slide != 0 else { return .opacity }
-        return .asymmetric(insertion: .offset(x: slide).combined(with: .opacity),
-                           removal: .offset(x: -slide).combined(with: .opacity))
-    }
 
     var body: some View {
         let grid = self.grid ?? (m.small ? HomeGrid.small : HomeGrid.tall)
         ZStack(alignment: .topLeading) {
-            HomeDayCardBody(model: model, m: m, grid: grid, actions: actions, zoom: zoom, pen: pen, covered: covered)
+            HomeDayCardBody(model: model, m: m, grid: grid, actions: actions, zoom: zoom, pen: pen, day: day, front: front,
+                            pager: pager, focus: focus, covered: covered)
                 .id(day)
-                .transition(arrival)
+                .transition(.opacity)
         }
         .padding(grid.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .bruutHero(fill: BruutColor.homeCard)
-        .splashArrival(.card)
+        .background { HomeCardGround(day: day, pager: pager) }
     }
 }
 
@@ -148,6 +169,10 @@ struct HomeDayCardBody: View {
     let actions: HomeCardActions
     var zoom: Namespace.ID? = nil
     var pen = false
+    var day = 0
+    var front = true
+    var pager: HomePager? = nil
+    var focus: HomePager? = nil
     var covered = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -155,9 +180,31 @@ struct HomeDayCardBody: View {
     @State private var written: CGFloat = 1
     private static var penPlayed = false
 
+    /// Where this card's key grows into the logger from: the workout's own id
+    /// on the card in the middle, one of its own on the others.
+    private var zoomID: String { front ? WorkoutZoom.id : WorkoutZoom.id + "-\(day)" }
+
     var body: some View {
+        // The key stands at the card's foot, however tall the pager makes it.
+        // Over the lifts, or over Exercises, it is one of the other parts.
+        let atFoot = HomeCardRules.keyAtFoot(model, large: type.isAccessibilitySize)
+        let gap = HomeCardRules.overKey(model, grid)
+        HomeCardFit(day: day, pager: pager, pad: grid.pad, gap: atFoot ? gap : 0, upper: upper(atFoot: atFoot), foot: foot(atFoot, gap))
+            // A lift getting its tick while you watch: the success haptic. Not
+            // under the logger, where finishing it has just played one.
+            .onChange(of: model.liftsDone) { old, new in
+                if new > old, front, tabShown, !covered { Feel.play(.done, ownTap: false) }
+            }
+    }
+
+    @ViewBuilder
+    private func foot(_ atFoot: Bool, _ gap: CGFloat) -> some View {
+        if atFoot { key(top: gap) }
+    }
+
+    private func upper(atFoot: Bool) -> some View {
         let first = HomeCardRules.startsFirst(model, large: type.isAccessibilitySize)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             header
             if first { key(top: grid.foot) }
             if case .resume = model.key {
@@ -172,7 +219,7 @@ struct HomeDayCardBody: View {
                     HomeWorkingSetRow(set: set, names: HomeGrid.names)
                 }
             } else if !model.lifts.isEmpty {
-                HomeLiftRows(rows: model.lifts, grid: grid)
+                HomeLiftRows(rows: model.lifts, grid: grid, front: front)
                     .padding(.top, first ? grid.lead : 0)
             } else if model.free {
                 HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count,
@@ -182,7 +229,7 @@ struct HomeDayCardBody: View {
             } else {
                 legacy
             }
-            if !first { key(top: HomeCardRules.overKey(model, grid)) }
+            if !first, !atFoot { key(top: HomeCardRules.overKey(model, grid)) }
             if case .resume = model.key, !model.lifts.isEmpty {
                 DisclosureGroup("Exercises") {
                     HomeLiftRows(rows: model.lifts, grid: grid, all: true)
@@ -196,11 +243,6 @@ struct HomeDayCardBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // A lift getting its tick while you watch: the success haptic. Not
-        // under the logger, where finishing it has just played one.
-        .onChange(of: model.liftsDone) { old, new in
-            if new > old, tabShown, !covered { Feel.play(.done, ownTap: false) }
-        }
     }
 
     // MARK: Header
@@ -347,11 +389,13 @@ struct HomeDayCardBody: View {
         if model.opens == .nothing {
             words
                 .accessibilityElement(children: .combine)
+                .modifier(HomeTitleTurn(day: day, pager: focus, turn: actions.turnDay))
                 .accessibilityIdentifier(model.titleID)
         } else {
             Button(action: actions.openTitle) { words.hitSlop44() }
                 .buttonStyle(BruutPressStyle())
                 .accessibilityHint(model.opens == .calendar ? "Opens the calendar" : "Opens the workout")
+                .modifier(HomeTitleTurn(day: day, pager: focus, turn: actions.turnDay))
                 .accessibilityIdentifier(model.titleID)
         }
     }
@@ -423,7 +467,7 @@ struct HomeDayCardBody: View {
     /// S9: the line writes in from the left over 0.4 s, once a launch.
     /// Silent: nobody has touched anything yet.
     private func write() {
-        guard pen, model.lifts.isEmpty, !Self.penPlayed, !Motion.uiTesting else { return }
+        guard pen, front, model.lifts.isEmpty, !Self.penPlayed, !Motion.uiTesting else { return }
         Self.penPlayed = true
         if reduceMotion {
             return
@@ -535,10 +579,10 @@ struct HomeDayCardBody: View {
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityLabel(label)
             // The workout grows out of the key (motion spec S3).
-            .workoutZoomSource(zoom)
+            .workoutZoomSource(zoom, id: zoomID)
             .accessibilityIdentifier(id)
             .padding(.top, top)
-            .splashArrival(.slot)
+            .splashArrival(front ? .slot : nil)
         case .resume(let rest):
             Button(action: actions.resume) {
                 HStack(spacing: 12) {
@@ -559,14 +603,14 @@ struct HomeDayCardBody: View {
             .buttonStyle(BruutPrimaryStyle(height: red))
             .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityLabel(rest == nil ? "Resume workout" : "Resume workout, resting")
-            .workoutZoomSource(zoom)
+            .workoutZoomSource(zoom, id: zoomID)
             .accessibilityIdentifier("homeResume")
             .padding(.top, top)
         case .anyway:
             Button(action: actions.anyway) { Text("Train anyway") }
                 .buttonStyle(BruutSecondaryStyle(height: quiet, onHero: true))
                 .accessibilityLabel("Train anyway")
-                .workoutZoomSource(zoom)
+                .workoutZoomSource(zoom, id: zoomID)
                 .accessibilityIdentifier("startWorkout")
                 .padding(.top, top)
         case .see:
@@ -585,12 +629,12 @@ struct HomeDayCardBody: View {
             .accessibilityHint("Pick lifts first")
             .accessibilityIdentifier("startWorkout")
             .padding(.top, top)
-            .splashArrival(.slot)
+            .splashArrival(front ? .slot : nil)
         case .trainNow:
             Button(action: actions.trainNow) { Text("Train now") }
                 .buttonStyle(BruutSecondaryStyle(height: quiet, onHero: true))
                 .accessibilityLabel("Train now: \(model.title)")
-                .workoutZoomSource(zoom)
+                .workoutZoomSource(zoom, id: zoomID)
                 .accessibilityIdentifier("trainNow")
                 .padding(.top, top)
         case .program:

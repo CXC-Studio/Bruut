@@ -1245,9 +1245,11 @@ extension EnvironmentValues {
 
 extension View {
     /// Marks the view the live workout zooms out of, when a zoom is set up.
-    @ViewBuilder func workoutZoomSource(_ ns: Namespace.ID?) -> some View {
+    /// A key that isn't on the card in the middle of Home waits under an `id`
+    /// of its own, so one alone has the workout's.
+    @ViewBuilder func workoutZoomSource(_ ns: Namespace.ID?, id: String = WorkoutZoom.id) -> some View {
         if let ns {
-            matchedTransitionSource(id: WorkoutZoom.id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)) }
+            matchedTransitionSource(id: id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)) }
         } else {
             self
         }

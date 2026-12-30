@@ -23,6 +23,8 @@ enum BruutColor {
     static let homePage = hex(0x151515)
     /// #202023: the day's card on Home's grey page (`bruutHero(fill:)`).
     static let homeCard = hex(0x202023)
+    /// The edge of the days beside it (their fill is `heroKey`), 1 pt.
+    static let peekEdge = Color.white.opacity(0.10)
     /// #222224: a day to come in Home's week strip.
     static let homeTile = hex(0x222224)
     /// #121213: cards and tiles (L1). Build 29: no outline, no top light.

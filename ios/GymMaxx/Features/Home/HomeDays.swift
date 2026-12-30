@@ -223,10 +223,21 @@ struct HomeCardModel {
     var liftsDone: Int { lifts.filter(\.done).count }
 
     var hasCoach: Bool { coachLead != nil }
+    /// "Train now": this day's workout can start today.
+    var trainsNow: Bool { if case .trainNow = key { true } else { false } }
 }
 
 enum HomeCardOpen: Equatable {
     case nothing, workout, logger, calendar, visit(Date)
+}
+
+/// What the week's cards share within a pass, worked out the first time one
+/// of them asks: seven cards stand side by side, and each would read the
+/// whole log and run the program again.
+final class HomePassMemo {
+    /// Every lift's best set in each workout it was in, oldest first.
+    fileprivate var visits: [String: [(date: Date, top: HomeTopSet)]]?
+    fileprivate var ahead: [Int: TodayWorkout?] = [:]
 }
 
 /// Everything Home reads once per pass.
@@ -250,6 +261,7 @@ struct HomeContext {
     /// When the program you're on began, or was picked up again. Nil with
     /// no program, or one that keeps no start.
     var planStart: Date? = nil
+    var memo = HomePassMemo()
 
     func date(_ index: Int) -> Date {
         cal.date(byAdding: .day, value: index, to: weekStart) ?? weekStart
@@ -275,8 +287,10 @@ struct HomeContext {
     /// The workout a day to come holds.
     func workout(ahead k: Int) -> TodayWorkout? {
         if k == 0 { return workout }
-        if let w = TodayWorkout.ahead(k) { return w }
-        return workout.isProgramDay ? nil : workout
+        if let known = memo.ahead[k] { return known }
+        let next = TodayWorkout.ahead(k) ?? (workout.isProgramDay ? nil : workout)
+        memo.ahead[k] = .some(next)
+        return next
     }
 
     func trained(_ index: Int) -> Bool {
@@ -309,14 +323,15 @@ enum HomeBuild {
                 record = recordDays.contains(c.cal.startOfDay(for: date)) || (isToday && !(c.done?.records.isEmpty ?? true))
                 state = record ? "trained, a record" : "trained"
             } else if isToday {
+                // "today" is said once, before what it is.
                 if c.state == .rest {
                     look = .rest
                     icon = "rest"
-                    state = "today, rest day"
+                    state = "rest day"
                 } else {
                     look = .today
                     icon = BruutIcons.key(workout: session.isActive ? session.title : c.workout.name)
-                    state = session.isActive ? "today, under way" : "today"
+                    state = session.isActive ? "under way" : ""
                 }
             } else if i < c.today {
                 if c.beforeStart(i) {
@@ -343,7 +358,8 @@ enum HomeBuild {
             }
             let number = c.cal.component(.day, from: date)
             return HomeRowDay(index: i, date: date, look: look, icon: icon, record: record, isToday: isToday,
-                              ahead: ahead, spoken: "\(full[i]) \(number)\(isToday ? ", today" : ""), \(state)")
+                              ahead: ahead, spoken: ["\(full[i]) \(number)", isToday ? "today" : "", state]
+                                  .filter { !$0.isEmpty }.joined(separator: ", "))
         }
     }
 
@@ -573,14 +589,23 @@ enum HomeBuild {
     /// workout too, once it is saved.
     static func lastTops(_ c: HomeContext, before day: Date) -> [String: HomeTopSet] {
         let start = c.cal.startOfDay(for: day)
-        var latest: [String: (date: Date, top: HomeTopSet)] = [:]
-        for s in c.sets where s.date < start && s.dropOf == nil {
-            let key = s.lift.lowercased()
+        return visits(c).compactMapValues { $0.last { $0.date < start }?.top }
+    }
+
+    /// Every lift's best set in each of its workouts, read from the log once
+    /// a pass.
+    private static func visits(_ c: HomeContext) -> [String: [(date: Date, top: HomeTopSet)]] {
+        if let known = c.memo.visits { return known }
+        var best: [String: [Date: HomeTopSet]] = [:]
+        for s in c.sets where s.dropOf == nil {
             let set = HomeTopSet(weight: s.weight, reps: s.reps, right: s.repsRight)
-            if let seen = latest[key], s.date < seen.date || s.date == seen.date && !set.beats(seen.top) { continue }
-            latest[key] = (s.date, set)
+            let key = s.lift.lowercased()
+            if let seen = best[key]?[s.date], !set.beats(seen) { continue }
+            best[key, default: [:]][s.date] = set
         }
-        return latest.mapValues { $0.top }
+        let out = best.mapValues { days in days.map { (date: $0.key, top: $0.value) }.sorted { $0.date < $1.date } }
+        c.memo.visits = out
+        return out
     }
 
     private static func live(_ c: HomeContext, session: WorkoutSession) -> HomeCardModel {
@@ -890,28 +915,5 @@ enum HomeBuild {
         }
         m.homeMeta = days.map { "\($0) days off" } ?? "Temporary targets"
         return m
-    }
-}
-
-// MARK: - The newest tap
-
-/// One change waiting a moment before it is made. A newer one, or
-/// `cancel`, drops it, so a quick second tap is never undone by the first.
-@MainActor
-final class LatestChange {
-    private(set) var waiting: Task<Void, Never>?
-
-    func cancel() {
-        waiting?.cancel()
-        waiting = nil
-    }
-
-    func after(_ delay: Duration, _ change: @escaping @MainActor () -> Void) {
-        cancel()
-        waiting = Task { @MainActor in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled else { return }
-            change()
-        }
     }
 }

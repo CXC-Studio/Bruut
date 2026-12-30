@@ -192,6 +192,35 @@ nonisolated enum NavFold {
         }
         return (tops, y)
     }
+
+    /// The same while part `part` is between two heights (Home's cards under
+    /// a finger): the page as it rests with each, and `turn.t` of the way
+    /// from the one to the other. A part that the nav pushes down with one of
+    /// them moves there with the finger, not all at once.
+    static func places(heights: [CGFloat], rests: [NavFoldRest?], navTop: CGFloat?, solid: CGFloat, part: Int, turn: NavFoldTurn)
+        -> (tops: [CGFloat], end: CGFloat) {
+        guard heights.indices.contains(part) else {
+            return places(heights: heights, rests: rests, navTop: navTop, solid: solid)
+        }
+        var from = heights, to = heights
+        from[part] += turn.from
+        to[part] += turn.to
+        let a = places(heights: from, rests: rests, navTop: navTop, solid: solid)
+        let b = places(heights: to, rests: rests, navTop: navTop, solid: solid)
+        return (zip(a.tops, b.tops).map { $0 + ($1 - $0) * turn.t }, a.end + (b.end - a.end) * turn.t)
+    }
+}
+
+/// A part on its way from one height to another: how much taller than it is
+/// now it was, and will be, and how far along it is (0 to 1).
+nonisolated struct NavFoldTurn: Equatable, Sendable {
+    var from: CGFloat
+    var to: CGFloat
+    var t: CGFloat
+}
+
+nonisolated struct NavFoldTurnKey: LayoutValueKey {
+    static let defaultValue: NavFoldTurn? = nil
 }
 
 /// What of a section has to be readable above the nav for it to rest there.
@@ -220,6 +249,11 @@ nonisolated struct NavFoldStack: Layout {
     private func places(width: CGFloat?, subviews: Subviews) -> (tops: [CGFloat], end: CGFloat) {
         let heights: [CGFloat] = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
         let rests: [NavFoldRest?] = subviews.map { $0[NavFoldKey.self] }
+        for (i, view) in subviews.enumerated() {
+            if let turn = view[NavFoldTurnKey.self] {
+                return NavFold.places(heights: heights, rests: rests, navTop: navTop, solid: solid, part: i, turn: turn)
+            }
+        }
         return NavFold.places(heights: heights, rests: rests, navTop: navTop, solid: solid)
     }
 

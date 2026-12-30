@@ -5,7 +5,8 @@ import SwiftUI
 /// white; the chosen day's card (the coach's line, a row a lift and the red
 /// Start); steps, water and supplements, which open Health; then Coming up,
 /// This week, which opens Progress, Your routines and Library
-/// (`HomeSections`). Every edge is on one margin and the
+/// (`HomeSections`). The week's seven cards stand side by side and follow
+/// the finger (`HomePager`). Every edge is on one margin and the
 /// spaces come from one grid (`HomeGrid`). Every number is
 /// from your own log, your program and Apple Health; the screenshot walk
 /// gets its states from its seeded log and its launch arguments
@@ -209,10 +210,13 @@ struct HomeView: View {
     // MARK: Page
 
     @State private var picked = HomeDemo.day
-    /// The side the picked day's card comes in from (`HomeDayCard.slide`).
-    @State private var slide: CGFloat = 0
-    /// The day waiting for its card to turn round (`select`).
-    @State private var turning = LatestChange()
+    /// The date `picked` was chosen on, and Home was last seen on: another
+    /// week's Friday is another day (`newDay`).
+    @State private var seenOn = HomeDemo.now
+    /// Where the day cards are under the finger. The body never reads what a
+    /// swipe changes in it (`HomePager`).
+    @State private var pager = HomePager(day: HomeDemo.day ?? HomeWeek.dayIndex(HomeDemo.now, calendar: TrainingLog.calendar))
+    @Environment(\.scenePhase) private var scenePhase
     @State private var why: HomeWhy?
     @State private var visit: Date?
     /// When Home's Start was last tapped: its own haptic has played.
@@ -317,10 +321,11 @@ struct HomeView: View {
             SplashStage.shared.noteHome(state)
         }
         // Another tab and back: Home opens on today.
-        .onChange(of: tops.home) { _, _ in
-            turning.cancel()
-            picked = nil
-        }
+        .onChange(of: tops.home) { _, _ in picked = nil }
+        // Midnight, a new time zone, or back from the background on a later
+        // day.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in newDay() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { newDay() } }
         .onGeometryChange(for: CGSize.self) { proxy in
             CGSize(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
                    height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
@@ -359,8 +364,10 @@ struct HomeView: View {
         let glance: Glance
         let row: [HomeRowDay]
         let shownDay: Int
-        /// The chosen day's card.
-        let card: HomeCardModel
+        let mode: HomePagerRules.Mode
+        /// The day cards by their day: all seven side by side, or the chosen
+        /// day's alone where nothing swipes.
+        let cards: [Int: HomeCardModel]
         /// Today is a day with no program: its card offers what the sections
         /// would.
         let free: Bool
@@ -370,25 +377,31 @@ struct HomeView: View {
         /// The program's name, nil with none.
         let program: String?
         let parts: [HomePart]
-
-        var isToday: Bool { shownDay == ctx.today }
     }
 
     private func page(_ ctx: HomeContext, base: TodayWorkout, glance: Glance) -> Page {
         let row = HomeBuild.row(ctx, session: session)
-        let shownDay = min(6, max(0, picked ?? ctx.today))
+        let shownDay = HomePagerRules.shown(picked: picked, on: seenOn, now: ctx.now, today: ctx.today, calendar: ctx.cal)
+        let mode = HomePagerRules.mode(active: session.isActive, reduceMotion: reduceMotion)
         let free = HomeBuild.isFreeDay(ctx)
         let todays = free ? HomeBuild.freeCard() : HomeBuild.day(ctx.today, ctx, session: session)
-        let card = shownDay == ctx.today ? todays
-            : HomeCardRules.keyed(HomeBuild.day(shownDay, ctx, session: session), day: row[shownDay], active: session.isActive)
+        var cards = [ctx.today: todays]
+        for i in mode == .pages ? Array(HomePagerRules.days) : [shownDay] where i != ctx.today {
+            cards[i] = otherCard(i, ctx, row)
+        }
         let coming = ctx.comingUp(skipping: HomeSections.comingSkips(ctx.state))
         let notice = notices.current(active: session.isActive, waves: base.isWaves)
         return Page(ctx: ctx, m: BruutMetrics.pick(height: screen.height), grid: HomeGrid.pick(height: screen.height),
-                    glance: glance, row: row, shownDay: shownDay, card: card, free: free,
+                    glance: glance, row: row, shownDay: shownDay, mode: mode, cards: cards, free: free,
                     oneLine: HomeSections.oneLine(todays, state: ctx.state), coming: coming, notice: notice,
                     program: base.program.flatMap { $0.isEmpty ? nil : $0 },
                     parts: HomeSections.parts(active: session.isActive, coming: !coming.isEmpty, notice: notice != nil,
                                               free: free))
+    }
+
+    /// A day's card that isn't today's, with its key.
+    private func otherCard(_ i: Int, _ ctx: HomeContext, _ row: [HomeRowDay]) -> HomeCardModel {
+        HomeCardRules.keyed(HomeBuild.day(i, ctx, session: session), day: row[i], active: session.isActive)
     }
 
     @ViewBuilder
@@ -410,11 +423,13 @@ struct HomeView: View {
                         behind: BruutColor.homePage, coming: BruutColor.homeTile, capped: true, splash: true) { i in
                 select(i, today: p.ctx.today)
             }
+            // The white edge goes to the day a swipe settled on.
+            .animation(Motion.animation(Motion.change, reduceMotion: reduceMotion), value: p.shownDay)
             .padding(.horizontal, m.gutter)
             .padding(.top, grid.strip)
             .rise(0, $shown)
         case .card:
-            dayCard(p)
+            dayCards(p)
         case .numbers:
             HomeQuietLine(grid: grid, oneLine: p.oneLine) { AppNavigator.shared.request = .healthHub }
                 .padding(.horizontal, m.gutter)
@@ -459,32 +474,41 @@ struct HomeView: View {
         }
     }
 
-    private func dayCard(_ p: Page) -> some View {
-        // Train now starts a workout too, so the logger grows out of it.
-        var starts = p.isToday
-        if case .trainNow = p.card.key { starts = true }
-        return HomeDayCard(model: p.card, m: p.m, grid: p.grid, actions: actions(p), zoom: starts ? workoutZoom : nil,
-                           pen: p.isToday, day: p.shownDay, slide: slide, covered: session.showsLogger)
-            // A swipe across the card shows the day after or before, as a
-            // tap on its tile does. Beside the page's own scroll: only a
-            // drag that ends mostly sideways counts.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: HomeDaySwipe.reach)
-                    .onEnded { drag in
-                        guard let day = HomeDaySwipe.day(from: p.shownDay, across: drag.translation.width,
-                                                         down: drag.translation.height) else { return }
-                        select(day, today: p.ctx.today)
-                    }
-            )
-            .padding(.horizontal, p.m.gutter)
-            .padding(.top, p.grid.section)
-            .rise(1, $shown)
-            .onChange(of: session.isActive) { _, active in
-                guard active else { return }
-                // Start's own haptic has already played.
-                if let startedHere, Date.now.timeIntervalSince(startedHere) < 2 { return }
-                Feel.entered()
+    /// The week's day cards, or the chosen day's alone (`HomePagerRules.Mode`).
+    /// What happens once, happens here: the rise, the splash's arrival and the
+    /// haptic of a workout that started elsewhere. A stack and not a `Group`,
+    /// so all that outlives the change from the one to the other.
+    private func dayCards(_ p: Page) -> some View {
+        ZStack(alignment: .top) {
+            if p.mode == .pages {
+                HomeCardPager(pager: pager, day: p.shownDay, gutter: p.m.gutter,
+                              landed: { landed(on: $0, today: p.ctx.today) }) { i in dayCard(i, p) }
+            } else {
+                HomeStillCard(pager: pager, day: p.shownDay, gutter: p.m.gutter, swipes: p.mode == .still,
+                              turned: { select($0, today: p.ctx.today) }) { dayCard(p.shownDay, p) }
             }
+        }
+        .splashArrival(.card)
+        .padding(.top, p.grid.section)
+        .rise(1, $shown)
+        .onChange(of: session.isActive) { _, active in
+            guard active else { return }
+            // Start's own haptic has already played.
+            if let startedHere, Date.now.timeIntervalSince(startedHere) < 2 { return }
+            Feel.entered()
+        }
+        .modifier(HomePagerFold(pager: pager))
+    }
+
+    @ViewBuilder
+    private func dayCard(_ i: Int, _ p: Page) -> some View {
+        if let card = p.cards[i] {
+            // Train now starts a workout too, so the logger grows out of it.
+            let isToday = i == p.ctx.today
+            HomeDayCard(model: card, m: p.m, grid: p.grid, actions: actions(p, card, on: i),
+                        zoom: isToday || card.trainsNow ? workoutZoom : nil, pen: isToday, day: i, front: i == p.shownDay,
+                        pager: p.mode == .pages ? pager : nil, focus: pager, covered: session.showsLogger)
+        }
     }
 
     // MARK: What the sections open
@@ -558,32 +582,59 @@ struct HomeView: View {
 
     // MARK: The week row
 
-    /// A tap on a day shows its card, and so does a swipe across the card
-    /// (`HomeDaySwipe`); today's tile (or today again) goes back to today.
+    /// A tap on a day slides its card in, however far it is, and marks its
+    /// tile at once; today's tile goes back to today. The newest tap wins:
+    /// each one sends the cards on from wherever they are.
     private func select(_ index: Int, today: Int) {
         let next: Int? = index == today ? nil : index
-        // The newest tap wins: a day still waiting is dropped.
-        turning.cancel()
-        guard next != picked else { return }
-        Feel.selection()
-        let side: CGFloat = index > (picked ?? today) ? 24 : -24
-        guard side != slide, !reduceMotion, !Motion.uiTesting else {
-            slide = side
-            return show(next)
+        guard next != picked || !pager.rests(on: index) else { return }
+        if next != picked { Feel.selection() }
+        seenOn = HomeDemo.now
+        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) {
+            pager.turn(to: index)
+            picked = next
         }
-        // The day on screen has to know which way to leave before it goes.
-        slide = side
-        turning.after(.milliseconds(20)) { show(next) }
     }
 
-    private func show(_ day: Int?) {
-        withAnimation(BruutSpring.pick(BruutSpring.page, reduceMotion: reduceMotion)) { picked = day }
+    /// A swipe came to rest. One that sprang back changes nothing.
+    private func landed(on index: Int, today: Int) {
+        let next: Int? = index == today ? nil : index
+        guard next != picked else { return }
+        Feel.selection()
+        seenOn = HomeDemo.now
+        picked = next
+    }
+
+    /// VoiceOver's flick on the title: one day on or back, said once, with
+    /// the focus on that day's title.
+    private func turnDay(from i: Int, on: Bool, _ p: Page) {
+        guard let next = HomePagerRules.adjusted(i, on: on) else {
+            return AccessibilityNotification.Announcement(HomePagerWords.end(last: on)).post()
+        }
+        select(next, today: p.ctx.today)
+        pager.spoken = next
+        let card = p.cards[next] ?? otherCard(next, p.ctx, p.row)
+        AccessibilityNotification.Announcement(HomePagerWords.turned(to: p.row[next], card)).post()
+    }
+
+    /// The date changed since Home was last seen: it opens on the new today.
+    private func newDay() {
+        let now = HomeDemo.now
+        guard HomePagerRules.isNewDay(seenOn, now, TrainingLog.calendar) else { return }
+        seenOn = now
+        picked = nil
     }
 
     // MARK: The card's controls
 
-    private func actions(_ p: Page) -> HomeCardActions {
-        let card = p.card
+    /// What the keys of day `i`'s card do.
+    private func actions(_ p: Page, _ card: HomeCardModel, on i: Int) -> HomeCardActions {
+        var a = keys(p, card).unless(swiping: { pager.takesPress() })
+        if p.mode != .locked { a.turnDay = { turnDay(from: i, on: $0, p) } }
+        return a
+    }
+
+    private func keys(_ p: Page, _ card: HomeCardModel) -> HomeCardActions {
         let today = p.ctx.state
         let workout = p.ctx.workout
         let routine = p.ctx.routine
@@ -877,26 +928,4 @@ private struct SectionLabel<Trailing: View>: View {
 
 extension SectionLabel where Trailing == EmptyView {
     init(text: String) { self.init(text: text) { EmptyView() } }
-}
-
-/// A swipe across Home's card (build 32): to the left shows the day after
-/// the one on the card, to the right the day before, within the week the
-/// strip shows. Which day, worked out apart from the gesture so the rule can
-/// be tested.
-nonisolated enum HomeDaySwipe {
-    /// How far a finger travels before the drag counts at all.
-    static let reach: CGFloat = 24
-    /// How far sideways a swipe has to end to turn the day.
-    static let turn: CGFloat = 48
-    /// The week's days, Monday to Sunday.
-    static let days = 0...6
-
-    /// The day a drag ending `across` points sideways and `down` points
-    /// along the page turns to; nil for a drag that is short, more along the
-    /// page than across it (a scroll), or off the end of the week.
-    static func day(from shown: Int, across: CGFloat, down: CGFloat) -> Int? {
-        guard abs(across) >= turn, abs(across) > 2 * abs(down) else { return nil }
-        let next = across < 0 ? shown + 1 : shown - 1
-        return days.contains(next) ? next : nil
-    }
 }

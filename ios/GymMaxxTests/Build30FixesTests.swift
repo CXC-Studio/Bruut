@@ -11,39 +11,6 @@ import Testing
 @Suite("Build 30 fixes")
 struct Build30FixesTests {
 
-    // MARK: Home's week strip
-
-    @Test func aSecondTapDropsTheDayStillWaiting() async {
-        let change = LatestChange()
-        var shown: [Int] = []
-        change.after(.milliseconds(20)) { shown.append(1) }
-        let first = change.waiting
-        change.after(.milliseconds(20)) { shown.append(2) }
-        await first?.value
-        await change.waiting?.value
-        #expect(shown == [2])
-    }
-
-    @Test func aDayShownAtOnceIsNotUndoneByOneWaiting() async {
-        let change = LatestChange()
-        var shown: [Int] = []
-        change.after(.milliseconds(20)) { shown.append(1) }
-        let first = change.waiting
-        change.cancel()
-        shown.append(2)
-        await first?.value
-        #expect(shown == [2])
-        #expect(change.waiting == nil)
-    }
-
-    @Test func oneTapStillChangesTheDay() async {
-        let change = LatestChange()
-        var shown: [Int] = []
-        change.after(.milliseconds(1)) { shown.append(3) }
-        await change.waiting?.value
-        #expect(shown == [3])
-    }
-
     // MARK: Progress' Training head
 
     /// A 402 × 874 iPhone: the page is 778 tall between the status bar (62)
