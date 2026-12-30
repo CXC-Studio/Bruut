@@ -200,6 +200,6 @@ struct LiftThumb: View {
 }
 
 enum LiftTile {
-    /// The tile's 1 pt edge, the cards' #2E2E32.
-    static let edge = Color(red: 46 / 255, green: 46 / 255, blue: 50 / 255)
+    /// The tile's 1 pt edge, the cards' (`Sprint.line`).
+    static let edge = Sprint.line
 }

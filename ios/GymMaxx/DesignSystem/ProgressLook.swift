@@ -437,7 +437,7 @@ struct YearPagesMark: View {
 // MARK: - A page behind the tab
 
 extension View {
-    /// A Progress page's frame: the page black (no wash; `rest` is kept for
+    /// A Progress page's frame: the plain page (no wash; `rest` is kept for
     /// callers), its fade under the status bar, no bar (the header's back
     /// is the way back, top left), the edge swipe kept.
     func progressPage(rest: Bool = DayKind.isRest) -> some View {
@@ -447,7 +447,7 @@ extension View {
     }
 }
 
-/// A Progress page's header: back top left (40, black 30% on the wash),
+/// A Progress page's header: back top left (40, on the raised fill),
 /// "Sun, Dec 6 · Records", and anything on the right.
 struct ProgressPageHeader<Trailing: View>: View {
     let title: String
@@ -490,7 +490,7 @@ struct WashPill: View {
         .padding(.leading, 10)
         .padding(.trailing, 12)
         .frame(height: 28)
-        .background(Color.black.opacity(0.26), in: .capsule)
+        .background(BruutColor.raised, in: .capsule)
         .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
         .frame(minHeight: Space.minHit)
         .contentShape(.rect)

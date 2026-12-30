@@ -738,7 +738,7 @@ struct PrgStepper: View {
 
 /// A pushed page (ui.js UI.PAGE): the round back key, a centred title that
 /// fades in once the page's title block (`PrgTitleBlock`) has gone under
-/// it, an action on the right, the edge swipe kept, the page black.
+/// it, an action on the right, the edge swipe kept, the plain page.
 struct PrgPage<Content: View, Action: View>: View {
     let title: String
     var identifier = ""

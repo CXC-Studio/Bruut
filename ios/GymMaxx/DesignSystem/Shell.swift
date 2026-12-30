@@ -91,17 +91,18 @@ extension View {
     func docksKey() -> some View { modifier(DocksKey()) }
 }
 
-/// Whether Home's own page is what shows on Home's tab. A page pushed over
-/// it keeps the app's black, so what the shell draws at the foot of the
-/// screen (the fade, the bar's glass) takes Home's grey only while this is
-/// true and Home is the tab.
+/// Whether Home's own page is what shows on Home's tab, not one pushed over
+/// it. What the shell draws at the foot of the screen (the fade, the bar's
+/// glass) goes by it (`ShellGround`).
 @Observable
 final class HomeFront {
     static let shared = HomeFront()
     var atRoot = true
 }
 
-/// The shell's two grounds: Home's grey, and the black of every other page.
+/// What the shell draws the foot of the screen in. Build 32 had two grounds,
+/// Home's grey and the other pages' black; every page is Home's grey since
+/// build 33, so both are the same.
 struct ShellGround: Equatable {
     /// What the page fades to under the nav.
     let page: Color
@@ -109,7 +110,7 @@ struct ShellGround: Equatable {
     let glass: Color
 
     static let home = ShellGround(page: BruutColor.homePage, glass: BottomNav.homeTint)
-    static let other = ShellGround(page: BruutColor.page, glass: BottomNav.tint)
+    static let other = home
 
     static func of(tab: AppTab, atRoot: Bool) -> ShellGround { tab == .home && atRoot ? .home : .other }
 }
@@ -373,7 +374,7 @@ extension View {
 }
 
 /// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully
-/// rounded, the system's glass tinted dark (#1C1C20, #18181C on Home). The
+/// rounded, the system's glass tinted dark (#18181C). The
 /// current tab is a solid brand red pill (112 × 44, never tinted glass) with
 /// a black icon and its name; the others are icons only in white 90%,
 /// 52 × 44. The two widths are fixed, so the bar is the same size on every
@@ -420,7 +421,7 @@ struct BottomNav: View {
     var reselect: (AppTab) -> Void = { _ in }
     /// Another tab tapped: it opens at its root and its top.
     var switched: (AppTab) -> Void = { _ in }
-    /// The glass's tint: Home's is its own (`ShellGround`).
+    /// The glass's tint (`ShellGround`).
     var tint: Color = BottomNav.tint
     @Namespace private var pill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -429,16 +430,17 @@ struct BottomNav: View {
     static let idle = Color.white.opacity(0.9)
     /// The frosted fill the logger's and Done's own floating pills keep.
     static let fill = Color(red: 0.106, green: 0.106, blue: 0.114).opacity(0.82)
-    static let glassInk = Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255)
+    /// #18181C: the glass over the grey page.
+    static let glassInk = BruutColor.hex(0x18181C)
     /// The glass's tint. The mockups' 46% sits on a 12 pt CSS blur; the
     /// system glass blurs less and lifts colour from what passes under it,
     /// so the tint is denser here to keep the page behind it from glowing
     /// (green calendar, red wash) without adding any backing. The workout
     /// bar wears the same.
     static let tint = glassInk.opacity(0.82)
-    /// #18181C: the same glass over Home's grey page.
-    static let homeInk = BruutColor.hex(0x18181C)
-    static let homeTint = homeInk.opacity(0.82)
+    /// Home's glass is the app's.
+    static let homeInk = glassInk
+    static let homeTint = tint
 
     var body: some View {
         HStack(spacing: Self.cellGap) {
@@ -640,12 +642,12 @@ struct DayWash: View {
 
 extension View {
     /// The day's wash behind a tab root. Put it before `.bruutBackground()`,
-    /// so it sits over the black. It stays still while content scrolls.
+    /// so it sits over the page. It stays still while content scrolls.
     func dayWash(rest: Bool) -> some View {
         background { DayWash(rest: rest) }
     }
 
-    /// Scroll behind solid page black right up to the status boundary, and,
+    /// Scroll behind the solid page colour right up to the status boundary, and,
     /// on a tab (`tab`), fade out over the last points under it once the
     /// page is scrolled. Pages with a header of their own keep it clear.
     func statusFade(_ color: Color = HomeOpen.page, tab: Bool = false) -> some View {

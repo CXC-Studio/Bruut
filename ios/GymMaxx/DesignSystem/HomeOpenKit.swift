@@ -17,12 +17,11 @@ enum HomeOpen {
               blue: Double(v & 0xFF) / 255, opacity: alpha)
     }
 
-    /// The page, flat: no wash. What still draws with this kit is off Home,
-    /// so it is every other page's black.
+    /// The page, flat: no wash.
     static let page = BruutColor.page
     /// The cards (Volume, This week, Last 5 weeks, the record slot).
     static let card = BruutColor.surface
-    static let cardLine = hex(0x2E2E32)
+    static let cardLine = Sprint.line
     static let cardRadius: CGFloat = 22
     /// Dates, units and sub-lines.
     static let grey = hex(0xB9B9BF)
@@ -36,17 +35,17 @@ enum HomeOpen {
     static let onGreen = hex(0x05230F)
     static let gold = BruutColor.gold
     /// A square with no workout.
-    static let square = hex(0x18181B)
+    static let square = BruutColor.raised
     /// A square still to come, or before the first workout.
-    static let empty = hex(0x18181B)
-    static let track = hex(0x2A2A2F)
+    static let empty = BruutColor.raised
+    static let track = BruutColor.track
     static let steps = hex(0xE6E6EA)
     static let waterDeep = hex(0x1F6FD1)
     static let water = hex(0x4AA3FF)
     static let chip = hex(0x182A3D)
     static let chipInk = hex(0xCFE6FF)
     /// TRAIN ANYWAY's fill.
-    static let anyway = hex(0x1D1D20)
+    static let anyway = BruutColor.raised
     static let chevron = hex(0x8E8E95)
     /// The Volume line and today's ring.
     static let line = hex(0xF4F4F5)

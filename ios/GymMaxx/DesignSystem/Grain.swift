@@ -109,7 +109,7 @@ extension View {
     /// A share image's background as it has always been drawn: the colour
     /// with the grain over it. Only for the share cards that had it (the
     /// weekly recap's), so their picture doesn't change with the app's.
-    func shareCardBackground(_ color: Color = Sprint.bg) -> some View {
+    func shareCardBackground(_ color: Color = BruutColor.pictureGround) -> some View {
         background {
             GrainLayer()
                 .ignoresSafeArea()

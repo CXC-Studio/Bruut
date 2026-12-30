@@ -261,8 +261,15 @@ struct FormSheetBar: View {
 }
 
 extension View {
-    /// The one sheet chrome: the grabber, the page's plain black behind
-    /// the cards (no grain), and the detents asked for.
+    /// On a system `Form` or grouped `List`: the page behind it, in place of
+    /// the system's black. Its sections take `listRowBackground`.
+    func bruutFormGround() -> some View {
+        scrollContentBackground(.hidden)
+            .background(BruutColor.page.ignoresSafeArea())
+    }
+
+    /// The one sheet chrome: the grabber, the plain page behind the cards
+    /// (no grain), and the detents asked for.
     func bruutSheet(_ detents: Set<PresentationDetent> = [.large]) -> some View {
         presentationDetents(detents)
             .presentationDragIndicator(.visible)

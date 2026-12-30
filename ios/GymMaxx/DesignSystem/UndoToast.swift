@@ -3,7 +3,7 @@ import SwiftUI
 /// A quiet capsule that says what just changed and offers to put it back:
 /// "Set 3 removed · Undo". It stands in for a confirm dialog on anything
 /// that can be undone, so the change happens at once and a slip costs one
-/// tap. White 10% on black, never the primary: Undo is a way back, not the
+/// tap. White 10% on the page's colour, never the primary: Undo is a way back, not the
 /// screen's action. VoiceOver announces it when it appears.
 ///
 /// The owner shows it for a few seconds and takes it away; this view only
@@ -61,7 +61,7 @@ struct UndoToast: View {
         .padding(.horizontal, Space.g4)
         .padding(.vertical, Space.g2)
         .frame(minHeight: 40)
-        // Black under the white 10%, so it reads over whatever scrolls behind.
+        // The page's colour under the white 10%, so it reads over whatever scrolls behind.
         .background {
             ZStack {
                 Capsule().fill(Sprint.bg)

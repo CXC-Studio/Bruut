@@ -19,8 +19,8 @@ enum HealthLook {
     /// A caps label over a block ("THIS WEEK"): Inter Bold 11.
     static var caps: Font { .system(size: 11, weight: .bold) }
 
-    /// #26262A: a range bar's track.
-    static let track = Color(red: 0.149, green: 0.149, blue: 0.165)
+    /// A range bar's track.
+    static let track = BruutColor.track
     /// #22303F and #BFE0FF: the water chip and its ink.
     static let waterChip = Color(red: 0.133, green: 0.188, blue: 0.247)
     static let waterChipInk = Color(red: 0.749, green: 0.878, blue: 1.0)
@@ -32,11 +32,11 @@ enum HealthLook {
     static let tileLabel = Color(red: 0.725, green: 0.725, blue: 0.749)
     /// #9FCFFF: Water's label and drop on its tile.
     static let waterLabel = Color(red: 0.624, green: 0.812, blue: 1.0)
-    /// #232326, #2E2E33 and #3A3A3F: the drink sheets, their tiles and
-    /// their round buttons (water-widget.html).
-    static let drinkSheet = Color(red: 0.137, green: 0.137, blue: 0.149)
-    static let drinkTile = Color(red: 0.180, green: 0.180, blue: 0.200)
-    static let drinkButton = Color(red: 0.227, green: 0.227, blue: 0.247)
+    /// The drink sheets, their tiles and their round buttons: the page, the
+    /// container and the brighter key.
+    static let drinkSheet = BruutColor.page
+    static let drinkTile = BruutColor.surface
+    static let drinkButton = BruutColor.key
     /// #A3A3AA: a drink sheet's grey line.
     static let sheetNote = Color(red: 0.639, green: 0.639, blue: 0.667)
     /// #E4E4E8: a "Strong" evidence tag.
@@ -106,7 +106,7 @@ struct SegmentBar: View {
 
 // MARK: - Glyph tile
 
-/// A row's glyph on a #1D1D20 rounded tile, the glyph about half the
+/// A row's glyph on a raised rounded tile, the glyph about half the
 /// tile (16 on 34, 14 on 28), #D6D6DB as the mockups draw it.
 struct GlyphTile: View {
     let systemName: String

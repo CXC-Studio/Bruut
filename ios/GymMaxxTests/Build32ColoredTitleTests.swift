@@ -84,17 +84,16 @@ struct Build32ColoredTitleTests {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
-    /// The greys of the owner's board, on Home alone.
-    @Test func homeIsGreyAndTheOtherPagesAreNot() {
+    /// The greys of the owner's board. Build 32 kept them to Home; the other
+    /// pages took them in build 33 (`Build33GroundsTests`).
+    @Test func homeIsTheOwnersGrey() {
         #expect(BruutColor.homePage == BruutColor.hex(0x151515))
         #expect(BruutColor.homeCard == BruutColor.hex(0x202023))
         #expect(BruutColor.homeTile == BruutColor.hex(0x222224))
         #expect(BottomNav.homeInk == BruutColor.hex(0x18181C))
-        #expect(BruutColor.page == BruutColor.hex(0x09090A))
-        #expect(BruutColor.hero == BruutColor.hex(0x1C1C1F))
-        #expect(BottomNav.glassInk == Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255))
-        // The older kit's page is off Home, and stays black.
-        #expect(HomeOpen.page == BruutColor.page)
+        // What Home draws on its page: the avatar's plate and its meters.
+        #expect(BruutColor.avatar == BruutColor.hex(0x1B1B1D))
+        #expect(BruutColor.homeTrack == BruutColor.hex(0x222224))
     }
 
     /// What is read on the grey card and the grey page.
@@ -118,15 +117,10 @@ struct Build32ColoredTitleTests {
         #expect(contrast(0xE8B34A, 0x3E3629) >= 4.5)
     }
 
-    /// The fade under the bar and its glass go by the page that shows.
-    @Test func theShellIsGreyOnlyUnderHomesOwnPage() {
+    /// The fade under the bar and its glass are Home's.
+    @Test func theShellIsGreyUnderHome() {
         #expect(ShellGround.of(tab: .home, atRoot: true) == .home)
-        #expect(ShellGround.of(tab: .home, atRoot: false) == .other)
-        #expect(ShellGround.of(tab: .progress, atRoot: true) == .other)
-        #expect(ShellGround.of(tab: .health, atRoot: true) == .other)
         #expect(ShellGround.home.page == BruutColor.homePage && ShellGround.home.glass == BottomNav.homeTint)
-        #expect(ShellGround.other.page == BruutColor.page && ShellGround.other.glass == BottomNav.tint)
-        #expect(NavEdgeFade().color == BruutColor.page)
     }
 
     // MARK: The title

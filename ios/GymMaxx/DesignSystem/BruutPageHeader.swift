@@ -129,7 +129,7 @@ struct BruutHeaderKey: View {
 
 /// A pushed page's header: the back key on the margin, the page's name in
 /// the middle once its title has scrolled away, and anything on the right.
-/// It goes in the page's top safe area inset; the page's own black is
+/// It goes in the page's top safe area inset; the page's own colour is
 /// behind it, up under the status bar.
 struct BruutPageHeader<Action: View>: View {
     let title: String

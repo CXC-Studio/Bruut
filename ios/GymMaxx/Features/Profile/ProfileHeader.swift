@@ -44,8 +44,8 @@ struct ProfileMonogram: View {
     var body: some View {
         let initials = ProfilePhotoMath.initials(name)
         ZStack {
-            // The raised fill with a hairline ring (p-profile.js avatar).
-            Circle().fill(BruutColor.raised)
+            // A quiet plate with a hairline ring (p-profile.js avatar).
+            Circle().fill(BruutColor.avatar)
             Circle().strokeBorder(BruutColor.rim2, lineWidth: 1)
             if initials.isEmpty {
                 BoardPlate(size: size * 0.46, color: BruutColor.grey2)

@@ -218,9 +218,9 @@ struct ObTick: View {
     }
 }
 
-/// One answer (build 29): #121213, r20, no rim; picked, the same fill with
+/// One answer (build 29): #202023, r20, no rim; picked, the same fill with
 /// a 1.5 pt white inner ring and the white tick, the name bold. Kit's
-/// answers carry their icon in a 36 pt #1B1B1D square. The words follow
+/// answers carry their icon in a 36 pt #2A2A2D square. The words follow
 /// Dynamic Type (to accessibility 2) and the tile grows with them.
 struct ObTile: View {
     var icon: ObIcon? = nil
@@ -285,7 +285,7 @@ struct ObTile: View {
     }
 }
 
-/// A number key (Days): #121213, Unbounded 30 in grey; picked, a solid
+/// A number key (Days): #202023, Unbounded 30 in grey; picked, a solid
 /// #F2F2F3 key with black digits, no ring.
 struct ObDayKey: View {
     let day: Int

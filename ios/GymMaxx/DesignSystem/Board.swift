@@ -13,9 +13,9 @@ import SwiftUI
 
 /// The board colours. The band inks are the dark text on a bright band.
 enum BoardPalette {
-    /// The card: #0E0E10, one step above the page's #070708 (F4 "Darker
-    /// inset", mockups/flat-cards). No outline: the step is the edge.
-    static let surface = Color(red: 0.055, green: 0.055, blue: 0.063)
+    /// The card: the app's one container, a step above the page (F4,
+    /// mockups/flat-cards). No outline: the step is the edge.
+    static let surface = BruutColor.surface
     /// The card's corner: Home's card and tiles' 26.
     static let radius: CGFloat = 26
     /// The title's and the rows' inset from the card's edge.
@@ -48,7 +48,7 @@ enum BoardPalette {
 
 // MARK: - Surface
 
-/// The card: one flat #0E0E10 fill, corner 26, no outline, no grain, no
+/// The card: one flat fill (`BruutColor.surface`), corner 26, no outline, no grain, no
 /// glow, no shadow. When its content starts with a `BoardHeader`, that
 /// title stays on the page: the fill and the corners start under it, so
 /// the call sites keep building `VStack { BoardHeader; rows }.boardCard()`.

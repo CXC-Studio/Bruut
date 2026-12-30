@@ -42,16 +42,16 @@ nonisolated struct ObTone: Equatable, Sendable {
 enum ObInk {
     /// #8D8D94: a row's second line, READ.
     static let grey = Color(red: 0.553, green: 0.553, blue: 0.580)
-    /// #6D6D74: the small print.
-    static let quiet = Color(red: 0.427, green: 0.427, blue: 0.455)
+    /// The small print. It was #6D6D74, under 4.5:1 on any page.
+    static let quiet = BruutColor.grey2
     /// #B9B9BF: a tile's caps.
     static let label = Color(red: 0.725, green: 0.725, blue: 0.749)
     /// #0A0A0B: ink on a colour.
     static let black = Color(red: 0.039, green: 0.039, blue: 0.043)
-    /// #2C2E33: the free week's days to come.
-    static let steel = Color(red: 0.173, green: 0.180, blue: 0.200)
-    /// #0B0B0C: the Pro sheet.
-    static let sheet = Color(red: 0.043, green: 0.043, blue: 0.047)
+    /// #393C43: the free week's days to come, on a card.
+    static let steel = BruutColor.hex(0x393C43)
+    /// The Pro sheet: the page.
+    static let sheet = BruutColor.page
     /// #1F1F22: a picked answer's tile on the wash (R1).
     static let picked = Color(red: 0.122, green: 0.122, blue: 0.133)
     /// Black 26%: the back circle and the Skip pill on the wash.

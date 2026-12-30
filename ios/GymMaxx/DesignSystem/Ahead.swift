@@ -105,16 +105,17 @@ extension View {
 enum Ahead {
     /// #6D6D74: the set table's column caps.
     static let columnInk = Color(red: 0.427, green: 0.427, blue: 0.455)
-    /// #26262A: a pad digit.
-    static let key = Color(red: 0.149, green: 0.149, blue: 0.165)
-    /// #1B1B1E: a pad function key.
-    static let fnKey = Color(red: 0.106, green: 0.106, blue: 0.118)
-    /// #2C2C31: a program week still to come.
-    static let toCome = Color(red: 0.173, green: 0.173, blue: 0.192)
-    /// Black 30%: a circle or a planned day on a wash.
-    static let onWash = Color.black.opacity(0.3)
-    /// #111113: a sheet that holds a keypad (the log sheet).
-    static let sheet = Color(red: 0.067, green: 0.067, blue: 0.075)
+    /// A pad digit.
+    static let key = BruutColor.key
+    /// A pad function key.
+    static let fnKey = BruutColor.raised
+    /// A program week still to come, a ring's unfilled part.
+    static let toCome = BruutColor.track
+    /// A circle or a planned day at a page's head. It was black 30% while
+    /// the head was a wash; on the plain page that is darker than the page.
+    static let onWash = BruutColor.raised
+    /// A sheet that holds a keypad (the log sheet): the page.
+    static let sheet = BruutColor.page
     /// The radius of every tile.
     static let tileRadius: CGFloat = Radius.card
     /// The side inset of a screen's words (22 pt in the mockups).
@@ -124,10 +125,11 @@ enum Ahead {
 // MARK: - Tile
 
 extension View {
-    /// A flat tile: #101012, radius 22, 1 pt shared inner stroke.
-    func aheadTile(radius: CGFloat = Ahead.tileRadius) -> some View {
+    /// A flat tile: the container, radius 22, 1 pt shared inner stroke. A
+    /// shared picture passes its own `fill`.
+    func aheadTile(radius: CGFloat = Ahead.tileRadius, fill: Color = Sprint.s1) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sprint.s1, in: .rect(cornerRadius: radius, style: .continuous))
+            .background(fill, in: .rect(cornerRadius: radius, style: .continuous))
             .clipShape(.rect(cornerRadius: radius, style: .continuous))
             .sprintStroke(radius: radius)
     }
@@ -159,7 +161,7 @@ struct TileHead: View {
 
 extension View {
     /// A pushed AHEAD page: no bar (its `BackHeader` is the way back),
-    /// the edge swipe kept, on black.
+    /// the edge swipe kept, on the plain page.
     func aheadPage() -> some View {
         toolbarVisibility(.hidden, for: .navigationBar)
             .navigationBarBackButtonHidden(true)
@@ -344,7 +346,7 @@ struct AheadLiftRow: View {
 /// title: the hero under it says what the page is.
 struct BackHeader<Trailing: View>: View {
     let title: String
-    /// Black 30% on a wash, #1D1D20 on black.
+    /// The old wash's circle, or the one back circle (`BruutBackCircle`).
     let onWash: Bool
     let date: String
     let back: (() -> Void)?
@@ -399,8 +401,8 @@ extension BackHeader where Trailing == EmptyView {
     }
 }
 
-/// A round icon button for a header: 40 drawn, 44 to tap, black 30% on a
-/// wash or #1D1D20 on black.
+/// A round icon button for a header: 40 drawn, 44 to tap, on the raised
+/// fill.
 struct HeaderCircle: View {
     let systemName: String
     let label: String

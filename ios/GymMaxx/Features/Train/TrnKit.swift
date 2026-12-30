@@ -33,8 +33,8 @@ struct TrnMetrics {
 extension EnvironmentValues {
     /// Train's sizes, set once by each page from the screen's height.
     @Entry var trnMetrics = TrnMetrics(m: .phone)
-    /// What a row's glyph is drawn on, for its cut-outs (`TrnGlyph`). Home's
-    /// page and card set their own greys.
+    /// What a row's glyph is drawn on, for its cut-outs (`TrnGlyph`): the
+    /// page, or the card a `trnCard` puts it on. Home sets its own.
     @Entry var rowGround: Color = BruutColor.page
 }
 
@@ -409,6 +409,7 @@ private struct TrnCardModifier: ViewModifier {
             .padding(.bottom, bottom ?? k.pad)
             .padding(.horizontal, k.pad)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.rowGround, BruutColor.surface)
             .bruutSurface()
             .padding(.horizontal, k.gutter)
     }
@@ -609,8 +610,7 @@ struct TrnSegmented<Value: Hashable>: View {
 
 /// The rows' solid glyphs (TK.GL): program, plus, watch, calendar, the
 /// progression ramp, a pencil and the share arrow. Cut-outs are drawn in
-/// the colour behind the row (`rowGround`): the page's black, or Home's
-/// greys.
+/// the colour behind the row (`rowGround`): the page's or a card's.
 struct TrnGlyph: View {
     enum Kind { case program, plus, watch, calendar, ramp, log, share, minus }
     let kind: Kind
@@ -687,11 +687,12 @@ struct TrnLiftGlyph: View {
     var record = false
     var size: CGFloat = 22
     var color: Color = BruutColor.grey1
+    @Environment(\.rowGround) private var ground
 
     var body: some View {
         let icon = BruutLiftIcon(key: BruutIcons.key(lift: name), size: size, color: color)
         if record {
-            icon.bruutMedalPin(size: 12, ring: BruutColor.page, dx: -2, dy: 1)
+            icon.bruutMedalPin(size: 12, ring: ground, dx: -2, dy: 1)
         } else {
             icon
         }

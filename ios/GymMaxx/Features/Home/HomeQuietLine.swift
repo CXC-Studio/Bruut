@@ -136,7 +136,8 @@ struct HomeQuietLine: View {
 
     private func stepsColumn(_ r: Reading) -> some View {
         column("Steps", r.steps, shown: r.hasSteps ? r.steps.formatted() : "–") {
-            BruutMeter(fraction: r.stepGoal > 0 ? Double(r.steps) / Double(r.stepGoal) : 0, height: Self.bar)
+            BruutMeter(fraction: r.stepGoal > 0 ? Double(r.steps) / Double(r.stepGoal) : 0, height: Self.bar,
+                       track: BruutColor.homeTrack)
                 .animation(BruutSpring.pick(BruutSpring.roll, reduceMotion: reduceMotion), value: r.steps)
         }
     }
@@ -144,7 +145,7 @@ struct HomeQuietLine: View {
     private func waterColumn(_ r: Reading) -> some View {
         column("Water", r.water, shown: r.water.formatted(), word: r.waterUnit) {
             BruutSegments(count: 8, filled: r.waterFilled, color: r.waterMet ? BruutColor.green : BruutColor.blue,
-                          height: Self.bar, gap: 4)
+                          height: Self.bar, gap: 4, track: BruutColor.homeTrack)
                 .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: r.waterFilled)
         }
     }
@@ -153,7 +154,7 @@ struct HomeQuietLine: View {
         column("Supplements", r.taken, shown: r.supplementTotal == 0 ? "–" : "\(r.taken)",
                word: r.supplementTotal == 0 ? "" : "of \(r.supplementTotal)") {
             BruutSegments(count: max(1, min(r.supplementTotal, 8)), filled: min(r.taken, 8),
-                          color: BruutColor.green, height: Self.bar, gap: 4)
+                          color: BruutColor.green, height: Self.bar, gap: 4, track: BruutColor.homeTrack)
                 .animation(BruutSpring.pick(BruutSpring.fill, reduceMotion: reduceMotion), value: r.taken)
         }
     }

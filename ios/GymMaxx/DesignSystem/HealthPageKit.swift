@@ -35,10 +35,10 @@ extension HealthLook {
     static let chevron = Sprint.muted
     /// #FF375F: Apple Health's heart on the Connect pill.
     static let healthPink = Color(red: 1.0, green: 0.216, blue: 0.373)
-    /// #232327: a tag, a day square still filling.
-    static let tag = Color(red: 0.137, green: 0.137, blue: 0.153)
-    /// #303036: the Steps lane's track.
-    static let lane = Color(red: 0.188, green: 0.188, blue: 0.212)
+    /// A tag, a day square still filling.
+    static let tag = BruutColor.raised
+    /// The Steps lane's track.
+    static let lane = BruutColor.track
 }
 
 // MARK: - Line boxes

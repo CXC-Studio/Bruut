@@ -1,21 +1,20 @@
 import SwiftUI
 import UIKit
 
-/// Sprint design tokens. Content sits on solid black; Liquid Glass is only used
+/// Sprint design tokens. Content sits on the plain page; Liquid Glass is only used
 /// on the navigation layer (the bottom nav, workout accessory, sheets).
 enum Sprint {
-    /// #09090A: the flat black every screen sits on (the neutral palette,
-    /// BruutColor.page, owner decision 14 Dec 2026).
+    /// #151515: the flat page every screen sits on (`BruutColor.page`).
     static let bg = BruutColor.page
-    static let s1 = BruutColor.surface // #121213 card / tile
-    static let s2 = BruutColor.raised  // #1B1B1D control, grey pill
-    static let s3 = Color(red: 0.165, green: 0.165, blue: 0.184)   // #2A2A2F
-    static let line = Color(red: 46 / 255, green: 46 / 255, blue: 50 / 255) // #2E2E32 hairline
+    static let s1 = BruutColor.surface // #202023 card / tile
+    static let s2 = BruutColor.raised  // #2A2A2D control, grey pill
+    static let s3 = BruutColor.key     // #3C3C40 a step over s2
+    static let line = BruutColor.hex(0x39393D) // hairline and card outline, 1.4:1 on s1
     /// #B9B9BF: grey labels.
     static let muted = Color(red: 0.725, green: 0.725, blue: 0.749)
-    /// #8D8D94: grey captions, the lowest-emphasis text. 6.0:1 on black,
-    /// 5.3 on s1 and 4.8 on s2, so it passes 4.5:1 on cards; keep it off s3.
-    static let faint = Color(red: 0.553, green: 0.553, blue: 0.580)
+    /// #909096: grey captions, the lowest-emphasis text (`BruutColor.grey2`).
+    /// 5.7:1 on the page, 5.1 on s1 and 4.5 on s2; keep it off s3.
+    static let faint = BruutColor.grey2
 
     // MARK: The palette (Bruut AHEAD, design/bruut-ahead/DESIGN.md "Look")
 
@@ -35,8 +34,8 @@ enum Sprint {
     static let violet = Color(red: 0.290, green: 0.200, blue: 1.0)
     /// #4AA3FF: water, and only water.
     static let water = Color(red: 0.290, green: 0.639, blue: 1.0)
-    /// #1D2733: the track under water's blue.
-    static let waterTrack = Color(red: 0.114, green: 0.153, blue: 0.200)
+    /// #283645: the track under water's blue, on a card.
+    static let waterTrack = BruutColor.hex(0x283645)
     /// #E8B34A: records only (BruutColor.gold).
     static let gold = BruutColor.gold
     static let goldSoft: Color = gold.opacity(0.16)
@@ -68,9 +67,10 @@ enum Sprint {
     static let warning: Color = amber
     /// Pair a warning with an icon and words.
     static let serious: Color = amber
-    /// Delete, erase, sign out. System red (#FF453A), for text and confirm
-    /// dialogs only; never a filled button.
-    static let destructive = Color(red: 1.0, green: 0.271, blue: 0.227)
+    /// Delete, erase, sign out: the red of words (`BruutColor.redText`), for
+    /// text and confirm dialogs only; never a filled button. The system's
+    /// #FF453A is under 4.5:1 on a quiet key since build 33's grey page.
+    static let destructive = BruutColor.redText
     /// Neutral information, like a tip or a "how this works" note. The water blue.
     static let info: Color = water
 
@@ -79,8 +79,8 @@ enum Sprint {
     /// Unfilled part of a progress bar or ring: white at `trackOpacity`.
     static let track: Color = Color.white.opacity(trackOpacity)
 
-    /// Card outline: #2E2E32. Under Increase Contrast use `strokeHigh`
-    /// (white 18%, 1.73:1 on s1). A Color can't read the environment, so
+    /// Card outline: `line`. Under Increase Contrast use `strokeHigh`
+    /// (white 18%). A Color can't read the environment, so
     /// draw outlines with `.sprintStroke(radius:)`, which picks for you.
     static let stroke: Color = line
     /// Card outline under Increase Contrast.

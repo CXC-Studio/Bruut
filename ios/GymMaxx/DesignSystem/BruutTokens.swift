@@ -2,11 +2,11 @@ import SwiftUI
 import UIKit
 
 // The Bruut design tokens (mockups/app-v1, the owner's decisions of 14 and
-// 15 Dec 2026): a neutral near-black palette, emerald for done, red for
-// the brand and the one Start, gold only for records. No glows, tints,
-// grain, sparkles or gradients on containers. Home is the first screen
-// built from these; the other tabs pick up the shared colours through
-// `Sprint`, which now reads the same neutrals.
+// 15 Dec 2026): neutral greys, emerald for done, red for the brand and the
+// one Start, gold only for records. No glows, tints, grain, sparkles or
+// gradients on containers. One page and one container for the whole app
+// (the owner, 30 Dec 2026: every page as Home's); the older kits (`Sprint`,
+// `HomeOpen`, `BoardPalette`, `Ahead`) read the same neutrals.
 
 // MARK: - Colour
 
@@ -16,33 +16,47 @@ enum BruutColor {
               blue: Double(v & 0xFF) / 255, opacity: alpha)
     }
 
-    /// #09090A: the page under the logger and every tab.
-    static let page = hex(0x09090A)
-    /// #151515: Home's own page, the grey of the owner's board (Dec 30
-    /// 2026). Only Home: every other page keeps `page`.
-    static let homePage = hex(0x151515)
-    /// #202023: the day's card on Home's grey page (`bruutHero(fill:)`).
-    static let homeCard = hex(0x202023)
-    /// The edge of the days beside it (their fill is `heroKey`), 1 pt.
+    /// #151515: the page, under every screen, sheet and cover (Home's grey
+    /// of build 32, on the whole app since build 33).
+    static let page = hex(0x151515)
+    /// Home's page is the app's.
+    static let homePage = page
+    /// #202023: every container on the page: cards, tiles, the docked pads
+    /// (L1). No outline, no top light.
+    static let surface = hex(0x202023)
+    /// The day's card on Home (`bruutHero(fill:)`), the same container.
+    static let homeCard = surface
+    /// The one hero on a screen (L2): Health's water and Done's. The same
+    /// container; radius 28, the 1 pt top light and a 7% edge tell it apart
+    /// (`bruutHero`).
+    static let hero = surface
+    /// The edge of the days beside Home's card (their fill is `heroKey`), 1 pt.
     static let peekEdge = Color.white.opacity(0.10)
     /// #222224: a day to come in Home's week strip.
     static let homeTile = hex(0x222224)
-    /// #121213: cards and tiles (L1). Build 29: no outline, no top light.
-    static let surface = hex(0x121213)
-    /// #1C1C1F: the one hero on a screen (L2): Health's water, Done's and
-    /// onboarding's (Home's is `homeCard`). Radius 28, the 1 pt top light and a 7% edge
-    /// (`bruutHero`).
-    static let hero = hex(0x1C1C1F)
-    /// #2A2A2D: a key or chip on the hero.
+    /// #2A2A2D: a key or chip on a container.
     static let heroKey = hex(0x2A2A2D)
     /// The hero's 1 pt edge: #D0D0D0 at 7%.
     static let heroEdge = hex(0xD0D0D0, 0.07)
-    /// #1B1B1D: a raised control on a card (chips, the avatar, keys).
-    static let raised = hex(0x1B1B1D)
-    /// #222224: an unfilled meter or bar.
-    static let track = hex(0x222224)
-    /// #303033: past weeks' bars, a pad key.
-    static let key = hex(0x303033)
+    /// A raised control: a chip, a field, a round key, on a container or
+    /// straight on the page. The same as `heroKey`.
+    static let raised = heroKey
+    /// #1B1B1D: the avatar's plate with no photo. It stands on the page with
+    /// a `rim2` ring, never on a container.
+    static let avatar = hex(0x1B1B1D)
+    /// #2F2F33: an unfilled meter or bar, on a container or on the page.
+    static let track = hex(0x2F2F33)
+    /// #222224: an unfilled meter where Home draws it, on its page and on
+    /// the nav's glass. Too close to `surface` to use on a container.
+    static let homeTrack = hex(0x222224)
+    /// #3C3C40: past weeks' bars, a pad's digit, the brighter control beside
+    /// a raised one.
+    static let key = hex(0x3C3C40)
+
+    /// #09090A and #121213: the ground and the tiles of the pictures the app
+    /// makes to share. They stay near-black whatever the app's own page is.
+    static let pictureGround = hex(0x09090A)
+    static let pictureTile = hex(0x121213)
 
     /// The 1 pt light along a surface's top edge.
     static let top = Color.white.opacity(0.075)

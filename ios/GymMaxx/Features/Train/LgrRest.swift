@@ -231,7 +231,7 @@ struct LgrRestPending: View {
     }
 }
 
-/// The 3 pt line across the top of the bar: white on #222224, draining
+/// The 3 pt line across the top of the bar: white on the track, draining
 /// from the right without stopping: each tick is a second-long glide to the
 /// next. −15 and +15 (a new end) move it on a spring instead.
 struct RestLine: View {
@@ -241,10 +241,8 @@ struct RestLine: View {
     var end: Date? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let track = Color(red: 0x22 / 255, green: 0x22 / 255, blue: 0x24 / 255)
-
     var body: some View {
-        Rectangle().fill(Self.track).frame(height: height)
+        Rectangle().fill(BruutColor.track).frame(height: height)
             .overlay(alignment: .leading) {
                 Rectangle().fill(BruutColor.text)
                     .scaleEffect(x: CGFloat(fraction), anchor: .leading)
@@ -518,7 +516,7 @@ struct RestPill: View {
             TimelineView(RestFaces.ticks(end)) { context in
                 let fraction = RestFaces.drain(end: end, total: session.restTotal, at: context.date, gliding: !still)
                 ZStack {
-                    Circle().stroke(RestLine.track, lineWidth: 3.5)
+                    Circle().stroke(BruutColor.homeTrack, lineWidth: 3.5)
                     Circle()
                         .trim(from: 0, to: fraction)
                         .stroke(BruutColor.text, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
@@ -544,7 +542,7 @@ struct RestPill: View {
         } else {
             let done = session.setsTotal > 0 ? Double(session.setsDone) / Double(session.setsTotal) : 0
             ZStack {
-                Circle().stroke(RestLine.track, lineWidth: 2)
+                Circle().stroke(BruutColor.homeTrack, lineWidth: 2)
                 Circle().trim(from: 0, to: done)
                     .stroke(BruutColor.text.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))

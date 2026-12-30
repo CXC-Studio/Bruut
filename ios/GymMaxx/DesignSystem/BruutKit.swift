@@ -7,10 +7,10 @@ import SwiftUI
 
 // MARK: - Surface
 
-/// The three surfaces (build 29, polish point 6): the page (#09090A, Home's
-/// #151515), a card (L1, #121213, radius 20, nothing around it) and the one
-/// hero on a screen (L2, #1C1C1F, Home's #202023, radius 28, a 1 pt top light at 7.5% white and a
-/// 1 pt edge at 7%). No glow, no tint, no gradient, no shadow, and never a
+/// The two surfaces: the page (#151515) and a container on it (#202023, L1,
+/// radius 20, nothing around it). The one hero on a screen (L2) is the same
+/// container at radius 28 with a 1 pt top light at 7.5% white and a 1 pt
+/// edge at 7%. No glow, no tint, no gradient, no shadow, and never a
 /// card inside a card: groups inside one are rows with hairlines.
 struct BruutSurface: ViewModifier {
     var radius: CGFloat = BruutRadius.card
@@ -44,8 +44,7 @@ extension View {
         modifier(BruutSurface(radius: radius, fill: fill, outline: outline))
     }
 
-    /// The screen's one hero (L2). Home's stands on its own grey page and
-    /// takes its own fill.
+    /// The screen's one hero (L2).
     func bruutHero(fill: Color = BruutColor.hero) -> some View {
         modifier(BruutSurface(radius: BruutRadius.hero, fill: fill, outline: BruutColor.heroEdge, topLight: true))
     }
@@ -785,12 +784,14 @@ struct BruutMeter: View {
     let fraction: Double
     var color: Color = BruutColor.text
     var height: CGFloat = 6
+    /// The unfilled part; Home's, on its page, is `homeTrack`.
+    var track: Color = BruutColor.track
 
     var body: some View {
         GeometryReader { g in
             let f = fraction <= 0 ? 0 : max(0.035, min(1, fraction))
             ZStack(alignment: .leading) {
-                Capsule().fill(BruutColor.track)
+                Capsule().fill(track)
                 Capsule().fill(color).frame(width: g.size.width * f)
             }
         }
@@ -808,17 +809,22 @@ struct BruutSegments: View {
     let color: Color
     let height: CGFloat
     let gap: CGFloat
+    /// An unlit segment; Home's, on its page, is `homeTrack`.
+    let track: Color
 
-    init(count: Int, filled: Double, color: Color = BruutColor.blue, height: CGFloat = 6, gap: CGFloat = 3) {
+    init(count: Int, filled: Double, color: Color = BruutColor.blue, height: CGFloat = 6, gap: CGFloat = 3,
+         track: Color = BruutColor.track) {
         self.count = count
         self.filled = filled
         self.color = color
         self.height = height
         self.gap = gap
+        self.track = track
     }
 
-    init(count: Int, filled: Int, color: Color = BruutColor.blue, height: CGFloat = 6, gap: CGFloat = 3) {
-        self.init(count: count, filled: Double(filled), color: color, height: height, gap: gap)
+    init(count: Int, filled: Int, color: Color = BruutColor.blue, height: CGFloat = 6, gap: CGFloat = 3,
+         track: Color = BruutColor.track) {
+        self.init(count: count, filled: Double(filled), color: color, height: height, gap: gap, track: track)
     }
 
     /// How much of segment `i` is lit, 0 to 1.
@@ -833,7 +839,7 @@ struct BruutSegments: View {
                     Rectangle().fill(color)
                         .frame(width: g.size.width * Self.part(i, filled: filled))
                 }
-                .background(BruutColor.track)
+                .background(track)
                 .clipShape(.capsule)
                 .frame(height: height)
             }
