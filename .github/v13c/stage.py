@@ -1,5 +1,5 @@
 """Verify and stage the development snapshot without other repository assets."""
-# Pinned for build 33, which starts from build 32's source (ios tree 16bf527).
+# Pinned for build 33 (ios tree 16bf527).
 import hashlib,csv,sys,shutil
 from pathlib import Path
 base=Path(__file__).resolve().parent
