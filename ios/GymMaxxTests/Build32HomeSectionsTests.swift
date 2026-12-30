@@ -251,6 +251,31 @@ struct Build32HomeSectionsTests {
         }
     }
 
+    /// Between a short card and a six-lift one the page under them moves with
+    /// the finger: every part starts between its two places, in order, and no
+    /// step of the way jumps, though Coming up goes from over the nav to
+    /// under it.
+    @Test func thePageUnderASwipeNeverJumps() throws {
+        for phone in HomeStart.phones {
+            let short = HomeStart.restCardEnd(screen: phone.screen), long = HomeStart.cardEnd(screen: phone.screen, lifts: 6)
+            let a = HomeStart.resting(phone: phone, card: short), b = HomeStart.resting(phone: phone, card: long)
+            var last = a.map(\.top)
+            for step in 0...100 {
+                let t = CGFloat(step) / 100
+                let now = HomeStart.resting(phone: phone, card: short + (long - short) * t,
+                                            turn: NavFoldTurn(from: (short - long) * t, to: (long - short) * (1 - t), t: t))
+                for (i, r) in now.enumerated() {
+                    #expect(r.top >= a[i].top - 0.01 && r.top <= b[i].top + 0.01)
+                    #expect(abs(r.top - last[i]) <= (b[i].top - a[i].top) / 100 + 0.01, "\(phone.screen): \(r.part) jumps at \(t)")
+                }
+                for (x, y) in zip(now, now.dropFirst()) { #expect(x.foot < y.top) }
+                last = now.map(\.top)
+            }
+            // At each end the page is as it rests there.
+            #expect(zip(last, b).allSatisfy { abs($0 - $1.top) < 0.01 })
+        }
+    }
+
     /// Six lifts, the most the card lists, leave the day's numbers in the
     /// clear on every iPhone; Coming up waits under the nav.
     @Test func theLineIsReadUnderSixLifts() throws {

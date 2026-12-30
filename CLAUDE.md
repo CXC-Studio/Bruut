@@ -139,6 +139,11 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   "+5" or "+1 rep"; the coach's line gives the reason and an engine caution wins; a rest day of the week shows what is
   next). The swipe is unchanged: the cards that follow the finger are part 2. This has passed only the Linux check and
   unit tests until a run finishes.
+- 2026-12-30, the reworked Home's card, part 2: the week's seven cards side by side in a pager that follows the finger
+  (`HomePager.swift`; `NavFold.places` blends the page under it), and the last design changes ("same" for a lift that
+  held, the first workout's words, a missed day's white dashes, no coach's line under a long name). `HomePagerUITests` is
+  new and in both lists. This has passed only the Linux check and unit tests until a run finishes. How it moves can't be
+  judged without a simulator and a phone.
 - 2026-12-29, the first run on `review/bruut-32` (bc4cfa7, build 31's source unchanged): compact Debug, the iPhone 16
   Pro screenshot walk, performance and manual Release passed. Standard Debug built and passed 1,675 of 1,678 tests.
   Two of the three failures are build 31's own: `WorkoutEditUITests.testEditASetThenDeleteAndUndo` (the edit page's

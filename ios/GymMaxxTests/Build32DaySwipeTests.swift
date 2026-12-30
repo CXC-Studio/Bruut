@@ -4,8 +4,9 @@ import SwiftUI
 import Testing
 @testable import GymMaxx
 
-/// Build 32: a swipe across Home's card turns to the day after or before,
-/// and the logger's record medal is gold again.
+/// Build 32: under Reduce Motion a swipe across Home's card turns to the day
+/// after or before when it ends (elsewhere the cards follow the finger,
+/// `Build32HomePagerTests`), and the logger's record medal is gold again.
 @MainActor
 @Suite("Build 32 day swipe and the logger's medal")
 struct Build32DaySwipeTests {

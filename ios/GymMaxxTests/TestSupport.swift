@@ -173,8 +173,9 @@ enum HomeStart {
 
     /// Where the parts under a card that ends at `card` rest, laid out as the
     /// page lays them out (`NavFold.places`), at the standard type size.
+    /// `turn`: the card is on its way between two heights.
     static func resting(phone: (screen: CGFloat, page: CGFloat), card: CGFloat, oneLine: Bool = true, coming: Int = 3,
-                        notice: Bool = false, routines: Int = 2, free: Bool = false) -> [Resting] {
+                        notice: Bool = false, routines: Int = 2, free: Bool = false, turn: NavFoldTurn? = nil) -> [Resting] {
         let g = HomeGrid.pick(height: phone.screen)
         let k = TrnMetrics(m: BruutMetrics.pick(height: phone.screen))
         let section = TrnFold.rest(lead: k.sectionTop, factor: 1)
@@ -203,8 +204,12 @@ enum HomeStart {
                 return (section, 0)
             }
         }
-        let tops = NavFold.places(heights: [card] + sizes.map(\.height), rests: [nil] + sizes.map { $0.rest },
-                                  navTop: navTop(page: phone.page), solid: NavEdgeFade.solid).tops.dropFirst()
+        let heights = [card] + sizes.map(\.height)
+        let rests: [NavFoldRest?] = [nil] + sizes.map { $0.rest }
+        let nav = navTop(page: phone.page)
+        let places = turn.map { NavFold.places(heights: heights, rests: rests, navTop: nav, solid: NavEdgeFade.solid, part: 0, turn: $0) }
+            ?? NavFold.places(heights: heights, rests: rests, navTop: nav, solid: NavEdgeFade.solid)
+        let tops = places.tops.dropFirst()
         return zip(parts, zip(tops, sizes)).map { part, place in
             Resting(part: part, top: place.0 + place.1.rest.lead, height: place.1.rest.height)
         }

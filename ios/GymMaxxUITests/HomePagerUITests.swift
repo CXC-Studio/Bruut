@@ -1,0 +1,92 @@
+#if DEBUG && targetEnvironment(simulator) && !BRUUT_LOG_ONLY
+import XCTest
+
+/// Build 32: Home's day cards follow the finger, one swipe a day, and the
+/// week strip follows the card. A swipe that starts on Start turns the day and
+/// never starts the workout. Only the day in the middle is there to read or
+/// press. A Thursday, whatever day the test runs on, with a day to come on its
+/// right and a day trained on its left.
+final class HomePagerUITests: XCTestCase {
+    private static let thursday = ["-uiTesting", "-testAccess", "-onboarded", "YES", "-firstWorkoutDone", "YES",
+                                   "-program", "6-Day Push Pull Legs", "-programDone", "1", "-untrainedToday",
+                                   "-homeNow", "2026-12-10T07:42", "-homeWeek", "xxxppp-", "-demoAtHomeNow",
+                                   "-stepsToday", "7412", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+
+    @MainActor private func launch(_ args: [String] = []) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = Self.thursday + args
+        app.launch()
+        XCTAssertTrue(app.buttons["tab.Home"].waitForExistence(timeout: 35))
+        return app
+    }
+
+    @MainActor private func find(_ id: String, _ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// A drag across the screen at `y`, from one part of its width to
+    /// another.
+    @MainActor private func swipe(from x0: CGFloat, to x1: CGFloat, y: CGFloat, _ app: XCUIApplication) {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let from = origin.withOffset(CGVector(dx: app.frame.width * x0, dy: y))
+        let to = origin.withOffset(CGVector(dx: app.frame.width * x1, dy: y))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+
+    /// The card in the middle and its tile are this day's; today's title is
+    /// `todayHero`, another day's `homeDay` and its number.
+    @MainActor private func check(_ day: Int, title: String, _ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(find(title, app).waitForExistence(timeout: 8), "The card isn't day \(day)'s", line: line)
+        let tile = find("homeDayTile\(day)", app)
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: tile)
+        wait(for: [chosen], timeout: 5)
+        // The cards beside it are only edges.
+        for id in ["todayHero", "homeDay2", "homeDay4", "homeDay5"] where id != title {
+            XCTAssertFalse(find(id, app).exists, "\(id) shows beside \(title)", line: line)
+        }
+        XCTAssertLessThanOrEqual(app.descendants(matching: .any).matching(identifier: "homeLift-0").count, 1,
+                                 "Two cards' lifts are in the tree", line: line)
+    }
+
+    @MainActor func testASwipeTurnsTheDayAndNeverPressesStart() {
+        let app = launch()
+        let start = find("startWorkout", app)
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        check(3, title: "todayHero", app)
+        // Left, from the middle of Start: Friday.
+        swipe(from: 0.75, to: 0.2, y: start.frame.midY, app)
+        check(4, title: "homeDay4", app)
+        XCTAssertFalse(find("finishWorkout", app).exists, "The swipe pressed Start")
+        XCTAssertFalse(find("homeResume", app).exists, "The swipe started a workout")
+        XCTAssertFalse(start.exists, "Thursday's Start is still there")
+        // Right, twice, over the title: Thursday again, then Wednesday.
+        let y = find("homeDay4", app).frame.midY
+        swipe(from: 0.25, to: 0.8, y: y, app)
+        check(3, title: "todayHero", app)
+        XCTAssertFalse(find("previewStart", app).exists, "The swipe pressed the title")
+        swipe(from: 0.25, to: 0.8, y: y, app)
+        check(2, title: "homeDay2", app)
+        XCTAssertFalse(find("homeResume", app).exists)
+    }
+
+    @MainActor func testATileTakesTheCardsStraightToItsDay() {
+        // Opened on Friday (-homeDay), at rest there.
+        let app = launch(["-homeDay", "4"])
+        check(4, title: "homeDay4", app)
+        find("homeDayTile0", app).tap()
+        check(0, title: "homeDay0", app)
+        // Monday has nothing before it.
+        let y = find("homeDay0", app).frame.midY
+        swipe(from: 0.25, to: 0.8, y: y, app)
+        check(0, title: "homeDay0", app)
+        find("homeDayTile3", app).tap()
+        check(3, title: "todayHero", app)
+        // At rest again, Start starts.
+        let start = find("startWorkout", app)
+        XCTAssertTrue(start.isHittable)
+        start.tap()
+        XCTAssertTrue(find("finishWorkout", app).waitForExistence(timeout: 20), "Start didn't open the logger")
+    }
+}
+#endif

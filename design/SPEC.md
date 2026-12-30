@@ -17,10 +17,11 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 | `page` | #09090A | The page, on every screen but Home |
 | `homePage` | #151515 | Home's page |
 | `homeCard` | #202023 | The day's card on Home |
+| `peekEdge` | White at 10% | The edge of the days beside it, filled with `heroKey` |
 | `homeTile` | #222224 | A day to come in Home's week strip |
 | `surface` | #121213 | Cards; no outline |
 | `hero` | #1C1C1F | The one hero on a screen (Home's is `homeCard`) |
-| `heroKey` | #2A2A2D | A key or chip on the hero |
+| `heroKey` | #2A2A2D | A key or chip on the hero; on Home, the days beside the card |
 | `raised` | #1B1B1D | Raised controls on a card, the avatar, pad function keys |
 | `track` | #222224 | Unfilled meters and bars |
 | `key` | #303033 | Pad digits, past weeks' bars |
@@ -77,7 +78,8 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutFont`), `DesignSystem/BruutKit.s
 `Features/Progress/PrgKit.swift` (`PrgTitleBlock`, `PrgTabHeader`), `DesignSystem/ProgressComponents.swift`.
 
 - Words are SF Pro (`BruutFont.text`) and follow Dynamic Type. Titles and numbers are Unbounded Bold (`BruutFont.wide`)
-  and stop growing at 1.6 times.
+  and stop growing at 1.6 times. So do a few small words beside them (`BruutFont.capped`): Home's week strip, and a
+  unit or a chip on its card.
 - Usual word sizes: 17 header, 15 names and sentences, 13 captions, 11 small labels.
 - A label over a number is sentence case, 13 medium, `grey2`. The set pad's field labels are still 11 semibold capitals
   with 0.88 tracking.
@@ -221,13 +223,12 @@ From the top:
 1. Header: today's date, with the program and week under it ("Push Pull Legs · week 3" and a small chevron), which opens
    the program's page, in a target 44 tall. With no program it is a greeting, plain words.
 2. Week strip: seven day tiles with the letter above and the date below, the first and the last on the margins. Today is
-   a solid white tile (green once it's done) and its date is `redText`. Another day selected has a 2 pt white edge.
-   A record day has a medal on its corner. A swipe across the card selects the day after (to the left) or before (to the right), within the week; a drag that
-   is short or more along the page than across it does nothing (`HomeDaySwipe`). Selecting a day slides the card's content 24 sideways, later days from the
-   right; the hero behind it stays still. The last day tapped always wins. Once a week, the first time Home is seen after
+   a solid white tile (green once it's done) and its date is `redText`. Another day selected has a 2 pt white edge; a
+   missed day keeps its dashes, 2 pt and white. A record day has a medal on its corner. The edge moves at once for a tap
+   and when the card settles after a swipe. Once a week, the first time Home is seen after
    the workout that completes the program's week, today's tile fills with green from its foot (a fade under Reduce
    Motion).
-3. Day card, the hero: the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
+3. Day card, the hero, in the middle of the week's seven (below): the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
    the coach's line, a row for every lift and the button. The name is red only when the card's red key opens the workout
    it names: Start or Resume (`HomeCardRules.titleIsRed`). Any other day's is white, "Free day" over Start empty too.
 4. The day's numbers, on the page itself with no card. Under a day's lifts they are one line from margin to margin,
@@ -246,13 +247,14 @@ What these open is a page on Home's own stack, or the Quick log sheet. While a w
 the week strip, so Resume is first. The notices are read again each time Home shows.
 
 A lift's row is 48 tall, 44 on a phone under 830 tall: its icon, 26 wide, its name over its sets, and at the right
-today's weight in Unbounded 20 over a line of 13 pt that is always last time's best set, "last 160 × 5": the most reps
-at the heaviest weight of the last workout with that lift. The names, the hairlines and the coach's words start 36 in
+today's weight in Unbounded 20 over a line of 13 pt with last time's best set, "last 160 × 5": the most reps at the
+heaviest weight of the last workout with that lift. The names, the hairlines and the coach's words start 36 in
 from the card's margin (`HomeGrid.names`).
 
 - The weight went up: a green chip, "+5", and the weight in white. More reps at the same weight: "+1 rep".
-- It held: no chip, and the weight and the icon are grey. The same weight for fewer reps held too, and an all-out set
-  ("5+") counts only the reps it asks for.
+- It held, weight and reps both: no chip, the weight and the icon are grey, and the line is the one word "same". The
+  same weight for fewer reps held too, and its line is "last 95 × 10". An all-out set ("5+") counts only the reps it asks
+  for.
 - It came down: no chip, in white. Green is only for going up.
 - No earlier sets of the lift: "first time". The first workout of all doesn't say it on every row.
 - Body weight, a band and help from a machine: no line. A band is named by its level and a hold's sets are in seconds.
@@ -266,24 +268,51 @@ which opens the rest inside the card and can fold them again, so Start stands in
 Over the rows of a day that Start opens is the coach's line (`HomeCoachWords`), with Why at its right end when there is a
 reason to show. It gives the reason and never a weight, which the rows have. The first of these that is true:
 
-1. The engine's caution (`ProgramEngine.warning`): an unassigned machine, a setup that changed, a weight to repeat, the
-   last miss, a first weight to feel out. It may take two lines, so a longer one is cut to its sentences that fit.
+1. The engine's caution (`ProgramEngine.warning`): a setup that changed, a weight to repeat, the last miss, a first
+   weight to feel out. It may take two lines, so a longer one is cut to its sentences that fit. "Unassigned machine. Log
+   only." isn't one, since it would hold on any day with a cable; it is in Why.
 2. "Lighter week. Keep sets easy."
 3. "Bench goes up today.", or "2 lifts go up today." A rep gained counts. A name that doesn't fit, or could be another
    lift of the day, is "1 lift goes up today."
 4. "Same weights as last time.", when every lift that can be compared held and none is a first.
 
 Otherwise there is no line. Why opens a sheet with every lift's target and the reason for it. The small phone has no
-room for the line, and a day to come, done or under way doesn't have it. A lighter week is in the quiet line only where
+room for the line, nor has a card whose name is so long that the quiet line went under it, nor the accessibility text
+sizes; a day to come, done or under way doesn't have it. A lighter week is in the quiet line only where
 the coach's line doesn't say it.
 
-At the accessibility text sizes Start is 72 tall and stands over the lifts, right under the quiet line, and the coach's
-line follows it. A row's weight goes under its sets and grows to twice its size; its unit and chip stop at the first
-accessibility size.
+At the accessibility text sizes Start is 72 tall and stands over the lifts, right under the quiet line, with no coach's
+line. A row's weight goes under its sets and grows to twice its size; its unit and chip stop at 1.6 times, as the week
+strip's letters and dates do.
 
-The other days:
+### The week's cards
 
-- The first workout: the rows without weights, the first one saying to start light.
+Source: `Features/Home/HomePager.swift` (`HomePagerRules`, `HomePager`, `HomeCardPager`, `HomeStillCard`),
+`NavFold.places` in `DesignSystem/Shell.swift`.
+
+- Seven days, seven cards side by side, every day a stop, a rest day and a missed one too. They follow the finger; one
+  swipe moves one day, and never leaves the week. It is the system's sideways scroll view, with the page's gutter as its
+  margin and 8 between cards, so it tells a swipe from a scroll, takes back a press that turns into a swipe, and bounces
+  at Monday and Sunday.
+- The card is where it was, on the margins. Beside it 12 of each neighbour shows, 8 on the small phone: `heroKey` with a
+  10% white edge and no words. As a neighbour comes in it takes the card's own colour in step with the finger.
+- Each card has its own height. On the way from one to another both have one, which slides between the two with the
+  finger: the key stays at the card's foot, and the lifts above it are covered or uncovered from below. The day's numbers
+  and all that is under them ride along, and a section the nav pushes down for one of the two cards goes there gradually.
+- The day changes when the card settles: the strip's edge, the selection haptic and what the keys do. A tap on a tile, or
+  on a workout in Coming up, slides its card in at once on `travel`, however far; the newest tap wins.
+- Only the card in the middle is there for VoiceOver, is what the logger grows out of, and plays a haptic. "2 more lifts"
+  opened on it folds again when it leaves. A flick up or down on its title turns one day, says it ("Friday 11, planned,
+  Pull, 6 lifts") and moves the focus to that day's title.
+- While a workout is under way there is one card with no neighbours and no swipe. A tap on a tile fades another day in.
+- Under Reduce Motion nothing follows the finger: a swipe of 48 or more, mostly sideways, fades the next day in when it
+  ends (`HomeDaySwipe`). The neighbours' edges are still there.
+- A day chosen is forgotten when the date changes, at midnight or on coming back to the app: Home opens on today.
+
+### The other days
+
+- The first workout: the rows without weights and with no line under where they would be. The coach's line is "Your first
+  workout. Start light.", with no Why, and the first row's sets are "Pick a weight you could lift 15 times".
 - A workout under way: the set you are on, Resume, and "Exercises", closed, which holds the same rows. The lift under way
   shows a dot per set under its weight, and a lift done has a green tick.
 - A day done: every row has a green tick before its sets. A record's weight is gold with the "Best" medal chip, and its
@@ -292,7 +321,8 @@ The other days:
   in grey, and Train anyway.
 - Another rest day of the week: the same with no button ("Push Monday · 55 min"). One already gone shows today's workout
   while it is still to do ("Push today · 55 min"), then the program's next.
-- No lifts to list, such as a missed day: the coach's line. Days before the program began read "No workout".
+- A missed day: "Not logged", which opens the calendar, over "No workout saved this day.", and nothing else. Days before
+  the program began read "No workout".
 - No program: "Free day", with Pick a program, Your routines and Quick log as rows, and "Start empty", which opens the page
   where you pick the lifts first. What the card offers isn't repeated under it: there is no Your routines section, and
   the Library is its Exercises row alone, under a hairline.
