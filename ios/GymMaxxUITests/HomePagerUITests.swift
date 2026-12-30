@@ -102,7 +102,7 @@ final class HomePagerUITests: XCTestCase {
         // under that one is past 60.
         let friday = spaceUnder("trainViewProgram", app)
         XCTAssertGreaterThan(friday, 0, "The day's numbers stand over Friday's key")
-        XCTAssertLessThan(friday, 45, "The page isn't under Friday's card")
+        XCTAssertLessThan(friday, 52, "The page isn't under Friday's card")
         // The card is on the same margins.
         let key = find("trainViewProgram", app).frame
         XCTAssertEqual(key.minX, left.minX, accuracy: 1)

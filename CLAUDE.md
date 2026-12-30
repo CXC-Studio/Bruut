@@ -84,7 +84,7 @@ regenerated. From the repository root, after committing the source:
    or removed, also update the file count there (`git ls-files ios | wc -l`: 719 at build 29, 744 at build 30, 753 at build 31, 754 at build 32's
    second push, 756 with Home's rows, 757 with the Health fix, 760 with Train's sections on Home,
    758 with the Train tab gone, 759 with the day swipe,
-   764 with the audit fixes, 765 with the reworked Home's card, 770 with its pager and the Progress and Health fixes).
+   764 with the audit fixes, 765 with the reworked Home's card, 770 with its pager and the Progress and Health fixes; 772 at build 33 with the grey on every page and the pager's one card at rest).
 3. Put `git rev-parse HEAD:ios` in `.github/v13c/ios-tree` and in the tree test near the top of `.github/v13c/run.sh`.
 4. Commit those four files.
 
@@ -185,5 +185,10 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   limit as the cause. Four other dispatches that day were dropped by GitHub with no runner before any step ran.
 - At 19:20 UTC that day the status workflow still listed no build 32 at Apple (28 was `VALID`,
   `READY_FOR_BETA_TESTING`). Nobody had seen build 32 on a device.
-- Build 33 starts from aeb70f9 on `review/bruut-33`. Its first push changes only the CI targets.
+- Later that day the owner said build 32 was installed and running on his phone, the first time a build of this line
+  was seen on a device. Build 33 answers what he saw there.
+- Build 33 starts from aeb70f9 on `review/bruut-33`. It makes Home's two greys the page and the container on every
+  page of the iPhone app (the tokens `page` and `surface` in `BruutTokens.swift`; shared pictures, widgets and the
+  Watch keep their near-black), and Home's pager shows one day's card at rest with nothing of its neighbours, each card
+  at its own height through a swipe (`HomePager.swift`). Both were written without a device or simulator at hand.
 - The audit reports of 2026-12-22 are in `docs/audits/`.
