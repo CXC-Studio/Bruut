@@ -91,11 +91,36 @@ extension View {
     func docksKey() -> some View { modifier(DocksKey()) }
 }
 
-/// The fade under the floating nav (build 29): the page dims into the
-/// black over the last few points above the pill, so a line passing under
+/// Whether Home's own page is what shows on Home's tab. A page pushed over
+/// it keeps the app's black, so what the shell draws at the foot of the
+/// screen (the fade, the bar's glass) takes Home's grey only while this is
+/// true and Home is the tab.
+@Observable
+final class HomeFront {
+    static let shared = HomeFront()
+    var atRoot = true
+}
+
+/// The shell's two grounds: Home's grey, and the black of every other page.
+struct ShellGround: Equatable {
+    /// What the page fades to under the nav.
+    let page: Color
+    /// The nav's glass.
+    let glass: Color
+
+    static let home = ShellGround(page: BruutColor.homePage, glass: BottomNav.homeTint)
+    static let other = ShellGround(page: BruutColor.page, glass: BottomNav.tint)
+
+    static func of(tab: AppTab, atRoot: Bool) -> ShellGround { tab == .home && atRoot ? .home : .other }
+}
+
+/// The fade under the floating nav (build 29): the page dims into its own
+/// colour over the last few points above the pill, so a line passing under
 /// the glass fades instead of being cut. Drawn under the nav, never over
 /// it, and never in the way of a tap.
 struct NavEdgeFade: View {
+    /// The colour of the page it covers.
+    var color: Color = BruutColor.page
     /// How far above the pill's top the fade starts. Home's last line ends
     /// above this on every iPhone, so its numbers are never dimmed.
     static let reach: CGFloat = 18
@@ -111,10 +136,10 @@ struct NavEdgeFade: View {
     var body: some View {
         // Solid before the pill's middle, so no words show on either side
         // of it.
-        LinearGradient(stops: [.init(color: BruutColor.page.opacity(0), location: 0),
-                               .init(color: BruutColor.page.opacity(0.80), location: Self.stop(1.5)),
-                               .init(color: BruutColor.page, location: Self.stop(Self.solid)),
-                               .init(color: BruutColor.page, location: 1)],
+        LinearGradient(stops: [.init(color: color.opacity(0), location: 0),
+                               .init(color: color.opacity(0.80), location: Self.stop(1.5)),
+                               .init(color: color, location: Self.stop(Self.solid)),
+                               .init(color: color, location: 1)],
                        startPoint: .top, endPoint: .bottom)
             .frame(height: Self.height)
             .allowsHitTesting(false)
@@ -314,11 +339,11 @@ extension View {
 }
 
 /// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully
-/// rounded, the system's glass tinted dark (#1C1C20 at 46%). The current tab
-/// is a solid brand red pill (112 × 44, never tinted glass) with a black icon
-/// and its name; the others are icons only in white 90%, 52 × 44. The two
-/// widths are fixed, so the bar is the same size on every tab. The pill
-/// slides between tabs. Reduce Transparency is the glass's own.
+/// rounded, the system's glass tinted dark (#1C1C20, #18181C on Home). The
+/// current tab is a solid brand red pill (112 × 44, never tinted glass) with
+/// a black icon and its name; the others are icons only in white 90%,
+/// 52 × 44. The two widths are fixed, so the bar is the same size on every
+/// tab. The pill slides between tabs. Reduce Transparency is the glass's own.
 struct BottomNav: View {
     /// The pill's height, and the space under it above the home indicator.
     static let height: CGFloat = 58
@@ -361,6 +386,8 @@ struct BottomNav: View {
     var reselect: (AppTab) -> Void = { _ in }
     /// Another tab tapped: it opens at its root and its top.
     var switched: (AppTab) -> Void = { _ in }
+    /// The glass's tint: Home's is its own (`ShellGround`).
+    var tint: Color = BottomNav.tint
     @Namespace private var pill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -375,6 +402,9 @@ struct BottomNav: View {
     /// (green calendar, red wash) without adding any backing. The workout
     /// bar wears the same.
     static let tint = glassInk.opacity(0.82)
+    /// #18181C: the same glass over Home's grey page.
+    static let homeInk = BruutColor.hex(0x18181C)
+    static let homeTint = homeInk.opacity(0.82)
 
     var body: some View {
         HStack(spacing: Self.cellGap) {
@@ -384,7 +414,7 @@ struct BottomNav: View {
         }
         .padding(Self.inset)
         .frame(height: Self.height)
-        .glassEffect(.regular.tint(Self.tint), in: .capsule)
+        .glassEffect(.regular.tint(tint), in: .capsule)
         .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tabs")

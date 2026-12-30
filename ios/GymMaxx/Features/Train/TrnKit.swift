@@ -33,6 +33,9 @@ struct TrnMetrics {
 extension EnvironmentValues {
     /// Train's sizes, set once by each page from the screen's height.
     @Entry var trnMetrics = TrnMetrics(m: .phone)
+    /// What a row's glyph is drawn on, for its cut-outs (`TrnGlyph`). Home's
+    /// page and card set their own greys.
+    @Entry var rowGround: Color = BruutColor.page
 }
 
 // MARK: - The pushed page
@@ -606,15 +609,17 @@ struct TrnSegmented<Value: Hashable>: View {
 
 /// The rows' solid glyphs (TK.GL): program, plus, watch, calendar, the
 /// progression ramp, a pencil and the share arrow. Cut-outs are drawn in
-/// the page colour.
+/// the colour behind the row (`rowGround`): the page's black, or Home's
+/// greys.
 struct TrnGlyph: View {
     enum Kind { case program, plus, watch, calendar, ramp, log, share, minus }
     let kind: Kind
     var size: CGFloat = 22
     var color: Color = BruutColor.grey1
+    @Environment(\.rowGround) private var ground
 
     var body: some View {
-        let cut = BruutColor.page
+        let cut = ground
         let color = color
         let kind = kind
         Canvas { c, box in

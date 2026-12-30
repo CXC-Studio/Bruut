@@ -135,7 +135,7 @@ struct HomeDayCard: View {
         }
         .padding(grid.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .bruutHero()
+        .bruutHero(fill: BruutColor.homeCard)
         .splashArrival(.card)
     }
 }

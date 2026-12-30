@@ -7,9 +7,9 @@ import SwiftUI
 
 // MARK: - Surface
 
-/// The three surfaces (build 29, polish point 6): the page (#09090A), a
-/// card (L1, #121213, radius 20, nothing around it) and the one hero on a
-/// screen (L2, #1C1C1F, radius 28, a 1 pt top light at 7.5% white and a
+/// The three surfaces (build 29, polish point 6): the page (#09090A, Home's
+/// #151515), a card (L1, #121213, radius 20, nothing around it) and the one
+/// hero on a screen (L2, #1C1C1F, Home's #202023, radius 28, a 1 pt top light at 7.5% white and a
 /// 1 pt edge at 7%). No glow, no tint, no gradient, no shadow, and never a
 /// card inside a card: groups inside one are rows with hairlines.
 struct BruutSurface: ViewModifier {
@@ -44,9 +44,10 @@ extension View {
         modifier(BruutSurface(radius: radius, fill: fill, outline: outline))
     }
 
-    /// The screen's one hero (L2).
-    func bruutHero() -> some View {
-        modifier(BruutSurface(radius: BruutRadius.hero, fill: BruutColor.hero, outline: BruutColor.heroEdge, topLight: true))
+    /// The screen's one hero (L2). Home's stands on its own grey page and
+    /// takes its own fill.
+    func bruutHero(fill: Color = BruutColor.hero) -> some View {
+        modifier(BruutSurface(radius: BruutRadius.hero, fill: fill, outline: BruutColor.heroEdge, topLight: true))
     }
 }
 
@@ -524,7 +525,7 @@ struct BruutMedal: View {
 /// The medal pinned over the top-right corner of a tile or a glyph.
 struct BruutMedalPin: ViewModifier {
     var size: CGFloat = 13
-    var ring: Color = BruutColor.homePage
+    var ring: Color = BruutColor.page
     var dx: CGFloat = 0
     var dy: CGFloat = 0
 
@@ -538,7 +539,7 @@ struct BruutMedalPin: ViewModifier {
 }
 
 extension View {
-    func bruutMedalPin(size: CGFloat = 13, ring: Color = BruutColor.homePage, dx: CGFloat = 0, dy: CGFloat = 0) -> some View {
+    func bruutMedalPin(size: CGFloat = 13, ring: Color = BruutColor.page, dx: CGFloat = 0, dy: CGFloat = 0) -> some View {
         modifier(BruutMedalPin(size: size, ring: ring, dx: dx, dy: dy))
     }
 }
@@ -719,7 +720,10 @@ struct BruutWeekTile: View {
     var side: CGFloat = 38
     var iconSize: CGFloat = 20
     var medalSize: CGFloat = 13
-    var behind: Color = BruutColor.homePage
+    /// What the tile sits on, for the medal's ring.
+    var behind: Color = BruutColor.page
+    /// A day to come's fill: a card's, or Home's own on its grey page.
+    var coming: Color = BruutColor.surface
 
     var body: some View {
         let r = BruutRadius.tile(side)
@@ -733,7 +737,7 @@ struct BruutWeekTile: View {
                 shape.fill(BruutColor.text)
                 BruutLiftIcon(key: iconKey, size: iconSize, color: BruutColor.ink, centred: true)
             case .planned:
-                Color.clear.bruutSurface(radius: r)
+                Color.clear.bruutSurface(radius: r, fill: coming)
                 BruutLiftIcon(key: iconKey, size: iconSize, color: BruutColor.grey1, centred: true)
             case .rest:
                 shape.strokeBorder(BruutColor.hair, lineWidth: 1)

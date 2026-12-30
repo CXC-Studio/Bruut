@@ -150,7 +150,7 @@ struct HomeFreeRows: View {
         VStack(spacing: 0) {
             ForEach(HomeFreeRow.allCases) { r in
                 if r != .program {
-                    Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, 36).accessibilityHidden(true)
+                    Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, HomeGrid.names).accessibilityHidden(true)
                 }
                 switch r {
                 case .program:
@@ -169,6 +169,7 @@ struct HomeFreeRows: View {
             }
         }
         // Build 29: rows with a hairline on the hero, never a card inside it.
+        .environment(\.rowGround, BruutColor.homeCard)
     }
 
     private func row(_ r: HomeFreeRow, sub: String, id: String, action: @escaping () -> Void,

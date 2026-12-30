@@ -453,6 +453,10 @@ struct RootView: View {
     @State private var pads = PadPresence.shared
     /// Build 30: a page with its own key docked over the nav.
     @State private var docked = DockedKeys.shared
+    /// Home's own page is showing on its tab, not one pushed over it.
+    @State private var homeFront = HomeFront.shared
+    /// Home's grey at the foot of the screen, or the other pages' black.
+    private var ground: ShellGround { ShellGround.of(tab: tab, atRoot: homeFront.atRoot) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The keyboard or a number pad is up: no nav, no rest pill.
@@ -515,7 +519,7 @@ struct RootView: View {
                     // as one group; lists need no room for a second bar.
                     HStack(spacing: BottomNav.pillGap(small: smallScreen)) {
                         if showsRestPill {
-                            RestPill(size: BottomNav.pill(small: smallScreen))
+                            RestPill(size: BottomNav.pill(small: smallScreen), tint: ground.glass)
                                 .transition(pillArrival)
                         }
                     BottomNav(selection: $tab, reselect: { again in
@@ -538,18 +542,18 @@ struct RootView: View {
                             tops.animated = false
                             showTop(next)
                         }
-                    })
+                    }, tint: ground.glass)
                     }
                     .animation(Motion.animation(Motion.change, reduceMotion: reduceMotion), value: showsRestPill)
                 }
                 .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion),
                            value: WorkoutDeletedToast.shownID(at: .tabs, session))
                 .padding(.bottom, BottomNav.lift)
-                // Build 29: the page fades into the black under the pill,
-                // edge to edge and down past the home indicator.
+                // Build 29: the page fades into its own colour under the
+                // pill, edge to edge and down past the home indicator.
                 .frame(maxWidth: .infinity)
                 .background(alignment: .bottom) {
-                    NavEdgeFade()
+                    NavEdgeFade(color: ground.page)
                         .opacity(docked.up ? 0 : 1)
                         .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: docked.up)
                         .padding(.bottom, -NavEdgeFade.below)

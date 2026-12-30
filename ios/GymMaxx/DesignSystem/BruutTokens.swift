@@ -18,13 +18,17 @@ enum BruutColor {
 
     /// #09090A: the page under the logger and every tab.
     static let page = hex(0x09090A)
-    /// Home's own page. The same value as the logger's today; kept apart
-    /// so the owner can move one without the other.
-    static let homePage = hex(0x09090A)
+    /// #151515: Home's own page, the grey of the owner's board (Dec 30
+    /// 2026). Only Home: every other page keeps `page`.
+    static let homePage = hex(0x151515)
+    /// #202023: the day's card on Home's grey page (`bruutHero(fill:)`).
+    static let homeCard = hex(0x202023)
+    /// #222224: a day to come in Home's week strip.
+    static let homeTile = hex(0x222224)
     /// #121213: cards and tiles (L1). Build 29: no outline, no top light.
     static let surface = hex(0x121213)
-    /// #1C1C1F: the one hero on a screen (L2): Home's workout card and
-    /// Health's water. Radius 28, the 1 pt top light and a 7% edge
+    /// #1C1C1F: the one hero on a screen (L2): Health's water, Done's and
+    /// onboarding's (Home's is `homeCard`). Radius 28, the 1 pt top light and a 7% edge
     /// (`bruutHero`).
     static let hero = hex(0x1C1C1F)
     /// #2A2A2D: a key or chip on the hero.
@@ -55,6 +59,8 @@ enum BruutColor {
     static let grey1 = hex(0xB3B3B8)
     /// #909096: labels, captions, units.
     static let grey2 = hex(0x909096)
+    /// #C8C8CC: on Home's card, a weight that held since last time.
+    static let held = hex(0xC8C8CC)
     /// #5F5F65: dashes and quiet marks, never text.
     static let grey3 = hex(0x5F5F65)
 
@@ -78,6 +84,8 @@ enum BruutColor {
     static let chip = hex(0xF2F2F3, 0.08)
     /// The +5 chip's fill.
     static let upChip = hex(0x2FD67B, 0.13)
+    /// The Best chip's fill on Home's card.
+    static let bestChip = hex(0xE8B34A, 0.15)
     /// Water's +12 oz chip.
     static let waterChip = hex(0x4AA3FF, 0.16)
 }
@@ -110,12 +118,13 @@ enum BruutFont {
     /// Unbounded Bold, scaled like the words but capped at 1.6x, so a
     /// title still fits a line at the accessibility sizes. Its digits are
     /// the font's fixed-width ones, so a rolling number doesn't wobble.
-    static func wide(_ size: CGFloat, _ type: DynamicTypeSize) -> Font {
-        Font.custom(TileType.fontName, fixedSize: wideSize(size, type)).monospacedDigit()
+    /// `most` is that cap, for a number with a line to itself.
+    static func wide(_ size: CGFloat, _ type: DynamicTypeSize, most: CGFloat = 1.6) -> Font {
+        Font.custom(TileType.fontName, fixedSize: wideSize(size, type, most: most)).monospacedDigit()
     }
 
-    static func wideSize(_ size: CGFloat, _ type: DynamicTypeSize) -> CGFloat {
-        min(size * HomeType.factor(type), size * 1.6)
+    static func wideSize(_ size: CGFloat, _ type: DynamicTypeSize, most: CGFloat = 1.6) -> CGFloat {
+        min(size * HomeType.factor(type), size * most)
     }
 
     /// The 11 pt caps label's letter spacing (0.08 em).

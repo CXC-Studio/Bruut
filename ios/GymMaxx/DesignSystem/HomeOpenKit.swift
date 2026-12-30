@@ -17,8 +17,9 @@ enum HomeOpen {
               blue: Double(v & 0xFF) / 255, opacity: alpha)
     }
 
-    /// The page, flat: no wash.
-    static let page = BruutColor.homePage
+    /// The page, flat: no wash. What still draws with this kit is off Home,
+    /// so it is every other page's black.
+    static let page = BruutColor.page
     /// The cards (Volume, This week, Last 5 weeks, the record slot).
     static let card = BruutColor.surface
     static let cardLine = hex(0x2E2E32)

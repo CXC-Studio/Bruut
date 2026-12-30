@@ -476,6 +476,8 @@ struct RestPill: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var size: CGFloat = 58
+    /// The nav's own glass beside it (`ShellGround`).
+    var tint: Color = BottomNav.tint
 
     var body: some View {
         if let end = session.restEndsAt {
@@ -494,7 +496,7 @@ struct RestPill: View {
                 .contentShape(.circle)
         }
         .buttonStyle(BruutPressStyle(scale: 0.92))
-        .glassEffect(session.restOver ? .regular.tint(BruutColor.text) : .regular.tint(BottomNav.tint), in: .circle)
+        .glassEffect(session.restOver ? .regular.tint(BruutColor.text) : .regular.tint(tint), in: .circle)
         .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)

@@ -17,6 +17,8 @@ struct TrnDayStrip: View {
     var stripID: String? = nil
     /// What the tiles sit on, for the record medal's ring.
     var behind: Color = BruutColor.surface
+    /// A day to come's fill (`BruutWeekTile.coming`).
+    var coming: Color = BruutColor.surface
     /// Home: the splash lands on the days.
     var splash = false
     /// Nil on the finish receipt, where the week is only to look at.
@@ -91,7 +93,7 @@ struct TrnDayStrip: View {
         let icon = (side * 0.5).rounded()
         let face = BruutWeekTile(look: Self.look(d), iconKey: d.icon, record: false, selected: false,
                                  side: side, iconSize: icon, medalSize: 13,
-                                 behind: behind)
+                                 behind: behind, coming: coming)
         if d.isToday, let fill {
             ZStack {
                 BruutWeekTile(look: .today, iconKey: d.icon, selected: false, side: side,

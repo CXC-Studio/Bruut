@@ -179,6 +179,16 @@ nonisolated struct HomeGrid: Equatable, Sendable {
     /// From This week's head to its numbers.
     let week: CGFloat
 
+    /// The same on every iPhone and at every text size: a lift's figure in
+    /// the card, and where the names start, 10 past it. The hairlines and the
+    /// coach's words start there too.
+    static let icon: CGFloat = 26
+    static let names: CGFloat = 36
+    /// The coach's mark, in the figures' column.
+    static let mark: CGFloat = 20
+    /// The red key at the accessibility sizes.
+    static let largeKey: CGFloat = 72
+
     /// 402 x 874 and taller, as drawn.
     static let tall = HomeGrid(strip: 18, section: 20, rule: 16, pad: 24, block: 24, line: 20, lead: 12, list: 8,
                                row: 48, foot: 14, day: 9, label: 8, bar: 12, week: 16)
@@ -242,8 +252,10 @@ extension View {
     /// Unbounded in the line Home gives it (`HomeInk`): `size` is the size
     /// before Dynamic Type, `word` the text when its first letter should
     /// stand on the margin.
-    func homeInk(_ em: CGFloat, size: CGFloat, _ type: DynamicTypeSize, from word: String = "") -> some View {
-        let drawn = BruutFont.wideSize(size, type)
+    /// `most` is the font's own cap (`BruutFont.wide`).
+    func homeInk(_ em: CGFloat, size: CGFloat, _ type: DynamicTypeSize, from word: String = "",
+                 most: CGFloat = 1.6) -> some View {
+        let drawn = BruutFont.wideSize(size, type, most: most)
         return padding(.vertical, -HomeInk.trim(em, size: drawn))
             .padding(.leading, -HomeInk.lead(word) * drawn)
     }

@@ -280,6 +280,7 @@ struct HomeView: View {
                 ForEach(page.parts) { part($0, page) }
             }
             .environment(\.trnMetrics, TrnMetrics(m: page.m))
+            .environment(\.rowGround, BruutColor.homePage)
             .padding(.top, Self.pageTop)
             .clearsNav()
         }
@@ -343,6 +344,8 @@ struct HomeView: View {
         // Home is alive from launch: what changed under the logger or behind
         // another tab is read when it shows again.
         .onChange(of: stage) { _, now in if now.seen { notices.read() } }
+        // The shell's foot takes Home's grey only under Home's own page.
+        .onChange(of: pushed || editing, initial: true) { _, away in HomeFront.shared.atRoot = !away }
         .task(id: stage) { await weekMoment() }
     }
 
@@ -404,7 +407,7 @@ struct HomeView: View {
                 .rise(0, $shown)
         case .strip:
             TrnDayStrip(days: p.row, selected: p.shownDay, m: m, fill: weekFill, stripID: "homeWeek",
-                        behind: BruutColor.homePage, splash: true) { i in
+                        behind: BruutColor.homePage, coming: BruutColor.homeTile, splash: true) { i in
                 select(i, today: p.ctx.today)
             }
             .padding(.horizontal, m.gutter)
