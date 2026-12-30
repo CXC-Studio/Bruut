@@ -14,17 +14,17 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 
 | Token | Value | Use |
 |---|---|---|
-| `page` | #09090A | The page, on every screen but Home |
-| `homePage` | #151515 | Home's page |
-| `homeCard` | #202023 | The day's card on Home |
+| `page` | #151515 | The page, on every screen, sheet and cover |
+| `surface` | #202023 | Every container: cards, tiles, docked pads; no outline |
+| `homePage`, `homeCard`, `hero` | `page`, `surface`, `surface` | Home's page, its day card, the one hero on a screen: names for the same two colours |
 | `peekEdge` | White at 10% | The edge of the days beside it, filled with `heroKey` |
 | `homeTile` | #222224 | A day to come in Home's week strip |
-| `surface` | #121213 | Cards; no outline |
-| `hero` | #1C1C1F | The one hero on a screen (Home's is `homeCard`) |
-| `heroKey` | #2A2A2D | A key or chip on the hero; on Home, the days beside the card |
-| `raised` | #1B1B1D | Raised controls on a card, the avatar, pad function keys |
-| `track` | #222224 | Unfilled meters and bars |
-| `key` | #303033 | Pad digits, past weeks' bars |
+| `heroKey`, `raised` | #2A2A2D | A key, chip or raised control on a container or on the page, pad function keys; on Home, the days beside the card |
+| `avatar` | #1B1B1D | The avatar's plate with no photo, on the page with a `rim2` ring |
+| `track` | #2F2F33 | Unfilled meters and bars |
+| `homeTrack` | #222224 | Unfilled meters where Home draws them, on its page, and the rest pill's ring on the nav's glass |
+| `key` | #3C3C40 | Pad digits, the pad's active field, past weeks' bars |
+| `pictureGround`, `pictureTile` | #09090A, #121213 | The ground and tiles of the pictures the app makes to share |
 | `hair` | #BABABA at 10% | Hairlines between rows |
 | `rim`, `rim2`, `rim3` | #D0D0D0 6%, #D9D9D9 13%, #DFDFDF 22% | Outlines: surface, key, small pill |
 | `text` | #F2F2F3 | Text |
@@ -42,20 +42,27 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 | `upChip`, `waterChip` | `green` 13%, `blue` 16% | The increase chip and logged rows, water's quick adds |
 | `bestChip` | `gold` 15% | "Best" on Home's card |
 
-The greys are Home's alone, by the owner's decision of 2026-12-30: its page, its card, its days to come and the foot of
-the screen under it. A page pushed over Home, a sheet and the other tabs stay on `page`. On the grey card the lowest
-text is `grey2`, 5.1 to 1, and the red title is 4.3 (`Build32ColoredTitleTests`).
+One page and one container on the whole app: build 32 gave Home these greys, and on 2026-12-30 the owner asked for them
+on every page (build 33). Each step up is lighter than what is under it: page, container, raised control, `key`; a
+`track` is lighter than the container it is on. The lowest text is `grey2`: 5.7 to 1 on the page, 5.1 on a container and
+4.5 on a raised control. On a `key` small words are `grey1` or lighter. The red title is 4.3 on Home's card
+(`Build33GroundsTests`, `Build32ColoredTitleTests`).
 
-`Sprint` (`DesignSystem/Sprint.swift`), `HomeOpen` and `LiftTile` are older kits with some of their own greys and
-edges. They are still in use, so a screen may not match this table everywhere.
+Pictures made to share (the workout's story and square, a record, the week, the year, a badge) keep their near-black
+ground: they leave the app. So do the dimming behind a moment (the 3-2-1, a badge earned) and the photo cropper.
+The launch screen (`LaunchBlack` in `Resources/Launch.xcassets`) and the splash stand on `page`.
+
+`Sprint` (`DesignSystem/Sprint.swift`), `HomeOpen`, `BoardPalette`, `Ahead`, `HealthLook` and `LiftTile` are older kits.
+Their pages, cards, raised controls and tracks point at the tokens above; `Sprint.line` (#39393D) is their hairline and
+outline. A few marks keep greys of their own.
 
 ## Surfaces and sizes
 
 Source: `DesignSystem/BruutKit.swift` (`BruutSurface`), `DesignSystem/BruutTokens.swift` (`BruutMetrics`,
 `BruutRadius`), `DesignSystem/Sprint.swift` (`Space`).
 
-- Three levels: the page, a card (radius 20, fill only), and one hero per screen (radius 28, a 1 pt edge of #D0D0D0 at
-  7%, a 1 pt light along the top of white at 7.5%). No glow, gradient or shadow, and no card inside a card: groups
+- Two fills: the page, and a container on it (radius 20, fill only). The one hero per screen is the same container at
+  radius 28 with a 1 pt edge of #D0D0D0 at 7% and a 1 pt light along the top of white at 7.5%. No glow, gradient or shadow, and no card inside a card: groups
   within a card are rows with hairlines.
 - The heroes are Home's day card and Health's water card.
 
@@ -162,10 +169,10 @@ Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `Ap
   white at 90%, in a 52 × 44 target, 2 apart. The bar is 234 wide (`BottomNav.width`) whichever tab is
   current, so nothing in it moves but the red capsule, on `land`. The page changes at once.
 - Icons: a filled house, three rising bars, a heart with a pulse cut out.
-- System Liquid Glass tinted #1C1C20 at 82% (#18181C under Home's own page, as the rest pill beside it), with a black
+- System Liquid Glass tinted #18181C at 82%, as the rest pill beside it, with a black
   45% shadow, radius 6, 2 down. The tint is dense so that colour passing underneath does not glow through.
 - Holding a tab shows its name large.
-- Behind it the page fades towards its own colour (Home's grey, black elsewhere: `ShellGround`), from 18 above the bar
+- Behind it the page fades towards its own colour (`ShellGround`), from 18 above the bar
   to past the home indicator. It is solid from 26 below the bar's top, so words resting there don't show beside the bar.
   A page with its own key docked at the foot (`docksKey()`) turns the fade off.
 - With the page at its top, a section on Home, Progress or Health never rests half behind the bar (`NavFold`). Its
@@ -413,7 +420,7 @@ home indicator in Profile, over the keys on Done (`WorkoutDeletedToast`). If Und
 With no workouts there is one card, "Your progress starts with one workout", with "See today's workout", and a short
 More.
 
-Year in Iron stands on the page's black: the best month and day are white bars, the others `key`; the dots are green,
+Year in Iron stands on the page: the best month and day are white bars, the others `key`; the dots are green,
 gold for a record day and `track` for a rest day, with nothing drawn before the first workout or after today (`YearInk`).
 The share card's wordmark is red.
 
@@ -630,4 +637,4 @@ Source: `ios/GymMaxxWidgets/`, `Shared/WidgetStyle.swift`, `Shared/WidgetFaces.s
 Source: `DesignSystem/LiftFigures.swift`, `LiftFiguresData.swift`, `ExerciseArt.swift` (`LiftThumb`).
 
 Every lift in the library has a drawn figure on a 24-unit grid, which `LiftFiguresTests` checks. `LiftThumb` shows it in
-a 40 tile: white at 94%, a 1 pt #2E2E32 edge, no fill, corner 28% of the size.
+a 40 tile: white at 94%, a 1 pt `Sprint.line` edge, no fill, corner 28% of the size.
