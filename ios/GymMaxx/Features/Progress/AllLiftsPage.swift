@@ -5,14 +5,14 @@ struct TrackedLift: Identifiable, Equatable {
     let name: String
     /// The newest workout with it.
     let last: Date
-    /// That workout's top set, "205 × 5", and its sets, "3 × 8" or "4 sets".
+    /// That workout's top set, "205 × 5" as Home's "last" and the lift's own
+    /// page have it, and its sets, "3 × 8" or "4 sets".
     let top: String
     let scheme: String
-    /// That workout set a record on it.
+    /// That top set was saved as a record.
     let record: Bool
     /// Its muscles, for search.
     let muscles: String
-    var latest: String? = nil
     /// A weight in each hand: the row's second line says so.
     var pair = false
     var id: String { name.lowercased() }
@@ -42,12 +42,25 @@ enum AllLifts {
             let timed = style == .bodyweight && FullBodyRules.timedLifts.contains(name)
             let scheme = even ? "\(session.count) × \(savedReps(last))" + (timed ? " sec" : "") : countLabel(session.count, "set")
             let top = summary.top ?? last
-            let topText = timed ? "\(top.reps) sec" : top.weight > 0 ? "\(Units.number(top.weight)) × \(savedReps(top))" : "\(savedReps(top)) reps"
-            out.append(TrackedLift(name: name, last: newest, top: topText, scheme: scheme,
-                                   record: session.contains(where: \.record), muscles: muscles(name),
-                                   latest: savedLine(last, style: style, hands: false), pair: style == .pair))
+            out.append(TrackedLift(name: name, last: newest, top: setWords(top, style: style), scheme: scheme,
+                                   record: top.record, muscles: muscles(name), pair: style == .pair))
         }
         return out.sorted { a, b in a.last != b.last ? a.last > b.last : a.name < b.name }
+    }
+
+    /// A set with no unit, in the unit you lift in: "205 × 5", "+25 × 8",
+    /// "40 assist × 6", "Band 3 × 10", "12 reps", "45 sec".
+    static func setWords(_ row: LoggedSet, style: SetStyle) -> String {
+        let reps = savedReps(row)
+        if style == .bodyweight { return FullBodyRules.timedLifts.contains(row.lift) ? "\(row.reps) sec" : "\(reps) reps" }
+        if ExerciseLibrary.named(row.lift)?.equipment == .band { return "Band \(BandLevel.clamp(row.weight)) × \(reps)" }
+        guard row.weight > 0 else { return "\(reps) reps" }
+        let load = Units.number(row.weight)
+        switch style {
+        case .weighted: return "+\(load) × \(reps)"
+        case .assisted: return "\(load) assist × \(reps)"
+        default: return "\(load) × \(reps)"
+        }
     }
 
     static func savedReps(_ row: LoggedSet) -> String {
@@ -104,8 +117,7 @@ enum AllLifts {
 
 /// Every tracked lift is searchable by name and muscle.
 /// Every lift you've logged, last trained first: the lift's icon, when and
-/// how, the last set at the right (gold for a lift whose newest set was a
-/// record). Search by lift or muscle. Opens the lift page.
+/// how, that workout's best set at the right (gold when it was a record). Search by lift or muscle. Opens the lift page.
 struct AllLiftsPage: View {
     @State private var query = ""
     @State private var m = BruutMetrics.phone
@@ -150,18 +162,18 @@ struct AllLiftsPage: View {
         BruutSearchField(prompt: "Search \(count) lifts or a muscle", text: $query, identifier: "allLiftsSearch")
     }
 
-    /// The last saved entry is neutral across machines and assistance. The
+    /// The best set of each lift's last workout, the one Home calls "last". The
     /// rows are on the page itself, as the library's and the records' are.
     private func everyTile(_ lifts: [TrackedLift], now: Date, cal: Calendar) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BruutSectionHeader(title: "Last trained first", note: "Last set")
+            BruutSectionHeader(title: "Last trained first", note: "Best set")
             VStack(spacing: 0) {
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
                     NavigationLink(value: Route.lift(l.name)) {
-                        // The last set is always whole: beside it the name, always
+                        // The set is always whole: beside it the name, always
                         // written out, takes a second line. At the accessibility
                         // sizes the set goes under the name.
-                        let set = l.latest ?? l.top
+                        let set = l.top
                         let large = type.isAccessibilitySize
                         HStack(spacing: m.prgTextGap) {
                             BruutLiftIcon(key: BruutIcons.key(lift: l.name), size: 20, color: BruutColor.grey1, centred: true)
@@ -179,7 +191,7 @@ struct AllLiftsPage: View {
                                     .foregroundStyle(BruutColor.text)
                                     .lineLimit(large ? 3 : 2)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if large { lastSet(set, record: l.record) }
+                                if large { bestSet(set, record: l.record) }
                                 Text(AllLifts.line(l, day: AllLifts.dayWord(l.last, now: now, calendar: cal)))
                                     .font(BruutFont.text(13, .medium, type))
                                     .foregroundStyle(BruutColor.grey2)
@@ -190,7 +202,7 @@ struct AllLiftsPage: View {
                             .layoutPriority(1)
                             Spacer(minLength: 6)
                             if !large {
-                                lastSet(set, record: l.record)
+                                bestSet(set, record: l.record)
                                     .lineLimit(1)
                                     .fixedSize()
                                     .layoutPriority(2)
@@ -213,7 +225,7 @@ struct AllLiftsPage: View {
         }
     }
 
-    private func lastSet(_ words: String, record: Bool) -> some View {
+    private func bestSet(_ words: String, record: Bool) -> some View {
         Text(words)
             .font(BruutFont.text(15, .medium, type))
             .foregroundStyle(record ? BruutColor.gold : BruutColor.grey1)
