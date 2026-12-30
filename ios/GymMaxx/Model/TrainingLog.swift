@@ -352,9 +352,20 @@ enum TrainingLog {
         let s = weeklySummary(logs: all, restDays: restDays.filter { $0 <= now }, target: target,
                               weekOf: lastWeek, weeksBack: 1)
         let days = Set(week.map { cal.startOfDay(for: $0.date) }).count
+        let program = UserDefaults.standard.string(forKey: TodayWorkout.programKey) ?? ""
+        let goal = recapTarget(yours: s.current?.target ?? target, program: ProgramRun.trainingDays(program),
+                               since: ProgramRun.activeSince(program).map { cal.startOfDay(for: $0) }, week: lastWeek)
         return Recap(weekNumber: cal.component(.weekOfYear, from: lastWeek),
-                     sessions: days, target: s.current?.target ?? target, streak: s.streak,
+                     sessions: days, target: goal, streak: s.streak,
                      volumeChange: change, records: week.flatMap(\.records))
+    }
+
+    /// The goal last week was counted against: the program's own days when
+    /// you were on it for all of that week, as Home counted it then; your
+    /// own goal for a week that was (even partly) before it.
+    nonisolated static func recapTarget(yours: Int, program: Int?, since: Date?, week: Date) -> Int {
+        guard let program, let since, since <= week else { return yours }
+        return program
     }
 
     // MARK: Demo history

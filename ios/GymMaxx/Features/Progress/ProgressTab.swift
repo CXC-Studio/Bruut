@@ -11,6 +11,7 @@ struct ProgressTab: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
     @State private var range: PrgRange = PrgRange.launch ?? .quarter
+    @AppStorage(TodayWorkout.programKey) private var program = ""
     @State private var reloads = 0
     @State private var bodyStore = BodyStore.shared
     @State private var book: YearInIronLink?
@@ -27,7 +28,7 @@ struct ProgressTab: View {
         let _ = reloads
         let _ = session.historyRevision
         let now = HomeDemo.now
-        let summary = PrgSummary.current(range: range, now: now)
+        let summary = PrgSummary.current(range: range, now: now, program: program)
         ScrollView {
             NavFoldStack(navTop: foldTop, solid: NavEdgeFade.solid) {
                 PrgTabHeader(title: "Progress", sub: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
@@ -165,7 +166,7 @@ struct ProgressTab: View {
         let top = max(Double(s.target) * 1.5, (values.max() ?? 0) * 1.06, 1)
         return Button { path.append(CalendarLink()) } label: {
             PrgCard(m: m, bottom: m.pad - 1) {
-                PrgCardLabel(label: "Workouts", note: "target \(s.target)", chevron: true)
+                PrgCardLabel(label: "Workouts", note: type.isAccessibilitySize ? s.weekText : s.weekText + " this week", chevron: true)
                 PrgNumberRow(value: "\(s.workouts)", unit: s.workouts == 1 ? "workout" : "workouts", size: m.tileNumber) {
                     if s.streak > 0 {
                         Text("\(s.streak)-week streak")
@@ -191,7 +192,7 @@ struct ProgressTab: View {
         .buttonStyle(BruutPressStyle(scale: 0.985))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Workouts, \(s.range.spoken.lowercased())")
-        .accessibilityValue("\(s.workouts) since \(s.fromText), target \(s.target) a week" + (s.streak > 0 ? ", \(s.streak) week streak" : ""))
+        .accessibilityValue("\(s.workouts) since \(s.fromText), \(s.weekText) this week" + (s.streak > 0 ? ", \(s.streak) week streak" : ""))
         .accessibilityHint("Opens history")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("progressWorkouts")

@@ -86,7 +86,14 @@ struct PrgSummary {
     /// Records from `from`, newest first.
     let records: [RecordPlate]
     let streak: Int
+    /// This week's goal, as Home counts it.
     let target: Int
+    /// Days trained this week, as Home counts them: two workouts in a day
+    /// are one.
+    let daysThisWeek: Int
+
+    /// This week against its goal, in Home's words: "3 of 6 done".
+    var weekText: String { PrgWeekWords.done(daysThisWeek, of: target) }
 
     var workouts: Int { logs.count }
     var volume: Int { logs.reduce(0) { $0 + max(0, $1.volume) } }
@@ -151,16 +158,29 @@ struct PrgSummary {
                                   current: end == starts.count, weeks: end - begin), at: 0)
             end = begin
         }
+        let days = Set(past.filter { $0.date >= thisWeek }.map { cal.startOfDay(for: $0.date) }).count
         let records = plates.filter { $0.date >= firstWeek && $0.date <= now }.sorted { $0.date > $1.date }
         return PrgSummary(range: range, from: firstWeek, now: now, logs: inRange, allWorkouts: past.count, bars: bars,
-                          weekCount: starts.count, records: records, streak: streak, target: target)
+                          weekCount: starts.count, records: records, streak: streak, target: target,
+                          daysThisWeek: days)
     }
 
-    /// From this phone: the same log, records and streak Home reads.
-    static func current(range: PrgRange, now: Date) -> PrgSummary {
+    /// From this phone: the same log, records and streak Home reads, and
+    /// the same weekly goal: the program's own days, or yours without one.
+    static func current(range: PrgRange, now: Date, program: String) -> PrgSummary {
         let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         return make(range: range, now: now, logs: logs, plates: PlateWall.current(now: now), calendar: TrainingLog.calendar,
-                    streak: TrainingLog.summary(now: now).streak, target: HomeView.weekTarget(now: now))
+                    streak: TrainingLog.summary(now: now).streak, target: HomeView.weekTarget(now: now, program: program))
+    }
+}
+
+// MARK: - Week words
+
+/// One count for the week on Home and Progress: "3 of 6 done", or "3 done"
+/// with no goal.
+enum PrgWeekWords {
+    static func done(_ days: Int, of target: Int) -> String {
+        target > 0 ? "\(days) of \(target) done" : "\(days) done"
     }
 }
 
