@@ -10,6 +10,35 @@ nonisolated enum HltWeighInWords {
         return (now - then) / 10
     }
 
+    /// Over the pad's time: "WHEN · TODAY", "WHEN · DEC 2", with the year
+    /// when it isn't this one.
+    static func whenLabel(_ date: Date, calendar: Calendar, now: Date = .now) -> String {
+        let day: String
+        if calendar.isDate(date, inSameDayAs: now) {
+            day = "Today"
+        } else if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: y) {
+            day = "Yesterday"
+        } else if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            day = date.formatted(.dateTime.month(.abbreviated).day())
+        } else {
+            day = date.formatted(.dateTime.month(.abbreviated).day().year())
+        }
+        return "When · \(day)".uppercased()
+    }
+
+    /// What a new weigh-in is compared with, in the sentence under it:
+    /// "earlier today", "yesterday", "last time"; for a day already past, the
+    /// one before it by its date.
+    static func before(_ last: Date, weighed date: Date, calendar: Calendar, now: Date = .now) -> String {
+        guard calendar.isDate(date, inSameDayAs: now) else {
+            return calendar.isDate(last, inSameDayAs: date) ? "earlier that day"
+                : last.formatted(.dateTime.month(.abbreviated).day())
+        }
+        if calendar.isDate(last, inSameDayAs: now) { return "earlier today" }
+        if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(last, inSameDayAs: y) { return "yesterday" }
+        return "last time"
+    }
+
     /// "Average 184.9 lb" for a month's weigh-ins; nil with none.
     static func average(_ kilograms: [Double], units: BodyUnits) -> String? {
         guard !kilograms.isEmpty else { return nil }

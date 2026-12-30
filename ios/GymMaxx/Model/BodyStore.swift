@@ -227,6 +227,10 @@ final class BodyStore {
     /// The trend on the day of `date`, kg.
     func trend(on date: Date) -> Double? { BodyTrend.trend(on: date, in: trendDays, calendar: calendar) }
 
+    /// The newest weigh-in before a moment: what one logged for it is
+    /// compared with.
+    func reading(before date: Date) -> BodyReading? { readings.last { $0.date < date } }
+
     /// The weigh-in before `reading`, for "change since last".
     func previous(before reading: BodyReading) -> BodyReading? {
         guard let i = readings.firstIndex(of: reading), i > 0 else { return nil }

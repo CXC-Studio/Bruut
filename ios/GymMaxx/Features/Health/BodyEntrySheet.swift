@@ -4,7 +4,8 @@ import SwiftUI
 /// mornings are a nudge or two and Save. Also edits a weigh-in.
 ///
 /// - The first digit replaces the number it opened with; ±0.1 and ±1 nudge it.
-/// - When defaults to now; change it to log a weigh-in you missed.
+/// - When defaults to now and always names its day; change it to log a
+///   weigh-in you missed, which is then compared with the one before it.
 /// - The unit follows the app's setting (`BodyUnits.app`).
 /// - Save is the sheet's one primary action. Out of range, it's off and the
 ///   line under the number says the range in amber.
@@ -125,8 +126,9 @@ struct WeightEntrySheet: View {
             SetPad(fields: [
                        PadField(id: "weight", label: units.massSymbol.uppercased(), value: draft.display, active: true,
                                 spoken: "Weight, \(draft.display) \(units.massSpoken)", identifier: "padWeight"),
-                       PadField(id: "time", label: "TIME", value: date.formatted(date: .omitted, time: .shortened),
-                                spoken: "Time, \(BodyDates.short(date, calendar: store.calendar))", identifier: "padTime"),
+                       PadField(id: "time", label: HltWeighInWords.whenLabel(date, calendar: store.calendar),
+                                value: date.formatted(date: .omitted, time: .shortened),
+                                spoken: "When, \(BodyDates.spoken(date))", identifier: "padTime"),
                    ],
                    pick: { id in if id == "time" { pickingDate = true } },
                    decimal: true,
@@ -195,10 +197,9 @@ struct WeightEntrySheet: View {
 
     /// Describe the change without judging its direction.
     private var maths: Text? {
-        guard mode == .new, let last = store.latest, let v = draft.value, isValid else { return nil }
+        guard mode == .new, let last = store.reading(before: date), let v = draft.value, isValid else { return nil }
         let change = v - units.mass(last.value)
-        let when = store.calendar.isDateInYesterday(last.date) ? "yesterday"
-            : store.calendar.isDateInToday(last.date) ? "earlier today" : "last time"
+        let when = HltWeighInWords.before(last.date, weighed: date, calendar: store.calendar)
         if abs(change) < 0.05 { return Text("Same as \(when).") }
         let amount = Text("\(BodyFormat.one(abs(change))) \(units.massSymbol)").foregroundStyle(Color.white)
         return Text("\(amount) \(change < 0 ? "under" : "over") \(when).")
@@ -211,7 +212,9 @@ struct WeightEntrySheet: View {
         }
         switch mode {
         case .new:
-            guard let last = store.latest else { return "Your first weigh-in. Type it in." }
+            guard let last = store.reading(before: date) else {
+                return store.hasWeights ? "Nothing logged before this day." : "Your first weigh-in. Type it in."
+            }
             let lastShown = units.mass(last.value)
             let line = "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar))"
             // Only while the number is still the one it opened with.
