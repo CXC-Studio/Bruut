@@ -94,6 +94,22 @@ func withProgramRun<T>(_ body: (UserDefaults) throws -> T) rethrows -> T {
     return try body(scratch.defaults)
 }
 
+/// Runs `body` with no program chosen, and puts the phone's own choice back
+/// afterwards. Home's cards for the days to come ask the chosen program for
+/// their workout (`TodayWorkout.ahead`), so a test whose days all come from
+/// its own context says so: a UI test may have left a program chosen in the
+/// simulator these tests run in.
+@MainActor
+func withNoProgram<T>(_ body: () throws -> T) rethrows -> T {
+    let d = UserDefaults.standard
+    let before = d.object(forKey: TodayWorkout.programKey)
+    d.removeObject(forKey: TodayWorkout.programKey)
+    defer {
+        if let before { d.set(before, forKey: TodayWorkout.programKey) }
+    }
+    return try body()
+}
+
 /// Runs `body` with the waves' place (`ProgramState`) kept in a suite of
 /// its own, removed afterwards.
 @MainActor

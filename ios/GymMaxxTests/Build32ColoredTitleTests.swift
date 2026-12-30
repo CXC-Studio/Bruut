@@ -48,7 +48,10 @@ struct Build32ColoredTitleTests {
 
     private func card(_ index: Int, _ c: HomeContext) -> HomeCardModel {
         let s = WorkoutSession()
-        return HomeCardRules.keyed(HomeBuild.day(index, c, session: s), day: HomeBuild.row(c, session: s)[index], active: false)
+        // Every day's workout is the context's own (`withNoProgram`).
+        return withNoProgram {
+            HomeCardRules.keyed(HomeBuild.day(index, c, session: s), day: HomeBuild.row(c, session: s)[index], active: false)
+        }
     }
 
     /// Today's one row for a lift that asks `reps` at `weight` after `before`.
@@ -277,7 +280,8 @@ struct Build32ColoredTitleTests {
         let w = workout([try item("Bench Press", 45), try item("Barbell Row", 45)])
         for c in [context(w, state: .dayOne), context(w)] {
             for day in [3, 4] {
-                #expect(HomeBuild.day(day, c, session: WorkoutSession()).lifts.allSatisfy { HomeRowWords.second($0) == nil })
+                let card = withNoProgram { HomeBuild.day(day, c, session: WorkoutSession()) }
+                #expect(card.lifts.allSatisfy { HomeRowWords.second($0) == nil })
             }
         }
         let first = HomeBuild.day(3, context(w, state: .dayOne), session: WorkoutSession())

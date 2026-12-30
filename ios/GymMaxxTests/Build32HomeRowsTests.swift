@@ -117,9 +117,11 @@ struct Build32HomeRowsTests {
         #expect(card.why.count == 4)
         #expect(card.why.map(\.reason).last == "No earlier sets of this lift.")
         // A day to come says nothing about today.
-        let ahead = HomeBuild.day(4, context(day.workout, state: .plan(deload: false), sets: day.sets,
-                                             trainDays: [TrainDay(index: 4, kind: .planned(ahead: 0), isToday: false)]),
-                                  session: WorkoutSession())
+        let ahead = withNoProgram {
+            HomeBuild.day(4, context(day.workout, state: .plan(deload: false), sets: day.sets,
+                                     trainDays: [TrainDay(index: 4, kind: .planned(ahead: 0), isToday: false)]),
+                          session: WorkoutSession())
+        }
         #expect(ahead.lifts.count == 4)
         #expect(!HomeCardRules.showsCoach(ahead, small: false))
     }

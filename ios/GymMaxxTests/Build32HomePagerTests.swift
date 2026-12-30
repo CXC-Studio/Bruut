@@ -228,7 +228,7 @@ struct Build32HomePagerTests {
     @Test func theKeyStandsAtTheFootOfEveryCardAFingerMoves() throws {
         let w = try workout()
         for i in 0...6 {
-            let card = HomeBuild.day(i, context(w), session: WorkoutSession())
+            let card = withNoProgram { HomeBuild.day(i, context(w), session: WorkoutSession()) }
             #expect(HomeCardRules.keyAtFoot(card, large: false))
         }
         // At the largest text Start is over the lifts, and under way
@@ -296,7 +296,9 @@ struct Build32HomePagerTests {
         let c = context(try workout(), sets: [logged("Bench Press", at(7, 18), 0, 95, 5)], trained: [0],
                         logs: [WorkoutLog(date: at(7, 18), volume: 100, records: [])])
         let row = HomeBuild.row(c, session: WorkoutSession())
-        func said(_ i: Int) -> String { HomePagerWords.turned(to: row[i], HomeBuild.day(i, c, session: WorkoutSession())) }
+        func said(_ i: Int) -> String {
+            withNoProgram { HomePagerWords.turned(to: row[i], HomeBuild.day(i, c, session: WorkoutSession())) }
+        }
         #expect(said(4) == "Friday 11, planned, Push, 2 lifts")
         #expect(said(3) == "Thursday 10, today, Push, 2 lifts")
         #expect(said(0).hasPrefix("Monday 7, trained, ") && said(0).hasSuffix(", 1 lift"))

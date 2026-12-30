@@ -49,7 +49,9 @@ struct Build32HomeSectionsTests {
     /// The card of a day picked on the strip, with its key.
     private func picked(_ i: Int, _ c: HomeContext, active: Bool = false) -> HomeCardModel {
         let s = WorkoutSession()
-        return HomeCardRules.keyed(HomeBuild.day(i, c, session: s), day: HomeBuild.row(c, session: s)[i], active: active)
+        return withNoProgram {
+            HomeCardRules.keyed(HomeBuild.day(i, c, session: s), day: HomeBuild.row(c, session: s)[i], active: active)
+        }
     }
 
     private func isTrainNow(_ card: HomeCardModel) -> Bool { if case .trainNow = card.key { true } else { false } }
