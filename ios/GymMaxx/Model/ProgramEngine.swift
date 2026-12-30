@@ -1155,7 +1155,7 @@ enum ProgramEngine {
               rows.allSatisfy({ $0.weight == p.weight }) else {
             return ("\(count) Review the step earned on \(old) before increasing.", true)
         }
-        return ("\(count) Review the target from \(old) before retrying. Adjust or skip as needed.", false)
+        return ("\(count) Review the target from \(old) before retrying. \(retryNote)", false)
     }
 
     private static func buildDay(_ plan: ProgramPlan, run: ProgramProgress, inputs: Inputs) -> ProgramDayPlan? {
@@ -1292,15 +1292,37 @@ enum ProgramEngine {
         return (lead + [line].compactMap { $0 }).joined(separator: " ")
     }
 
+    /// How a caution ends that leaves the target with the lifter.
+    private static let retryNote = "Adjust or skip as needed."
+    private static let easySetNote = "Try an easy set. Go lighter or skip if needed."
+
+    /// The part of `coachingLine` that asks for care before the lift: a
+    /// machine or a setup to check, targets that are only temporary, a
+    /// weight to repeat, the last miss, a first weight to feel out. Nil when
+    /// the engine only gives its reason. Home's coach puts this before its
+    /// own words (`HomeCoachWords`). `lighterWeek`: a block's lighter week
+    /// eases every lift, which its own sentence says.
+    static func warning(_ p: Prescribed, lighterWeek: Bool = false) -> String? {
+        if p.stationKit != nil && p.stationID == nil || p.contextReview != nil || p.reviewLoad == true { return baseLine(p) }
+        if p.eased { return lighterWeek ? nil : baseLine(p) }
+        if p.recheck == true { return baseLine(p) }
+        // Without the step down beside it, which names the weights.
+        if let miss = p.previousMiss { return miss }
+        // A workout left part way since the step was earned.
+        if let reason = p.progressReason, reason.hasSuffix(retryNote) { return reason }
+        if p.repStyle == nil, p.provisional == true { return easySetNote }
+        return nil
+    }
+
     private static func baseLine(_ p: Prescribed) -> String? {
         if p.stationKit != nil && p.stationID == nil { return "Unassigned machine. Log only." }
         if let review = p.contextReview { return review }
         if p.reviewLoad == true { return "Setup changed. Check the load or skip." }
         if p.eased { return "Temporary targets. No progression today." }
-        if p.recheck == true { return p.rotationReview ?? "Repeat before increasing. Adjust or skip as needed." }
+        if p.recheck == true { return p.rotationReview ?? "Repeat before increasing. \(retryNote)" }
         if let miss = p.previousMiss { return p.progressReason.map { $0 + " " + miss } ?? miss }
         if let style = p.repStyle { return p.progressReason ?? style.summary }
-        if p.provisional == true { return "Try an easy set. Go lighter or skip if needed." }
+        if p.provisional == true { return easySetNote }
         if let reason = p.progressReason { return reason }
         if let replaced = p.replaces { return "In place of \(replaced). Check this lift’s own target." }
         if p.testSet != nil { return "Extra reps are optional. Stop before forcing a rep." }
