@@ -508,11 +508,8 @@ struct RootView: View {
             if !navAside {
                 VStack(spacing: BottomNav.accessoryGap) {
                     // Build 28: a finished workout just deleted, with Undo.
-                    if let gone = session.deletedWorkout {
-                        UndoToast(message: "Workout deleted") { session.undoDelete() }
-                            .id(gone.id)
-                            .transition(footArrival)
-                    }
+                    // Profile and Done draw it themselves while they cover this.
+                    WorkoutDeletedToast(place: .tabs)
                     // Build 29: the workout rides in the nav's own row, a
                     // round rest pill left of the tabs, centred with them
                     // as one group; lists need no room for a second bar.
@@ -545,7 +542,8 @@ struct RootView: View {
                     }
                     .animation(Motion.animation(Motion.change, reduceMotion: reduceMotion), value: showsRestPill)
                 }
-                .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion), value: session.deletedWorkout?.id)
+                .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion),
+                           value: WorkoutDeletedToast.shownID(at: .tabs, session))
                 .padding(.bottom, BottomNav.lift)
                 // Build 29: the page fades into the black under the pill,
                 // edge to edge and down past the home indicator.
@@ -1208,6 +1206,8 @@ final class ProfilePresenter {
 /// presents it.
 private struct ProfileRoot: View {
     @State private var presenter = ProfilePresenter.shared
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var zoom
 
     var body: some View {
@@ -1220,6 +1220,15 @@ private struct ProfileRoot: View {
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }
         .environment(\.zoomNamespace, zoom)
+        // A workout deleted from Profile's calendar: its Undo, clear of the
+        // home indicator. There is no nav here.
+        .overlay(alignment: .bottom) {
+            ZStack { WorkoutDeletedToast(place: .profile) }
+                .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion),
+                           value: WorkoutDeletedToast.shownID(at: .profile, session))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+        }
     }
 }
 

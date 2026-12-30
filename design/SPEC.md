@@ -329,7 +329,9 @@ December"). A workout is one row in both places, and a record is a small medal a
 
 A finished workout is corrected on one page (`WorkoutEditPage.swift`), opened by Edit: when it started, its length, each
 lift's sets with weight, reps and a Done tick, lifts added, moved or removed, and the note. Save is at the top right.
-Delete workout is at the foot and asks first. Saving works the records out again.
+Delete workout is at the foot and asks first. Saving works the records out again. After a delete "Workout deleted · Undo"
+stands at the foot of the page on top, for ten seconds from when the workout's page has closed: over the tabs, over the
+home indicator in Profile, over the keys on Done (`WorkoutDeletedToast`). If Undo can't put it back it says so.
 
 With no workouts there is one card, "Your progress starts with one workout", with "See today's workout", and a short
 More.

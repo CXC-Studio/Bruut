@@ -5,13 +5,16 @@ import XCTest
 /// Opens the demo lifter's latest workout from the calendar, edits a set's
 /// weight and saves; Edit again shows the saved number. Then Delete workout,
 /// confirmed: the workout's page closes, the calendar loses it and Undo
-/// shows; Undo puts it back as it was saved. Demo data only (in memory).
+/// shows; Undo puts it back as it was saved. The same delete from Profile's
+/// calendar, a cover over the tabs, has its Undo there too (build 32). Demo
+/// data only (in memory).
 final class WorkoutEditUITests: XCTestCase {
-    @MainActor private func launch() -> XCUIApplication {
+    /// `screen` is the walk's stop to open on; nil is Home.
+    @MainActor private func launch(_ screen: String? = "calendar") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "YES", "-weightUnit", "lb",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-screen", "calendar"]
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + (screen.map { ["-screen", $0] } ?? [])
         app.launch()
         XCTAssertTrue(app.buttons["tab.Progress"].waitForExistence(timeout: 35))
         return app
@@ -120,6 +123,36 @@ final class WorkoutEditUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [undone], timeout: 20), .completed, "Undo stayed up")
         openEditor(app)
         XCTAssertEqual(weight(app), typed, "Undo didn't bring the workout back as it was saved")
+    }
+
+    /// Build 32: Profile is a cover, so the tabs' toast was behind it and its
+    /// time ran out unseen.
+    @MainActor func testDeletingFromProfileShowsUndoThere() {
+        let app = launch(nil)
+        let avatar = app.buttons["profileButton"].firstMatch
+        XCTAssertTrue(avatar.waitForExistence(timeout: 15), "No avatar on Home")
+        avatar.tap()
+        XCTAssertTrue(find("profileStats", app).waitForExistence(timeout: 15), "Profile didn't open")
+        tap("statWorkouts", app)
+        XCTAssertTrue(find("calendarGrid", app).waitForExistence(timeout: 15), "Profile's workouts didn't open the calendar")
+        openEditor(app)
+        let before = weight(app)
+
+        tap("editDeleteWorkout", app)
+        confirmDelete(app)
+        XCTAssertTrue(find("calendarGrid", app).waitForExistence(timeout: 15),
+                      "Deleting should go back to Profile's calendar. On screen: \(shown(app))")
+        let toast = find("undoToast", app)
+        XCTAssertTrue(toast.waitForExistence(timeout: 10), "No Undo over Profile after deleting")
+        XCTAssertTrue(toast.isHittable, "Undo is behind Profile")
+        XCTAssertLessThan(toast.frame.maxY, app.frame.maxY, "Undo hangs off the screen")
+
+        // Undo puts it back, still in Profile.
+        toast.tap()
+        let undone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: toast)
+        XCTAssertEqual(XCTWaiter.wait(for: [undone], timeout: 20), .completed, "Undo stayed up")
+        openEditor(app)
+        XCTAssertEqual(weight(app), before, "Undo didn't bring the workout back")
     }
 }
 #endif

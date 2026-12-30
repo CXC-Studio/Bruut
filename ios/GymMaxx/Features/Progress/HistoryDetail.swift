@@ -121,6 +121,8 @@ struct WorkoutDetailView: View {
                 dismiss()
             }
         }
+        // The deleted workout's page has gone: Undo's time starts.
+        .onDisappear { if deleted { session.deletedPageClosed() } }
         .sheet(isPresented: $editing) {
             NoteSheet(title: "Workout note", detail: workout.title, initial: receipt?.note) { note in
                 guard let receipt, TrainingLog.setNote(note, forWorkoutAt: date, sessionID: receipt.sessionID, previousNote: receipt.note) else { return false }

@@ -2711,17 +2711,25 @@ final class WorkoutSession {
         }
     }
 
-    /// A finished workout just deleted, while its Undo shows (about six
-    /// seconds, at the foot of every page).
-    var deletedWorkout: DeletedWorkout?
+    /// A finished workout just deleted, while its Undo shows: ten seconds
+    /// from when its page has closed, at the foot of the page on top
+    /// (`WorkoutDeletedToast`).
+    private(set) var deletedWorkout: DeletedWorkout?
+    /// Takes the toast away when its time is up (`DeletedToastClock`).
+    @ObservationIgnored private var deletedTimer: Task<Void, Never>?
     /// A delete undone before Health finished removing its copy.
     @ObservationIgnored private var restoredEarly: UUID?
 
     struct DeletedWorkout: Identifiable {
         let id = UUID()
         let undo: WorkoutEdit.Undo
+        let at = Date.now
         /// Bruut's own copy in Health was deleted with it.
         var healthRemoved = false
+        /// Undo was tapped and the log had moved on.
+        var failed = false
+        /// New words are a new toast, so VoiceOver hears them.
+        var toastID: String { id.uuidString + (failed ? "-failed" : "") }
     }
 
     /// After a delete: the history moves on, Bruut's own copy in Health
@@ -2729,6 +2737,8 @@ final class WorkoutSession {
     func workoutDeleted(_ undo: WorkoutEdit.Undo) {
         let shown = DeletedWorkout(undo: undo)
         deletedWorkout = shown
+        // Until its page says it has closed.
+        timeDeletedToast(closed: nil)
         historyChanged()
         let removed = undo.removed
         Task {
@@ -2745,18 +2755,43 @@ final class WorkoutSession {
                     }
                 }
             }
-            // UI tests: long enough for a slow simulator to check the pages first.
-            try? await Task.sleep(for: .seconds(Motion.uiTesting ? 20 : 6))
-            if deletedWorkout?.id == shown.id { deletedWorkout = nil }
+        }
+    }
+
+    /// The deleted workout's page is off screen: the toast's time starts.
+    func deletedPageClosed() {
+        guard deletedWorkout?.failed == false else { return }
+        timeDeletedToast(closed: .now)
+    }
+
+    private func timeDeletedToast(closed: Date?) {
+        guard let shown = deletedWorkout else { return }
+        // UI tests: long enough for a slow simulator to check the pages first.
+        hideDeletedToast(shown.id, at: DeletedToastClock.ends(deleted: shown.at, closed: closed,
+                                                              stays: Motion.uiTesting ? 20 : DeletedToastClock.stays))
+    }
+
+    private func hideDeletedToast(_ id: UUID, at end: Date) {
+        deletedTimer?.cancel()
+        deletedTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
+            guard !Task.isCancelled, let self, self.deletedWorkout?.id == id else { return }
+            self.deletedWorkout = nil
         }
     }
 
     /// Undo on the toast: the workout and its rows back as they were, and
-    /// its copy in Health saved again if it was deleted.
+    /// its copy in Health saved again if it was deleted. When the log has
+    /// changed since, nothing is written and the toast says so.
     func undoDelete() {
-        guard let shown = deletedWorkout else { return }
+        guard let shown = deletedWorkout, !shown.failed else { return }
+        guard WorkoutEdit.undo(shown.undo) else {
+            deletedWorkout?.failed = true
+            hideDeletedToast(shown.id, at: .now.addingTimeInterval(DeletedToastClock.failedStays))
+            return
+        }
+        deletedTimer?.cancel()
         deletedWorkout = nil
-        guard WorkoutEdit.undo(shown.undo) else { return }
         historyChanged()
         let log = shown.undo.removed
         guard shown.healthRemoved else {

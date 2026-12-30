@@ -18,6 +18,8 @@ struct DoneView: View {
     /// The entrance runs once, not again when Share closes.
     @State private var entered = false
     @State private var canReview = false
+    /// The workout Review sets opened.
+    @State private var reviewed: CalendarWorkout?
     @State private var upsShown = Motion.uiTesting
     @State private var discsFilled = Motion.uiTesting ? 6 : 0
     @State private var compact = false
@@ -46,7 +48,9 @@ struct DoneView: View {
                     case .share:
                         ShareCardView(workout: k.story)
                     case .workout:
-                        if let w = k.calendarWorkout() {
+                        // As it was opened: deleting it from its own page
+                        // mustn't empty the page before it has closed.
+                        if let w = reviewed ?? k.calendarWorkout() {
                             WorkoutDetailView(workout: w)
                         }
                     }
@@ -122,21 +126,27 @@ struct DoneView: View {
         .scrollBounceBehavior(.basedOnSize)
         // Share and Done docked at the foot, over the page's own fade.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            actions
-                .padding(.horizontal, compact ? 16 : 20)
-                .padding(.top, 10)
-                .padding(.bottom, compact ? 6 : 12)
-                // Solid from the keys' own top edge: the keys are
-                // translucent, so nothing may scroll behind them. The fade
-                // hangs above it (as `TrnPage`'s foot does).
-                .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
-                .overlay(alignment: .top) {
-                    LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 28)
-                        .offset(y: -28)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+            VStack(spacing: 10) {
+                // Deleted from Review sets: its Undo stands over the keys.
+                WorkoutDeletedToast(place: .done)
+                actions
+            }
+            .animation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion),
+                       value: WorkoutDeletedToast.shownID(at: .done, session))
+            .padding(.horizontal, compact ? 16 : 20)
+            .padding(.top, 10)
+            .padding(.bottom, compact ? 6 : 12)
+            // Solid from the keys' own top edge: the keys are
+            // translucent, so nothing may scroll behind them. The fade
+            // hangs above it (as `TrnPage`'s foot does).
+            .background(BruutColor.page.ignoresSafeArea(edges: .bottom))
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [BruutColor.page.opacity(0), BruutColor.page], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 28)
+                    .offset(y: -28)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         .background(BruutColor.page.ignoresSafeArea())
     }
@@ -511,6 +521,7 @@ struct DoneView: View {
     private func reviewSets(_ k: DoneSummary) -> some View {
         if canReview {
             Button {
+                reviewed = k.calendarWorkout()
                 path.append(.workout)
             } label: {
                 HStack(spacing: 8) {
