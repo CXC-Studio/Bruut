@@ -23,6 +23,7 @@ struct WeightEntrySheet: View {
     @State private var units: BodyUnits
     @State private var draft: BodyDraft
     @State private var date: Date
+    @State private var confirmDelete = false
     @State private var pickingDate = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -87,6 +88,14 @@ struct WeightEntrySheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Ahead.sheet)
         .presentationCornerRadius(34)
+        .confirmationDialog("Delete this weigh-in?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                guard case .edit(let id) = mode else { return }
+                if store.deleteWeight(id, screenUnits: units) { dismiss() } else { failedDelete = BodyDeleteAttempt(id: id, units: units) }
+            }
+        } message: {
+            Text(store.healthSyncEnabled ? "Bruut will also try to delete its linked Apple Health entry. Check Health separately." : "This removes the local entry only. Check Apple Health separately.")
+        }
         .onAppear { Feel.prepareLogger() }
         .sheet(isPresented: $pickingDate) {
             VStack(alignment: .leading, spacing: Space.g3) {
@@ -268,11 +277,9 @@ struct WeightEntrySheet: View {
                     .foregroundStyle(Sprint.faint)
                     .frame(minHeight: 32)
             }
-        case .edit(let id):
-            // At once: the page behind offers Undo.
-            Button("Delete weigh-in", role: .destructive) {
-                if store.deleteWeight(id, screenUnits: units) { dismiss() } else { failedDelete = BodyDeleteAttempt(id: id, units: units) }
-            }
+        case .edit:
+            // It asks first, and the page behind offers Undo after.
+            Button("Delete weigh-in", role: .destructive) { confirmDelete = true }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Sprint.destructive)
                 .frame(minHeight: 44)

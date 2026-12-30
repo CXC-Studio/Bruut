@@ -440,9 +440,9 @@ The header is "Health" with today's date under it. Then:
 
 Pull to refresh ends in the green tick only when Apple Health could be read; else it closes without one.
 
-A supplement can be renamed and its dose changed at any time, and keeps its ticks. Deleting a supplement, a weigh-in or a
-measurement asks nothing: "Creatine deleted · Undo" stands at the page's foot for five seconds, as in Water, whether it was
-deleted from the row or from its sheet.
+A supplement can be renamed and its dose changed at any time, and keeps its ticks. Deleting a supplement or a weigh-in from its
+sheet asks first, as Delete workout does; a swipe on a row asks nothing. Either way "Creatine deleted · Undo" stands at the
+page's foot for five seconds, as in Water.
 
 The pages behind them:
 

@@ -497,6 +497,7 @@ struct SupplementEditor: View {
     let isNew: Bool
     @State private var draft: SupplementEntry
     @State private var store = SupplementStore.shared
+    @State private var confirmingDelete = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -525,10 +526,9 @@ struct SupplementEditor: View {
                     }
                     slots
                     if !isNew {
-                        // At once: the page behind offers Undo.
+                        // It asks first, and the page behind offers Undo after.
                         Button("Delete \(trimmedName.isEmpty ? "this supplement" : trimmedName)", role: .destructive) {
-                            dismiss()
-                            Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.delete(draft.id) }
+                            confirmingDelete = true
                         }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Sprint.destructive)
@@ -562,6 +562,14 @@ struct SupplementEditor: View {
                 .padding(.bottom, Space.g2)
                 .accessibilityIdentifier("saveSupplement")
             }
+        }
+        .confirmationDialog("Delete \(trimmedName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                dismiss()
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.delete(draft.id) }
+            }
+        } message: {
+            Text("Its ticks go with it.")
         }
         .bruutSheet()
         .onAppear {
