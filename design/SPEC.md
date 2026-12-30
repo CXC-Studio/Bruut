@@ -375,17 +375,28 @@ Source: `Features/Progress/ProgressTab.swift`, `PrgData.swift`, `PrgKit.swift`.
 
 With history, from the top:
 
-1. The 1M / 3M / All range, and one line under it that says where it starts, such as "Since Sep 23". It drives every
-   card but the strength figure.
+1. The 1M / 3M / All range, and one line under it that says where it starts, such as "Since Sep 23", with the year when it
+   is another one. It drives every card but the strength figure. No range starts before the week of the first workout, so
+   averages count only weeks since then; with no finished week the cards say "This week" in place of an average.
 2. Strength, with a link to All lifts: one figure for the main lifts over the last 90 days ("+4%", green, or "Holding"),
-   then a row for each main lift with its best set, a small chart, its estimated max and the change.
-3. Records, with a link to all of them: how many in the range and the newest three. Opens Records.
-4. Training: the Workouts card (count, target, streak, bars), which opens History, then the Volume card, which opens its
-   own page.
+   shown once a lift has two workouts, then a row for each main lift with its best set, a small chart, its estimated max
+   and the change. The estimate is the lift's best, the number its own page opens on (`PrgLift.make`). It never lapses: a
+   set from before the range carries its day ("225 × 5 · Dec 8"). "No set yet" means the log has none.
+3. Records, with a link to all of them ("All records"): the newest three in the range. Opens Records.
+4. Training: the Workouts card (count, this week against its goal, streak, bars), which opens History, then the Volume
+   card, which opens its own page. The week is Home's count in Home's words, "3 of 6 done": days trained against the
+   program's own days, or your weekly target with no program. Last week's recap uses the same goal for a week that was
+   all on the program (`TrainingLog.recapTarget`). The streak is grey.
 5. More: History, Muscles, Body weight, Time training, then Last week and Year in Iron when they have something to show.
 
 The streak is the number of weeks in a row on the weekly target, `TrainingLog.summary(now:).streak`. Progress, History,
 the profile, the receipt and the widgets all show that one number.
+
+A lift's page: a medal and gold are for a session or a best that was saved as a record, and nothing else; another new
+high is a larger white dot. A band is its level, "Band 3 × 10", with no estimated max and no volume. A goal can be set on
+every main lift. A cable or machine lift with sets in the log and none on the machine picked for it says so, never "No
+sets yet". All lifts shows each lift's best set of its last workout, "185 × 5", as Home's "last" does. On Volume only the
+picked week is white, and All weeks scrolls sideways when a bar would be thinner than 8 pt, open on this week.
 
 All lifts, Records, Library and Programs list their rows on the page, with no card. A lift's name is always written out,
 on two lines when it needs them, and its set is never cut.
@@ -413,30 +424,43 @@ Source: `Features/Health/HealthTab.swift`, `HltSupplementCard.swift`, `StepsView
 
 The header is "Health" with today's date under it. Then:
 
-1. Water, the hero, at least 250 tall: today's amount in Unbounded 64 / 54, a line with the goal and what is left, eight
-   segments, up to two quick adds 44 tall, and the bottle at the right (96 / 84 wide). Segments and line turn green at the
-   goal. The number and segments rise with the bottle over 0.6 s.
+1. Water, the hero, at least 216 / 200 tall: today's amount in Unbounded 48 / 42, one line ("76 oz to go of 100", "Goal 100
+   oz" before the first drink, "Goal met, 12 oz over"), up to two quick adds 44 tall, and the bottle at the right (76 / 68
+   wide). The line turns green at the goal, which is met on the numbers as shown (`WaterUnit.reached`). With no goal the
+   bottle fills against eight of your drink. The number rises with the bottle over 0.6 s.
 2. Steps: the count, a meter and what is left. Without access it has a Connect chip, which opens a page that explains
-   Apple Health; the tab itself never asks for access.
-3. Supplements, grouped by time of day. One on its own is a single row that says when, with no head over it. When the
+   Apple Health, its keys clear of the nav; the tab itself never asks for access. The page ticks its rows only when steps
+   came back. With none at all the card says "No steps came back"; "No reading today" is for a day alone.
+3. Supplements, grouped by time of day, with "3 of 5" beside the title. One on its own is a single row that says when, with no head over it. When the
    dose and the time don't fit on one line they take a line each, without the dot. On its page This week is the week
    strip: letters above, and a tile that fills with emerald by how much was taken; today's is the white one.
 4. Body weight: the latest entry as typed, the trend in words, and a trend chart once there are two days.
 5. Measurements.
 6. One row that opens Calculators.
 
+Pull to refresh ends in the green tick only when Apple Health could be read; else it closes without one.
+
+A supplement can be renamed and its dose changed at any time, and keeps its ticks. Deleting a supplement, a weigh-in or a
+measurement asks nothing: "Creatine deleted · Undo" stands at the page's foot for five seconds, as in Water, whether it was
+deleted from the row or from its sheet.
+
 The pages behind them:
 
 - Steps: a Goal action at the top right and, under the title, where the count comes from ("Today · from Apple Health").
   Then the count against the goal and what is left, the week and awards. A streak reads "Met yesterday · 2 days in a
   row"; one day alone is not called a streak. Distances are in miles beside pounds and in
-  kilometers beside kilograms.
+  kilometers beside kilograms. Averages leave today out, and a week or month under way is compared with as many days of the
+  one before ("1,200 more a day than last week by this point"). A goal lowered after legs says so under the meter: "Legs
+  yesterday. Goal is 5,500 until 7:12 PM." Nothing on the page is gold.
 - Water: the amount against the goal, a row of glasses where the next empty one adds your drink, up to three sizes and
   Other, today's log (tap to edit, hold to delete), the last seven days and the settings.
 - Body weight: the date of the latest weigh-in under the title, the number, the chart, then recent weigh-ins, each with
-  the change on the one before. The page's key is "Log weight", and the pad is the whole screen on the small phone.
+  the change on the one before. The page's key is "Log weight", and the pad is the whole screen on the small phone. The pad
+  names the day over the time ("WHEN · DEC 2"), and a missed day is compared with the weigh-in before it. The chart counts
+  back from today and its line ends on the last weigh-in's date; after two weeks without one the pace gives way to "last
+  weighed Oct 20". Turning off Save to Apple Health stops the saving and keeps what was read from there.
 - Measure: a row per part. An empty one shows "Last 15.7 in" in grey, and the pad shows the same number as a hint until
-  something is typed. Leaving with something typed asks first.
+  something is typed. Leaving with something typed asks first. Under Add photo: "Stays on this phone. Not in your backup."
 - A percent sign sits against its number at the number's size ("17.8%"). Other units stand apart, smaller.
   That holds in the boxes you type in, too.
 

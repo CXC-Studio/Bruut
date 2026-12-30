@@ -144,6 +144,10 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   held, the first workout's words, a missed day's white dashes, no coach's line under a long name). `HomePagerUITests` is
   new and in both lists. This has passed only the Linux check and unit tests until a run finishes. How it moves can't be
   judged without a simulator and a phone.
+- 2026-12-30, fixes from the audit of Progress and Health (one weekly goal and one estimated max across Home, Progress and a
+  lift's page; first weeks counted from the first workout; bands by level; Undo after deleting a supplement, a weigh-in or
+  a measurement; a water goal met on the numbers shown; step averages without today; no layout redrawn). These have passed
+  only the Linux check and unit tests until a run finishes; no UI test needed a change, by reading.
 - 2026-12-29, the first run on `review/bruut-32` (bc4cfa7, build 31's source unchanged): compact Debug, the iPhone 16
   Pro screenshot walk, performance and manual Release passed. Standard Debug built and passed 1,675 of 1,678 tests.
   Two of the three failures are build 31's own: `WorkoutEditUITests.testEditASetThenDeleteAndUndo` (the edit page's
