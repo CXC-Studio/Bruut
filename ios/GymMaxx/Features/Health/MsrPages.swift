@@ -200,7 +200,11 @@ struct MsrTile: View {
 
     @ViewBuilder private func numbers(_ facts: [MsrFact]) -> some View {
         if part.isPair {
-            HStack(alignment: .firstTextBaseline, spacing: m.small ? 8 : 10) {
+            // Side by side they fill the tile at the usual size: any larger
+            // and the right one goes under the left.
+            let layout = type > .large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: m.small ? 8 : 10))
+            layout {
                 ForEach(facts, id: \.site) { f in
                     BruutNumber(value: f.number, unit: f.site.side == .left ? "L" : "R", size: m.small ? 15 : 17, unitSize: 11)
                 }
