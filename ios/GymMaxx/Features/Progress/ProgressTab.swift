@@ -102,7 +102,7 @@ struct ProgressTab: View {
     @ViewBuilder
     private func filled(_ s: PrgSummary, now: Date) -> some View {
         PrgSegment(options: PrgRange.allCases.map { ($0, $0.label) }, selected: $range,
-                   identifier: { "progressRange-\($0.rawValue)" }, label: "Range")
+                   identifier: { "progressRange-\($0.rawValue)" }, label: "Range", spokenTitle: { $0.spoken })
             .padding(.top, m.small ? 12 : 16)
         // Said once, for every card under it.
         PrgNote(text: "Since \(s.fromText)")
@@ -155,7 +155,7 @@ struct ProgressTab: View {
         .buttonStyle(BruutPressStyle(scale: 0.985))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Volume, \(s.range.spoken.lowercased())")
-        .accessibilityValue("\(Units.total(s.volume)) \(Units.current.spoken) since \(s.fromText)")
+        .accessibilityValue("\(Units.total(s.volume)) \(Units.current.spoken) since \(s.fromText), \(s.volumeSpoken)")
         .accessibilityHint("Opens volume")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("progressVolume")
@@ -192,7 +192,7 @@ struct ProgressTab: View {
         .buttonStyle(BruutPressStyle(scale: 0.985))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Workouts, \(s.range.spoken.lowercased())")
-        .accessibilityValue("\(s.workouts) since \(s.fromText), \(s.weekText) this week" + (s.streak > 0 ? ", \(s.streak) week streak" : ""))
+        .accessibilityValue("\(s.workouts) since \(s.fromText), \(s.workoutsText.lowercased()), \(s.weekText) this week" + (s.streak > 0 ? ", \(s.streak) week streak" : ""))
         .accessibilityHint("Opens history")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("progressWorkouts")
@@ -364,10 +364,20 @@ struct ProgressTab: View {
         .buttonStyle(BruutPressStyle(scale: 0.985))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Records")
-        .accessibilityValue("\(s.records.count) since \(s.fromText)" + (shown.first.map { ", newest \(ProgressInk.name($0.lift)) \($0.fullText)" } ?? ""))
+        .accessibilityValue(recordsSpoken(s, shown: shown, beaten: beaten))
         .accessibilityHint("Opens records")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("plateWall")
+    }
+
+    /// "5 since Sep 23, Bench Press 225 lb × 5, Dec 9, …": every row the card
+    /// shows, in its order.
+    private func recordsSpoken(_ s: PrgSummary, shown: [RecordPlate], beaten: [String: Date]) -> String {
+        let rows = shown.map { p in
+            "\(ProgressInk.name(p.lift)) \(p.fullText), "
+                + (beaten[p.id].map { RecordStanding.beatenText($0) } ?? p.date.formatted(.dateTime.month(.wide).day()))
+        }
+        return (["\(s.records.count) since \(s.fromText)"] + rows).joined(separator: ". ")
     }
 
     private func recordLine(_ p: RecordPlate, name: String, beaten: Date?) -> some View {

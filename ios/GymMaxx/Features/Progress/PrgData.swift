@@ -128,6 +128,11 @@ struct PrgSummary {
     /// "Sep 1", the day the range starts.
     var fromText: String { from.formatted(.dateTime.month(.abbreviated).day()) }
 
+    /// The Volume card's line for VoiceOver: "32,000 pounds a week".
+    var volumeSpoken: String {
+        weekCount > 1 ? "\(Units.total(Int(volumePerWeek.rounded()))) \(Units.current.spoken) a week" : "this week"
+    }
+
     /// - Parameters:
     ///   - logs: verified workouts (`TrainingLog.verifiedVisits`).
     ///   - plates: records (`PlateWall.current`).

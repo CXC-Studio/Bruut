@@ -439,6 +439,8 @@ struct PrgSegment<Option: Hashable>: View {
     @Binding var selected: Option
     var identifier: (Option) -> String = { _ in "" }
     var label = ""
+    /// What VoiceOver reads for an option: "Last month" for "1M".
+    var spokenTitle: ((Option) -> String)? = nil
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -464,6 +466,7 @@ struct PrgSegment<Option: Hashable>: View {
                 }
                 .buttonStyle(PrgRowButtonStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityLabel(spokenTitle?(option) ?? options[i].1)
                 .accessibilityIdentifier(identifier(option))
             }
         }

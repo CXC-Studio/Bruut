@@ -203,7 +203,7 @@ struct LiftPage: View {
             // under it, the number included.
             PrgSegment(options: LiftSeries.Span.allCases.map { ($0, $0.short) },
                        selected: Binding(get: { span }, set: { span = $0; reload() }),
-                       identifier: { "span-\($0.rawValue)" }, label: "Range")
+                       identifier: { "span-\($0.rawValue)" }, label: "Range", spokenTitle: { $0.spoken })
                 .padding(.bottom, m.small ? 12 : 16)
             PrgCardLabel(label: label, note: head?.source, labelColor: head?.record == true ? BruutColor.gold : BruutColor.grey2)
             if let head {
