@@ -288,6 +288,11 @@ struct HealthTab: View {
         Button {
             let entry: WaterEntry? = moments.perform { water.add(ml, unit: .milliliters) }
             if let entry {
+                // The toast speaks for itself as it appears; one already up
+                // only changes its number, so a second drink is said here.
+                if toast != nil {
+                    AccessibilityNotification.Announcement(water.addedSpoken(entry.milliliters)).post()
+                }
                 withAnimation(Motion.uiTesting ? nil : Motion.fade) {
                     toast = "Added " + water.unit.drinkLabel(entry.milliliters)
                 }

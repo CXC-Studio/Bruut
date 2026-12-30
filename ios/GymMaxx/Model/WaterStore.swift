@@ -791,6 +791,11 @@ final class WaterStore {
         return "\(number(todayMilliliters)) of \(unit.spoken(goalMilliliters)), \(percent) percent of your goal"
     }
 
+    /// "Added 12 ounces. 36 ounces today."
+    func addedSpoken(_ ml: Double) -> String {
+        "Added \(unit.spoken(ml, style: .preset)). \(unit.spoken(todayMilliliters)) today."
+    }
+
     // MARK: Apple Health
 
     // Unit tests drive isolated stores with a fake Health adapter.
