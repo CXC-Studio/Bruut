@@ -403,9 +403,11 @@ The rows:
 - An open tick is an empty box, brighter on the next set. A check only ever means done.
 - A logged row is solid green and stays green, with dark numbers (build 31: no sweep and no tint).
 - A record puts the gold medal beside the set number, with a dark halo so it reads on the green row (build 32; build 31
-  drew it in dark ink). A tap on the set number opens the record while it is new. The banner in the dock says the same
-  thing, so it shows only when that row can't be read: scrolled out of the list, or another lift on screen
-  (`RecordSeen`).
+  drew it in dark ink). Under the row that set the lift's last record, for the rest of the workout, a line says what it
+  beat: "New record · est. max 276, was 270", 13 pt with "New record" in gold (`RecordLine`, 30 tall, 44 to tap). It
+  stands on the page under the green, never on it. A tap on the line, or on the set number, opens the record. The banner
+  in the dock says the same thing, so it shows only when that line can't be read: scrolled out of the list, or another
+  lift on screen (`RecordSeen`).
 - The chips under the lift's name are the rest time, the bar and the plates. The plate dock has a "Plates you
   have" key, which turns it into the list of plates to tap on and off, then reads Done.
 - The list moves by itself only after something you did, such as logging a set or opening a box, and not once you have

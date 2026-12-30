@@ -948,7 +948,7 @@ struct LoggerView: View {
             },
             editDropNote: { row in noteTarget = .onSet(lift: lift.id, row: row) },
             editWorkoutNote: { noteTarget = .workout },
-            openRecord: { openRecordBanner() }
+            openRecord: { set in showRecord(set, of: lift) }
         )
         .id(LoggerID.section(lift.id))
     }
@@ -1490,6 +1490,13 @@ struct LoggerView: View {
         openRecord = moment
     }
 
+    /// A tap on a record's own line: the same page, for as long as the
+    /// workout runs.
+    private func showRecord(_ set: UUID, of lift: Lift) {
+        guard let moment = session.openRecord(of: set, in: lift) else { return }
+        openRecord = moment
+    }
+
     private func finishTapped() {
         guard !session.logLocked else { return }
         hidePad()
@@ -1664,8 +1671,8 @@ private struct LiftSection: View {
     let editNote: (Int) -> Void
     let editDropNote: (UUID) -> Void
     let editWorkoutNote: () -> Void
-    /// The record just set, from its row.
-    let openRecord: () -> Void
+    /// A record, from its row: the set's id.
+    let openRecord: (UUID) -> Void
     /// The set row a dragged set is over, to show it will land there.
     @State private var dropOver: UUID?
     @State private var showShorter = false
@@ -2043,7 +2050,7 @@ private struct LiftSection: View {
                    canDrop: DropSets.canMake(i, in: sets), landing: dropOver == set.id,
                    recordWords: set.id == recordID ? session.recordWords(i, lift: lift) : nil,
                    adopt: adopt, onEdit: showPad, makeDrop: { makeDrop(i) }, editNote: { editNote(i) },
-                   openRecord: session.recordBanner?.setID == set.id ? openRecord : nil)
+                   openRecord: set.id == recordID ? { openRecord(set.id) } : nil)
         }
         .loggerFrame(LoggerID.row(lift.id, i))
         .loggerFrame(set.done ? "band-\(set.id)" : nil)
@@ -2175,11 +2182,21 @@ private struct LoggedBand: View {
     }
 }
 
-/// Whether a record's words can be read where they are: they sit at the
-/// foot of its row, over a 6 pt margin.
+/// The line under the row that set a record, apart from its drawing.
+nonisolated enum RecordLine {
+    static let height: CGFloat = 30
+    /// In gold.
+    static let lead = "New record"
+    /// " · est. max 276, was 270"; nothing when history can't say.
+    static func rest(_ words: String) -> String { words.isEmpty ? "" : " · " + words }
+    static func spoken(_ words: String) -> String { words.isEmpty ? lead : lead + ", " + words }
+}
+
+/// Whether a record's words can be read where they are: they are the foot of
+/// its row, under the numbers and any note.
 nonisolated enum RecordSeen {
     /// The words' line.
-    static let line: CGFloat = 22
+    static let line: CGFloat = RecordLine.height
 
     /// `row` in the list, and the part of the list that shows: `height`
     /// points from `top`. A row not measured yet counts as seen, so nothing
@@ -2356,7 +2373,7 @@ private struct SetRow: View {
     let makeDrop: () -> Void
     /// Opens the set's note.
     let editNote: () -> Void
-    /// Opens the whole record, while it has just been set.
+    /// Opens the whole record: from the line under the lift's last record.
     let openRecord: (() -> Void)?
     /// Press and hold the weight to see it as a percent of your max.
     @State private var percentShown = false
@@ -2411,19 +2428,27 @@ private struct SetRow: View {
         VStack(spacing: 0) {
             // Build 29 says each thing once: the row's numbers and LAST
             // already show plan against entry, so no caption repeats them.
-            row
-            // The set's note, under its numbers: tap to change it.
-            if let note = set.note {
-                NoteLine(text: note, lines: 1, ink: set.done ? BruutColor.onGreen : nil) { editNote() }
-                    .padding(.leading, SetGrid.words)
-                    .padding(.trailing, SetGrid.inset)
-                    .padding(.bottom, 4)
-                    .accessibilityIdentifier(tagged("setNote-\(index)", lift, current))
+            VStack(spacing: 0) {
+                row
+                // The set's note, under its numbers: tap to change it.
+                if let note = set.note {
+                    NoteLine(text: note, lines: 1, ink: set.done ? BruutColor.onGreen : nil) { editNote() }
+                        .padding(.leading, SetGrid.words)
+                        .padding(.trailing, SetGrid.inset)
+                        .padding(.bottom, 4)
+                        .accessibilityIdentifier(tagged("setNote-\(index)", lift, current))
+                }
             }
-        }
-        .background {
-            LoggedBand(done: set.done, edge: edge)
-                .ignoresSafeArea(edges: inCard ? [] : .horizontal)
+            .background {
+                LoggedBand(done: set.done, edge: edge)
+                    .ignoresSafeArea(edges: inCard ? [] : .horizontal)
+            }
+            // Under the green, on the page's own surface: gold can't be read
+            // on the logged row's fill.
+            if let recordWords, let openRecord {
+                recordLine(recordWords, open: openRecord)
+                    .transition(.opacity)
+            }
         }
         .onChange(of: padLog) { _, event in
             // Only the next live row should claim focus after a pad log.
@@ -2434,6 +2459,33 @@ private struct SetRow: View {
             LoggedSetEditor(edit: edit)
                 .presentationDetents([.height(440), .large])
         }
+    }
+
+    /// "New record · est. max 276, was 270", under the row that set it, for
+    /// the rest of the workout. A tap opens the whole record. The key is as
+    /// wide as its words, so it never takes a tap from the tick above it.
+    private func recordLine(_ words: String, open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                (Text(RecordLine.lead).fontWeight(.bold).foregroundStyle(BruutColor.gold)
+                    + Text(RecordLine.rest(words)).foregroundStyle(BruutColor.grey1))
+                    .font(BruutFont.text(13, .medium, typeSize)).monospacedDigit()
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+                BruutEndChevron(size: 9, color: BruutColor.grey2)
+            }
+            .frame(minHeight: RecordLine.height)
+            // 44 to tap: the 7 pt over it are the row's own slack under its
+            // boxes, and the row under it keeps its own.
+            .contentShape(Rectangle().inset(by: -(44 - RecordLine.height) / 2))
+        }
+        .buttonStyle(BruutPressStyle())
+        .accessibilityLabel(RecordLine.spoken(words))
+        .accessibilityHint("Opens the record")
+        .accessibilityIdentifier(tagged("recordLine", lift, current))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, SetGrid.words)
+        .padding(.trailing, SetGrid.inset)
     }
 
     private var row: some View {
@@ -2509,12 +2561,11 @@ private struct SetRow: View {
             .contentShape(Rectangle())
             .onTapGesture { if set.isRecord { openRecord?() } }
             .accessibilityElement(children: .ignore)
-            .accessibilityValue(recordWords ?? "")
-            .accessibilityIdentifier(set.isRecord && openRecord != nil ? tagged("recordLine", lift, current) : tagged("setNumber-\(index)", lift, current))
-            .accessibilityLabel(set.done && set.isRecord && !session.recoveryConflict ? "Set \(index + 1), new record"
+            .accessibilityIdentifier(tagged("setNumber-\(index)", lift, current))
+            // The lift's last record is said by its line, not here as well.
+            .accessibilityLabel(set.done && set.isRecord && recordWords == nil && !session.recoveryConflict ? "Set \(index + 1), new record"
                                 : active ? "Set \(index + 1), next up" : "Set \(index + 1)")
             .accessibilityActions {
-                if set.isRecord, let openRecord { Button("View record", action: openRecord) }
                 if canDrop {
                     Button("Make a drop set of set \(index)") { makeDrop() }
                 }

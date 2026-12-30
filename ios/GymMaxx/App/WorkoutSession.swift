@@ -4969,6 +4969,22 @@ final class WorkoutSession {
         return moment
     }
 
+    /// A record opened from its own row, for the rest of the workout: the
+    /// one in the banner as the banner opens it, one still waiting in its
+    /// place, and an older one worded again from what it beat. Nil when the
+    /// set isn't a record any more.
+    func openRecord(of setID: UUID, in lift: Lift) -> RecordMoment? {
+        guard !recoveryConflict, let list = sets[lift.id],
+              let n = list.firstIndex(where: { $0.id == setID }), list[n].done, list[n].isRecord else { return nil }
+        if recordBanner?.setID == setID { return openRecordBanner() }
+        // It has been seen now.
+        let waiting = recordQueue.first { $0.setID == setID }
+        recordQueue.removeAll { $0.setID == setID }
+        recordsHeld = true
+        return waiting ?? RecordMoment(lift: lift, set: list[n], best: Self.bestBefore(n, in: list, lift: lift),
+                                       number: n, ofSets: list.count)
+    }
+
     /// The full record closed: waiting records carry on.
     func recordSheetClosed() {
         recordsHeld = false
