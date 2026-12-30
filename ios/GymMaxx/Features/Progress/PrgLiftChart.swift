@@ -17,16 +17,19 @@ struct PrgLiftChart: View {
 
     var body: some View {
         GeometryReader { g in
-            let labelWidth: CGFloat = 32
+            let factor = HomeType.factor(type)
+            let labelWidth = PrgLiftScale.gutter(points.map(\.value), goal: goal, factor: factor)
             let top: CGFloat = goal == nil ? 10 : 20
             let plot = CGRect(x: 6, y: top, width: max(1, g.size.width - labelWidth - 12), height: max(1, g.size.height - top - 8))
             let scale = PrgLiftScale.make(points.map(\.value), goal: goal)
             let xs = PrgLiftScale.xs(points.map(\.date), in: plot)
             let ys = points.map { scale.y($0.value, in: plot) }
+            let named = PrgLiftScale.named(scale.guides.map { scale.y($0, in: plot) },
+                                           goal: goal.map { scale.y($0, in: plot) }, factor: factor)
             ZStack(alignment: .topLeading) {
                 canvas(scale: scale, plot: plot, xs: xs, ys: ys)
-                ForEach(scale.guides, id: \.self) { v in
-                    if v != goal {
+                ForEach(Array(scale.guides.enumerated()), id: \.element) { i, v in
+                    if named.contains(i) {
                         Text(PrgLiftScale.label(v))
                             .font(BruutFont.text(11, .medium, type))
                             .foregroundStyle(BruutColor.grey2)
@@ -160,6 +163,27 @@ struct PrgLiftScale {
 
     static func nearest(_ x: CGFloat, _ xs: [CGFloat]) -> Int? {
         xs.indices.min { abs(xs[$0] - x) < abs(xs[$1] - x) }
+    }
+
+    /// The room the scale's labels take at the right: 32, or more when the
+    /// text or a label is larger.
+    static func gutter(_ values: [Double], goal: Double?, factor: CGFloat) -> CGFloat {
+        let names = make(values, goal: goal).guides.map(label) + (goal.map { [label($0)] } ?? [])
+        let longest = names.map(\.count).max() ?? 0
+        return max(32, CGFloat(longest) * 7 * factor + 6)
+    }
+
+    /// The guides that print their number, by index: none within a line of
+    /// the goal's own number, nor of the one printed under it.
+    static func named(_ ys: [CGFloat], goal: CGFloat?, factor: CGFloat) -> Set<Int> {
+        let line = 14 * factor
+        var kept: [CGFloat] = goal.map { [$0] } ?? []
+        var out: Set<Int> = []
+        for i in ys.indices where !kept.contains(where: { abs($0 - ys[i]) < line }) {
+            kept.append(ys[i])
+            out.insert(i)
+        }
+        return out
     }
 
     /// "240", "1.2k", "102.5".

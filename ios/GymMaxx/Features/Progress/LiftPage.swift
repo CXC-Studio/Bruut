@@ -116,6 +116,8 @@ struct LiftPage: View {
     @AppStorage(LiftGoal.key) private var savedGoal = Data()
     @State private var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
+    /// At the accessibility sizes a line wraps where it is cut below them.
+    private var large: Bool { type.isAccessibilitySize }
 
     // The Lift page (mockups/app-v1 src/c-pages2.js P_LIFT): the title,
     // the hero (the range, est. max, the chart with gold medals on
@@ -251,7 +253,7 @@ struct LiftPage: View {
                 .accessibilityIdentifier("strengthScrub")
                 if let first = points.first?.date, let last = points.last?.date {
                     BruutAxis(leading: Self.short(first), trailing: Self.short(last))
-                        .padding(.trailing, 32)
+                        .padding(.trailing, PrgLiftScale.gutter(points.map(\.value), goal: goalValue, factor: HomeType.factor(type)))
                         .padding(.top, 4)
                 }
                 heldLine
@@ -282,8 +284,8 @@ struct LiftPage: View {
                 .font(BruutFont.text(13, .medium, type))
                 .foregroundStyle(BruutColor.grey1)
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .lineLimit(large ? nil : 1)
+                .minimumScaleFactor(large ? 1 : 0.8)
         } else {
             // The key to the medals, while one is drawn.
             HStack(spacing: 6) {
@@ -319,9 +321,14 @@ struct LiftPage: View {
             if !reps.isEmpty && !lift.isTimedHold {
                 BruutEyebrow(text: "Rep maxes")
                     .padding(.top, 10)
-                HStack(alignment: .top, spacing: 8) {
+                // Five columns, or at the accessibility sizes a row each.
+                let list = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                let cell = large ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                list {
                     ForEach(reps) { r in
-                        VStack(alignment: .leading, spacing: 0) {
+                        cell {
                             Text(countLabel(r.reps, "rep"))
                                 .font(BruutFont.text(11, .semibold, type))
                                 .foregroundStyle(BruutColor.grey2)
@@ -371,7 +378,7 @@ struct LiftPage: View {
                     .font(BruutFont.text(13, .medium, type))
                     .foregroundStyle(BruutColor.grey2)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(large ? nil : 1)
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
@@ -646,6 +653,7 @@ private struct SessionRow: View {
     var chevron = true
     var last = false
     @Environment(\.dynamicTypeSize) private var type
+    private var large: Bool { type.isAccessibilitySize }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -653,13 +661,13 @@ private struct SessionRow: View {
                 setsLine
                     .font(BruutFont.text(15, .semibold, type))
                     .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .lineLimit(large ? nil : 1)
+                    .minimumScaleFactor(large ? 1 : 0.75)
                 Text(detail)
                     .font(BruutFont.text(13, .medium, type))
                     .foregroundStyle(BruutColor.grey2)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(large ? nil : 1)
                 // Notes written on its sets, each with its set number.
                 ForEach(notes, id: \.self) { note in
                     NoteLine(text: note, lines: 2)
