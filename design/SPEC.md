@@ -14,9 +14,12 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 
 | Token | Value | Use |
 |---|---|---|
-| `page`, `homePage` | #09090A | The page |
+| `page` | #09090A | The page, on every screen but Home |
+| `homePage` | #151515 | Home's page |
+| `homeCard` | #202023 | The day's card on Home |
+| `homeTile` | #222224 | A day to come in Home's week strip |
 | `surface` | #121213 | Cards; no outline |
-| `hero` | #1C1C1F | The one hero on a screen |
+| `hero` | #1C1C1F | The one hero on a screen (Home's is `homeCard`) |
 | `heroKey` | #2A2A2D | A key or chip on the hero |
 | `raised` | #1B1B1D | Raised controls on a card, the avatar, pad function keys |
 | `track` | #222224 | Unfilled meters and bars |
@@ -25,9 +28,10 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 | `rim`, `rim2`, `rim3` | #D0D0D0 6%, #D9D9D9 13%, #DFDFDF 22% | Outlines: surface, key, small pill |
 | `text` | #F2F2F3 | Text |
 | `grey1` | #B3B3B8 | Secondary text, icons |
+| `held` | #C8C8CC | On Home's card, a weight that held |
 | `grey2` | #909096 | Labels, captions, units, a row's end chevron, a switch's knob when it is off |
 | `grey3` | #5F5F65 | Some chevrons, dashes and quiet marks. Not for text, except the small line on the pad's white key |
-| `red` | #FF2A14 | The brand, the primary button, the current tab |
+| `red` | #FF2A14 | The brand, the primary button, the current tab, the name of the workout Home's Start opens |
 | `redText` | #FF5843 | Red words, such as today's date |
 | `green` | #2FD67B | Done, goal met, up on last time; ink on it is #05230F |
 | `gold` | #E8B34A | Records only; the medal has its own golds in `BruutGold` |
@@ -35,6 +39,11 @@ Source: `DesignSystem/BruutTokens.swift` (`BruutColor`, `BruutGold`).
 | `ink` | #0A0A0A | Words on red and on white |
 | `chip` | #F2F2F3 at 8% | Quiet fill for chips and secondary buttons |
 | `upChip`, `waterChip` | `green` 13%, `blue` 16% | The increase chip and logged rows, water's quick adds |
+| `bestChip` | `gold` 15% | "Best" on Home's card |
+
+The greys are Home's alone, by the owner's decision of 2026-12-30: its page, its card, its days to come and the foot of
+the screen under it. A page pushed over Home, a sheet and the other tabs stay on `page`. On the grey card the lowest
+text is `grey2`, 5.1 to 1, and the red title is 4.3 (`Build32ColoredTitleTests`).
 
 `Sprint` (`DesignSystem/Sprint.swift`), `HomeOpen` and `LiftTile` are older kits with some of their own greys and
 edges. They are still in use, so a screen may not match this table everywhere.
@@ -151,11 +160,11 @@ Source: `DesignSystem/Shell.swift` (`BottomNav`, `NavGlyph`, `NavEdgeFade`), `Ap
   white at 90%, in a 52 × 44 target, 2 apart. The bar is 234 wide (`BottomNav.width`) whichever tab is
   current, so nothing in it moves but the red capsule, on `land`. The page changes at once.
 - Icons: a filled house, three rising bars, a heart with a pulse cut out.
-- System Liquid Glass tinted #1C1C20 at 82%, with a black 45% shadow, radius 6, 2 down. The tint is dense so that colour
-  passing underneath does not glow through.
+- System Liquid Glass tinted #1C1C20 at 82% (#18181C under Home's own page, as the rest pill beside it), with a black
+  45% shadow, radius 6, 2 down. The tint is dense so that colour passing underneath does not glow through.
 - Holding a tab shows its name large.
-- Behind it the page fades towards its own colour, from 18 above the bar to past the home indicator. It is solid from
-  26 below the bar's top, so words resting there don't show beside the bar.
+- Behind it the page fades towards its own colour (Home's grey, black elsewhere: `ShellGround`), from 18 above the bar
+  to past the home indicator. It is solid from 26 below the bar's top, so words resting there don't show beside the bar.
   A page with its own key docked at the foot (`docksKey()`) turns the fade off.
 - With the page at its top, a section on Home, Progress or Health never rests half behind the bar (`NavFold`). Its
   head and first row are either readable above the bar, 8 clear of it, or the section starts where the fade is solid. On
@@ -219,7 +228,8 @@ From the top:
    the workout that completes the program's week, today's tile fills with green from its foot (a fade under Reduce
    Motion).
 3. Day card, the hero: the day's name in Unbounded 40 / 34, a quiet line at its right such as "5 lifts · 29 min", then
-   the coach's line, a row for every lift and the button.
+   the coach's line, a row for every lift and the button. The name is red only when the card's red key opens the workout
+   it names: Start or Resume (`HomeCardRules.titleIsRed`). Any other day's is white, "Free day" over Start empty too.
 4. The day's numbers, on the page itself with no card. Under a day's lifts they are one line from margin to margin,
    "2,310 steps", "24 oz water", "3 of 5 supplements", 15 pt with the numbers in white, in a target 44 tall. On a rest
    day, or one with no lifts, they are three equal columns, each a label, a number and a 4 pt bar, over a hairline; the
@@ -235,18 +245,41 @@ From the top:
 What these open is a page on Home's own stack, or the Quick log sheet. While a workout is under way the card stands over
 the week strip, so Resume is first. The notices are read again each time Home shows.
 
-A lift's row is 48 tall, 44 on a phone under 830 tall: its icon, its name over its sets, and at the right today's weight
-in Unbounded 20 over a line of 13 pt that sets it against the last time. A weight that went up has the green chip (an
-arrow and "5") and "last 160"; one that came down says "last 170" and has no chip, since green is only for going up; one
-that held says "same" and is grey. A lift's first time, body weight, a band and help from a machine say nothing. The
-card never says which day the last time was. A band is named by its level and a hold's sets are in seconds.
+A lift's row is 48 tall, 44 on a phone under 830 tall: its icon, 26 wide, its name over its sets, and at the right
+today's weight in Unbounded 20 over a line of 13 pt that is always last time's best set, "last 160 × 5": the most reps
+at the heaviest weight of the last workout with that lift. The names, the hairlines and the coach's words start 36 in
+from the card's margin (`HomeGrid.names`).
+
+- The weight went up: a green chip, "+5", and the weight in white. More reps at the same weight: "+1 rep".
+- It held: no chip, and the weight and the icon are grey. The same weight for fewer reps held too, and an all-out set
+  ("5+") counts only the reps it asks for.
+- It came down: no chip, in white. Green is only for going up.
+- No earlier sets of the lift: "first time". The first workout of all doesn't say it on every row.
+- Body weight, a band and help from a machine: no line. A band is named by its level and a hold's sets are in seconds.
+
+The chip is Home's own (`HomeRowChip`, 18 tall, 13 bold, a plus); the other pages' has an arrow (`BruutChip`). The card
+never says which day the last time was.
 
 The card has six places. Up to six lifts take one each. From seven, five show and the sixth place reads "2 more lifts",
 which opens the rest inside the card and can fold them again, so Start stands in one place however long the day is.
 
-Over the rows of a day that Start opens is the coach's line, such as "Bench Press +5 lb today.", with Why when there is a
-reason to show. Why opens a sheet with every lift's target and the reason for it. The small phone has no room for the
-line, and a day to come, done or under way doesn't have it.
+Over the rows of a day that Start opens is the coach's line (`HomeCoachWords`), with Why at its right end when there is a
+reason to show. It gives the reason and never a weight, which the rows have. The first of these that is true:
+
+1. The engine's caution (`ProgramEngine.warning`): an unassigned machine, a setup that changed, a weight to repeat, the
+   last miss, a first weight to feel out. It may take two lines, so a longer one is cut to its sentences that fit.
+2. "Lighter week. Keep sets easy."
+3. "Bench goes up today.", or "2 lifts go up today." A rep gained counts. A name that doesn't fit, or could be another
+   lift of the day, is "1 lift goes up today."
+4. "Same weights as last time.", when every lift that can be compared held and none is a first.
+
+Otherwise there is no line. Why opens a sheet with every lift's target and the reason for it. The small phone has no
+room for the line, and a day to come, done or under way doesn't have it. A lighter week is in the quiet line only where
+the coach's line doesn't say it.
+
+At the accessibility text sizes Start is 72 tall and stands over the lifts, right under the quiet line, and the coach's
+line follows it. A row's weight goes under its sets and grows to twice its size; its unit and chip stop at the first
+accessibility size.
 
 The other days:
 
@@ -255,14 +288,17 @@ The other days:
   shows a dot per set under its weight, and a lift done has a green tick.
 - A day done: every row has a green tick before its sets. A record's weight is gold with the "Best" medal chip, and its
   line says what it beat ("beat 225 × 5"). The others stand against the workout before, as on the day to do.
-- A rest day: "Rest", what is next at the title's right ("Pull tomorrow · 29 min"), and that workout's first three lifts,
-  in grey.
+- Today at rest: "Rest", what is next at the title's right ("Pull tomorrow · 29 min"), that workout's first three lifts,
+  in grey, and Train anyway.
+- Another rest day of the week: the same with no button ("Push Monday · 55 min"). One already gone shows today's workout
+  while it is still to do ("Push today · 55 min"), then the program's next.
 - No lifts to list, such as a missed day: the coach's line. Days before the program began read "No workout".
 - No program: "Free day", with Pick a program, Your routines and Quick log as rows, and "Start empty", which opens the page
   where you pick the lifts first. What the card offers isn't repeated under it: there is no Your routines section, and
   the Library is its Exercises row alone, under a hairline.
-- Another day the program trains: its lifts, with "Train now" on the next one once today is done or a rest day, and "View
-  program" on any other. Neither shows while a workout is under way.
+- Another day the program trains: its lifts and "6 lifts · 58 min", no date, since the week strip says which day it is,
+  with "Train now" on the next one once today is done or a rest day, and "View program" on any other. Neither shows
+  while a workout is under way.
 
 The button is a red Start, or Resume with the rest countdown. "Train anyway", "Train now", "View program" and "See
 workout" are secondary, 48 tall.

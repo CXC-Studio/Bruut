@@ -134,6 +134,11 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   on Done; the training widgets carry a week of days past midnight; the record's line is back under its row in the
   logger; Year in Iron's bars and wordmark read on black). These have passed only the Linux check and unit tests until a
   run finishes; the UI tests were edited by reading.
+- 2026-12-30, the reworked Home's card, part 1 (Home alone is grey, with its own tokens and `ShellGround` for the foot of
+  the screen; the title is red only over the Start or Resume that opens it; every row says last time's best set, with
+  "+5" or "+1 rep"; the coach's line gives the reason and an engine caution wins; a rest day of the week shows what is
+  next). The swipe is unchanged: the cards that follow the finger are part 2. This has passed only the Linux check and
+  unit tests until a run finishes.
 - 2026-12-29, the first run on `review/bruut-32` (bc4cfa7, build 31's source unchanged): compact Debug, the iPhone 16
   Pro screenshot walk, performance and manual Release passed. Standard Debug built and passed 1,675 of 1,678 tests.
   Two of the three failures are build 31's own: `WorkoutEditUITests.testEditASetThenDeleteAndUndo` (the edit page's
