@@ -37,11 +37,11 @@ struct Build32HomeSectionsTests {
         } else {
             done = nil
         }
-        return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: [],
+        return ownDays(HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: [],
                            sets: [], plates: [], week: HomeWeek.make(trained: trained, plan: plan, today: 3, target: 4),
                            plan: plan, state: state, done: done, workout: w, routine: nil, back: [],
                            trainDays: TrainDays.make(trained: trained, plan: plan, today: 3, state: TrainToday.from(state)),
-                           firstDone: true)
+                           firstDone: true))
     }
 
     private func today(_ c: HomeContext) -> HomeCardModel { HomeBuild.day(3, c, session: WorkoutSession()) }

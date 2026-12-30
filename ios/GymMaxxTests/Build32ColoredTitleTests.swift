@@ -39,11 +39,11 @@ struct Build32ColoredTitleTests {
                          plan: [Character]? = Array("AB-AB--"), trained: Set<Int> = [], logs: [WorkoutLog] = [],
                          back: [Lift] = []) -> HomeContext {
         let now = at(10, 15)
-        return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: logs,
+        return ownDays(HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: logs,
                            sets: sets, plates: [], week: HomeWeek.make(trained: trained, plan: plan, today: 3, target: 4),
                            plan: plan, state: state, done: nil, workout: w, routine: nil, back: back,
                            trainDays: TrainDays.make(trained: trained, plan: plan, today: 3, state: TrainToday.from(state)),
-                           firstDone: true)
+                           firstDone: true))
     }
 
     private func card(_ index: Int, _ c: HomeContext) -> HomeCardModel {

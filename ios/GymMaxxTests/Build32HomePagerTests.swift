@@ -32,11 +32,11 @@ struct Build32HomePagerTests {
     private func context(_ w: TodayWorkout, state: HomeDay = .plan(deload: false), sets: [LoggedSet] = [],
                          trained: Set<Int> = [], logs: [WorkoutLog] = []) -> HomeContext {
         let now = at(10, 15), plan: [Character] = Array("AB-AB--")
-        return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: logs,
+        return ownDays(HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: logs,
                            sets: sets, plates: [], week: HomeWeek.make(trained: trained, plan: plan, today: 3, target: 4),
                            plan: plan, state: state, done: nil, workout: w, routine: nil, back: [],
                            trainDays: TrainDays.make(trained: trained, plan: plan, today: 3, state: TrainToday.from(state)),
-                           firstDone: true)
+                           firstDone: true))
     }
 
     // MARK: Where the pager is

@@ -86,7 +86,18 @@ final class HomePagerUITests: XCTestCase {
         let start = find("startWorkout", app)
         XCTAssertTrue(start.isHittable)
         start.tap()
-        XCTAssertTrue(find("finishWorkout", app).waitForExistence(timeout: 20), "Start didn't open the logger")
+        if !find("finishWorkout", app).waitForExistence(timeout: 20) {
+            // Say what is there instead, and whether a second press works.
+            let there = ["startWorkout", "homeResume", "restPill", "todayHero", "check-0", "bottomNav"].filter { find($0, app).exists }
+            let key = start.exists ? "\(start.frame)" : "gone"
+            let nav = find("bottomNav", app).exists ? "\(find("bottomNav", app).frame)" : "none"
+            var again = "not tried"
+            if start.exists {
+                start.tap()
+                again = find("finishWorkout", app).waitForExistence(timeout: 10) ? "opened the logger" : "did nothing"
+            }
+            XCTFail("Start didn't open the logger. On screen: \(there). Start at \(key), nav at \(nav). A second press \(again).")
+        }
     }
 }
 #endif

@@ -110,6 +110,18 @@ func withNoProgram<T>(_ body: () throws -> T) rethrows -> T {
     return try body()
 }
 
+/// A Home context whose days to come are its own. Home asks for each day
+/// ahead once per pass and keeps the answer (`HomePassMemo`), so asking here
+/// with no program chosen settles it for every later read, in or out of
+/// `withNoProgram`: the week row and `HomeBuild.next` ask too.
+@MainActor
+func ownDays(_ c: HomeContext) -> HomeContext {
+    withNoProgram {
+        for k in 1...14 { _ = c.workout(ahead: k) }
+    }
+    return c
+}
+
 /// Runs `body` with the waves' place (`ProgramState`) kept in a suite of
 /// its own, removed afterwards.
 @MainActor

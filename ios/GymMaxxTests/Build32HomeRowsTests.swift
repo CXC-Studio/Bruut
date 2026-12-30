@@ -32,10 +32,10 @@ struct Build32HomeRowsTests {
                          plates: [RecordPlate] = [], trainDays: [TrainDay] = []) -> HomeContext {
         let now = at(10, 15)
         let plan: [Character] = Array("AB-AB--")
-        return HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: logs,
+        return ownDays(HomeContext(now: now, cal: cal, weekStart: HomeGlance.weekStart(now, calendar: cal), today: 3, logs: logs,
                            sets: sets, plates: plates,
                            week: HomeWeek.make(trained: [], plan: plan, today: 3, target: 4), plan: plan, state: state,
-                           done: nil, workout: w, routine: nil, back: [], trainDays: trainDays, firstDone: true)
+                           done: nil, workout: w, routine: nil, back: [], trainDays: trainDays, firstDone: true))
     }
 
     /// Bench up, press the same, row lighter, curl for the first time.
