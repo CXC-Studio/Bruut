@@ -181,6 +181,9 @@ struct StepChartCard: View {
                 // The callout says the held bar; words under the chart would
                 // push the rest of the card down as you drag.
                 chart(p)
+            } else if hoursLoading {
+                // Not read yet: the chart's place, and no word on what is there.
+                Color.clear.frame(height: Self.dayHeight)
             } else {
                 HealthFootnote(text: range == .day ? "No hourly readings for this day. Try Week for daily totals."
                                : "No step readings for this period.")
@@ -424,7 +427,7 @@ struct StepChartCard: View {
                 .font(.caption2.weight(.semibold))
             }
         }
-        .frame(height: day ? 140 : 150)
+        .frame(height: day ? Self.dayHeight : 150)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { w in
@@ -528,6 +531,11 @@ struct StepChartCard: View {
         guard pastHoursKey == dayKey, let day = model.days[cal.startOfDay(for: anchor)] else { return false }
         return pastHours.count == 24 && (day.steps == 0 || pastHours.contains { $0 > 0 })
     }
+
+    private static let dayHeight: CGFloat = 140
+
+    /// An earlier day's hours are still being read.
+    private var hoursLoading: Bool { range == .day && offset < 0 && pastHoursKey != dayKey }
 
     private func loadPastHours() async {
         pastHours = []
