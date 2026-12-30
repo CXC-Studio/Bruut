@@ -139,9 +139,6 @@ struct HomeDayCard: View {
     /// The card that counts: in the middle of the pager. Only it is the
     /// logger's zoom, plays a haptic and arrives with the splash.
     var front = true
-    /// The pager the card is one of seven in, which gives it its height and
-    /// its grey; nil for a card on its own.
-    var pager: HomePager? = nil
     /// VoiceOver's focus goes by it (`HomeTitleTurn`), in the pager or not.
     var focus: HomePager? = nil
     /// The logger covers Home: a lift done there has had its own haptic.
@@ -151,13 +148,13 @@ struct HomeDayCard: View {
         let grid = self.grid ?? (m.small ? HomeGrid.small : HomeGrid.tall)
         ZStack(alignment: .topLeading) {
             HomeDayCardBody(model: model, m: m, grid: grid, actions: actions, zoom: zoom, pen: pen, day: day, front: front,
-                            pager: pager, focus: focus, covered: covered)
+                            focus: focus, covered: covered)
                 .id(day)
                 .transition(.opacity)
         }
         .padding(grid.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { HomeCardGround(day: day, pager: pager) }
+        .background { Color.clear.bruutHero(fill: BruutColor.homeCard).allowsHitTesting(false) }
     }
 }
 
@@ -171,7 +168,6 @@ struct HomeDayCardBody: View {
     var pen = false
     var day = 0
     var front = true
-    var pager: HomePager? = nil
     var focus: HomePager? = nil
     var covered = false
     @Environment(\.dynamicTypeSize) private var type
@@ -185,26 +181,8 @@ struct HomeDayCardBody: View {
     private var zoomID: String { front ? WorkoutZoom.id : WorkoutZoom.id + "-\(day)" }
 
     var body: some View {
-        // The key stands at the card's foot, however tall the pager makes it.
-        // Over the lifts, or over Exercises, it is one of the other parts.
-        let atFoot = HomeCardRules.keyAtFoot(model, large: type.isAccessibilitySize)
-        let gap = HomeCardRules.overKey(model, grid)
-        HomeCardFit(day: day, pager: pager, pad: grid.pad, gap: atFoot ? gap : 0, upper: upper(atFoot: atFoot), foot: foot(atFoot, gap))
-            // A lift getting its tick while you watch: the success haptic. Not
-            // under the logger, where finishing it has just played one.
-            .onChange(of: model.liftsDone) { old, new in
-                if new > old, front, tabShown, !covered { Feel.play(.done, ownTap: false) }
-            }
-    }
-
-    @ViewBuilder
-    private func foot(_ atFoot: Bool, _ gap: CGFloat) -> some View {
-        if atFoot { key(top: gap) }
-    }
-
-    private func upper(atFoot: Bool) -> some View {
         let first = HomeCardRules.startsFirst(model, large: type.isAccessibilitySize)
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             header
             if first { key(top: grid.foot) }
             if case .resume = model.key {
@@ -229,7 +207,7 @@ struct HomeDayCardBody: View {
             } else {
                 legacy
             }
-            if !first, !atFoot { key(top: HomeCardRules.overKey(model, grid)) }
+            if !first { key(top: HomeCardRules.overKey(model, grid)) }
             if case .resume = model.key, !model.lifts.isEmpty {
                 DisclosureGroup("Exercises") {
                     HomeLiftRows(rows: model.lifts, grid: grid, all: true)
@@ -243,6 +221,11 @@ struct HomeDayCardBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // A lift getting its tick while you watch: the success haptic. Not
+        // under the logger, where finishing it has just played one.
+        .onChange(of: model.liftsDone) { old, new in
+            if new > old, front, tabShown, !covered { Feel.play(.done, ownTap: false) }
+        }
     }
 
     // MARK: Header

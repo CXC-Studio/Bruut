@@ -207,14 +207,6 @@ enum HomeCardRules {
         return large && !card.lifts.isEmpty
     }
 
-    /// The key is the card's last part, so it can stand at the foot of a
-    /// card the pager makes taller or shorter. Not where Start stands over
-    /// the lifts, nor under way, where Exercises comes after Resume.
-    static func keyAtFoot(_ card: HomeCardModel, large: Bool) -> Bool {
-        if case .resume = card.key { return false }
-        return !startsFirst(card, large: large)
-    }
-
     /// The coach's line (and Why) stands over the lifts of a day that Start
     /// opens. The small iPhone has no room for it, nor has a card whose quiet
     /// line went `under` the title, nor the accessibility sizes (`large`). A

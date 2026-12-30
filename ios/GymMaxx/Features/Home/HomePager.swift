@@ -1,28 +1,28 @@
 import SwiftUI
 
 // Home's day cards side by side (build 32): seven days, seven cards, every
-// day a stop. The cards follow the finger, the two in view share one height
-// that slides from one's own to the other's, and the page under them rides
-// along. What decides all that is here, apart from the drawing, so the rules
-// can be tested.
+// day a stop. The cards follow the finger. At rest there is one card on the
+// screen and nothing of another; each keeps its own size all the way, and the
+// page under them goes from where it rests under the one to where it rests
+// under the other (build 33). What decides all that is here, apart from the
+// drawing, so the rules can be tested.
 
 // MARK: - The rules
 
 nonisolated enum HomePagerRules {
     /// The week's days, Monday to Sunday.
     static let days = 0...6
-    /// Between two cards. What is left of the page's margin shows the next
-    /// card's edge: 12 of it, 8 on the small iPhone.
-    static let gap: CGFloat = 8
-
-    static func peek(gutter: CGFloat) -> CGFloat { gutter - gap }
+    /// Between two cards: each one's own margin, so a day is as wide as the
+    /// screen. At rest the next card begins a whole margin past the edge, and
+    /// nothing of it shows until a finger moves it.
+    static func gap(gutter: CGFloat) -> CGFloat { 2 * gutter }
 
     /// How the card changes day.
     enum Mode: Equatable, Sendable {
         /// The cards follow the finger.
         case pages
-        /// Reduce Motion: one card, its neighbours' edges beside it. A swipe
-        /// changes the day when it ends (`HomeDaySwipe`), with a fade.
+        /// Reduce Motion: one card. A swipe changes the day when it ends
+        /// (`HomeDaySwipe`), with a fade.
         case still
         /// A workout is under way: one card and no swipe. The week's tiles
         /// still show another day.
@@ -71,20 +71,23 @@ nonisolated enum HomePagerRules {
         min(days.upperBound, max(days.lowerBound, Int(position.rounded())))
     }
 
-    // MARK: Height and colour
+    // MARK: Height
 
-    /// The one height both cards in view have: from the one's own to the
-    /// other's in step with the finger. Nil until both are known.
-    static func height(_ turn: Turn, _ heights: [CGFloat?]) -> CGFloat? {
-        guard heights.indices.contains(turn.from), heights.indices.contains(turn.to),
+    /// Whether a day's card is on the screen: the one at rest, or either of
+    /// the two a swipe is between. Their row is as tall as the taller of
+    /// them, so both are whole and take their own presses; the rest of the
+    /// week has no say in it.
+    static func shows(_ day: Int, _ turn: Turn) -> Bool { day == turn.from || day == turn.to }
+
+    /// What a swipe does to the page under the cards. Their row is as tall as
+    /// the taller of the two; the page goes from under the one card to under
+    /// the other, in step with the finger. Nil at rest, where the row ends
+    /// with its card, and until both heights are known.
+    static func fold(_ turn: Turn, _ heights: [CGFloat?]) -> NavFoldTurn? {
+        guard !turn.rests, heights.indices.contains(turn.from), heights.indices.contains(turn.to),
               let a = heights[turn.from], let b = heights[turn.to] else { return nil }
-        return a + (b - a) * turn.t
-    }
-
-    /// How far a day's card is from the middle, 0 to 1: how much of a
-    /// neighbour's lighter grey it wears.
-    static func away(_ day: Int, position: CGFloat) -> CGFloat {
-        min(1, abs(CGFloat(day) - position))
+        let row = max(a, b)
+        return NavFoldTurn(from: a - row, to: b - row, t: turn.t)
     }
 
     // MARK: Changing the day
@@ -173,9 +176,8 @@ final class HomePager {
     var at: Int?
     /// Which card is in the middle, in cards (`HomePagerRules.position`).
     private(set) var position: CGFloat
-    /// Each day's title and lifts, and its key, as tall as they want to be.
-    private(set) var uppers: [CGFloat?] = Array(repeating: nil, count: HomePagerRules.days.count)
-    private(set) var feet: [CGFloat?] = Array(repeating: nil, count: HomePagerRules.days.count)
+    /// Each day's card's own height, which nothing here changes.
+    private(set) var heights: [CGFloat?] = Array(repeating: nil, count: HomePagerRules.days.count)
     /// The day VoiceOver turned to, until its title has taken the focus.
     var spoken: Int?
 
@@ -183,7 +185,8 @@ final class HomePager {
     @ObservationIgnored private(set) var target: Int
     /// A finger moves the cards, or did and they are coming to rest: the
     /// scroll view's readings count. A tap on a tile slides them with
-    /// SwiftUI's own animation, straight from one day's height to the other's.
+    /// SwiftUI's own animation, and the page under them goes straight to where
+    /// it rests under the day's card.
     @ObservationIgnored private(set) var byHand = false
     /// The scroll view's last reading, whoever moved it.
     @ObservationIgnored private var seen: CGFloat?
@@ -249,36 +252,15 @@ final class HomePager {
 
     // MARK: Heights
 
-    func measured(_ day: Int, upper: CGFloat) {
-        if uppers.indices.contains(day), uppers[day] != upper { uppers[day] = upper }
+    func measured(_ day: Int, height: CGFloat) {
+        if heights.indices.contains(day), heights[day] != height { heights[day] = height }
     }
 
-    func measured(_ day: Int, foot: CGFloat) {
-        if feet.indices.contains(day), feet[day] != foot { feet[day] = foot }
-    }
-
-    /// Each card's own height inside its padding.
-    private var heights: [CGFloat?] {
-        zip(uppers, feet).map { upper, foot in upper.flatMap { u in foot.map { u + $0 } } }
-    }
-
-    /// The height a day's card takes, inside its padding; nil for its own.
-    /// The card at rest in the middle always has its own, so what stands
-    /// under it needs no measuring first; the others stand level with it.
-    func height(of day: Int) -> CGFloat? {
-        let turn = HomePagerRules.turn(at: position)
-        if turn.rests, turn.from == day { return nil }
-        return HomePagerRules.height(turn, heights) ?? (turn.rests ? 0 : nil)
-    }
+    /// A day's card is on the screen (`HomePagerRules.shows`).
+    func shows(_ day: Int) -> Bool { HomePagerRules.shows(day, HomePagerRules.turn(at: position)) }
 
     /// What a swipe under way does to the page under the cards; nil at rest.
-    var fold: NavFoldTurn? {
-        let turn = HomePagerRules.turn(at: position)
-        let heights = self.heights
-        guard !turn.rests, let now = HomePagerRules.height(turn, heights),
-              let a = heights[turn.from], let b = heights[turn.to] else { return nil }
-        return NavFoldTurn(from: a - now, to: b - now, t: turn.t)
-    }
+    var fold: NavFoldTurn? { HomePagerRules.fold(HomePagerRules.turn(at: position), heights) }
 }
 
 // MARK: - The cards side by side
@@ -287,9 +269,12 @@ final class HomePager {
 /// where a card is narrower than the scroll view, so the page is picked here
 /// and the system's own alignment then seats it exactly.
 nonisolated struct HomePageStep: ScrollTargetBehavior {
+    /// Between two cards (`HomePagerRules.gap`).
+    let gap: CGFloat
+
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         let count = CGFloat(HomePagerRules.days.count)
-        let page = (context.contentSize.width + HomePagerRules.gap) / count
+        let page = (context.contentSize.width + gap) / count
         target.rect.origin.x = HomePagerRules.stop(from: context.originalTarget.rect.origin.x,
                                                    target: target.rect.origin.x, page: page)
         ViewAlignedScrollTargetBehavior(limitBehavior: .never).updateTarget(&target, context: context)
@@ -308,17 +293,57 @@ struct HomeCardPager<Card: View>: View {
 
     var body: some View {
         HomePagerScroll(pager: pager, day: day, gutter: gutter, landed: landed, cards:
-            HStack(alignment: .top, spacing: HomePagerRules.gap) {
+            HStack(alignment: .top, spacing: HomePagerRules.gap(gutter: gutter)) {
                 ForEach(Array(HomePagerRules.days), id: \.self) { i in
-                    card(i)
-                        .containerRelativeFrame(.horizontal)
-                        // The cards beside it are only edges: nothing of
+                    HomeCardSeat(pager: pager, day: i, card: card(i).containerRelativeFrame(.horizontal))
+                        // The other cards are off the screen: nothing of
                         // them is read out or found by a test.
                         .accessibilityHidden(i != day)
                 }
             }
             .scrollTargetLayout()
         )
+    }
+}
+
+/// A day's place in the row. Apart from the card it was given, which a swipe
+/// must not draw again.
+private struct HomeCardSeat<Card: View>: View {
+    let pager: HomePager
+    let day: Int
+    let card: Card
+
+    var body: some View {
+        HomeCardPlace(counts: pager.shows(day)) {
+            card.onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pager.measured(day, height: $0) }
+        }
+    }
+}
+
+/// A card at its own size from the top of its place, always. Only the height
+/// its place says it has differs: the card's own while it `counts`, and the
+/// row's, whatever that is, while it is off the screen. So a longer day
+/// elsewhere in the week never holds the page under a short card down, and
+/// the row is right in one pass, with nothing measured first.
+nonisolated struct HomeCardPlace: Layout {
+    var counts: Bool
+
+    /// The height a card says it has. Never nothing: the scroll view looks
+    /// for its cards by their frames.
+    static func height(own: CGFloat, counts: Bool, offered: CGFloat?) -> CGFloat {
+        if counts { return own }
+        guard let offered, offered.isFinite else { return 1 }
+        return max(1, offered)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: own.width, height: Self.height(own: own.height, counts: counts, offered: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
@@ -337,11 +362,14 @@ private struct HomePagerScroll<Cards: View>: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) { cards }
                 .scrollIndicators(.hidden)
+                // A tap across the week passes, and leaves, cards taller than
+                // the day it goes to: they are never cut at its foot.
+                .scrollClipDisabled()
                 .contentMargins(.horizontal, gutter, for: .scrollContent)
                 // The page's own margin (pull to refresh) passes down.
                 .contentMargins(.vertical, 0, for: .scrollContent)
                 .defaultScrollAnchor(nil)
-                .scrollTargetBehavior(HomePageStep())
+                .scrollTargetBehavior(HomePageStep(gap: HomePagerRules.gap(gutter: gutter)))
                 .scrollPosition(id: $pager.at, anchor: .center)
                 .onScrollGeometryChange(for: CGFloat?.self) { (geo: ScrollGeometry) -> CGFloat? in
                     HomePagerRules.position(offset: geo.contentOffset.x, leading: geo.contentInsets.leading,
@@ -380,25 +408,26 @@ private struct HomePagerScroll<Cards: View>: View {
     }
 }
 
-/// On the pager's part of the page: the parts under it move with a swipe.
+/// On the pager's part of the page: the parts under it move with a swipe, and
+/// stand behind it. Between a short day and a longer one the longer card
+/// reaches past where they begin: it covers them, never they it.
 struct HomePagerFold: ViewModifier {
     let pager: HomePager
 
     func body(content: Content) -> some View {
         content.layoutValue(key: NavFoldTurnKey.self, value: pager.fold)
+            .zIndex(1)
     }
 }
 
 // MARK: - One card
 
 /// Home's one card where nothing follows the finger: under Reduce Motion,
-/// with its neighbours' edges and the swipe, and while a workout is under
-/// way, with neither.
+/// with the swipe, and while a workout is under way, without it.
 struct HomeStillCard<Card: View>: View {
     let pager: HomePager
     let day: Int
     let gutter: CGFloat
-    /// The edges, and the swipe.
     let swipes: Bool
     let turned: (Int) -> Void
     @ViewBuilder let card: Card
@@ -406,9 +435,6 @@ struct HomeStillCard<Card: View>: View {
 
     var body: some View {
         card
-            .background {
-                if swipes { edges }
-            }
             .padding(.horizontal, gutter)
             // Beside the page's own scroll: only a drag that ends mostly
             // sideways counts.
@@ -428,131 +454,6 @@ struct HomeStillCard<Card: View>: View {
             // takes none while it is swiped (`HomePager.takesPress`).
             .onChange(of: sideways) { _, on in pager.swipe(on, cards: false) }
             .onDisappear { pager.swipe(false) }
-    }
-
-    private var edges: some View {
-        GeometryReader { g in
-            ForEach([-1, 1], id: \.self) { side in
-                if HomePagerRules.days.contains(day + side) {
-                    HomeNeighbourFace()
-                        .offset(x: CGFloat(side) * (g.size.width + HomePagerRules.gap))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - A card's ground and height
-
-/// A card beside the middle one: a step lighter, so it reads as a card on
-/// the grey page, with no words on it.
-struct HomeNeighbourFace: View {
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: BruutRadius.hero, style: .continuous)
-        shape.fill(BruutColor.heroKey)
-            .overlay { shape.strokeBorder(BruutColor.peekEdge, lineWidth: 1) }
-    }
-}
-
-/// The hero under a day's card. In the pager it wears the neighbours' grey by
-/// as much as the card is off the middle.
-struct HomeCardGround: View {
-    let day: Int
-    var pager: HomePager? = nil
-
-    var body: some View {
-        Color.clear
-            .bruutHero(fill: BruutColor.homeCard)
-            .overlay {
-                if let pager {
-                    HomeNeighbourFace().opacity(Double(HomePagerRules.away(day, position: pager.position)))
-                }
-            }
-            .allowsHitTesting(false)
-    }
-}
-
-/// What is on a card at the height the pager gives it: the title and the
-/// lifts from the top, cut where the key begins, and the key at the card's
-/// foot. With no pager, or at rest in the middle, everything has its own
-/// height and nothing is cut.
-struct HomeCardFit<Upper: View, Foot: View>: View {
-    let day: Int
-    let pager: HomePager?
-    /// The card's padding: how far a press or a letter may run past the edge.
-    let pad: CGFloat
-    /// The space over the key; the lifts may use half of it while a swipe
-    /// covers them.
-    let gap: CGFloat
-    let upper: Upper
-    let foot: Foot
-
-    var body: some View {
-        let height = pager?.height(of: day)
-        HomeCardColumn(height: height) {
-            HomeCardTop {
-                upper
-                    .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pager?.measured(day, upper: $0) }
-            }
-            .clipShape(HomeCardClip(room: pad, foot: height == nil ? pad : gap / 2))
-            // Always there, with or without a key in it.
-            VStack(spacing: 0) { foot }
-                .frame(maxWidth: .infinity)
-                .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { pager?.measured(day, foot: $0) }
-        }
-    }
-}
-
-/// Two parts: the first from the top, the second at the foot. `height` nil
-/// is both parts' own.
-nonisolated struct HomeCardColumn: Layout {
-    var height: CGFloat?
-
-    private func own(_ view: LayoutSubview, _ width: CGFloat?) -> CGSize {
-        view.sizeThatFits(ProposedViewSize(width: width, height: nil))
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { own($0, proposal.width) }
-        let tall = height ?? sizes.map(\.height).reduce(0, +)
-        return CGSize(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: tall)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let top = subviews.first else { return }
-        let foot = subviews.count > 1 ? own(subviews[1], bounds.width).height : 0
-        top.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
-                  proposal: ProposedViewSize(width: bounds.width, height: max(0, bounds.height - foot)))
-        if subviews.count > 1 {
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - foot), anchor: .topLeading,
-                              proposal: ProposedViewSize(width: bounds.width, height: foot))
-        }
-    }
-}
-
-/// Its content at its own height, from the top of whatever height it gets.
-nonisolated struct HomeCardTop: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let own = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
-        return CGSize(width: own.width, height: proposal.height ?? own.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
-                              proposal: ProposedViewSize(width: bounds.width, height: nil))
-    }
-}
-
-/// Cuts at the foot alone: `room` past the other edges, `foot` past that one.
-nonisolated struct HomeCardClip: Shape {
-    var room: CGFloat
-    var foot: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.minX - room, y: rect.minY - room, width: rect.width + 2 * room,
-                    height: max(0, rect.height + room + foot)))
     }
 }
 

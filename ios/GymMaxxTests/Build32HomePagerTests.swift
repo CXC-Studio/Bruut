@@ -5,9 +5,10 @@ import Testing
 @testable import GymMaxx
 
 /// Build 32, the "Colored title" rework of Home, part 2: the week's seven
-/// cards side by side. Which day a swipe lands on, how tall the cards are on
-/// the way, what the page under them does, what locks them, what a card says
-/// to VoiceOver, and that a day chosen last week isn't one of this week's.
+/// cards side by side. Which day a swipe lands on, what the page under the
+/// cards does on the way, what locks them, what a card says to VoiceOver, and
+/// that a day chosen last week isn't one of this week's. How the cards look at
+/// rest and under a finger is build 33's (`Build33HomePagerTests`).
 @MainActor
 @Suite("Build 32 Home's pager", .serialized)
 struct Build32HomePagerTests {
@@ -41,10 +42,10 @@ struct Build32HomePagerTests {
 
     // MARK: Where the pager is
 
-    /// The board's measures: 353 wide on a 393 screen, 8 apart, the margins
-    /// reported as insets or counted in the content.
+    /// 353 wide on a 393 screen, a page the width of the screen apart, the
+    /// margins reported as insets or counted in the content.
     @Test func thePlaceIsCountedInCards() throws {
-        let page: CGFloat = 361, content: CGFloat = 7 * 353 + 6 * 8
+        let page: CGFloat = 393, content: CGFloat = 7 * 353 + 6 * Rules.gap(gutter: 20)
         for i in 0...6 {
             let inset = Rules.position(offset: CGFloat(i) * page - 20, leading: 20, trailing: 20, content: content, container: 393)
             #expect(abs(try #require(inset) - CGFloat(i)) < 0.001)
@@ -55,12 +56,6 @@ struct Build32HomePagerTests {
         #expect(abs(half - 3.5) < 0.001)
         // Nothing laid out yet.
         #expect(Rules.position(offset: 0, leading: 0, trailing: 0, content: 0, container: 0) == nil)
-    }
-
-    @Test func theNeighboursShow12And8() {
-        #expect(Rules.peek(gutter: BruutMetrics.pick(height: 852).gutter) == 12)
-        #expect(Rules.peek(gutter: BruutMetrics.pick(height: 667).gutter) == 8)
-        #expect(Rules.gap == 8)
     }
 
     @Test func aTurnIsBetweenTwoDays() {
@@ -83,14 +78,14 @@ struct Build32HomePagerTests {
     // MARK: One swipe, one day
 
     @Test func aSwipeNeverPassesTheNextCard() {
-        let page: CGFloat = 361
-        // Past half a card commits; less springs back.
-        #expect(Rules.stop(from: 1083, target: 1083 + 190, page: page) == 1083 + page)
-        #expect(Rules.stop(from: 1083, target: 1083 + 170, page: page) == 1083)
-        #expect(Rules.stop(from: 1083, target: 1083 - 190, page: page) == 1083 - page)
+        let page: CGFloat = 393
+        // Past half a page commits; less springs back.
+        #expect(Rules.stop(from: 1179, target: 1179 + 205, page: page) == 1179 + page)
+        #expect(Rules.stop(from: 1179, target: 1179 + 185, page: page) == 1179)
+        #expect(Rules.stop(from: 1179, target: 1179 - 205, page: page) == 1179 - page)
         // However hard the flick.
-        #expect(Rules.stop(from: 1083, target: 1083 + 2400, page: page) == 1083 + page)
-        #expect(Rules.stop(from: 1083, target: -900, page: page) == 1083 - page)
+        #expect(Rules.stop(from: 1179, target: 1179 + 2400, page: page) == 1179 + page)
+        #expect(Rules.stop(from: 1179, target: -900, page: page) == 1179 - page)
         #expect(Rules.stop(from: 0, target: 50, page: 0) == 50)
     }
 
@@ -150,61 +145,7 @@ struct Build32HomePagerTests {
         #expect(!pager.isOff)
     }
 
-    // MARK: Heights
-
-    @Test func theHeightSlidesFromOneCardToTheNext() {
-        let own: [CGFloat?] = [394, 298, nil, 430, 394, 298, 112]
-        #expect(Rules.height(Rules.turn(at: 3), own) == 430)
-        #expect(Rules.height(Rules.turn(at: 3.5), own) == 412)
-        #expect(Rules.height(Rules.turn(at: 4), own) == 394)
-        // Not until both are known.
-        #expect(Rules.height(Rules.turn(at: 2.5), own) == nil)
-    }
-
-    private func measured(_ heights: [CGFloat], day: Int) -> HomePager {
-        let pager = HomePager(day: day)
-        for (i, h) in heights.enumerated() {
-            pager.measured(i, upper: h - 70)
-            pager.measured(i, foot: 70)
-        }
-        return pager
-    }
-
-    @Test func theCardAtRestHasItsOwnHeightAndItsNeighboursAreLevel() {
-        let pager = measured([100, 200, 300, 400, 500, 600, 700], day: 3)
-        #expect(pager.height(of: 3) == nil)
-        for i in [0, 1, 2, 4, 5, 6] { #expect(pager.height(of: i) == 400) }
-        // Under the finger both have one height, and nothing jumps when it
-        // starts or stops.
-        pager.swipe(true)
-        pager.moved(to: 3.01)
-        for i in 0...6 { #expect(abs((pager.height(of: i) ?? 0) - 401) < 0.01) }
-        pager.moved(to: 3.99)
-        #expect(abs((pager.height(of: 3) ?? 0) - 499) < 0.01)
-        pager.moved(to: 4)
-        #expect(pager.height(of: 4) == nil && pager.height(of: 3) == 500)
-        // A tap across the week goes from the one height to the other.
-        pager.turn(to: 0)
-        #expect(pager.height(of: 0) == nil && pager.height(of: 4) == 100)
-    }
-
-    @Test func aCardNotMeasuredYetNeverMakesTheOthersTaller() {
-        let pager = HomePager(day: 2)
-        #expect(pager.height(of: 2) == nil)
-        #expect(pager.height(of: 3) == 0)
-    }
-
-    /// What the page under the cards is told: how far each card's height is
-    /// from the one on screen.
-    @Test func theFoldKnowsBothHeights() throws {
-        let pager = measured([100, 200, 300, 400, 500, 600, 700], day: 3)
-        pager.swipe(true)
-        pager.moved(to: 3.25)
-        let fold = try #require(pager.fold)
-        #expect(abs(fold.from + 25) < 0.01 && abs(fold.to - 75) < 0.01 && fold.t == 0.25)
-        pager.moved(to: 6.2)
-        #expect(pager.fold == nil)
-    }
+    // MARK: The page under the cards
 
     /// The nav pushes Coming up wholly under it for one card and not for the
     /// other: on the way it is part way, and at both ends it is as at rest.
@@ -223,30 +164,6 @@ struct Build32HomePagerTests {
         // No such part: the page as it is.
         let plain = NavFold.places(heights: [500, 200], rests: rests, navTop: 700, solid: 26, part: 9, turn: NavFoldTurn(from: 1, to: 1, t: 0.5))
         #expect(plain.tops[1] == a)
-    }
-
-    @Test func theKeyStandsAtTheFootOfEveryCardAFingerMoves() throws {
-        let w = try workout()
-        for i in 0...6 {
-            let card = withNoProgram { HomeBuild.day(i, context(w), session: WorkoutSession()) }
-            #expect(HomeCardRules.keyAtFoot(card, large: false))
-        }
-        // At the largest text Start is over the lifts, and under way
-        // Exercises is under Resume.
-        #expect(!HomeCardRules.keyAtFoot(HomeBuild.day(3, context(w), session: WorkoutSession()), large: true))
-        #expect(!HomeCardRules.keyAtFoot(HomeCardModel(eyebrow: "", title: "Push", key: .resume(rest: nil), titleID: "todayHero"), large: false))
-    }
-
-    // MARK: Colour
-
-    @Test func aNeighbourTakesTheCardsColourAsItComesIn() {
-        #expect(Rules.away(3, position: 3) == 0)
-        #expect(Rules.away(4, position: 3) == 1 && Rules.away(2, position: 3) == 1)
-        #expect(Rules.away(4, position: 3.75) == 0.25)
-        #expect(Rules.away(3, position: 3.75) == 0.75)
-        #expect(Rules.away(0, position: 5) == 1)
-        // A step lighter than the card, both off the page's grey.
-        #expect(BruutColor.heroKey == BruutColor.hex(0x2A2A2D) && BruutColor.homeCard == BruutColor.hex(0x202023))
     }
 
     // MARK: What locks it

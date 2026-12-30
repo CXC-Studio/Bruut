@@ -507,7 +507,7 @@ struct HomeView: View {
             let isToday = i == p.ctx.today
             HomeDayCard(model: card, m: p.m, grid: p.grid, actions: actions(p, card, on: i),
                         zoom: isToday || card.trainsNow ? workoutZoom : nil, pen: isToday, day: i, front: i == p.shownDay,
-                        pager: p.mode == .pages ? pager : nil, focus: pager, covered: session.showsLogger)
+                        focus: pager, covered: session.showsLogger)
         }
     }
 
