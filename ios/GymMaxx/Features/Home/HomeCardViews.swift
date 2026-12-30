@@ -161,7 +161,7 @@ struct HomeDayCardBody: View {
             header
             if first { key(top: grid.foot) }
             if case .resume = model.key {
-                Text(metaText)
+                Text(quiet())
                     .font(BruutFont.text(15, .medium, type))
                     .foregroundStyle(BruutColor.grey1)
                     .monospacedDigit()
@@ -172,13 +172,8 @@ struct HomeDayCardBody: View {
                     HomeWorkingSetRow(set: set, names: HomeGrid.names)
                 }
             } else if !model.lifts.isEmpty {
-                let coached = HomeCardRules.showsCoach(model, small: m.small)
-                if coached {
-                    coach
-                        .padding(.top, grid.lead)
-                }
                 HomeLiftRows(rows: model.lifts, grid: grid)
-                    .padding(.top, coached ? grid.list : grid.lead)
+                    .padding(.top, first ? grid.lead : 0)
             } else if model.free {
                 HomeFreeRows(routines: SavedRoutines.shown.map(\.name), programs: TrainingProgram.all.count,
                              hasLogs: !TrainingLog.logs.isEmpty, m: m, pickProgram: actions.pickProgram,
@@ -215,54 +210,76 @@ struct HomeDayCardBody: View {
     /// 29 min" on a rest day. The line is never cut: beside a longer name
     /// ("Push Day") the title gives up a tenth of its size, and beside one
     /// that still doesn't fit ("Upper Body Strength") the line goes under
-    /// it, the title at its full size.
+    /// it, the title at its full size. The coach's line is under both, and
+    /// gives its place up to a quiet line that went under.
     @ViewBuilder
     private var header: some View {
         let size: CGFloat = m.small ? 34 : 40
         if type.isAccessibilitySize {
-            stackedHeader(size)
+            over(coached: false) { stackedHeader(size, quiet(under: true, large: true)) }
         } else if model.liveSince != nil {
             // The clock is short, and its own width changes as it counts.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 title(size)
                 Spacer(minLength: 4)
-                meta
+                meta("")
             }
-        } else if metaText.isEmpty {
-            title(size)
         } else {
-            ViewThatFits(in: .horizontal) {
-                headerRow(size)
-                headerRow(size * Self.tighterTitle)
-                stackedHeader(size)
+            let coached = HomeCardRules.showsCoach(model, small: m.small)
+            let words = quiet()
+            if words.isEmpty {
+                over(coached: coached) { title(size) }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    over(coached: coached) { headerRow(size, words) }
+                    over(coached: coached) { headerRow(size * Self.tighterTitle, words) }
+                    over(coached: false) { stackedHeader(size, quiet(under: true)) }
+                }
             }
         }
+    }
+
+    /// What stands over the lifts: the title's row, then the coach's line.
+    private func over<Row: View>(coached: Bool, @ViewBuilder _ row: () -> Row) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row()
+            if coached {
+                // The title's row alone says what fits: the line gives no
+                // width of its own, and a caution wraps.
+                coach
+                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, grid.lead)
+            }
+        }
+        .padding(.bottom, HomeCardRules.overLifts(model, grid, coached: coached, large: type.isAccessibilitySize))
     }
 
     /// How much of its size the title keeps to hold the quiet line beside it.
     static let tighterTitle: CGFloat = 0.9
 
-    private func headerRow(_ size: CGFloat) -> some View {
+    private func headerRow(_ size: CGFloat, _ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             title(size)
             Spacer(minLength: 4)
-            meta.fixedSize()
+            meta(words).fixedSize()
         }
     }
 
-    private func stackedHeader(_ size: CGFloat) -> some View {
+    private func stackedHeader(_ size: CGFloat, _ words: String) -> some View {
         // Clear of the tail of a "y" or a "p" in the title.
         VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 14 : 8) {
             title(size)
-            meta
+            meta(words)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var metaText: String { HomeCardRules.quiet(model, small: m.small) }
+    private func quiet(under: Bool = false, large: Bool = false) -> String {
+        HomeCardRules.quiet(model, small: m.small, under: under, large: large)
+    }
 
     @ViewBuilder
-    private var meta: some View {
+    private func meta(_ words: String) -> some View {
         if let since = model.liveSince {
             // The time since Start, counting, in red.
             Group {
@@ -279,8 +296,8 @@ struct HomeDayCardBody: View {
             .foregroundStyle(BruutColor.redText)
             .accessibilityLabel(model.frozenTime == nil ? "Under way" : "Paused")
             .accessibilityIdentifier("homeLiveClock")
-        } else if !metaText.isEmpty {
-            Text(metaText)
+        } else if !words.isEmpty {
+            Text(words)
                 .font(BruutFont.text(15, .medium, type))
                 .monospacedDigit()
                 .foregroundStyle(BruutColor.grey1)
@@ -334,7 +351,7 @@ struct HomeDayCardBody: View {
         } else {
             Button(action: actions.openTitle) { words.hitSlop44() }
                 .buttonStyle(BruutPressStyle())
-                .accessibilityHint("Opens the workout")
+                .accessibilityHint(model.opens == .calendar ? "Opens the calendar" : "Opens the workout")
                 .accessibilityIdentifier(model.titleID)
         }
     }

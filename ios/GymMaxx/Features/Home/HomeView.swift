@@ -407,7 +407,7 @@ struct HomeView: View {
                 .rise(0, $shown)
         case .strip:
             TrnDayStrip(days: p.row, selected: p.shownDay, m: m, fill: weekFill, stripID: "homeWeek",
-                        behind: BruutColor.homePage, coming: BruutColor.homeTile, splash: true) { i in
+                        behind: BruutColor.homePage, coming: BruutColor.homeTile, capped: true, splash: true) { i in
                 select(i, today: p.ctx.today)
             }
             .padding(.horizontal, m.gutter)

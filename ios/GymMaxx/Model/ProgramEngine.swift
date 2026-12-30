@@ -1297,13 +1297,17 @@ enum ProgramEngine {
     private static let easySetNote = "Try an easy set. Go lighter or skip if needed."
 
     /// The part of `coachingLine` that asks for care before the lift: a
-    /// machine or a setup to check, targets that are only temporary, a
+    /// setup to check, targets that are only temporary, a
     /// weight to repeat, the last miss, a first weight to feel out. Nil when
     /// the engine only gives its reason. Home's coach puts this before its
     /// own words (`HomeCoachWords`). `lighterWeek`: a block's lighter week
-    /// eases every lift, which its own sentence says.
-    static func warning(_ p: Prescribed, lighterWeek: Bool = false) -> String? {
-        if p.stationKit != nil && p.stationID == nil || p.contextReview != nil || p.reviewLoad == true { return baseLine(p) }
+    /// eases every lift, which its own sentence says. A machine not assigned
+    /// yet isn't one: it would hold on any day with a cable, so it stays in
+    /// Why, and what else the lift has to say still counts.
+    static func warning(_ asked: Prescribed, lighterWeek: Bool = false) -> String? {
+        var p = asked
+        p.stationKit = nil
+        if p.contextReview != nil || p.reviewLoad == true { return baseLine(p) }
         if p.eased { return lighterWeek ? nil : baseLine(p) }
         if p.recheck == true { return baseLine(p) }
         // Without the step down beside it, which names the weights.

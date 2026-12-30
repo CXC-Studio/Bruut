@@ -724,6 +724,9 @@ struct BruutWeekTile: View {
     var behind: Color = BruutColor.page
     /// A day to come's fill: a card's, or Home's own on its grey page.
     var coming: Color = BruutColor.surface
+    /// A missed day's dashes while it is chosen, 2 wide; nil is the quiet
+    /// edge.
+    var dashes: Color? = nil
 
     var body: some View {
         let r = BruutRadius.tile(side)
@@ -743,7 +746,8 @@ struct BruutWeekTile: View {
                 shape.strokeBorder(BruutColor.hair, lineWidth: 1)
                 BruutLiftIcon(key: "rest", size: iconSize - 3, color: BruutColor.grey2, centred: true)
             case .missed:
-                shape.strokeBorder(BruutColor.grey3, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                shape.strokeBorder(dashes ?? BruutColor.grey3,
+                                   style: StrokeStyle(lineWidth: dashes == nil ? 1.5 : 2, dash: dashes == nil ? [3, 3] : [4, 4]))
                 BruutLiftIcon(key: iconKey, size: iconSize - 2, color: BruutColor.grey2, centred: true)
             case .none:
                 shape.strokeBorder(BruutColor.hair, lineWidth: 1)

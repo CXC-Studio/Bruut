@@ -115,6 +115,14 @@ enum BruutFont {
         HomeType.font(size, weight, type)
     }
 
+    /// Words that stop growing at 1.6 times, as Unbounded does: a unit, a
+    /// chip, the week strip's letters and dates.
+    static func capped(_ size: CGFloat, _ weight: Font.Weight, _ type: DynamicTypeSize) -> Font {
+        .system(size: cappedSize(size, type), weight: weight)
+    }
+
+    static func cappedSize(_ size: CGFloat, _ type: DynamicTypeSize) -> CGFloat { size * min(HomeType.factor(type), 1.6) }
+
     /// Unbounded Bold, scaled like the words but capped at 1.6x, so a
     /// title still fits a line at the accessibility sizes. Its digits are
     /// the font's fixed-width ones, so a rolling number doesn't wobble.

@@ -123,7 +123,7 @@ enum HomeStart {
 
     /// `coach` is the coach's line's own lines (none on the small iPhone);
     /// `under` puts the quiet line under the title, where a longer name
-    /// ("Full body") leaves it no room beside.
+    /// ("Full body") leaves it no room beside, and there is no coach's line.
     static func end(screen: CGFloat, lifts: Int, coach: Int = 1, under: Bool = false) -> CGFloat {
         let g = HomeGrid.pick(height: screen)
         let m = BruutMetrics.pick(height: screen)
@@ -134,7 +134,7 @@ enum HomeStart {
         var card = HomeCardModel(eyebrow: "", title: "Push", key: .start(label: "Start Push", id: "startWorkout"), titleID: "todayHero")
         card.lifts = (0..<lifts).map { HomeLiftLine(id: $0, name: "Lift", icon: "bench", detail: "3 × 5", value: "165", unit: "lb") }
         if coach > 0 { card.coachLead = "Bench Press" }
-        let coached = HomeCardRules.showsCoach(card, small: m.small)
+        let coached = HomeCardRules.showsCoach(card, small: m.small, under: under)
         let words = g.lead + (coached ? CGFloat(coach) * line + g.list : 0)
         let fold = HomeLiftFold.fold(count: lifts, open: false)
         let rows = CGFloat(fold.shown + (fold.hidden > 0 ? 1 : 0)) * g.row

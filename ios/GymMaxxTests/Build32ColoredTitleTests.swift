@@ -189,7 +189,7 @@ struct Build32ColoredTitleTests {
     @Test func aLiftThatHeldHasNoChip() throws {
         let r = try row(45, [12, 12, 12], before: [(45, 12)])
         #expect(HomeRowWords.chip(r) == nil && r.change.held)
-        #expect(HomeRowWords.second(r) == "last \(Units.number(45)) × 12")
+        #expect(HomeRowWords.second(r) == "same")
         #expect(HomeRowWords.spoken(r).hasSuffix("same as last time"))
     }
 
@@ -271,7 +271,7 @@ struct Build32ColoredTitleTests {
     }
 
     /// With nothing logged every lift is a first, so no row says it: day one
-    /// keeps "Start light", and neither a day to come nor the first workout
+    /// says how to pick a weight, and neither a day to come nor the first workout
     /// once done fills up with "first time".
     @Test func theFirstWorkoutDoesntSayFirstTimeOnEveryRow() throws {
         let w = workout([try item("Bench Press", 45), try item("Barbell Row", 45)])
@@ -281,7 +281,7 @@ struct Build32ColoredTitleTests {
             }
         }
         let first = HomeBuild.day(3, context(w, state: .dayOne), session: WorkoutSession())
-        #expect(first.lifts.first?.detail.hasPrefix("Start light") == true)
+        #expect(first.lifts.first?.detail == HomeCoachWords.firstPick)
         let monday = at(7, 18)
         let done = HomeBuild.day(0, context(w, sets: [logged("Bench Press", monday, 0, 45, 5)], trained: [0],
                                             logs: [WorkoutLog(date: monday, volume: 1, records: [])]), session: WorkoutSession())
@@ -404,7 +404,7 @@ struct Build32ColoredTitleTests {
         #expect(HomeCoachWords.brief("Last of 2 misses · set 1 was 4 of 5, set 2 was 4 of 5, set 3 was 3 of 5. Adjust or retry.")
             == "Last of 2 misses. Adjust or retry.")
         #expect(HomeCoachWords.brief("Keep 185 lb.") == "Check today’s load before you start.")
-        for whole in ["Unassigned machine. Log only.", "Setup changed. Check the load or skip.",
+        for whole in ["Setup changed. Check the load or skip.",
                       "Temporary targets. No progression today.", "Repeat before increasing. Adjust or skip as needed.",
                       "Try an easy set. Go lighter or skip if needed."] {
             #expect(HomeCoachWords.brief(whole) == whole)
@@ -436,6 +436,12 @@ struct Build32ColoredTitleTests {
         // A workout left part way asks for a look, though it's a reason too.
         let left = "2 of 3 sets logged on Dec 8, 2026. Review the target from Dec 1, 2026 before retrying. Adjust or skip as needed."
         #expect(ProgramEngine.warning(asked { $0.progressReason = left }) == left)
+        // A machine not assigned yet would hold on any day with a cable: it
+        // stays in Why, and the lift's other cautions still count.
+        let loose = asked { $0.stationKit = "Cable" }
+        #expect(ProgramEngine.warning(loose) == nil)
+        #expect(ProgramEngine.coachingLine(loose) == "Unassigned machine. Log only.")
+        #expect(ProgramEngine.warning(asked { $0.stationKit = "Cable"; $0.reviewLoad = true }) == "Setup changed. Check the load or skip.")
         // A lighter week eases every lift: that isn't a caution of its own.
         #expect(ProgramEngine.warning(asked { $0.eased = true }, lighterWeek: true) == nil)
         #expect(ProgramEngine.warning(asked { $0.eased = true; $0.reviewLoad = true }, lighterWeek: true)
@@ -449,10 +455,17 @@ struct Build32ColoredTitleTests {
         #expect(up.coachLead == "Bench goes up today.")
         #expect(HomeCardRules.showsCoach(up, small: false) && !HomeCardRules.showsCoach(up, small: true))
         #expect(up.why.map(\.reason) == ["Up 1 rep from last time, at the same weight.", "Same weight as last time."])
+        // None where the quiet line went under the title, nor at the
+        // accessibility sizes.
+        #expect(!HomeCardRules.showsCoach(up, small: false, under: true))
+        #expect(!HomeCardRules.showsCoach(up, small: false, large: true))
+        #expect(HomeCardRules.overLifts(up, .tall, coached: true, large: false) == HomeGrid.tall.list)
+        #expect(HomeCardRules.overLifts(up, .tall, coached: false, large: false) == HomeGrid.tall.lead)
+        // Start stands between them there, with the rows' own space.
+        #expect(HomeCardRules.overLifts(up, .tall, coached: false, large: true) == 0)
         // One line, more in larger type.
         #expect(HomeCardRules.coachLines(up, .large) == 1)
         #expect(HomeCardRules.coachLines(up, .xxLarge) == 2)
-        #expect(HomeCardRules.coachLines(up, .accessibility3) == 6)
         // The other days have no line.
         #expect(!HomeCardRules.showsCoach(card(4, context(workout([try item("Bench Press", 165)]), sets: sets)), small: false))
         #expect(!HomeCardRules.showsCoach(card(3, context(workout([try item("Bench Press", 165)]), state: .rest, sets: sets)), small: false))
@@ -481,6 +494,9 @@ struct Build32ColoredTitleTests {
         #expect(m.coachLead == HomeCoachWords.lighterWeek)
         #expect(HomeCardRules.quiet(m, small: false).hasPrefix("1 lift"))
         #expect(HomeCardRules.quiet(m, small: true).hasPrefix("Lighter week · 1 lift"))
+        // Under the title, or at the largest text, there is no coach's line.
+        #expect(HomeCardRules.quiet(m, small: false, under: true).hasPrefix("Lighter week · 1 lift"))
+        #expect(HomeCardRules.quiet(m, small: false, under: true, large: true).hasPrefix("Lighter week · 1 lift"))
         var warned = m
         warned.coachLead = "Setup changed. Check the load or skip."
         #expect(HomeCardRules.quiet(warned, small: false).hasPrefix("Lighter week · 1 lift"))
@@ -536,7 +552,42 @@ struct Build32ColoredTitleTests {
         #expect(card(5, c).title == "Nothing planned" && card(5, c).lifts.isEmpty)
     }
 
+    // MARK: A missed day
+
+    /// The app's own words with no date beside them, no rows and no key; the
+    /// title opens the calendar.
+    @Test func aMissedDaySaysOnlyThat() throws {
+        let c = context(workout([try item("Bench Press", 165)]))
+        let monday = card(0, c)
+        #expect(monday.title == "Not logged" && monday.coachLead == "No workout saved this day.")
+        #expect(HomeCardRules.quiet(monday, small: false).isEmpty)
+        #expect(monday.lifts.isEmpty && monday.why.isEmpty && monday.opens == .calendar)
+        if case .none = monday.key {} else { Issue.record("A missed day has a key") }
+        #expect(!HomeCardRules.titleIsRed(monday))
+        // The board's 112: the title's line, 12, the coach's line and the
+        // padding.
+        #expect(2 * HomeGrid.medium.pad + HomeInk.title * 40 + 12 + 20 == 112)
+    }
+
+    /// Its tile keeps its dashes when it is chosen, in white.
+    @Test func aMissedDaysTileKeepsItsDashes() throws {
+        let row = HomeBuild.row(context(workout([try item("Bench Press", 165)])), session: WorkoutSession())
+        #expect(row[0].look == .missed)
+        #expect(TrnDayStrip.edge(row[0], selected: 0) == .dashed)
+        #expect(TrnDayStrip.edge(row[0], selected: 1) == .none)
+        #expect(TrnDayStrip.edge(row[4], selected: 4) == .solid)
+        // Today is marked by its own tile.
+        #expect(TrnDayStrip.edge(row[3], selected: 3) == .none)
+    }
+
     // MARK: The layout
+
+    /// The week strip, a unit and a chip stop where Unbounded does.
+    @Test func smallWordsStopGrowingAt16Times() {
+        #expect(BruutFont.cappedSize(13, .large) == 13)
+        #expect(abs(BruutFont.cappedSize(13, .xxxLarge) - 13 * 23 / 17) < 0.01)
+        #expect(abs(BruutFont.cappedSize(13, .accessibility5) - 20.8) < 0.01)
+    }
 
     @Test func theRowsStandOnTheBoardsColumns() {
         #expect(HomeGrid.names == 36)

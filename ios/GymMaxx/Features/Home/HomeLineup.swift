@@ -145,7 +145,7 @@ struct HomeWorkingSetRow: View {
                                 .foregroundStyle(BruutColor.text)
                             if let unit = set.unit {
                                 Text(unit == "s" ? "sec" : unit)
-                                    .font(BruutFont.text(14, .medium, type))
+                                    .font(BruutFont.capped(14, .medium, type))
                                     .foregroundStyle(BruutColor.grey1)
                             }
                         }

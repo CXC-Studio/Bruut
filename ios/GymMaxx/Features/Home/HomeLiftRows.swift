@@ -33,14 +33,17 @@ nonisolated enum HomeLiftFold {
 
 /// What a row says beside the lift's name.
 enum HomeRowWords {
-    /// Under the weight: last time's best set, "last 160 × 5", whether
-    /// today's went up, held or came down; "beat 225 × 5" for a record;
-    /// "first time" for a lift with nothing earlier. Nil with nothing to
-    /// compare: body weight, a band, a machine's help.
+    /// Under the weight: last time's best set, "last 160 × 5"; "same" when
+    /// today's is that set again, weight and reps both; "beat 225 × 5" for a
+    /// record; "first time" for a lift with nothing earlier. Nil with nothing
+    /// to compare: body weight, a band, a machine's help.
     static func second(_ row: HomeLiftLine) -> String? {
         if row.best, !row.beat.isEmpty { return "beat " + row.beat }
-        if row.change == .first { return "first time" }
-        return last(row).map { "last " + $0 }
+        switch row.change {
+        case .first: return "first time"
+        case .same: return "same"
+        default: return last(row).map { "last " + $0 }
+        }
     }
 
     /// Last time's best set: "160 × 5".
@@ -95,6 +98,10 @@ enum HomeCoachWords {
 
     static let lighterWeek = "Lighter week. Keep sets easy."
     static let sameWeights = "Same weights as last time."
+    /// The first workout of all. Its first row says how to pick a weight
+    /// (`firstPick`), and there is no Why.
+    static let firstWorkout = "Your first workout. Start light."
+    static let firstPick = "Pick a weight you could lift 15 times"
     /// The longest of the coach's own lines that fits one line beside Why.
     static let longest = lighterWeek.count
     /// The longest caution that fits two.
@@ -173,14 +180,15 @@ enum HomeCardRules {
         }
     }
 
-    /// The quiet line at the title's right: Home's own words, or for a day
-    /// with no lifts the old eyebrow's. A lighter week is said there only
-    /// where the coach's line under it doesn't.
-    static func quiet(_ card: HomeCardModel, small: Bool) -> String {
+    /// The quiet line at the title's right, or `under` it where a longer name
+    /// leaves no room: Home's own words, or for a day with no lifts the old
+    /// eyebrow's. A lighter week is said there only where the coach's line
+    /// doesn't say it.
+    static func quiet(_ card: HomeCardModel, small: Bool, under: Bool = false, large: Bool = false) -> String {
         var words = card.lifts.isEmpty ? card.eyebrow : ""
         if !card.meta.isEmpty { words = card.meta }
         if let home = card.homeMeta, !home.isEmpty { words = home }
-        guard card.lighterWeek, !(showsCoach(card, small: small) && card.coachLead == HomeCoachWords.lighterWeek) else { return words }
+        guard card.lighterWeek, !(showsCoach(card, small: small, under: under, large: large) && card.coachLead == HomeCoachWords.lighterWeek) else { return words }
         return ["Lighter week", words].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -200,11 +208,12 @@ enum HomeCardRules {
     }
 
     /// The coach's line (and Why) stands over the lifts of a day that Start
-    /// opens. The small iPhone has no room for it, and a day to come, done
-    /// or under way has its own words.
-    static func showsCoach(_ card: HomeCardModel, small: Bool) -> Bool {
+    /// opens. The small iPhone has no room for it, nor has a card whose quiet
+    /// line went `under` the title, nor the accessibility sizes (`large`). A
+    /// day to come, done or under way has its own words.
+    static func showsCoach(_ card: HomeCardModel, small: Bool, under: Bool = false, large: Bool = false) -> Bool {
         guard case .start = card.key else { return false }
-        return card.hasCoach && !card.lifts.isEmpty && !small
+        return card.hasCoach && !card.lifts.isEmpty && !small && !under && !large
     }
 
     /// Another day's card with its key: Train now on the next program day
@@ -216,6 +225,14 @@ enum HomeCardRules {
         var out = card
         out.key = ahead == 0 ? .trainNow : .program
         return out
+    }
+
+    /// The space between what stands over the lifts and the first of them.
+    /// None where Start or the set under way comes between, or with no lifts.
+    static func overLifts(_ card: HomeCardModel, _ grid: HomeGrid, coached: Bool, large: Bool) -> CGFloat {
+        if case .resume = card.key { return 0 }
+        guard !card.lifts.isEmpty, !startsFirst(card, large: large) else { return 0 }
+        return coached ? grid.list : grid.lead
     }
 
     /// The space over the card's key.
@@ -314,7 +331,7 @@ struct HomeRowChip: View {
                 Text("Best")
             }
         }
-        .font(BruutFont.text(13, .bold, type))
+        .font(BruutFont.capped(13, .bold, type))
         .monospacedDigit()
         .foregroundStyle(kind == .best ? BruutColor.gold : BruutColor.green)
         .lineLimit(1)
@@ -451,8 +468,7 @@ struct HomeLiftFace: View {
     }
 
     /// The weight on a line of its own: it may grow to twice its size, and
-    /// what goes with it stops at the first accessibility size so the line
-    /// holds all three.
+    /// what goes with it stops at 1.6 times so the line holds all three.
     @ViewBuilder
     private var largeWeight: some View {
         let chip = HomeRowWords.chip(row)
@@ -466,7 +482,7 @@ struct HomeLiftFace: View {
                             .homeInk(HomeInk.value, size: Self.number, type, from: row.value, most: Self.numberMost)
                         if let unit = row.unit, !unit.isEmpty {
                             Text(unit)
-                                .font(HomeType.font(13, .semibold, type, cap: .accessibility1))
+                                .font(BruutFont.capped(13, .semibold, type))
                                 .foregroundStyle(BruutColor.grey2)
                         }
                     }
@@ -475,7 +491,6 @@ struct HomeLiftFace: View {
                 }
                 if let chip {
                     chipFace(chip, most: Self.numberMost)
-                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
             }
         }

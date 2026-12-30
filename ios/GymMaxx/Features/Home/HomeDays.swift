@@ -364,7 +364,8 @@ enum HomeBuild {
                 return HomeCardModel(eyebrow: eyebrow, title: "No workout", titleID: "homeDay\(index)")
             }
             if c.planned(index) {
-                return HomeCardModel(eyebrow: eyebrow, title: "Not logged", coachLead: "No workout saved this day.",
+                // No date beside it: the week strip says which day it is.
+                return HomeCardModel(eyebrow: "", title: "Not logged", coachLead: "No workout saved this day.",
                                      titleID: "homeDay\(index)", opens: .calendar)
             }
             return c.plan == nil ? HomeCardModel(eyebrow: eyebrow, title: "No workout", titleID: "homeDay\(index)")
@@ -406,8 +407,7 @@ enum HomeBuild {
                 first.unit = nil
                 m.first = first
             }
-            // No weights yet: start light. Every lift is a first, so no row
-            // says it.
+            // No weights yet, and every lift is a first, so no row says it.
             m.lifts = m.lifts.map { l in
                 var l = l
                 l.value = ""
@@ -418,7 +418,12 @@ enum HomeBuild {
                 l.lastReps = nil
                 return l
             }
-            if !m.lifts.isEmpty { m.lifts[0].detail = "Start light · pick a weight you could lift 15 times" }
+            // The coach's line says to start light, the first row how.
+            if !m.lifts.isEmpty {
+                m.lifts[0].detail = HomeCoachWords.firstPick
+                m.coachLead = HomeCoachWords.firstWorkout
+                m.coachWarns = false
+            }
             m.why = []
             return m
         case .plan(let deload):

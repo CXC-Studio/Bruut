@@ -61,10 +61,11 @@ struct Build32HomeRowsTests {
 
     // MARK: The line under the weight
 
-    @Test func everyRowThatComparesSaysLastTimesBestSet() {
+    @Test func aRowSaysLastTimesBestSetUnlessItIsTheSame() {
         #expect(HomeRowWords.second(line(.up, last: "160", up: "5")) == "last 160 × 5")
         #expect(HomeRowWords.second(line(.reps, last: "95", reps: "8", up: "1 rep")) == "last 95 × 8")
-        #expect(HomeRowWords.second(line(.same, last: "165")) == "last 165 × 5")
+        // Weight and reps both: one word, not the same numbers twice.
+        #expect(HomeRowWords.second(line(.same, last: "165")) == "same")
         #expect(HomeRowWords.second(line(.sameWeight, last: "165", reps: "8")) == "last 165 × 8")
         #expect(HomeRowWords.second(line(.down, last: "170")) == "last 170 × 5")
     }
@@ -99,7 +100,7 @@ struct Build32HomeRowsTests {
         let card = planned(day.workout, day.sets)
         #expect(card.lifts.map(\.name) == ["Bench Press", "Lat Pulldown", "Barbell Row", "Hammer Curl"])
         let words = card.lifts.map { HomeRowWords.second($0) }
-        #expect(words == ["last \(Units.number(160)) × 5", "last \(Units.number(95)) × 8", "last \(Units.number(170)) × 8",
+        #expect(words == ["last \(Units.number(160)) × 5", "same", "last \(Units.number(170)) × 8",
                           "first time"])
         let chips = card.lifts.map { HomeRowWords.chip($0) }
         #expect(chips == [.up("+" + Units.gap(165, 160)), nil, nil, nil])
@@ -149,7 +150,11 @@ struct Build32HomeRowsTests {
         let day = try pushDay()
         let card = planned(day.workout, state: .dayOne)
         #expect(card.lifts.allSatisfy { $0.value.isEmpty && HomeRowWords.second($0) == nil && HomeRowWords.chip($0) == nil })
-        #expect(card.lifts.first?.detail.hasPrefix("Start light") == true)
+        #expect(card.lifts.first?.detail == "Pick a weight you could lift 15 times")
+        #expect(card.lifts.dropFirst().allSatisfy { !$0.detail.contains("Pick") })
+        #expect(card.coachLead == "Your first workout. Start light." && !card.coachWarns)
+        #expect(card.why.isEmpty)
+        #expect(HomeCardRules.titleIsRed(card))
     }
 
     // MARK: The fold
@@ -205,7 +210,7 @@ struct Build32HomeRowsTests {
         #expect(!plate.before.isEmpty)
         #expect(HomeRowWords.second(bench) == "beat " + plate.before)
         #expect(HomeRowWords.chip(card.lifts[1]) == nil)
-        #expect(HomeRowWords.second(card.lifts[1]) == "last \(Units.number(150)) × 8")
+        #expect(HomeRowWords.second(card.lifts[1]) == "same")
         // The key stays the grey one, and the coach is quiet.
         if case .see = card.key {} else { Issue.record("A finished day's key isn't See workout") }
         #expect(!HomeCardRules.showsCoach(card, small: false))
@@ -258,13 +263,15 @@ struct Build32HomeRowsTests {
 
     // MARK: The height
 
-    /// A longer name with its quiet line under it, and a coach's line of
-    /// three lines: Start still ends over the nav, long day or short.
+    /// A longer name with its quiet line under it, or a caution of two
+    /// lines: Start still ends over the nav, long day or short.
     @Test func startStaysOverTheNavUnderLongerWords() {
         for phone in HomeStart.phones {
             for lifts in [1, 6, 7, 12] {
-                let end = HomeStart.end(screen: phone.screen, lifts: lifts, coach: 3, under: true)
-                #expect(end <= HomeStart.navTop(page: phone.page), "\(phone.screen): Start ends at \(end) with \(lifts) lifts")
+                for end in [HomeStart.end(screen: phone.screen, lifts: lifts, under: true),
+                            HomeStart.end(screen: phone.screen, lifts: lifts, coach: 2)] {
+                    #expect(end <= HomeStart.navTop(page: phone.page), "\(phone.screen): Start ends at \(end) with \(lifts) lifts")
+                }
             }
         }
     }

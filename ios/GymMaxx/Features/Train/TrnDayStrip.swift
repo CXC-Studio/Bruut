@@ -4,7 +4,7 @@ import SwiftUI
 /// tile with the workout's lift, the date. Done is emerald and today is the
 /// one solid white tile (emerald once it's done, its date still red), with
 /// no ring round it. Another day chosen has a white edge on its own tile,
-/// which slides to the next. The first and the last tile stand on the page's
+/// which slides to the next; a missed day's dashes turn white instead. The first and the last tile stand on the page's
 /// margins (`HomeWeekColumns`).
 struct TrnDayStrip: View {
     let days: [HomeRowDay]
@@ -19,6 +19,8 @@ struct TrnDayStrip: View {
     var behind: Color = BruutColor.surface
     /// A day to come's fill (`BruutWeekTile.coming`).
     var coming: Color = BruutColor.surface
+    /// Home's: the letters and the dates stop growing at 1.6 times.
+    var capped = false
     /// Home: the splash lands on the days.
     var splash = false
     /// Nil on the finish receipt, where the week is only to look at.
@@ -54,12 +56,12 @@ struct TrnDayStrip: View {
     private func face(_ d: HomeRowDay, side: CGFloat) -> some View {
         VStack(spacing: m.small ? HomeGrid.small.day : HomeGrid.tall.day) {
             Text(HomeWeek.letters[d.index])
-                .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
+                .font(font(d))
                 .foregroundStyle(d.isToday || d.index == selected ? BruutColor.text : BruutColor.grey2)
                 .frame(minHeight: 16)
             tile(d, side: side)
                 .overlay {
-                    if d.index == selected, !d.isToday {
+                    if Self.edge(d, selected: selected) == .solid {
                         RoundedRectangle(cornerRadius: BruutRadius.tile(side), style: .continuous)
                             .strokeBorder(BruutColor.text, lineWidth: 2)
                             .matchedGeometryEffect(id: "ring", in: ring)
@@ -71,7 +73,7 @@ struct TrnDayStrip: View {
                 .modifier(TrnDayMedal(on: d.record && !(d.isToday && fill != nil), behind: behind))
                 .modifier(TrnDaySplash(index: d.index, on: splash))
             Text("\(Calendar.current.component(.day, from: d.date))")
-                .font(BruutFont.text(13, d.isToday ? .semibold : .medium, type))
+                .font(font(d))
                 .monospacedDigit()
                 .foregroundStyle(d.isToday ? BruutColor.redText : (d.index == selected ? BruutColor.text : BruutColor.grey2))
                 .lineLimit(1)
@@ -80,6 +82,20 @@ struct TrnDayStrip: View {
         }
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(.rect)
+    }
+
+    private func font(_ d: HomeRowDay) -> Font {
+        let weight: Font.Weight = d.isToday ? .semibold : .medium
+        return capped ? BruutFont.capped(13, weight, type) : BruutFont.text(13, weight, type)
+    }
+
+    /// The white edge of the day chosen: round its tile, or in place of a
+    /// missed day's own dashes. Today is marked by its solid tile already.
+    enum Edge: Equatable { case none, solid, dashed }
+
+    static func edge(_ d: HomeRowDay, selected: Int) -> Edge {
+        guard d.index == selected, !d.isToday else { return .none }
+        return d.look == .missed ? .dashed : .solid
     }
 
     /// Today is white until it's done, a rest day too: the strip's one mark
@@ -93,7 +109,8 @@ struct TrnDayStrip: View {
         let icon = (side * 0.5).rounded()
         let face = BruutWeekTile(look: Self.look(d), iconKey: d.icon, record: false, selected: false,
                                  side: side, iconSize: icon, medalSize: 13,
-                                 behind: behind, coming: coming)
+                                 behind: behind, coming: coming,
+                                 dashes: Self.edge(d, selected: selected) == .dashed ? BruutColor.text : nil)
         if d.isToday, let fill {
             ZStack {
                 BruutWeekTile(look: .today, iconKey: d.icon, selected: false, side: side,
