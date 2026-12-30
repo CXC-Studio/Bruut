@@ -70,6 +70,16 @@ nonisolated enum WaterDayWords {
         let spokenDetail: String
     }
 
+    /// The week for VoiceOver, as the card has it: "Average 84 ounces a day.
+    /// 3 of 5 days at the goal of 100 ounces". `milliliters` is each finished
+    /// day with a drink; with no goal the average stands alone.
+    static func week(met: Int, milliliters: [Double], goal: Double, unit: WaterUnit) -> String {
+        guard !milliliters.isEmpty else { return "Your average shows tomorrow" }
+        let average = "Average \(unit.spoken(milliliters.reduce(0, +) / Double(milliliters.count))) a day"
+        guard goal > 0 else { return average }
+        return "\(average). \(met) of \(milliliters.count) \(milliliters.count == 1 ? "day" : "days") at the goal of \(unit.spoken(goal))"
+    }
+
     /// - "Goal met", green: "104 oz · 8 drinks"
     /// - today short of it: "36 oz to go", white: "64 oz so far · 6 drinks"
     /// - an earlier day short of it: "36 oz short", white: "64 oz · 6 drinks"

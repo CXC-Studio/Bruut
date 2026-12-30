@@ -252,8 +252,10 @@ struct WaterWeekBoard: View {
             return DateStackText.spoken(date: day.day, state: words.spokenState, detail: words.spokenDetail,
                                         isToday: isToday, calendar: water.calendar)
         }
-        let met = days.filter { water.unit.reached($0.milliliters, goal: goal) }.count
-        return "\(met) of \(days.count) days at the goal of \(water.unit.spoken(goal))"
+        // The numbers on the card: finished days with a drink in them.
+        let full = days.filter { !water.isToday($0.day) && $0.milliliters > 0 }
+        return WaterDayWords.week(met: full.filter { water.unit.reached($0.milliliters, goal: goal) }.count,
+                                  milliliters: full.map(\.milliliters), goal: goal, unit: water.unit)
     }
 }
 
