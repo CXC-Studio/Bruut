@@ -114,8 +114,12 @@ struct HealthStepsAsk: View {
 struct HealthStepsAskPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.navRoom) private var navRoom
     @State private var ticked = 0
     @State private var compact = false
+
+    /// Under the keys: over the nav when there is one, else 8.
+    nonisolated static func footRoom(navRoom: CGFloat) -> CGFloat { navRoom > 0 ? navRoom - 8 : 8 }
 
     var body: some View {
         let gutter = (compact ? BruutMetrics.compact : BruutMetrics.phone).gutter
@@ -142,7 +146,10 @@ struct HealthStepsAskPage: View {
                 }
             }, notNow: { dismiss() })
             .padding(.horizontal, gutter)
-            .padding(.bottom, 8)
+            // Docked above the floating nav, 12 pt clear of it, as a training
+            // page's foot is (`TrnPage`).
+            .padding(.bottom, Self.footRoom(navRoom: navRoom))
+            .docksKey()
         }
         .onGeometryChange(for: Bool.self) { $0.size.height < 640 } action: { compact = $0 }
         .background(BruutColor.page.ignoresSafeArea())
