@@ -2,7 +2,8 @@
 import XCTest
 
 /// Build 32: Home's day cards follow the finger, one swipe a day, and the
-/// week strip follows the card. A swipe that starts on Start turns the day and
+/// week strip follows the card. Build 33: at rest there is one card, whole,
+/// with the page right under it. A swipe that starts on Start turns the day and
 /// never starts the workout. Only the day in the middle is there to read or
 /// press. A Thursday, whatever day the test runs on, with a day to come on its
 /// right and a day trained on its left.
@@ -46,7 +47,7 @@ final class HomePagerUITests: XCTestCase {
         let tile = find("homeDayTile\(day)", app)
         let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: tile)
         wait(for: [chosen], timeout: 5)
-        // The cards beside it are only edges.
+        // The other days' cards are off the screen.
         for id in ["todayHero", "homeDay2", "homeDay4", "homeDay5"] where id != title {
             XCTAssertFalse(find(id, app).exists, "\(id) shows beside \(title)", line: line)
         }
@@ -73,6 +74,42 @@ final class HomePagerUITests: XCTestCase {
         swipe(from: 0.25, to: 0.8, y: y, app)
         check(2, title: "homeDay2", app)
         XCTAssertFalse(find("homeResume", app).exists)
+    }
+
+    /// The space from the foot of the card's key to the day's numbers under
+    /// the card. The key is the last thing on a day that has one.
+    @MainActor private func spaceUnder(_ key: String, _ app: XCUIApplication, line: UInt = #line) -> CGFloat {
+        let button = find(key, app)
+        let numbers = find("homeQuietLine", app)
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "No \(key)", line: line)
+        XCTAssertTrue(numbers.waitForExistence(timeout: 8), "No numbers under \(key)", line: line)
+        return numbers.frame.minY - button.frame.maxY
+    }
+
+    /// Each card is its own height, with its key at its foot, and the page
+    /// comes to rest under the one that is there.
+    @MainActor func testThePageRestsUnderTheNewDaysCard() {
+        let app = launch()
+        check(3, title: "todayHero", app)
+        let before = spaceUnder("startWorkout", app)
+        XCTAssertGreaterThan(before, 0, "The day's numbers stand over Start")
+        let left = find("startWorkout", app).frame
+        let y = find("todayHero", app).frame.midY
+        swipe(from: 0.75, to: 0.2, y: y, app)
+        check(4, title: "homeDay4", app)
+        // The card's margin and the page's, less the numbers' larger target:
+        // about 30. Thursday's card is taller by a coach's line; a page left
+        // under that one is past 60.
+        let friday = spaceUnder("trainViewProgram", app)
+        XCTAssertGreaterThan(friday, 0, "The day's numbers stand over Friday's key")
+        XCTAssertLessThan(friday, 45, "The page isn't under Friday's card")
+        // The card is on the same margins.
+        let key = find("trainViewProgram", app).frame
+        XCTAssertEqual(key.minX, left.minX, accuracy: 1)
+        XCTAssertEqual(key.maxX, left.maxX, accuracy: 1)
+        swipe(from: 0.25, to: 0.8, y: y, app)
+        check(3, title: "todayHero", app)
+        XCTAssertEqual(spaceUnder("startWorkout", app), before, accuracy: 2, "The page isn't under Thursday's card")
     }
 
     @MainActor func testATileTakesTheCardsStraightToItsDay() {
