@@ -168,12 +168,18 @@ final class BodyStore {
     var readsHealth: Bool { mayReadHealth }
 
     func disconnectHealth() {
+        stopSaving()
+        invalidateHealthReadings()
+    }
+
+    /// Drops what was still on its way to Apple Health. What came from
+    /// there stays.
+    private func stopSaving() {
         healthEpoch = UUID()
         for task in syncTasks.values { task.cancel() }
         syncTasks.removeAll()
         pending.removeAll()
         active.removeAll()
-        invalidateHealthReadings()
     }
 
     /// A return from Settings can follow a permission change. A previous
@@ -449,9 +455,12 @@ final class BodyStore {
         return granted
     }
 
-    /// Stops saving. What's in Health stays there.
+    /// Stops saving, and only that. What's in Health stays there, and the
+    /// weigh-ins read from it stay here: turning the switch on asked to read
+    /// as well, so reading goes on as after Connect.
     func disableHealthSync() {
-        disconnectHealth()
+        stopSaving()
+        if health is HealthKitBodySync, defaults.bool(forKey: Self.healthSyncKey) { HealthAccess.shared.bodyReadAsked() }
         didChange?()
         if !isDemo { defaults.set(false, forKey: Self.healthSyncKey) }
         healthStatus = currentHealthStatus()

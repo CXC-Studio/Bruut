@@ -102,6 +102,14 @@ final class HealthAccess {
         UserDefaults.standard.set(true, forKey: HealthRequest.body.key)
     }
 
+    /// Apple's sheet for weight, body fat and waist was shown by the Save
+    /// switch, which asks to read them too.
+    func bodyReadAsked() {
+        guard !bodyAsked else { return }
+        bodyAsked = true
+        UserDefaults.standard.set(true, forKey: HealthRequest.body.key)
+    }
+
     func connectWorkouts() async {
         guard ExternalAccess.featuresOn, healthAvailable, !Motion.uiTesting else { return }
         let ticket = epoch
