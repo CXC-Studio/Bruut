@@ -66,13 +66,13 @@ review branches, and changing `project.yml` changes the pinned tree. The number 
 
 ## CI
 
-Both workflows run on push to `review/bruut-32` only, and only while the repository is public. Pushing a `claude/*`
+Both workflows run on push to `review/bruut-33` only, and only while the repository is public. Pushing a `claude/*`
 branch runs nothing. The branch, run and artifact names are edited for each build.
 
 - `v13c-apple.yml`: simulator tests in four suites (standard and manual, Debug and Release). It has a path filter:
   `ios/**` and, in `.github/v13c/`, `reconcile.py`, `stage.py` and `candidate.sha256`.
 - `v17-device.yml`: every push. Screenshot walks on a regular iPhone and an iPhone SE, a performance suite, and an
-  unsigned Release device archive. Screenshots are artifacts named `bruut-32-…`, kept 7 days.
+  unsigned Release device archive. Screenshots are artifacts named `bruut-33-…`, kept 7 days.
 
 ### Pins
 
@@ -172,7 +172,18 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   previous run's certificate first, and its logs show one to revoke each time; that step was dropped at build 17. Ten
   signed archives have succeeded since the last revocation. The failure's log scan matched "maximum number", "revoke"
   and "No profiles". This is unconfirmed until someone looks at the certificate list.
-- Remedy for now: the owner revokes the Development certificates named "Created via API" in Apple Developer, then starts
-  the upload again. Builds already on TestFlight are not affected. Without a stored certificate or the old revoke step,
-  the limit will be reached again.
+- Remedy until build 32: the owner revokes the Development certificates named "Created via API" in Apple Developer,
+  then starts the upload again. Builds already on TestFlight are not affected.
+- 2026-12-30, build 32: `review/bruut-32` ends at aeb70f9, which passed all eight jobs of both workflows (1,875 of
+  1,875 tests). `review/bruut-testflight-32` is that commit plus the pin commit (f294c09) and a second commit (5dffc9d)
+  that puts the old revoke step back, unchanged from `main`, before the signed archive: it revokes only DEVELOPMENT and
+  IOS_DEVELOPMENT certificates named "Created via API". Copy the upload and status workflows from that branch for the
+  next build, so the step stays.
+- The first signed run for 32 (52806648699, from f294c09) failed at the archive step with the same three log matches
+  as build 29. The owner then revoked the "Created via API" certificates by hand, and the next signed run
+  (52817297108, from 5dffc9d) archived, signed and uploaded 0.2.0 (32) at 19:06 UTC. That supports the certificate
+  limit as the cause. Four other dispatches that day were dropped by GitHub with no runner before any step ran.
+- At 19:20 UTC that day the status workflow still listed no build 32 at Apple (28 was `VALID`,
+  `READY_FOR_BETA_TESTING`). Nobody had seen build 32 on a device.
+- Build 33 starts from aeb70f9 on `review/bruut-33`. Its first push changes only the CI targets.
 - The audit reports of 2026-12-22 are in `docs/audits/`.

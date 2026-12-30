@@ -1,5 +1,5 @@
 """Verify and stage the development snapshot without other repository assets."""
-# Pinned for build 32 (ios tree 7f664b1).
+# Pinned for build 33, which starts from build 32's source (ios tree 7f664b1).
 import hashlib,csv,sys,shutil
 from pathlib import Path
 base=Path(__file__).resolve().parent
@@ -20,4 +20,4 @@ for line in manifest.read_text().splitlines():
  assert digest(dest)==h
 assert len([p for p in (out/'ios').rglob('*') if p.is_file()])==770
 shutil.copyfile(manifest,out/'inputs.sha256')
-print('Build 32 source manifest verified.')
+print('Build 33 source manifest verified.')
