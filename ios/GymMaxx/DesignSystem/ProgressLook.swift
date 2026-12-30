@@ -96,8 +96,8 @@ enum ProgressLook {
     /// White 78% and 66%: words on the wash.
     static let sideInk = Color.white.opacity(0.78)
     static let washWord = Color.white.opacity(0.66)
-    /// Black 25%: a week's missed bar on the wash.
-    static let missed = Color.black.opacity(0.25)
+    /// A week's missed bar.
+    static let missed = BruutColor.track
     /// #3A2600: a date on a gold square.
     static let goldInk = Color(red: 0.227, green: 0.149, blue: 0.0)
     /// Gold at 80%: a record's word after its number.
@@ -236,9 +236,9 @@ struct ProgressSentence: View {
 
 // MARK: - Twelve weeks
 
-/// Twelve weeks on the wash, oldest left: a column per week, 6 apart, a bar
-/// per workout of the week's target (3 apart, r2.5): green done, black 25%
-/// missed; this week's bars still to come a 1.3 pt white 70% outline.
+/// Weeks side by side, oldest left: a column per week, 6 apart, a bar
+/// per workout of the week's target (3 apart, r2.5): green done, `missed`
+/// grey; this week's bars still to come a 1.3 pt white 70% outline.
 struct WeekBars: View {
     let weeks: [WeekColumn]
     var height: CGFloat = 34

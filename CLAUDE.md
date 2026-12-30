@@ -129,6 +129,10 @@ This goes out of date quickly. Check `git branch -r`, the pin commits and the Ac
   A `-screen` name the app doesn't stage now stops the walk (and a Debug build), and `Build32ThreeTabsTests` compares the
   walks' names with the app's. The walk is 139 screens (141 before). This has passed only the Linux check and unit tests
   until a run finishes; the UI tests were edited by reading.
+- 2026-12-30, five fixes from a design audit (after End workout Home keeps Start; Undo after a delete shows in Profile and
+  on Done; the training widgets carry a week of days past midnight; the record's line is back under its row in the
+  logger; Year in Iron's bars and wordmark read on black). These have passed only the Linux check and unit tests until a
+  run finishes; the UI tests were edited by reading.
 - 2026-12-29, the first run on `review/bruut-32` (bc4cfa7, build 31's source unchanged): compact Debug, the iPhone 16
   Pro screenshot walk, performance and manual Release passed. Standard Debug built and passed 1,675 of 1,678 tests.
   Two of the three failures are build 31's own: `WorkoutEditUITests.testEditASetThenDeleteAndUndo` (the edit page's

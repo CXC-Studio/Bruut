@@ -144,7 +144,7 @@ struct YearInIronPage: View {
     /// × top left, "Sat, Dec 26 · Year in Iron".
     private var header: some View {
         HStack(spacing: Space.g3) {
-            HeaderCircle(systemName: "xmark", label: "Close", onWash: true) { dismiss() }
+            HeaderCircle(systemName: "xmark", label: "Close") { dismiss() }
                 .accessibilityIdentifier("yearClose")
             Text("\(Day.header(HomeDemo.now)) · Year in Iron")
                 .font(.subheadline.weight(.medium))
@@ -417,7 +417,7 @@ private struct YearMonthsPage: View {
                         Text("\(v)").font(TileType.number(11)).foregroundStyle(Color.white.opacity(i == busiest ? 1 : 0.75))
                     }
                     RoundedRectangle(cornerRadius: v > 0 ? 5 : 2, style: .continuous)
-                        .fill(v > 0 ? (i == busiest ? Sprint.primary : Color.black.opacity(0.3)) : Color.white.opacity(i < first ? 0.16 : 0.08))
+                        .fill(v > 0 ? YearInk.bar(best: i == busiest) : Color.white.opacity(i < first ? 0.16 : 0.08))
                         .frame(height: v > 0 ? max(6, 92 * CGFloat(v) / CGFloat(peak)) : 3)
                     Text(letters[i]).font(ProgressLook.footCaps).foregroundStyle(Color.white.opacity(0.6))
                 }
@@ -839,7 +839,7 @@ private struct YearHabitsPage: View {
                 VStack(spacing: 6) {
                     Text("\(d.workouts)").font(TileType.number(12)).foregroundStyle(Color.white.opacity(on ? 1 : 0.75))
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(on ? Sprint.primary : Color.black.opacity(0.3))
+                        .fill(YearInk.bar(best: on))
                         .frame(height: max(4, 110 * CGFloat(d.workouts) / CGFloat(peak)))
                     Text(symbols.indices.contains(d.weekday - 1) ? symbols[d.weekday - 1] : "")
                         .font(ProgressLook.footCaps).foregroundStyle(Color.white.opacity(0.65))
@@ -903,8 +903,7 @@ private struct YearDaysPage: View {
             HStack(spacing: 14) {
                 legend(Sprint.green, "Trained")
                 legend(Sprint.gold, "Record day")
-                legend(Color.black.opacity(0.3), "Rest")
-                legend(Color.white.opacity(0.1), "Before Bruut")
+                legend(YearInk.rest, "Rest")
             }
             .padding(.top, short ? 8 : 12)
             BookTile(caps: "Your year in four") {
@@ -963,8 +962,27 @@ private struct YearFour: View {
     }
 }
 
-/// The year as dots, a row a month: green trained, gold a record day,
-/// black 28% rest, white 7% before the first workout, today ringed.
+/// The year's colours, on the app's own page. It was drawn for a red one,
+/// where black at 30% was the quiet fill.
+enum YearInk {
+    /// A month's bar or a weekday's: the best one white.
+    static func bar(best: Bool) -> Color { best ? Sprint.primary : BruutColor.key }
+    static let rest = BruutColor.track
+
+    /// A day's dot, nil where nothing is drawn: a day still to come, and one
+    /// before your first workout, which was never a rest day.
+    static func dot(_ level: HeatmapDay.Level, early: Bool) -> Color? {
+        switch level {
+        case .trained: Sprint.green
+        case .record: Sprint.gold
+        case .rest: early ? nil : rest
+        case .future: nil
+        }
+    }
+}
+
+/// The year as dots, a row a month: green trained, gold a record day, grey a
+/// rest day, and nothing before the first workout or after today.
 struct YearDots: View {
     let months: [[YearCell]]
     let before: Date?
@@ -986,7 +1004,7 @@ struct YearDots: View {
                     ForEach(0..<31, id: \.self) { d in
                         if months[m].indices.contains(d) {
                             let early = (m + 1) < firstMonth || ((m + 1) == firstMonth && (d + 1) < firstDay)
-                            Circle().fill(fill(months[m][d], early: early))
+                            Circle().fill(YearInk.dot(months[m][d].level, early: early) ?? Color.clear)
                                 .aspectRatio(1, contentMode: .fit)
                                 .frame(maxWidth: .infinity)
                         } else {
@@ -997,15 +1015,6 @@ struct YearDots: View {
             }
         }
         .accessibilityHidden(true)
-    }
-
-    private func fill(_ c: YearCell, early: Bool) -> Color {
-        switch c.level {
-        case .future: return Color.black.opacity(0.18)
-        case .trained: return Sprint.green
-        case .record: return Sprint.gold
-        case .rest: return early ? Color.white.opacity(0.07) : Color.black.opacity(0.28)
-        }
     }
 }
 
@@ -1023,7 +1032,8 @@ struct YearShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                BrandWordmark(height: 26, ink: Sprint.onRed)
+                // Red, as on the other cards: the picture's page is near black.
+                BrandWordmark(height: 26)
                 Spacer()
                 TrainCaps(text: "Year in Iron", color: Color.white.opacity(0.75))
             }

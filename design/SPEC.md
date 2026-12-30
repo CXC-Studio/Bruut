@@ -336,6 +336,10 @@ home indicator in Profile, over the keys on Done (`WorkoutDeletedToast`). If Und
 With no workouts there is one card, "Your progress starts with one workout", with "See today's workout", and a short
 More.
 
+Year in Iron stands on the page's black: the best month and day are white bars, the others `key`; the dots are green,
+gold for a record day and `track` for a rest day, with nothing drawn before the first workout or after today (`YearInk`).
+The share card's wordmark is red.
+
 ## Health
 
 Source: `Features/Health/HealthTab.swift`, `HltSupplementCard.swift`, `StepsView.swift`, `BodyPage.swift`,
