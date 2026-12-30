@@ -15,11 +15,18 @@ struct MsrHealthCard: View {
     @State private var store = BodyStore.shared
     @Environment(\.dynamicTypeSize) private var type
 
+    /// What Measure takes under the words: its text's line and the chip round
+    /// it, never less than a touch target, and a gap above.
+    nonisolated static func keyRoom(_ text: CGFloat) -> CGFloat { max(44, text * 1.2 + 20) + 10 }
+
     var body: some View {
         let fact = MsrFacts.newest(store)
         // Nothing yet: Measure stands in the middle of the card, as Log
         // weight does in its own.
         let level = fact == nil && !type.isAccessibilitySize
+        // At the accessibility sizes Measure goes under the words: beside
+        // them it would lie over the part's name.
+        let under = type.isAccessibilitySize
         Button(action: open) {
             PrgCard(m: m) {
                 HStack(spacing: m.pad) {
@@ -49,6 +56,7 @@ struct MsrHealthCard: View {
                     }
                 }
                 .padding(.top, level ? 2 : 14)
+                .padding(.bottom, under ? Self.keyRoom(HomeType.size(13, type)) : 0)
             }
             .contentShape(.rect)
         }
@@ -59,14 +67,15 @@ struct MsrHealthCard: View {
         .accessibilityHint("Opens measurements")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthMeasurements")
-        .overlay(alignment: level ? .trailing : .topTrailing) {
+        .overlay(alignment: level ? .trailing : under ? .bottomLeading : .topTrailing) {
             Button("Measure") {
                 Feel.selection()
                 measure()
             }
             .buttonStyle(.bruutChip)
-            .padding(.top, level ? 0 : m.pad - 2)
-            .padding(.trailing, m.pad)
+            .padding(.top, level || under ? 0 : m.pad - 2)
+            .padding(.bottom, under ? m.pad : 0)
+            .padding(.horizontal, m.pad)
             .accessibilityIdentifier("healthMeasure")
         }
     }
