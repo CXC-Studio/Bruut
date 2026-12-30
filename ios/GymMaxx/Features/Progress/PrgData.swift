@@ -125,8 +125,8 @@ struct PrgSummary {
     /// The Volume card's line, by the same rule.
     var volumeText: String { weekCount > 1 ? PrgVolume.perWeek(volumePerWeek) : "This week" }
 
-    /// "Sep 1", the day the range starts.
-    var fromText: String { from.formatted(.dateTime.month(.abbreviated).day()) }
+    /// "Sep 1", the day the range starts; "Sep 1, 2025" in another year.
+    var fromText: String { LiftSeries.shortDay(from, now: now) }
 
     /// The Volume card's line for VoiceOver: "32,000 pounds a week".
     var volumeSpoken: String {

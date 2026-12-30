@@ -191,7 +191,8 @@ struct PrgTabHeader: View {
                     .accessibilityAddTraits(.isHeader)
                 if let sub, !sub.isEmpty, subAlways || !m.small {
                     Text(sub)
-                        .font(BruutFont.text(m.small ? 13 : 15, .medium, type))
+                        // The size Home's second line has on every phone.
+                        .font(BruutFont.text(15, .medium, type))
                         .foregroundStyle(BruutColor.grey2)
                         .lineLimit(large ? 2 : 1)
                         .minimumScaleFactor(0.8)

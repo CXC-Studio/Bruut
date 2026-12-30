@@ -115,7 +115,7 @@ struct ProgressTab: View {
         // Timing stays explicit even when the selected period is close to 90 days.
         liftsCard(PrgLift.current(from: s.from, now: now), strength: ProgressMax.strengthWords(ProgressMax.stronger(now: now)))
             .padding(.top, 8)
-        PrgSection(title: "Records", link: "All \(s.records.count)", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
+        PrgSection(title: "Records", link: "All records", linkIdentifier: "progressRecordsAll") { path.append(Route.records) }
             .padding(.top, m.prgSectionTop)
         recordsCard(s)
             .padding(.top, 8)
