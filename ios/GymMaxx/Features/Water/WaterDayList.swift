@@ -124,7 +124,7 @@ struct WaterWeekBoard: View {
         let days = water.days(7)
         let goal = water.goalMilliliters
         let full = days.filter { !water.isToday($0.day) && $0.milliliters > 0 }
-        let met = full.filter { WaterDayWords.met($0.milliliters, goal: goal) }.count
+        let met = full.filter { water.unit.reached($0.milliliters, goal: goal) }.count
         let average: Double? = full.isEmpty ? nil : full.reduce(0) { $0 + $1.milliliters } / Double(full.count)
         let most = full.max { $0.milliliters < $1.milliliters }
         PrgCard(m: m, bottom: m.pad - 1) {
@@ -148,7 +148,7 @@ struct WaterWeekBoard: View {
             let name = Text(dayName(day.day)).foregroundStyle(BruutColor.text)
             guard day.milliliters > 0 else { return Text("\(name) · nothing logged") }
             guard water.hasGoal else { return Text("\(name) · \(water.format(day.milliliters))") }
-            if WaterDayWords.met(day.milliliters, goal: goal) {
+            if water.unit.reached(day.milliliters, goal: goal) {
                 return Text("\(name) · \(water.format(day.milliliters)) · \(Text("goal met").foregroundStyle(BruutColor.green))")
             }
             let gap = water.format(goal - day.milliliters)
@@ -161,12 +161,12 @@ struct WaterWeekBoard: View {
     }
 
     private func state(_ day: WaterDay, goal: Double) -> GoalBarState {
-        GoalBarState.of(met: WaterDayWords.met(day.milliliters, goal: goal), isCurrent: water.isToday(day.day))
+        GoalBarState.of(met: water.unit.reached(day.milliliters, goal: goal), isCurrent: water.isToday(day.day))
     }
 
     private func chart(_ days: [WaterDay], goal: Double) -> some View {
         // Swift Charts' closures get locals, never main-actor statics.
-        let fills: [Color] = days.map { goal > 0 && WaterDayWords.met($0.milliliters, goal: goal) ? BruutColor.green : BruutColor.blue }
+        let fills: [Color] = days.map { goal > 0 && water.unit.reached($0.milliliters, goal: goal) ? BruutColor.green : BruutColor.blue }
         let values = days.map(\.milliliters)
         let todayIndex = days.firstIndex { water.isToday($0.day) }
         let letters = days.map { $0.day.formatted(.dateTime.weekday(.narrow)) }
@@ -252,7 +252,7 @@ struct WaterWeekBoard: View {
             return DateStackText.spoken(date: day.day, state: words.spokenState, detail: words.spokenDetail,
                                         isToday: isToday, calendar: water.calendar)
         }
-        let met = days.filter { WaterDayWords.met($0.milliliters, goal: goal) }.count
+        let met = days.filter { water.unit.reached($0.milliliters, goal: goal) }.count
         return "\(met) of \(days.count) days at the goal of \(water.unit.spoken(goal))"
     }
 }

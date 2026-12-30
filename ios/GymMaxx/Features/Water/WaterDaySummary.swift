@@ -70,12 +70,6 @@ nonisolated enum WaterDayWords {
         let spokenDetail: String
     }
 
-    /// Half a millilitre short still counts as the goal, as amounts are
-    /// stored unrounded.
-    static func met(_ milliliters: Double, goal: Double) -> Bool {
-        (goal > 0) && (milliliters >= goal - 0.5)
-    }
-
     /// - "Goal met", green: "104 oz · 8 drinks"
     /// - today short of it: "36 oz to go", white: "64 oz so far · 6 drinks"
     /// - an earlier day short of it: "36 oz short", white: "64 oz · 6 drinks"
@@ -95,7 +89,7 @@ nonisolated enum WaterDayWords {
         }
         let detail = isToday ? "\(amount) so far · \(drinksText)" : "\(amount) · \(drinksText)"
         let spokenDetail = isToday ? "\(spokenAmount) so far, \(drinksText)" : "\(spokenAmount), \(drinksText)"
-        if met(milliliters, goal: goal) {
+        if unit.reached(milliliters, goal: goal) {
             return Row(state: "Goal met", tone: .met, detail: detail, spokenState: "Goal met", spokenDetail: spokenDetail)
         }
         let left = max(0, goal - milliliters)

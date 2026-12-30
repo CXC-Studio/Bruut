@@ -146,8 +146,8 @@ struct DayRowsTests {
         #expect(none.state == "Nothing logged")
         #expect(none.tone == .rest)
         #expect(none.detail == "Goal 100 oz")
-        #expect(WaterDayWords.met(oz.inMilliliters(100) - 0.4, goal: oz.inMilliliters(100)))
-        #expect(!WaterDayWords.met(oz.inMilliliters(99), goal: oz.inMilliliters(100)))
+        #expect(oz.reached(oz.inMilliliters(100) - 0.4, goal: oz.inMilliliters(100)))
+        #expect(!oz.reached(oz.inMilliliters(99), goal: oz.inMilliliters(100)))
     }
 
     // MARK: Calendar

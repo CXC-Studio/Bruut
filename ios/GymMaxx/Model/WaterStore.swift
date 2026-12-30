@@ -142,6 +142,11 @@ nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendabl
         }
     }
 
+    /// Whether an amount meets a goal, both as they are shown. Ounces are
+    /// kept as millilitres with decimals, and the same drinks added in
+    /// another order can come out a hair under their own sum.
+    func reached(_ ml: Double, goal: Double) -> Bool { goal > 0 && rounded(ml) >= rounded(goal) }
+
     /// The number alone, like "58" or "1,050".
     func number(_ ml: Double, style: WaterRounding = .exact) -> String {
         let value = rounded(ml, style: style)
@@ -373,7 +378,8 @@ final class WaterStore {
     var fillFraction: Double { min(max(progress, 0), 1) }
     /// Never negative.
     var remainingMilliliters: Double { max(0, goalMilliliters - todayMilliliters) }
-    var reachedGoal: Bool { hasGoal && todayMilliliters >= goalMilliliters }
+    /// On the numbers the screens print: "96" of "96 oz" is the goal.
+    var reachedGoal: Bool { unit.reached(todayMilliliters, goal: goalMilliliters) }
 
     /// Undo has an add from this session to take back.
     var canUndo: Bool { !undoStack.isEmpty }
