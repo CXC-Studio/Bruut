@@ -83,21 +83,51 @@ final class HomePagerUITests: XCTestCase {
         find("homeDayTile3", app).tap()
         check(3, title: "todayHero", app)
         // At rest again, Start starts.
+        pressStart(app, "after -homeDay 4, tiles 0 and 3 and a swipe on Monday")
+    }
+
+    /// The two ways to another day and back, each on its own, so a Start that
+    /// stops starting says which of them it was.
+    @MainActor func testStartStartsAfterTheWeekStripShowedAnotherDay() {
+        let app = launch()
+        check(3, title: "todayHero", app)
+        find("homeDayTile4", app).tap()
+        check(4, title: "homeDay4", app)
+        find("homeDayTile3", app).tap()
+        check(3, title: "todayHero", app)
+        pressStart(app, "after tiles 4 and 3")
+    }
+
+    @MainActor func testStartStartsAfterASwipeAwayAndBack() {
+        let app = launch()
+        check(3, title: "todayHero", app)
+        let y = find("todayHero", app).frame.midY
+        swipe(from: 0.75, to: 0.2, y: y, app)
+        check(4, title: "homeDay4", app)
+        swipe(from: 0.25, to: 0.8, y: y, app)
+        check(3, title: "todayHero", app)
+        pressStart(app, "after a swipe to Friday and back")
+    }
+
+    /// Presses Start on today's card and waits for the logger. If it doesn't
+    /// open, the failure says what is there instead, where Start and the nav
+    /// are, and whether a second press works.
+    @MainActor private func pressStart(_ app: XCUIApplication, _ when: String, line: UInt = #line) {
         let start = find("startWorkout", app)
-        XCTAssertTrue(start.isHittable)
+        XCTAssertTrue(start.waitForExistence(timeout: 8), "No Start \(when)", line: line)
+        XCTAssertTrue(start.isHittable, "Start can't be pressed \(when)", line: line)
         start.tap()
-        if !find("finishWorkout", app).waitForExistence(timeout: 20) {
-            // Say what is there instead, and whether a second press works.
-            let there = ["startWorkout", "homeResume", "restPill", "todayHero", "check-0", "bottomNav"].filter { find($0, app).exists }
-            let key = start.exists ? "\(start.frame)" : "gone"
-            let nav = find("bottomNav", app).exists ? "\(find("bottomNav", app).frame)" : "none"
-            var again = "not tried"
-            if start.exists {
-                start.tap()
-                again = find("finishWorkout", app).waitForExistence(timeout: 10) ? "opened the logger" : "did nothing"
-            }
-            XCTFail("Start didn't open the logger. App state \(app.state.rawValue). On screen: \(there). Start at \(key), nav at \(nav). A second press \(again).")
+        if find("finishWorkout", app).waitForExistence(timeout: 20) { return }
+        let there = ["startWorkout", "homeResume", "restPill", "todayHero", "check-0", "bottomNav"].filter { find($0, app).exists }
+        let key = start.exists ? "\(start.frame)" : "gone"
+        let nav = find("bottomNav", app).exists ? "\(find("bottomNav", app).frame)" : "none"
+        var again = "not tried"
+        if start.exists {
+            start.tap()
+            again = find("finishWorkout", app).waitForExistence(timeout: 10) ? "opened the logger" : "did nothing"
         }
+        XCTFail("Start didn't open the logger \(when). App state \(app.state.rawValue). On screen: \(there). Start at \(key), nav at \(nav). A second press \(again).",
+                line: line)
     }
 }
 #endif
