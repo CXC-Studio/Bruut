@@ -24,6 +24,14 @@ nonisolated enum HealthPageWords {
     static let supplementsQuiet = Quiet(caps: "Supplements · none yet", title: "Add what\nyou take.",
                                         why: "Your check marks are a personal record. This log does not recommend products, amounts or timing.")
 
+    /// The Steps card with no count for today: nothing while Apple Health is
+    /// still being read, today alone when other days came back, and that none
+    /// did (it was refused, or never counted) when there is nothing at all.
+    static func stepsMissing(loaded: Bool, any: Bool) -> String {
+        guard loaded else { return "" }
+        return any ? "No reading today" : "No steps came back"
+    }
+
     // MARK: Heroes
 
     /// Steps' sentence: "2,588 to go.", "Goal met." (green) and "1,206

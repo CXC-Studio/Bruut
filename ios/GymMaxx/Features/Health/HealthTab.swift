@@ -159,7 +159,7 @@ struct HealthTab: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Steps")
         .accessibilityValue(has ? "\(count.formatted()) steps" + (goal > 0 ? ", goal \(goal.formatted())" : "")
-                            : (connect ? "Needs Apple Health" : "No reading today"))
+                            : (connect ? "Needs Apple Health" : stepsMissing))
         .accessibilityHint("Opens steps")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthSteps")
@@ -186,8 +186,12 @@ struct HealthTab: View {
             .lineLimit(1)
     }
 
+    private var stepsMissing: String {
+        HealthPageWords.stepsMissing(loaded: steps.loaded || !ExternalAccess.featuresOn, any: steps.hasSteps)
+    }
+
     private func stepsCaption(has: Bool, count: Int, goal: Int, met: Bool) -> String {
-        guard has else { return "No reading today" }
+        guard has else { return stepsMissing }
         if steps.kind == .save { return "Day saved" }
         guard goal > 0 else { return "Goal paused" }
         return met ? "Goal met" : "\((goal - count).formatted()) to go"

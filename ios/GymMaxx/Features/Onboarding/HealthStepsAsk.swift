@@ -89,12 +89,14 @@ struct HealthStepsAsk: View {
         }
     }
 
-    /// Asks Apple, then ticks the rows 0.12 apart (at once under Reduce
-    /// Motion) with one success, and holds 0.6 so they are seen before the
-    /// page moves on.
+    /// Asks Apple and reads once. If steps came back it ticks the rows 0.12
+    /// apart (at once under Reduce Motion) with one success, and holds 0.6 so
+    /// they are seen before the page moves on. Apple never says that reading
+    /// was refused, so without a step nothing is ticked: Health's Steps card
+    /// and the Steps page then say that none came back.
     static func connect(ticked: Binding<Int>, reduceMotion: Bool) async {
         await StepsStore.shared.connect()
-        guard HealthAccess.shared.asked else { return }
+        guard HealthAccess.shared.asked, StepsStore.shared.hasSteps else { return }
         if reduceMotion {
             ticked.wrappedValue = rows.count
         } else {
