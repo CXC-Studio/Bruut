@@ -821,7 +821,7 @@ struct PrfConfirmSheet: View {
         .presentationDetents(large ? [.height(firstKey == nil ? 420 : 600), .large]
                              : [.height(fit ?? Self.height(keys: firstKey == nil ? 1 : 2))])
         .presentationDragIndicator(.visible)
-        .presentationBackground(BruutColor.surface)
+        .presentationBackground(BruutColor.page)
     }
 }
 

@@ -880,7 +880,7 @@ struct BodyDeleteRetry: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 4)
-            .background(BruutColor.raised, in: .rect(cornerRadius: BruutRadius.card, style: .continuous))
+            .background(BruutColor.surface, in: .rect(cornerRadius: BruutRadius.card, style: .continuous))
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }

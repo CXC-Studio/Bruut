@@ -100,7 +100,7 @@ struct LoggedSetEditor: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .foregroundStyle(BruutColor.text)
-        .background(BruutColor.surface.ignoresSafeArea())
+        .background(BruutColor.page.ignoresSafeArea())
         .onChange(of: preference) { _, _ in dismiss() }
         .alert("Check the weight and unit", isPresented: $checking) {
             Button("Use \(draft.value(.weight)) \(draft.unit.symbol)") { save(confirmed: true) }

@@ -4,8 +4,8 @@ import SwiftUI
 /// picked by default and is the only plan with the free week. The billed
 /// price is always the biggest price on screen.
 ///
-/// Drawn in the onboarding's style (DESIGN.md "Bruut Pro"): black
-/// #0B0B0C, grey Restore left and a 36 pt #1D1D20 × right, a caps lead
+/// Drawn in the onboarding's style (DESIGN.md "Bruut Pro"): the page,
+/// a grey Restore left and a 36 pt raised × right, a caps lead
 /// over "Try it free for *7 days*" in Unbounded 30 with "7 days" in brand
 /// red, the free week on a tile (a white disc for today, steel discs for
 /// the days to come), the plans as answer rows with the ring in brand red,
@@ -309,7 +309,7 @@ private struct PerkRow: View {
 }
 
 /// One step of the free week. Today is a white disc with a black glyph;
-/// the days to come are steel (#2C2E33) with a white glyph. A steel line
+/// the days to come are steel (#393C43) with a white glyph. A steel line
 /// runs down to the next step.
 private struct TimelineStep: View {
     let icon: String

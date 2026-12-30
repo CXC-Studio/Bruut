@@ -110,7 +110,7 @@ struct YourDrinkSheet: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 96)
-            .background(Sprint.s2, in: .rect(cornerRadius: 18, style: .continuous))
+            .background(HealthLook.drinkTile, in: .rect(cornerRadius: 18, style: .continuous))
             .overlay {
                 if on { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white, lineWidth: 2) }
             }
@@ -141,7 +141,7 @@ struct YourDrinkSheet: View {
         }
         .padding(.horizontal, Space.g4)
         .frame(minHeight: 52)
-        .background(Sprint.s2, in: .rect(cornerRadius: 18, style: .continuous))
+        .background(HealthLook.drinkTile, in: .rect(cornerRadius: 18, style: .continuous))
     }
 
     private func save() {

@@ -91,8 +91,8 @@ struct BadgeDetailSheet: View {
                 .padding(.top, Space.g3)
                 .padding(.trailing, Space.g3)
         }
-        .background(Sprint.s1)
-        .presentationBackground(Sprint.s1)
+        .background(Sprint.bg)
+        .presentationBackground(Sprint.bg)
         .presentationCornerRadius(34)
         .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.visible)
@@ -186,7 +186,7 @@ struct BadgeDetailSheet: View {
             }
         }
         .padding(6)
-        .background(Sprint.s2, in: .rect(cornerRadius: 20, style: .continuous))
+        .background(Sprint.s1, in: .rect(cornerRadius: 20, style: .continuous))
     }
 }
 

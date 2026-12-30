@@ -327,14 +327,14 @@ struct MonthlyRecapView: View {
         return hit >= n ? "every week on target" : "\(hit) of \(n) weeks on target"
     }
 
-    /// The tile's week bars, bigger: the latest white, the rest black 30%.
+    /// The tile's week bars, bigger: the latest white, the rest grey.
     private var heroBars: some View {
         let values = Array(month.weekBars.suffix(4))
         let peak = max(values.max() ?? 1, 1)
         return HStack(alignment: .bottom, spacing: 6) {
             ForEach(Array(values.enumerated()), id: \.offset) { i, v in
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(i == values.count - 1 ? Sprint.primary : Color.black.opacity(0.3))
+                    .fill(i == values.count - 1 ? Sprint.primary : BruutColor.key)
                     .frame(width: 15, height: max(8, CGFloat(v / peak) * 62))
             }
         }
@@ -376,7 +376,7 @@ struct MonthlyRecapView: View {
                 .font(ProgressLook.actionChevron)
                 .foregroundStyle(Color.white.opacity(enabled ? 1 : 0.3))
                 .frame(width: 34, height: 34)
-                .background(Color.black.opacity(0.26), in: .circle)
+                .background(BruutColor.raised, in: .circle)
                 .overlay { Circle().strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
                 .contentShape(MinHitShape())
         }

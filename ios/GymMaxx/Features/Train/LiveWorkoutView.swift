@@ -427,7 +427,7 @@ struct LoggerFinishPage: View {
                     Button("Keep going") { dismiss() }
                         .buttonStyle(BruutKeyStyle(height: 48))
                     Button { discard = true } label: { Text("Discard") }
-                        .buttonStyle(BruutKeyStyle(height: 48, ink: Color(uiColor: .systemRed)))
+                        .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.redText))
                         .accessibilityLabel("Discard this workout")
                         .accessibilityHint("Nothing will be saved")
                         .accessibilityIdentifier("discardWorkout")

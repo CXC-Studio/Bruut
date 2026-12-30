@@ -157,12 +157,15 @@ struct LiftGoalControl: View {
                     } footer: {
                         Text("Use a number above your best estimate. This goal won’t change your workout weights.")
                     }
+                    .listRowBackground(BruutColor.surface)
                     if goal?.name == lift {
                         Button(confirm ? "Tap again to remove goal" : "Remove goal") {
                             if confirm { saved = Data(); editing = false } else { confirm = true }
                         }.foregroundStyle(confirm ? BruutColor.redText : BruutColor.text)
+                            .listRowBackground(BruutColor.surface)
                     }
                 }
+                .bruutFormGround()
                 .navigationTitle(ProgressInk.name(lift))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

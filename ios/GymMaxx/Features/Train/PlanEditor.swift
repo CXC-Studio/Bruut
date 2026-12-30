@@ -679,7 +679,7 @@ struct PlanEditorSheet: View {
                             if !SavedRoutines.remove(existing) { saveFailed = true }
                         } label: { Text("Delete this routine") }
                             // A delete in the system's red, never the brand's.
-                            .buttonStyle(BruutSecondaryStyle(ink: Color(uiColor: .systemRed)))
+                            .buttonStyle(BruutSecondaryStyle(ink: BruutColor.redText))
                             .accessibilityIdentifier("deleteRoutineConfirm")
                     } else {
                         Button {

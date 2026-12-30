@@ -84,7 +84,7 @@ struct OnboardingFlow: View {
 
     var body: some View {
         let compact = ObLayout.compact
-        // Build 29: no red wash; the page is the app's black. The payoff's
+        // Build 29: no red wash; the page is the app's own. The payoff's
         // Change and Units open full pages on this stack.
         NavigationStack {
             ZStack(alignment: .top) {

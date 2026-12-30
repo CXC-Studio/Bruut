@@ -2720,7 +2720,7 @@ private struct SetRow: View {
                 if wide, !label.isEmpty {
                     Text(label)
                         .font(BruutFont.text(11, .bold, typeSize))
-                        .foregroundStyle(set.done ? BruutColor.onGreen : BruutColor.grey2)
+                        .foregroundStyle(set.done ? BruutColor.onGreen : active ? BruutColor.grey1 : BruutColor.grey2)
                 }
                 Text(text)
                     .font(BruutFont.wide(numberSize, typeSize)).tracking(-0.6)
@@ -3101,7 +3101,7 @@ private struct EffortRow: View {
         Button { session.rate(rpe) } label: {
             VStack(spacing: 2) {
                 Text(title)
-                Text("RPE \(SmartSets.rpeText(rpe))").font(.caption).foregroundStyle(BruutColor.grey2)
+                Text("RPE \(SmartSets.rpeText(rpe))").font(.caption).foregroundStyle(BruutColor.grey1)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(BruutColor.key, in: .rect(cornerRadius: 16, style: .continuous))

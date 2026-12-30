@@ -34,7 +34,7 @@ enum ProOffer {
     }
 }
 
-/// The paywall as the sheet over the first Home: black #0B0B0C, the
+/// The paywall as the sheet over the first Home: the page, the
 /// grabber, Home dimmed behind.
 struct ProOfferSheet: View {
     let close: () -> Void

@@ -21,6 +21,7 @@ struct MachineStations: View {
                 Text("Without a selection, you can log sets without earning machine records or automatic increases. Past sets stay in your log.")
                     .foregroundStyle(.secondary)
             }
+            .listRowBackground(BruutColor.surface)
             ForEach(exercises) { exercise in
                 let kit = exercise.equipment.rawValue
                 let selected = StationBook.currentID(kit: kit, exerciseID: exercise.id)
@@ -35,8 +36,10 @@ struct MachineStations: View {
                     }
                 }
                 .accessibilityIdentifier("stationList-" + exercise.id)
+                .listRowBackground(BruutColor.surface)
             }
         }
+        .bruutFormGround()
         .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).clearsNav(else: 0) }
         .navigationTitle("Machines")
         .searchable(text: $search, prompt: "Find an exercise")
@@ -61,6 +64,7 @@ private struct MachineStationEditor: View {
         Form {
             if session.isActive {
                 Text("Finish or discard the current workout before changing machines.")
+                    .listRowBackground(BruutColor.surface)
             }
             Section {
                 choice(nil)
@@ -73,6 +77,7 @@ private struct MachineStationEditor: View {
                 Text("Selecting another machine keeps each setup’s history separate. Unassigning a machine does not delete its profile.")
             }
             .disabled(session.isActive)
+            .listRowBackground(BruutColor.surface)
             Section {
                 TextField("Machine name, e.g. North stack", text: $name)
                     .accessibilityIdentifier("newStationName")
@@ -92,10 +97,13 @@ private struct MachineStationEditor: View {
                 Text("Use a distinct name up to 40 characters and at most 24 for the setup. Avoid personal details. Setup notes don’t convert loads. Check your stack increment under Equipment whenever you switch.")
             }
             .disabled(session.isActive)
+            .listRowBackground(BruutColor.surface)
             if let errorMessage {
                 Text(errorMessage).accessibilityIdentifier("stationError")
+                    .listRowBackground(BruutColor.surface)
             }
         }
+        .bruutFormGround()
         .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).clearsNav(else: 0) }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)

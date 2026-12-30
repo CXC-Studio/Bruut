@@ -128,7 +128,8 @@ struct SetPad<Line: View>: View {
             VStack(alignment: .center, spacing: 1) {
                 Text(field.label)
                     .font(BruutFont.text(11, .semibold, wordType)).tracking(BruutFont.capsTracking)
-                    .foregroundStyle(BruutColor.grey2)
+                    // grey2 is too dim on the active field's lighter fill.
+                    .foregroundStyle(field.active ? BruutColor.grey1 : BruutColor.grey2)
                     .lineLimit(1)
                 Text.tight(field.value, -0.8)
                     .font(BruutFont.wide(small ? 22 : 26, type))
@@ -145,7 +146,7 @@ struct SetPad<Line: View>: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: fieldHeight, alignment: .center)
-            .background(field.active ? BruutColor.heroKey : BruutColor.raised,
+            .background(field.active ? BruutColor.key : BruutColor.raised,
                         in: .rect(cornerRadius: 14, style: .continuous))
             .overlay {
                 if field.active {
