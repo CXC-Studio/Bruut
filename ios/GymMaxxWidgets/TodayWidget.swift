@@ -18,7 +18,8 @@ struct TodayEntry: TimelineEntry {
     let session: SessionSnapshot?
 }
 
-/// Now, then at the next midnight (today's states end) and 7 AM.
+/// Now, then at every midnight the app has saved a day for: today's states
+/// end, and the next day's plan or rest shows.
 struct TodayProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayEntry {
         TodayEntry(date: .now, today: TrainingMode.featuresOn ? .sample(now: .now) : nil, widget: TrainingMode.featuresOn ? .sample : .empty, session: nil)
@@ -29,16 +30,17 @@ struct TodayProvider: TimelineProvider {
         if context.isPreview && TrainingMode.featuresOn {
             completion(TodayEntry(date: now, today: .sample(now: now), widget: .sample, session: nil))
         } else {
-            let value = SessionSnapshot.entry(at: now, today: TodaySnapshot.load(now: now),
-                                              widget: WidgetSnapshot.load(now: now), session: SessionSnapshot.load())
+            let value = SessionSnapshot.entry(at: now, today: TodaySnapshot.stored(),
+                                              widget: WidgetSnapshot.stored() ?? .empty, session: SessionSnapshot.load())
             completion(TodayEntry(date: now, today: value.plan, widget: value.summary, session: value.live))
         }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
         let now = Date.now
-        let today = TodaySnapshot.load(now: now)
-        let widget = WidgetSnapshot.load(now: now)
+        // As written: each entry works out its own day.
+        let today = TodaySnapshot.stored()
+        let widget = WidgetSnapshot.stored() ?? .empty
         let session = liveSession(SessionSnapshot.load(), at: now)
         var dates = DayClock.marks(after: now)
         if let session, session.isLive(at: now) { dates.append(session.expires) }
@@ -47,23 +49,6 @@ struct TodayProvider: TimelineProvider {
             return TodayEntry(date: date, today: value.plan, widget: value.summary, session: value.live)
         }
         completion(Timeline(entries: entries, policy: .atEnd))
-    }
-}
-
-/// Now, the next 7 AM and the next midnight, sorted.
-enum DayClock {
-    static func marks(after now: Date) -> [Date] {
-        let cal = Calendar.autoupdatingCurrent
-        var dates = [now]
-        if let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) {
-            dates.append(midnight)
-            if let seven = cal.date(bySettingHour: 7, minute: 0, second: 0, of: now), seven > now {
-                dates.append(seven)
-            } else if let seven = cal.date(bySettingHour: 7, minute: 0, second: 0, of: midnight) {
-                dates.append(seven)
-            }
-        }
-        return dates.sorted()
     }
 }
 
@@ -148,8 +133,10 @@ private struct TodayView: View {
                 recordDay(r, trained: snap?.todaysTrained(on: entry.date, calendar: cal))
             } else if let t = snap?.todaysTrained(on: entry.date, calendar: cal) {
                 trained(t)
+            } else if snap?.rests(on: entry.date, calendar: cal) == true {
+                rest
             } else if snap == nil {
-                // A cleared summary can follow an explicit stop. No start intent.
+                // Nothing saved for this day: no plan to name, and no Start.
                 VStack(alignment: .leading, spacing: 8) {
                     LabelText("Today")
                     BodyText("No workout summary available", color: .white)
@@ -351,6 +338,34 @@ private struct TodayView: View {
             SlotMarkView(mark: mark, diameter: WS.slotMedium)
         }
         .padding(.top, 4)
+    }
+
+    /// The program rests today: the state, and the workout after it. No
+    /// Start: Home's Train anyway is a second thought too.
+    private var rest: some View {
+        VStack(spacing: 0) {
+            CardHeader { TagText(text: weekTag) }
+            VStack(alignment: .leading, spacing: 0) {
+                if large {
+                    StateHeadline(kind: .rest, words: ["Rest"], line: nil, mark: .disc(.rest), diameter: WS.slotHero)
+                        .padding(.top, 6)
+                } else {
+                    compactState("Rest", kind: .rest, line: nil, stats: nil, mark: .disc(.rest))
+                }
+                Spacer(minLength: 0)
+                if large, let lifts = snap?.lifts, !lifts.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(lifts.prefix(4).enumerated()), id: \.offset) { _, lift in
+                            PlanRow(lift: lift, status: .later)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                nextFoot
+            }
+            .padding(.horizontal, WS.margin)
+            .padding(.bottom, large ? 14 : 12)
+        }
     }
 
     private func recordDay(_ line: String, trained t: TodaySnapshot.Trained?) -> some View {

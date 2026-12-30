@@ -81,7 +81,48 @@ enum HomeWidgets {
         publishHeatmap(read.logs, now: now)
         publishProgress(read, now: now)
         publishToday(session, read: read, now: now)
-        WidgetSync.publishSummary(session, plan: read.plan, streak: read.summary, now: now)
+        let weeks = weeksAhead(now: now) { TrainingLog.summary(verifiedLogs: read.logs, now: $0) }
+        WidgetSync.publishSummary(session, plan: read.plan, streak: read.summary, weeks: weeks, now: now)
+    }
+
+    /// The streak and the target of each week after this one if nothing more
+    /// is logged, by the log's own rule (its freezes included), up to the
+    /// week the streak has ended.
+    static func weeksAhead(now: Date, summary: (Date) -> TrainingLog.Summary) -> [WidgetSnapshot.WeekAhead] {
+        let cal = TrainingLog.calendar
+        guard let this = cal.dateInterval(of: .weekOfYear, for: now)?.start else { return [] }
+        var out: [WidgetSnapshot.WeekAhead] = []
+        // The freezes run out well before this.
+        for n in 1...(TrainingLog.maxFreezes + 4) {
+            guard let start = cal.date(byAdding: .day, value: 7 * n, to: this) else { break }
+            let then = summary(start)
+            out.append(.init(start: start, streak: then.streak,
+                             week: Array(repeating: false, count: max(1, then.current?.target ?? TrainingLog.target))))
+            if then.streak == 0 { break }
+        }
+        return out
+    }
+
+    /// Today and the six days after it, a rest day where Home will say Rest
+    /// if nothing more is logged: the program plans no workout, the week
+    /// reaches its days without one, and you haven't been away long enough
+    /// for Comeback. With no program, or before the first workout, no day is.
+    static func planDays(now: Date, trained: [Date], plan: [Character]?, calendar cal: Calendar = TrainingLog.calendar)
+        -> [TodaySnapshot.PlanDay] {
+        let today = cal.startOfDay(for: now)
+        let last = trained.filter { $0 <= now }.max()
+        return (0..<TodaySnapshot.daysSaved).compactMap { i in
+            guard let next = cal.date(byAdding: .day, value: i, to: today) else { return nil }
+            let day = cal.startOfDay(for: next)
+            guard let plan, let last, let start = cal.dateInterval(of: .weekOfYear, for: day)?.start else {
+                return .init(day: day, rest: false)
+            }
+            let done = Set(trained.filter { $0 >= start && $0 <= now }.map { HomeWeek.dayIndex($0, calendar: cal) })
+            let week = HomeWeek.make(trained: done, plan: plan, today: HomeWeek.dayIndex(day, calendar: cal),
+                                     target: ProgramRun.trainingDays(in: plan))
+            let away = cal.dateComponents([.day], from: cal.startOfDay(for: last), to: day).day ?? 0
+            return .init(day: day, rest: week.restsToday && away < TrainingLog.returnDays)
+        }
     }
 
     // MARK: Heatmap
@@ -137,9 +178,11 @@ enum HomeWidgets {
                                      deload: today.deload,
                                      lifts: lifts, trained: trainedToday(day, calendar: cal, read: read),
                                      record: recordToday(day, calendar: cal, read: read),
-                                     restDay: false)
+                                     restDay: false,
+                                     days: planDays(now: now, trained: read.logs.map(\.date),
+                                                    plan: ProgramRun.activeWeek(TodayWorkout.chosenProgram?.name ?? "")))
         // WidgetKit rations reloads: only ask when something shown changed.
-        guard snapshot != TodaySnapshot.load() else { return }
+        guard snapshot != TodaySnapshot.stored() else { return }
         snapshot.save()
         // Today, State, and the widgets that show the plan when no workout is under way.
         for kind in [TodaySnapshot.todayKind, TodaySnapshot.stateKind, SessionSnapshot.widgetKind, "next-up", "week-lock"] {
@@ -278,8 +321,9 @@ enum HomeWidgets {
             next: ProgressSnapshot.nextRecord(tops, lift: battle?.lift ?? tops.max(by: { $0.date < $1.date })?.lift),
             week: logs.isEmpty ? nil : weekSnap,
             month: logs.isEmpty ? nil : ProgressSnapshot.Month(start: month.start, marks: marks,
-                                                               goal: ProgressSnapshot.monthGoal(target: target, daysInMonth: daysInMonth)))
-        guard snapshot != ProgressSnapshot.load() else { return }
+                                                               goal: ProgressSnapshot.monthGoal(target: target, daysInMonth: daysInMonth)),
+            weeklyTarget: TrainingLog.target)
+        guard snapshot != ProgressSnapshot.stored() else { return }
         snapshot.save()
         for kind in ProgressSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }

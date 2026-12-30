@@ -28,24 +28,26 @@ struct ProgressProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ProgressEntry>) -> Void) {
         let now = Date.now
-        let base = Self.load(now)
+        // As written: each entry works out its own day.
+        let today = TodaySnapshot.stored()
+        let widget = WidgetSnapshot.stored() ?? .empty
+        let progress = ProgressSnapshot.stored()
+        let session = liveSession(SessionSnapshot.load(), at: now)
         var dates = DayClock.marks(after: now)
         // The rest ends: the session widgets switch look without the app.
-        if let end = base.session?.state.restEnds, end > now { dates.append(end) }
-        if let session = base.session, session.isLive(at: now) { dates.append(session.expires) }
+        if let end = session?.state.restEnds, end > now { dates.append(end) }
+        if let session { dates.append(session.expires) }
         let entries = Set(dates).sorted().map { date in
-            let value = SessionSnapshot.entry(at: date, today: base.today, widget: base.widget, session: base.session)
-            let progress = base.progress.flatMap {
-                $0.day == Calendar.autoupdatingCurrent.startOfDay(for: date) ? $0 : nil
-            }
-            return ProgressEntry(date: date, progress: progress, today: value.plan, widget: value.summary, session: value.live)
+            let value = SessionSnapshot.entry(at: date, today: today, widget: widget, session: session)
+            return ProgressEntry(date: date, progress: progress?.current(on: date), today: value.plan,
+                                 widget: value.summary, session: value.live)
         }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 
     static func load(_ now: Date) -> ProgressEntry {
-        let value = SessionSnapshot.entry(at: now, today: TodaySnapshot.load(now: now),
-                                          widget: WidgetSnapshot.load(now: now), session: SessionSnapshot.load())
+        let value = SessionSnapshot.entry(at: now, today: TodaySnapshot.stored(),
+                                          widget: WidgetSnapshot.stored() ?? .empty, session: SessionSnapshot.load())
         return ProgressEntry(date: now, progress: ProgressSnapshot.load(now: now), today: value.plan,
                              widget: value.summary, session: value.live)
     }
@@ -630,7 +632,7 @@ private struct BattleView: View {
                             StateWord(text: Self.verdict(b).word, kind: Self.verdict(b).kind, size: WS.t15)
                         }
                         .frame(maxWidth: .infinity)
-                        side(LabelText(cal.isDateInToday(b.latest) ? "Today" : b.latest.formatted(.dateTime.day().month(.abbreviated)),
+                        side(LabelText(cal.isDate(b.latest, inSameDayAs: entry.date) ? "Today" : b.latest.formatted(.dateTime.day().month(.abbreviated)),
                                        color: .white),
                              b.latestWeight, b.latestReps, mode: mode, leading: false)
                     }
@@ -842,7 +844,7 @@ private struct WeekLockView: View {
                     if let sets = entry.progress?.week?.sets, sets > 0 { LabelText("\(sets) sets", color: WS.vibrantGrey) }
                 }
                 HStack(spacing: 5) {
-                    ForEach(0..<target, id: \.self) { i in
+                    ForEach(0..<week.count, id: \.self) { i in
                         if i < done {
                             RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(Color.white).frame(width: 15, height: 15)
                         } else {
@@ -852,12 +854,14 @@ private struct WeekLockView: View {
                     Spacer(minLength: 2)
                     ProgressRingMark(progress: Double(done) / Double(target), diameter: WS.slotAccessoryRow)
                 }
-                BodyText("\(done) of \(target)" + (next.map { " · \($0) next" } ?? ""), weight: .semibold, color: WS.muted)
+                BodyText(week.isEmpty ? "Open Bruut to set your week" : "\(done) of \(target)" + (next.map { " · \($0) next" } ?? ""),
+                         weight: .semibold, color: WS.muted)
             }
         default:
             ZStack {
-                ProgressRingMark(progress: Double(done) / Double(target), value: closed ? nil : "\(done)",
-                                 unit: closed ? nil : "of \(target)", diameter: WS.slotAccessory)
+                // Nothing known yet is a dash, never "0 of 1".
+                ProgressRingMark(progress: Double(done) / Double(target), value: closed ? nil : week.isEmpty ? "–" : "\(done)",
+                                 unit: closed || week.isEmpty ? nil : "of \(target)", diameter: WS.slotAccessory)
                 if closed { LabelText("Week", color: WS.vibrantGrey).offset(y: 20) }
             }
         }

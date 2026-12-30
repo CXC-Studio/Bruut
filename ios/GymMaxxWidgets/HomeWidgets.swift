@@ -8,7 +8,7 @@ struct SnapshotEntry: TimelineEntry {
     let snap: WidgetSnapshot
 }
 
-/// Clear time-sensitive data at the local day boundary.
+/// The streak on each day's own date (`WidgetSnapshot.current`).
 struct SnapshotProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry(date: .now, snap: TrainingMode.featuresOn ? .sample : .empty) }
 
@@ -18,7 +18,7 @@ struct SnapshotProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let now = Date.now
-        let snapshot = WidgetSnapshot.load(now: now)
+        let snapshot = WidgetSnapshot.stored() ?? .empty
         let entries = DayClock.marks(after: now).map { SnapshotEntry(date: $0, snap: snapshot.current(on: $0)) }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
@@ -88,11 +88,13 @@ private struct StreakView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 Glyph("chev", size: 12)
-                NumberText("\(snap.streak)", size: WS.numberAccessory)
+                // Nothing known yet is a dash, never "0 weeks".
+                NumberText(snap.knowsWeek ? "\(snap.streak)" : "–", size: WS.numberAccessory)
                 LabelText(snap.streak == 1 ? "week" : "weeks", color: WS.vibrantGrey)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Streak, \(snap.streak) \(snap.streak == 1 ? "week" : "weeks") on target")
+        .accessibilityLabel(snap.knowsWeek ? "Streak, \(snap.streak) \(snap.streak == 1 ? "week" : "weeks") on target"
+                            : "Streak. Open Bruut to load it")
     }
 }

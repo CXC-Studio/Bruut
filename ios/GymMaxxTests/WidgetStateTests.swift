@@ -111,10 +111,11 @@ struct WidgetStateTests {
         #expect(rest == .upNext(name: "Push Day", detail: today().detailLine))
         let deload = DayState.pick(today: today(deload: true), widget: widget(), now: now, calendar: cal)
         #expect(deload == .deload(week: 4))
-        // Yesterday's record and plan cannot represent a new day.
+        // Yesterday's record ends with its day. The plan is still the next
+        // workout: nothing has been logged since (build 32).
         let stale = DayState.pick(today: today(trained: trained, record: "Bench Press · 235 × 5"), widget: widget(),
                                   now: tomorrow, calendar: cal)
-        #expect(stale == .upNext(name: "", detail: ""))
+        #expect(stale == .upNext(name: "Push Day", detail: today().detailLine))
         // Nothing written yet: the main snapshot's plan.
         #expect(DayState.pick(today: nil, widget: widget(), now: now, calendar: cal) == .upNext(name: "Push Day", detail: "Bench 230 × 6"))
     }
@@ -187,7 +188,10 @@ struct WidgetStateTests {
         #expect(live.isLive(at: live.expires.addingTimeInterval(-1)))
         let old = SessionSnapshot.entry(at: live.expires, today: detail, widget: short, session: live, calendar: cal)
         #expect(old.live == nil && old.plan == nil && old.summary.workoutName.isEmpty)
-        #expect(SessionSnapshot.entry(at: tomorrow, today: today(), widget: widget(), session: nil, calendar: cal).plan == nil)
+        // The session's own lifts never become tomorrow's plan. A plan does.
+        #expect(SessionSnapshot.entry(at: tomorrow, today: detail, widget: short, session: live, calendar: cal).plan == nil)
+        let next = SessionSnapshot.entry(at: tomorrow, today: today(trained: trained), widget: widget(), session: nil, calendar: cal)
+        #expect(next.plan?.name == "Push Day" && next.plan?.trained == nil)
         live.updated = now.addingTimeInterval(1)
         #expect(!live.isLive(at: now))
         var legacy = today()

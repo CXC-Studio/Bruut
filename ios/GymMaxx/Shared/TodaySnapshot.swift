@@ -62,6 +62,23 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
     /// Legacy compatibility only. Current snapshots always write false.
     var restDay: Bool
 
+    /// One of the days the app has worked out.
+    nonisolated struct PlanDay: Codable, Hashable, Sendable {
+        /// Its local start.
+        var day: Date
+        /// The program plans no workout that day, and the week doesn't need
+        /// one to catch up: Home's own rule.
+        var rest: Bool
+    }
+
+    /// `day` and the six after it (build 32), so a widget turns the page at
+    /// midnight without the app. They share `lifts`: a workout is only ever
+    /// logged in the app, which writes a new snapshot, so until then the
+    /// workout Start opens is this same one, whichever day it is. Nil in a
+    /// snapshot from an older build.
+    var days: [PlanDay]? = nil
+    static let daysSaved = 7
+
     /// What a workout this size adds up to: "6 lifts · 18 sets".
     var sizeLine: String {
         let sets = lifts.reduce(0) { $0 + $1.sets }
@@ -83,6 +100,43 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
         planVersion == 4 && day == calendar.startOfDay(for: now)
     }
 
+    /// The snapshot as it stands on `date`: itself on its own day, and on
+    /// one of the days after it the same plan with nothing trained yet. Nil
+    /// before it was written and once its days run out.
+    func on(_ date: Date, calendar: Calendar) -> TodaySnapshot? {
+        guard planVersion == 4 else { return nil }
+        let start = calendar.startOfDay(for: date)
+        guard start != day else { return self }
+        var out = self
+        out.day = start
+        if let days {
+            guard let i = Self.index(days, on: date, calendar: calendar) else { return nil }
+            // The same day after a change of time zone.
+            if i == 0 { return out }
+        } else {
+            guard let gone = calendar.dateComponents([.day], from: day, to: start).day,
+                  (1..<Self.daysSaved).contains(gone) else { return nil }
+        }
+        out.trained = nil
+        out.record = nil
+        out.restDay = false
+        return out
+    }
+
+    /// The saved day `date` falls in, by its own start, so the days hold
+    /// when the phone changes time zone.
+    private static func index(_ days: [PlanDay], on date: Date, calendar: Calendar) -> Int? {
+        guard let i = days.lastIndex(where: { $0.day <= date }), let last = days.last,
+              let end = calendar.date(byAdding: .day, value: 1, to: last.day), date < end else { return nil }
+        return i
+    }
+
+    /// A rest day of the program's. False when nobody worked it out.
+    func rests(on date: Date, calendar: Calendar) -> Bool {
+        guard let days, let i = Self.index(days, on: date, calendar: calendar) else { return false }
+        return days[i].rest
+    }
+
     /// Today's workout, only on the day it was written.
     func todaysTrained(on now: Date, calendar: Calendar) -> Trained? { isToday(now, calendar: calendar) ? trained : nil }
     func todaysRecord(on now: Date, calendar: Calendar) -> String? { isToday(now, calendar: calendar) ? record : nil }
@@ -97,10 +151,8 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
         return parts.joined(separator: " · ")
     }
 
-    static func load(now: Date = .now) -> TodaySnapshot? {
-        guard let snap = AppGroupStore.load(TodaySnapshot.self, key: key), snap.isToday(now, calendar: .autoupdatingCurrent) else { return nil }
-        return snap
-    }
+    /// As it was written, whatever day it is now.
+    static func stored() -> TodaySnapshot? { AppGroupStore.load(TodaySnapshot.self, key: key) }
     func save() { AppGroupStore.save(self, key: Self.key) }
 
     /// For the widget gallery only (its preview and placeholder), never a
@@ -136,7 +188,7 @@ nonisolated enum DayState: Hashable, Sendable {
 
     /// Legacy rest recommendations and scores never override a plan.
     static func pick(today: TodaySnapshot?, widget: WidgetSnapshot, now: Date, calendar: Calendar) -> DayState {
-        let today = today.flatMap { $0.isToday(now, calendar: calendar) ? $0 : nil }
+        let today = today?.on(now, calendar: calendar)
         let widget = widget.current(on: now, calendar: calendar)
         if let r = today?.todaysRecord(on: now, calendar: calendar) { return .record(r) }
         if let t = today?.todaysTrained(on: now, calendar: calendar) { return .trained(t) }

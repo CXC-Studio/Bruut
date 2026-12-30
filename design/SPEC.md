@@ -521,6 +521,11 @@ Source: `ios/GymMaxxWidgets/`, `Shared/WidgetStyle.swift`, `Shared/WidgetFaces.s
 
 - Numbers are Unbounded and titles are the system face, semibold, as in the app; nothing is under 11 pt on the Home
   Screen. The card is flat #0C0C0D with a header 36 tall. Gold is `BruutColor.gold`, for records only.
+- A widget works out its own day from what the app saved, with a timeline entry at every midnight for a week. The plan is
+  the workout Start opens, whichever of the seven days it is, because only the app logs one; a day the program rests says
+  "Rest" with the workout after it. The streak and the week follow the calendar, records, Battle and Milestone stay until
+  something is logged, and the month starts again on the 1st. On the eighth day Today says it has no summary. A number
+  that isn't known is a dash, never a zero.
 - There are three controls (Start Workout, Log Water, Remove Water) and a Live Activity for the workout.
 - The journal-only build (`BRUUT_LOG_ONLY`) has one small widget, "Workout log".
 

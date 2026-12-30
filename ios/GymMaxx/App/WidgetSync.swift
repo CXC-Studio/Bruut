@@ -43,7 +43,8 @@ enum WidgetSync {
     }
 
     /// The same immutable plan and day as the detailed widget.
-    static func publishSummary(_ session: WorkoutSession, plan: TodayWorkout, streak: TrainingLog.Summary, now: Date) {
+    static func publishSummary(_ session: WorkoutSession, plan: TodayWorkout, streak: TrainingLog.Summary,
+                               weeks: [WidgetSnapshot.WeekAhead], now: Date) {
         guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         let detail: String
         let name: String
@@ -62,12 +63,12 @@ enum WidgetSync {
         let programWeek = plan.week.map { $0 + 1 } ?? 0
         let current = streak.current
         let week = (0..<(current?.target ?? TrainingLog.target)).map { $0 < (current?.sessions ?? 0) }
-        let old = WidgetSnapshot.load()
+        let old = WidgetSnapshot.stored()
         // Health data has a separate, permission-gated StepsSnapshot.
         let fresh = WidgetSnapshot(day: TrainingLog.calendar.startOfDay(for: now),
                                    activeStart: session.isActive ? session.startedAt : nil,
                                    streak: streak.streak, week: week,
-                                   workoutName: name, workoutDetail: detail, programWeek: programWeek)
+                                   workoutName: name, workoutDetail: detail, programWeek: programWeek, weeks: weeks)
         // WidgetKit rations reloads, and each one wakes the extension: only
         // ask when something the widgets show has changed.
         guard fresh != old || !WidgetSnapshot.isStored else { return }

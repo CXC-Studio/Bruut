@@ -49,8 +49,9 @@ nonisolated struct SessionSnapshot: Codable, Hashable, Sendable {
         -> (plan: TodaySnapshot?, summary: WidgetSnapshot, live: SessionSnapshot?) {
         let live = session.flatMap { $0.isLive(at: date) ? $0 : nil }
         let summary = widget.current(on: date, calendar: calendar)
-        let plan = today.flatMap { $0.isToday(date, calendar: calendar) && $0.activeStart == live?.start ? $0 : nil }
-        return (plan, summary.activeStart == live?.start ? summary : .empty, live)
+        let plan = today?.on(date, calendar: calendar).flatMap { $0.activeStart == live?.start ? $0 : nil }
+        // The streak and the week don't end with the session.
+        return (plan, summary.activeStart == live?.start ? summary : summary.withoutPlan, live)
     }
 
     /// For the widget gallery only.
@@ -161,12 +162,53 @@ nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
     // Legacy summaries might include rows without valid completion evidence.
     var summaryVersion: Int = 2
     var displayUnit: WeightUnit = Units.current
-    static func load(now: Date = .now) -> ProgressSnapshot? {
-        guard let value = AppGroupStore.load(ProgressSnapshot.self, key: key),
-              value.summaryVersion == 2, value.displayUnit == Units.current,
-              value.day == Calendar.autoupdatingCurrent.startOfDay(for: now) else { return nil }
-        return value
+    /// The weekly target with no rest day taken off it, for the weeks and
+    /// months after this one. Nil in a snapshot from an older build.
+    var weeklyTarget: Int? = nil
+
+    /// The snapshot as it stands on `date`. Records, the battle and the
+    /// milestone are true until something is logged, which writes a new one.
+    /// The week and the month start again with the calendar, at a true zero:
+    /// nothing has been logged in them. Nil for another build's rows, after a
+    /// change of unit, and before it was written.
+    func current(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> ProgressSnapshot? {
+        guard summaryVersion == 2, displayUnit == Units.current else { return nil }
+        guard date >= day else { return nil }
+        let cal = WidgetWeek.calendar(like: calendar)
+        var out = self
+        out.day = calendar.startOfDay(for: date)
+        if let week { out.week = Self.week(week, on: date, target: weeklyTarget ?? week.target, calendar: cal) }
+        guard let now = cal.dateInterval(of: .month, for: date), WidgetWeek.noon(day) < now.start else { return out }
+        let target = weeklyTarget ?? week?.target
+        out.month = month.flatMap { _ in
+            target.map { Month(start: now.start, marks: "",
+                               goal: Self.monthGoal(target: $0, daysInMonth: cal.range(of: .day, in: .month, for: date)?.count ?? 30)) }
+        }
+        // Every best is now from before the month: no change, and no gold.
+        let before = cal.date(byAdding: .month, value: -1, to: now.start) ?? now.start
+        out.against = before.formatted(.dateTime.month(.abbreviated))
+        out.board = board.map { row in
+            BoardRow(lift: row.lift, code: row.code, best: row.best, change: 0, thisMonth: false)
+        }
+        return out
     }
+
+    /// `week` on a later date: itself until its Sunday is over, then a week
+    /// with nothing in it.
+    private static func week(_ week: Week, on date: Date, target: Int, calendar cal: Calendar) -> Week {
+        guard let start = cal.dateInterval(of: .weekOfYear, for: date)?.start else { return week }
+        let gone = WidgetWeek.weeks(from: week.start, to: start)
+        guard gone > 0 else { return week }
+        let days = (0..<7).compactMap { i in
+            cal.date(byAdding: .day, value: i, to: start).map { WeekDay(day: cal.startOfDay(for: $0), code: nil, record: false) }
+        }
+        return Week(start: start, number: cal.component(.weekOfYear, from: date), days: days, done: 0, target: target,
+                    volume: 0, lastVolume: gone == 1 ? week.volume : 0, sets: 0, lastSets: gone == 1 ? week.sets : 0, records: 0)
+    }
+
+    /// As it was written, whatever day it is now.
+    static func stored() -> ProgressSnapshot? { AppGroupStore.load(ProgressSnapshot.self, key: key) }
+    static func load(now: Date = .now) -> ProgressSnapshot? { stored()?.current(on: now) }
     func save() { AppGroupStore.save(self, key: Self.key) }
 
     // MARK: Rules, from the set log
