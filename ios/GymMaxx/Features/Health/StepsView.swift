@@ -614,7 +614,6 @@ struct StepGoalSheet: View {
                         Text("Today will count toward your streak. You can’t undo this, even if you meet the goal later.")
                     }
                 }
-                StepTileStyleBoard()
                 Text("A new floor starts today. Past days keep their goals.").tCap()
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -627,32 +626,6 @@ struct StepGoalSheet: View {
     }
 }
 
-/// How Steps looks on Home: the small widget's three styles,
-/// and the walker on Track and Stride.
-struct StepTileStyleBoard: View {
-    @State private var tileStyles = HomeTileStyles.shared
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text("Home tile").tTitle()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, Space.g3)
-            MiniTrack(options: StepsTileStyle.allCases, selected: tileStyles.steps, title: { $0.title },
-                      identifier: { "stepsTile-\($0.rawValue)" }, label: "Home tile") { style in
-                tileStyles.setSteps(style)
-            }
-            .accessibilityIdentifier("stepsTileStyle")
-            Toggle(isOn: Binding(get: { tileStyles.walker }, set: { tileStyles.setWalker($0) })) {
-                TitleSub(title: "Walker", sub: "Walks the lane on Track and the line on Stride")
-            }
-            .toggleStyle(.bruutSwitch)
-            .padding(.vertical, Space.g3)
-            .accessibilityIdentifier("stepsTileWalker")
-        }
-        .padding(.horizontal, 14)
-        .boardCard()
-    }
-}
 /// A horizontal line across its frame, for dashing.
 nonisolated struct DashedRule: Shape {
     func path(in rect: CGRect) -> Path {

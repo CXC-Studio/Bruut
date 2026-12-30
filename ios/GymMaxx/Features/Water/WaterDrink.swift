@@ -50,7 +50,7 @@ struct YourDrinkSheet: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            Text("What you usually drink at once. One tap adds it on Water, Home, your widgets, the Lock Screen and Control Center.")
+            Text("What you usually drink at once. One tap adds it on Health, on Water, in your widgets, on the Lock Screen and in Control Center.")
                 .font(HealthLook.why)
                 .foregroundStyle(Sprint.faint)
                 .lineSpacing(2)
