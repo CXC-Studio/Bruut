@@ -277,7 +277,9 @@ struct WaterEntrySheet: View {
     }
 
     private func delete(_ entry: WaterEntry) {
-        _ = WaterMoments.shared.perform { water.remove(entry.id) }
+        // The page behind says so, with Undo, as when a row is held.
+        let removed: Bool = WaterMoments.shared.perform { water.remove(entry.id) }
+        if removed { onRemoved(entry.milliliters) }
         dismiss()
     }
 
