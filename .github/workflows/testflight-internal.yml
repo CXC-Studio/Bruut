@@ -3,7 +3,9 @@ name: Internal TestFlight
 run-name: BRUUT 32 · signed internal TestFlight upload
 # Build only the app snapshot that passed both simulator and archive checks.
 # Manual dispatch requires the full signing revision and only allows the first attempt.
-# Xcode automatic signing is allowed. No revocation or external release operation.
+# Xcode automatic signing is allowed. Before signing, the run revokes only the
+# Development certificates named "Created via API" that earlier runs left; no
+# other certificate is touched, and there is no external release operation.
 on:
   workflow_dispatch:
     inputs:
@@ -272,6 +274,45 @@ jobs:
             echo "::error::App Store Connect already has build $highest, which is not below $BUILD_NUMBER. Raise BUILD_NUMBER in this file in a reviewed change."
             exit 1
           fi
+
+      # Each run is a fresh machine. A development certificate that an
+      # earlier run's Xcode created through the API key has its private key
+      # only on that earlier, wiped runner, so Xcode's automatic signing here
+      # cannot use it and refuses to sign until it is revoked.
+      #
+      # What this touches: only certificates of type DEVELOPMENT or
+      # IOS_DEVELOPMENT whose name says "Created via API" (the name Apple
+      # gives certificates made through an API key). It revokes those.
+      # What it does not touch: distribution certificates, development
+      # certificates made in Xcode or the developer website, provisioning
+      # profiles, and builds already on TestFlight (revoking a development
+      # certificate does not affect them).
+      # Prints counts only: certificate names carry people's names.
+      - name: Revoke development certificates left by earlier CI runs
+        run: |
+          set -euo pipefail
+          TOKEN=$(ruby "$ASC_TOKEN_RB")
+          echo "::add-mask::$TOKEN"
+          CODE=$(curl -sS -g -o "$RUNNER_TEMP/certs.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200')
+          if [ "$CODE" != "200" ]; then
+            rm -f "$RUNNER_TEMP/certs.json"
+            echo "::warning::Could not list development certificates (HTTP $CODE); none revoked."
+            exit 0
+          fi
+          SEL='.data[]? | select((.attributes.certificateType == "DEVELOPMENT" or .attributes.certificateType == "IOS_DEVELOPMENT") and (((.attributes.name // "") + " " + (.attributes.displayName // "")) | test("Created via API")))'
+          echo "Development certificates on the account: $(jq '[.data[]?] | length' "$RUNNER_TEMP/certs.json")"
+          jq -r '.data[]? | .attributes.certificateType' "$RUNNER_TEMP/certs.json" | sort | uniq -c | awk '{print "  " $2 ": " $1}'
+          echo "Of those, named \"Created via API\" (made by earlier runs): $(jq "[$SEL] | length" "$RUNNER_TEMP/certs.json")"
+          revoked=0; failed=0
+          for id in $(jq -r "$SEL | .id" "$RUNNER_TEMP/certs.json"); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $TOKEN" \
+              "https://api.appstoreconnect.apple.com/v1/certificates/$id") || code=000
+            if [ "$code" = "204" ]; then revoked=$((revoked + 1)); else failed=$((failed + 1)); fi
+          done
+          rm -f "$RUNNER_TEMP/certs.json"
+          echo "Revoked: $revoked; could not revoke: $failed"
+          [ "$failed" = "0" ] || echo "::warning::$failed development certificate(s) from earlier runs could not be revoked; signing may fail."
 
       - name: Archive (Release, signed)
         working-directory: app/ios
